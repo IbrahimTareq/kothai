@@ -1,0 +1,193 @@
+// Ask conversations. Each answer keeps the items it cited as they were when it
+// was given, so an old chat still reads properly after one is deleted.
+import { randomUUID } from 'node:crypto'
+import type { SQLOutputValue } from 'node:sqlite'
+import { db, transaction } from './open.ts'
+import type { Item, ItemCard, StoredFile } from './items.ts'
+
+// What a card shows of a cited item.
+const SNAPSHOT = [
+  'id',
+  'type',
+  'url',
+  'title',
+  'summary',
+  'category',
+  'note',
+  'account',
+  'siteTitle',
+  'siteText',
+  'siteName',
+  'typed',
+  'tags',
+  'createdAt',
+] as const
+export type Source = Pick<ItemCard, (typeof SNAPSHOT)[number] | 'thumb' | 'slides'> & { score?: number }
+
+export interface ChatMessage {
+  role: 'user' | 'ai'
+  text: string
+  image: string | null // a file name in data/uploads
+  sources: Source[]
+  createdAt: string | null
+}
+export interface ChatSummary {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+  questions: number
+}
+export interface Chat extends Omit<ChatSummary, 'questions'> {
+  messages: ChatMessage[]
+}
+
+const MAX_TITLE = 80
+
+// Stored by file id and read back through `files`, so a picture that is gone
+// reads as no picture instead of a broken one.
+type StoredSource = Omit<Source, 'thumb' | 'slides'> & { thumb: string | null; slides: string[] }
+
+// Exported for the move, which writes snapshots of its own.
+export function snapshot(item: Source | Item): StoredSource {
+  const picked = Object.fromEntries(SNAPSHOT.map(k => [k, item[k]])) as Pick<Source, (typeof SNAPSHOT)[number]>
+  return {
+    ...picked,
+    ...('score' in item && item.score !== undefined ? { score: item.score } : {}),
+    thumb: item.thumb?.id ?? null,
+    slides: item.slides.map(s => s.id),
+  }
+}
+
+function fileById(id: string): StoredFile | null {
+  const r = db().prepare('SELECT id, name, ratio FROM files WHERE id = ?').get(id)
+  return r ? { id: String(r.id), name: String(r.name), ratio: r.ratio === null ? null : Number(r.ratio) } : null
+}
+
+function toMessage(r: Record<string, SQLOutputValue>): ChatMessage {
+  const stored: StoredSource[] = r.sources ? JSON.parse(String(r.sources)) : []
+  return {
+    role: r.role === 'ai' ? 'ai' : 'user',
+    text: String(r.text ?? ''),
+    image: r.image === null ? null : String(r.image),
+    createdAt: r.created_at === null ? null : String(r.created_at),
+    sources: stored.map(s => ({
+      ...s,
+      thumb: s.thumb ? fileById(s.thumb) : null,
+      slides: s.slides.map(fileById).filter(f => f !== null),
+    })),
+  }
+}
+
+function toChat(r: Record<string, SQLOutputValue>): Chat {
+  return {
+    id: String(r.id),
+    title: String(r.title),
+    createdAt: String(r.created_at),
+    updatedAt: String(r.updated_at),
+    messages: db()
+      .prepare(
+        `SELECT m.*, (SELECT name FROM files WHERE message_id = m.id AND role = 'chat' AND pos = 0) AS image
+           FROM chat_messages m WHERE chat_id = ? ORDER BY pos`,
+      )
+      .all(String(r.id))
+      .map(toMessage),
+  }
+}
+
+export const all = (userId: string): Chat[] =>
+  db().prepare('SELECT * FROM chats WHERE user_id = ? ORDER BY pos DESC').all(userId).map(toChat)
+
+export function get(userId: string, id: string): Chat | null {
+  const row = db().prepare('SELECT * FROM chats WHERE id = ? AND user_id = ?').get(id, userId)
+  return row ? toChat(row) : null
+}
+
+// Without the messages, most recently used first.
+export function list(
+  userId: string,
+  { offset = 0, limit = null }: { offset?: number; limit?: number | null } = {},
+): { total: number; chats: ChatSummary[] } {
+  return {
+    total: Number(db().prepare('SELECT count(*) AS n FROM chats WHERE user_id = ?').get(userId)?.n),
+    chats: db()
+      .prepare(
+        `SELECT *, (SELECT count(*) FROM chat_messages WHERE chat_id = chats.id AND role = 'user') AS questions
+           FROM chats WHERE user_id = ? ORDER BY pos DESC LIMIT ? OFFSET ?`,
+      )
+      .all(userId, limit ?? -1, offset)
+      .map(r => ({
+        id: String(r.id),
+        title: String(r.title),
+        createdAt: String(r.created_at),
+        updatedAt: String(r.updated_at),
+        questions: Number(r.questions),
+      })),
+  }
+}
+
+// The tail of a chat, for the answer prompt and for finding what a follow-up
+// is about. The cited items are dropped: replaying them would put stale,
+// unranked evidence beside what this question actually found.
+export function recentMessages(
+  userId: string,
+  id: string | null | undefined,
+  turns = 3,
+): { role: ChatMessage['role']; text: string }[] {
+  const chat = id ? get(userId, id) : null
+  return chat ? chat.messages.slice(-turns * 2).map(m => ({ role: m.role, text: m.text })) : []
+}
+
+const nextPos = (userId: string): number =>
+  Number(db().prepare('SELECT coalesce(max(pos), 0) + 1 AS n FROM chats WHERE user_id = ?').get(userId)?.n)
+
+// Adds a question and its answer, starting a chat when `chatId` names none,
+// and moves the chat to the front.
+export function appendExchange(
+  userId: string,
+  chatId: string | null,
+  asked: { text: string; image?: string | null },
+  answer: { text: string; sources?: (Source | Item)[] },
+): Chat {
+  return transaction(() => {
+    const now = new Date().toISOString()
+    let id = chatId && get(userId, chatId) ? chatId : null
+    if (!id) {
+      id = randomUUID()
+      db()
+        .prepare('INSERT INTO chats (id, user_id, title, created_at, updated_at, pos) VALUES (?, ?, ?, ?, ?, 0)')
+        .run(id, userId, (asked.text || 'Image question').slice(0, MAX_TITLE), now, now)
+    }
+    const add = db().prepare(
+      `INSERT INTO chat_messages (id, chat_id, pos, role, text, sources, created_at)
+       VALUES (?, ?, (SELECT coalesce(max(pos), 0) + 1 FROM chat_messages WHERE chat_id = ?), ?, ?, ?, ?)`,
+    )
+    const question = randomUUID()
+    add.run(question, id, id, 'user', asked.text, null, now)
+    if (asked.image)
+      db()
+        .prepare("INSERT INTO files (id, user_id, message_id, role, name) VALUES (?, ?, ?, 'chat', ?)")
+        .run(randomUUID(), userId, question, asked.image)
+    add.run(randomUUID(), id, id, 'ai', answer.text, JSON.stringify((answer.sources ?? []).map(snapshot)), now)
+    db().prepare('UPDATE chats SET updated_at = ?, pos = ? WHERE id = ?').run(now, nextPos(userId), id)
+    const chat = get(userId, id)
+    if (!chat) throw new Error('the chat is gone')
+    return chat
+  })
+}
+
+// The title is otherwise the first question, a poor label for a thread that
+// wandered.
+export function rename(userId: string, id: string, title: unknown): Chat | null {
+  const next = String(title || '')
+    .trim()
+    .slice(0, MAX_TITLE)
+  if (!next) return null
+  db()
+    .prepare('UPDATE chats SET title = ?, updated_at = ?, pos = ? WHERE id = ? AND user_id = ?')
+    .run(next, new Date().toISOString(), nextPos(userId), id, userId)
+  return get(userId, id)
+}
+
+export const remove = (userId: string, id: string): boolean =>
+  db().prepare('DELETE FROM chats WHERE id = ? AND user_id = ?').run(id, userId).changes > 0

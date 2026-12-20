@@ -1,0 +1,39 @@
+// The files in data/uploads an item or a chat question owns. Rows only: the
+// bytes are written and removed by whoever calls this.
+import { randomUUID } from 'node:crypto'
+import { db, transaction } from './open.ts'
+import { touchItem } from './items.ts'
+
+const insert = (userId: string, itemId: string, role: 'thumb' | 'slide', pos: number, name: string, ratio?: number) =>
+  db()
+    .prepare('INSERT INTO files (id, user_id, item_id, role, pos, name, ratio) VALUES (?, ?, ?, ?, ?, ?, ?)')
+    .run(randomUUID(), userId, itemId, role, pos, name, ratio ?? null)
+
+// The row is kept when the picture is replaced: an old chat refers to it by id.
+export function setThumb(userId: string, itemId: string, { name, ratio }: { name: string; ratio: number }): void {
+  transaction(() => {
+    if (!touchItem(userId, itemId)) return
+    const kept = db()
+      .prepare("UPDATE files SET name = ?, ratio = ? WHERE item_id = ? AND role = 'thumb'")
+      .run(name, ratio, itemId).changes
+    if (!kept) insert(userId, itemId, 'thumb', 0, name, ratio)
+  })
+}
+
+export function setSlides(userId: string, itemId: string, names: string[]): void {
+  transaction(() => {
+    if (!touchItem(userId, itemId)) return
+    db().prepare("DELETE FROM files WHERE item_id = ? AND role = 'slide'").run(itemId)
+    for (const [pos, name] of names.entries()) insert(userId, itemId, 'slide', pos, name)
+  })
+}
+
+export const fileNames = (userId: string, itemId: string): string[] =>
+  db()
+    .prepare('SELECT name FROM files WHERE user_id = ? AND item_id = ?')
+    .all(userId, itemId)
+    .map(r => String(r.name))
+
+// Whether anything still refers to a file, asked before removing one.
+export const isFileUsed = (name: string): boolean =>
+  db().prepare('SELECT 1 FROM files WHERE name = ? LIMIT 1').get(name) !== undefined

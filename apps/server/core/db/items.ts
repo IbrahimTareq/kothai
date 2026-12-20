@@ -1,0 +1,296 @@
+// Saved items: one row each, with its tags, text and files in tables of their
+// own. Read straight from the database; nothing is kept in memory between calls.
+import { randomUUID } from 'node:crypto'
+import type { SQLInputValue, SQLOutputValue } from 'node:sqlite'
+import { canonicalUrl } from '../../links/canonical.ts'
+import type { NoteType } from '../../types.ts'
+import { db, nextRev, transaction } from './open.ts'
+import { dropPassages } from './passages.ts'
+
+// A file in data/uploads. `id` stays the same when the file is replaced.
+export interface StoredFile {
+  id: string
+  name: string
+  ratio: number | null // width over height, so a card holds its shape before the picture loads
+}
+
+// 'typed' is a note from before Kothai saved links only: the person's own text.
+export type ContentSource = 'page' | 'captions' | 'typed'
+
+// The plain columns of an item, as code names them. Everything a patch may
+// change; tags, text and files have functions of their own.
+interface Columns {
+  type: NoteType
+  url: string | null
+  title: string
+  summary: string
+  category: string
+  note: string // the person's own words about it
+  account: string | null
+  siteTitle: string | null
+  siteText: string | null
+  siteName: string | null
+  imageText: string | null // what the vision model saw in the picture
+  imageSource: string | null // a picture still to be fetched after a failure that passes
+  tagsEdited: boolean
+  createdAt: string
+  importedAt: string | null
+  // When each step last ran. Null means "not done yet".
+  fetchedAt: string | null
+  describedAt: string | null
+  labelledAt: string | null
+  slidesCheckedAt: string | null
+  fetchTries: number
+}
+
+// What a list needs.
+export interface ItemCard extends Columns {
+  id: string
+  updatedAt: string
+  rev: number
+  tags: string[]
+  thumb: StoredFile | null
+  slides: StoredFile[]
+  typed: string | null
+  // Work a person is waiting to see is still on its way. A job that has failed
+  // once or been put off does not count: its item stopped being "in progress"
+  // for them, and the client polls for as long as anything does.
+  pending: boolean
+}
+
+// What one item needs: the card, and its whole text.
+export interface Item extends ItemCard {
+  content: { source: ContentSource; text: string } | null
+}
+
+export type NewItem = Pick<Columns, 'type' | 'url' | 'title'> &
+  Partial<Omit<Columns, 'type' | 'url' | 'title'>> & { id?: string; tags?: string[] }
+export type Patch = Partial<Omit<Columns, 'url'>>
+
+const COLUMN: Record<keyof Columns, string> = {
+  type: 'type',
+  url: 'url',
+  title: 'title',
+  summary: 'summary',
+  category: 'category',
+  note: 'note',
+  account: 'account',
+  siteTitle: 'site_title',
+  siteText: 'site_text',
+  siteName: 'site_name',
+  imageText: 'image_text',
+  imageSource: 'image_source',
+  tagsEdited: 'tags_edited',
+  createdAt: 'created_at',
+  importedAt: 'imported_at',
+  fetchedAt: 'fetched_at',
+  describedAt: 'described_at',
+  labelledAt: 'labelled_at',
+  slidesCheckedAt: 'slides_checked_at',
+  fetchTries: 'fetch_tries',
+}
+const isColumn = (k: string): k is keyof Columns => k in COLUMN
+
+const toSql = (v: string | number | boolean | null): SQLInputValue => (typeof v === 'boolean' ? Number(v) : v)
+
+const text = (v: SQLOutputValue): string => String(v)
+const maybe = (v: SQLOutputValue): string | null => (typeof v === 'string' ? v : null)
+// Built by json_group_array/json_object in CARD below, so the shape is ours.
+const list = <T>(v: SQLOutputValue): T[] => (typeof v === 'string' ? JSON.parse(v) : [])
+
+const CARD = `SELECT i.*, t.id AS thumb_id, t.name AS thumb_name, t.ratio AS thumb_ratio,
+  (SELECT json_group_array(tag) FROM (SELECT tag FROM item_tags WHERE item_id = i.id ORDER BY pos)) AS tags,
+  (SELECT json_group_array(json_object('id', id, 'name', name, 'ratio', ratio))
+     FROM (SELECT * FROM files WHERE item_id = i.id AND role = 'slide' ORDER BY pos)) AS slides,
+  (SELECT text FROM contents WHERE item_id = i.id AND source = 'typed') AS typed,
+  i.id IN (SELECT item_id FROM jobs WHERE kind IN ('fetch', 'describe', 'label') AND attempts = 0 AND run_after = 0)
+    AS pending
+  FROM items i LEFT JOIN files t ON t.item_id = i.id AND t.role = 'thumb'
+  WHERE i.user_id = ? AND i.deleted_at IS NULL`
+
+function toCard(r: Record<string, SQLOutputValue>): ItemCard {
+  return {
+    id: text(r.id),
+    type: r.type === 'video' ? 'video' : 'link',
+    url: maybe(r.url),
+    title: text(r.title),
+    summary: text(r.summary),
+    category: text(r.category),
+    note: text(r.note),
+    account: maybe(r.account),
+    siteTitle: maybe(r.site_title),
+    siteText: maybe(r.site_text),
+    siteName: maybe(r.site_name),
+    imageText: maybe(r.image_text),
+    imageSource: maybe(r.image_source),
+    tagsEdited: r.tags_edited === 1,
+    tags: list<string>(r.tags),
+    createdAt: text(r.created_at),
+    importedAt: maybe(r.imported_at),
+    updatedAt: text(r.updated_at),
+    rev: Number(r.rev),
+    fetchedAt: maybe(r.fetched_at),
+    describedAt: maybe(r.described_at),
+    labelledAt: maybe(r.labelled_at),
+    slidesCheckedAt: maybe(r.slides_checked_at),
+    fetchTries: Number(r.fetch_tries),
+    thumb: r.thumb_id
+      ? {
+          id: text(r.thumb_id),
+          name: text(r.thumb_name),
+          ratio: r.thumb_ratio === null ? null : Number(r.thumb_ratio),
+        }
+      : null,
+    slides: list<StoredFile>(r.slides),
+    typed: maybe(r.typed),
+    pending: r.pending === 1,
+  }
+}
+
+// The one query behind every list. `rest` continues its WHERE clause.
+export const selectCards = (userId: string, rest: string, ...args: SQLInputValue[]): ItemCard[] =>
+  db()
+    .prepare(`${CARD} ${rest}`)
+    .all(userId, ...args)
+    .map(toCard)
+
+// Newest first by the date the item carries. Items saved or imported in the
+// same moment keep the order they were added in, newest first: without a tie
+// break, paging could show one twice and skip another.
+export const listItems = (userId: string): ItemCard[] => selectCards(userId, 'ORDER BY i.created_at DESC, i.seq DESC')
+
+export const countItems = (userId: string): number =>
+  Number(db().prepare('SELECT count(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL').get(userId)?.n)
+
+export function getItem(userId: string, id: string): Item | null {
+  const [card] = selectCards(userId, 'AND i.id = ?', id)
+  if (!card) return null
+  const c = db().prepare('SELECT source, text FROM contents WHERE item_id = ?').get(id)
+  return { ...card, content: c ? { source: c.source as ContentSource, text: text(c.text) } : null }
+}
+
+// The item already saved for a link, whatever form the link arrives in.
+export function findByCanonicalUrl(userId: string, url: string): string | null {
+  const key = canonicalUrl(url)
+  const row = key
+    ? db()
+        .prepare(
+          'SELECT id FROM items WHERE user_id = ? AND canonical_url = ? AND deleted_at IS NULL ORDER BY seq LIMIT 1',
+        )
+        .get(userId, key)
+    : undefined
+  return row ? text(row.id) : null
+}
+
+export function addItem(userId: string, { id = randomUUID(), tags = [], ...columns }: NewItem): Item {
+  return transaction(() => {
+    const now = new Date().toISOString()
+    const set: [string, SQLInputValue][] = [
+      ['id', id],
+      ['user_id', userId],
+      ['canonical_url', columns.url ? canonicalUrl(columns.url) : null],
+      ['updated_at', now],
+      ['rev', nextRev()],
+    ]
+    for (const [k, v] of Object.entries({ createdAt: now, ...columns }))
+      if (isColumn(k) && v !== undefined) set.push([COLUMN[k], toSql(v)])
+    db()
+      .prepare(`INSERT INTO items (${set.map(s => s[0])}) VALUES (${set.map(() => '?')})`)
+      .run(...set.map(s => s[1]))
+    writeTags(userId, id, tags)
+    return existing(userId, id)
+  })
+}
+
+// Only for an item this module has just written.
+function existing(userId: string, id: string): Item {
+  const item = getItem(userId, id)
+  if (!item) throw new Error(`item ${id} is gone`)
+  return item
+}
+
+// Marks an item changed for the feed. False when there is no such item.
+export function touchItem(userId: string, id: string): boolean {
+  return (
+    db()
+      .prepare('UPDATE items SET rev = ?, updated_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+      .run(nextRev(), new Date().toISOString(), id, userId).changes > 0
+  )
+}
+
+export function patchItem(userId: string, id: string, patch: Patch): Item | null {
+  return transaction(() => {
+    const item = getItem(userId, id)
+    if (!item) return null
+    const set: [string, SQLInputValue][] = []
+    for (const [k, v] of Object.entries(patch))
+      if (isColumn(k) && v !== undefined && v !== item[k]) set.push([COLUMN[k], toSql(v)])
+    if (!set.length) return item
+    db()
+      .prepare(`UPDATE items SET ${set.map(([c]) => `${c} = ?`)} WHERE id = ?`)
+      .run(...set.map(s => s[1]), id)
+    touchItem(userId, id)
+    return existing(userId, id)
+  })
+}
+
+function writeTags(userId: string, id: string, tags: string[]): void {
+  const add = db().prepare('INSERT OR IGNORE INTO item_tags (user_id, item_id, pos, tag) VALUES (?, ?, ?, ?)')
+  for (const [pos, tag] of tags.entries()) add.run(userId, id, pos, tag)
+}
+
+// `edited` marks the tags as the person's own from now on, including when they
+// removed every one: labelling never writes tags over that.
+export function setTags(userId: string, id: string, tags: string[], { edited }: { edited: boolean }): Item | null {
+  return transaction(() => {
+    const item = getItem(userId, id)
+    if (!item) return null
+    const same = item.tags.length === tags.length && item.tags.every((t, i) => t === tags[i])
+    if (!same) {
+      db().prepare('DELETE FROM item_tags WHERE item_id = ?').run(id)
+      writeTags(userId, id, tags)
+      touchItem(userId, id)
+    }
+    return patchItem(userId, id, edited ? { tagsEdited: true } : {})
+  })
+}
+
+// An item holds one text. What a person typed is never replaced by a page.
+export function setContent(userId: string, id: string, source: ContentSource, body: string): Item | null {
+  return transaction(() => {
+    const item = getItem(userId, id)
+    if (!item) return null
+    if (item.content?.source === 'typed' && source !== 'typed') return item
+    if (item.content?.source === source && item.content.text === body) return item
+    db()
+      .prepare(
+        `INSERT INTO contents (item_id, source, text, fetched_at) VALUES (?, ?, ?, ?)
+         ON CONFLICT (item_id) DO UPDATE SET source = excluded.source, text = excluded.text,
+           fetched_at = excluded.fetched_at`,
+      )
+      .run(id, source, body, source === 'typed' ? null : new Date().toISOString())
+    touchItem(userId, id)
+    return existing(userId, id)
+  })
+}
+
+// Leaves a marker, so a client that was away learns to drop the item, and
+// nothing else: the marker is kept for 90 days and goes into backups, where a
+// deleted item's words have no business being. Files on disk are the caller's
+// (core/remove-item.ts), and so is membership in spaces.
+export function deleteItem(userId: string, id: string): boolean {
+  return transaction(() => {
+    const gone = db()
+      .prepare(
+        `UPDATE items SET deleted_at = ?, rev = ?, url = NULL, canonical_url = NULL, title = '', summary = '',
+           note = '', account = NULL, site_title = NULL, site_text = NULL, site_name = NULL, image_text = NULL,
+           image_source = NULL WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+      )
+      .run(new Date().toISOString(), nextRev(), id, userId).changes
+    if (!gone) return false
+    dropPassages(id)
+    for (const table of ['item_tags', 'contents', 'files', 'jobs'])
+      db().prepare(`DELETE FROM ${table} WHERE item_id = ?`).run(id)
+    return true
+  })
+}

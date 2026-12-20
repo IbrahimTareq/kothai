@@ -1,0 +1,41 @@
+// One row of settings per user: a model name per role, whether first run is
+// done, and whether the daily backup is on.
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { _useMemoryDb, ownerId } from '../../../../apps/server/core/db/open.ts'
+import * as settings from '../../../../apps/server/core/db/settings.ts'
+
+let u = ''
+beforeEach(() => {
+  _useMemoryDb()
+  u = ownerId()
+})
+
+test('a new install has no models, is not configured, and backs up daily', () => {
+  assert.deepEqual(settings.get(u), { llm: '', embed: '', vision: '' })
+  assert.equal(settings.isConfigured(u), false)
+  assert.equal(settings.backupsOn(u), true)
+})
+
+test('a patch changes only the roles it names, and an empty string clears one', () => {
+  settings.save(u, { models: { llm: 'a', embed: 'b', vision: 'c' } })
+  settings.save(u, { models: { embed: 'b2' } })
+  assert.deepEqual(settings.get(u), { llm: 'a', embed: 'b2', vision: 'c' })
+  settings.save(u, { models: { llm: '' } })
+  assert.equal(settings.get(u).llm, '')
+})
+
+test('the flags are kept apart from the models', () => {
+  settings.save(u, { configured: true, backups: false })
+  settings.save(u, { models: { llm: 'a' } })
+  assert.equal(settings.isConfigured(u), true)
+  assert.equal(settings.backupsOn(u), false)
+  settings.save(u, { backups: true })
+  assert.equal(settings.backupsOn(u), true)
+})
+
+test('another user has their own', () => {
+  settings.save(u, { configured: true, models: { llm: 'a' } })
+  assert.equal(settings.isConfigured('other'), false)
+  assert.equal(settings.get('other').llm, '')
+})
