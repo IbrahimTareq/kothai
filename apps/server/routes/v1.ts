@@ -3,7 +3,7 @@ import type { Changes, Info, NotesPage, SaveResponse, Space, SpacesList } from '
 import { PASSWORD } from '../config.ts'
 import * as ai from '../ai/index.ts'
 import { canAnswerFrom, deletedSince, itemsChangedSince } from '../core/db/changes.ts'
-import { listItems } from '../core/db/items.ts'
+import { boardRows, cardsFor } from '../core/db/board.ts'
 import { currentRev, libraryId, ownerId } from '../core/db/open.ts'
 import * as spaces from '../core/db/spaces.ts'
 import { saveCapture } from '../capture.ts'
@@ -44,7 +44,7 @@ function isNotesCursor(c: Partial<NotesCursor> | null): c is NotesCursor {
 // Newest first by createdAt, ties by id DESC. A keyset needs a total order, and
 // createdAt alone has ties (a bulk import stamps many notes in one millisecond):
 // a page boundary inside a tie would skip or repeat notes. This differs from
-// /api/notes, whose sortNotes breaks ties by insertion order; offsets tolerate
+// /api/notes, which breaks ties by insertion order; offsets tolerate
 // that, a cursor cannot.
 const newerFirst = (a: NotesCursor, b: NotesCursor) =>
   a.createdAt === b.createdAt ? (a.id === b.id ? 0 : a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1
@@ -68,15 +68,17 @@ export function handleNotesPage(res: ServerResponse, url: URL): void {
     return
   }
   const members = space ? new Set(space.itemIds) : null
-  const rows = listItems(u)
+  const rows = boardRows(u)
     .filter(i => !members || members.has(i.id))
-    .map(toCard)
     .sort(newerFirst)
   const rest = after ? rows.filter(n => newerFirst(after, n) < 0) : rows
-  const notes = rest.slice(0, limit)
-  const last = notes[notes.length - 1]
+  const page = rest.slice(0, limit)
+  const last = page[page.length - 1]
   const body: NotesPage = {
-    notes,
+    notes: cardsFor(
+      u,
+      page.map(i => i.id),
+    ).map(toCard),
     next: rest.length > limit ? encodeCursor({ createdAt: last.createdAt, id: last.id } satisfies NotesCursor) : null,
   }
   json(res, 200, body)
@@ -110,8 +112,8 @@ function isChangesCursor(c: Partial<ChangesCursor> | null): c is ChangesCursor {
 // The offline cache's sync feed; /api/notes/delta's twin (see its comment). A
 // cursor from another library (a restore or a wipe replaced it) or from before
 // the oldest deletion still remembered answers resync, since the client cannot
-// trust a partial answer. One from before a restart is still good. No `since` is also a resync:
-// that is how a client gets its first cursor.
+// trust a partial answer. One from before a restart is still good. No `since`
+// is also a resync: that is how a client gets its first cursor.
 export function handleChanges(res: ServerResponse, url: URL): void {
   const raw = url.searchParams.get('since')
   const u = ownerId()

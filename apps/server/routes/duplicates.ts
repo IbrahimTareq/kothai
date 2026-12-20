@@ -6,22 +6,25 @@
 // the tags, mind note or spaces), so removal goes through the ordinary
 // per-note delete.
 import type { ServerResponse } from 'node:http'
-import { listItems } from '../core/db/items.ts'
+import { boardRows, cardsFor } from '../core/db/board.ts'
 import { ownerId } from '../core/db/open.ts'
 import { canonicalUrl } from '../links/canonical.ts'
 import { json } from '../lib/http.ts'
 
 export function handleDuplicates(res: ServerResponse) {
-  const byKey = new Map<string, { id: string; title: string; url: string; createdAt: string }[]>()
-  for (const n of listItems(ownerId())) {
-    if (!n.url) continue
-    const key = canonicalUrl(n.url)
-    const group = byKey.get(key) ?? []
-    group.push({ id: n.id, title: n.title, url: n.url, createdAt: n.createdAt })
-    byKey.set(key, group)
+  const u = ownerId()
+  const byKey = new Map<string, string[]>()
+  for (const { id, url } of boardRows(u)) {
+    if (!url) continue
+    const key = canonicalUrl(url)
+    byKey.set(key, [...(byKey.get(key) ?? []), id])
   }
   const groups = [...byKey.values()]
-    .filter(g => g.length > 1)
-    .map(g => g.sort((a, b) => a.createdAt.localeCompare(b.createdAt)))
+    .filter(ids => ids.length > 1)
+    .map(ids =>
+      cardsFor(u, ids)
+        .map(({ id, title, url, createdAt }) => ({ id, title, url, createdAt }))
+        .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
+    )
   json(res, 200, { groups })
 }

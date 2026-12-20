@@ -2,8 +2,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import { normalizeTags } from '../data/tags.ts'
 import * as ai from '../ai/index.ts'
 import * as query from '../data/query.ts'
+import { boardRows, cardsFor, countPending } from '../core/db/board.ts'
 import { canAnswerFrom, deletedSince, itemsChangedSince } from '../core/db/changes.ts'
-import { getItem, listItems, patchItem, setTags } from '../core/db/items.ts'
+import { getItem, patchItem, setTags } from '../core/db/items.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
 import { currentRev, libraryId, ownerId, transaction } from '../core/db/open.ts'
 import * as spaces from '../core/db/spaces.ts'
@@ -54,28 +55,31 @@ export function handleNotes(res: ServerResponse, url: URL): void {
   // are still here until the window closes. Counted, they put every offset
   // after them one ahead of the board's, and the page fetched by scrolling
   // showed its first note twice — or brought the deleted one back.
-  const exclude = new Set((p.get('exclude') || '').split(','))
+  const exclude = (p.get('exclude') || '').split(',')
   const u = ownerId()
-  const all = listItems(u)
-    .filter(i => !exclude.has(i.id))
-    .map(toCard)
+  const q = p.get('q')?.trim()
+  const all = boardRows(u, q ? row => query.matchesQ(row, q) : undefined).filter(i => !exclude.includes(i.id))
   const collectionId = p.get('collection')
   const collection = collectionId ? new Set(spaces.get(u, collectionId)?.itemIds || []) : undefined
   // Facets ignore type/source: chips only render on the Everything nav and
   // count within the search-filtered set regardless of the active chip.
-  const facetBase = query.applyFilters(all, { q: p.get('q') || undefined, collection })
+  const facetBase = query.applyFilters(all, { collection })
   const matching = query.applyFilters(facetBase, {
     type: p.get('type') || undefined,
     source: p.get('source') || undefined,
   })
   const offset = Math.max(0, parseInt(p.get('offset') || '0', 10) || 0)
-  const sorted = query.sortNotes(matching, p.get('sort') || undefined)
+  const sorted = p.get('sort') === 'oldest' ? matching.toReversed() : matching
+  const page = query.pageOf(sorted, offset, parseInt(p.get('limit') || '120', 10))
   json(res, 200, {
-    notes: query.pageOf(sorted, offset, parseInt(p.get('limit') || '120', 10)),
+    notes: cardsFor(
+      u,
+      page.map(i => i.id),
+    ).map(toCard),
     total: matching.length,
     offset,
     facets: query.facetsOf(facetBase),
-    pendingTotal: all.reduce((n, x) => n + (x.pending ? 1 : 0), 0),
+    pendingTotal: countPending(u, exclude),
     rev: currentRev(),
     libraryId: libraryId(),
   })
@@ -89,7 +93,7 @@ export function handleNotesDelta(res: ServerResponse, url: URL) {
   const p = url.searchParams
   const u = ownerId()
   const since = parseInt(p.get('since') || '0', 10) || 0
-  const now = { rev: currentRev(), libraryId: libraryId(), pendingTotal: listItems(u).filter(i => i.pending).length }
+  const now = { rev: currentRev(), libraryId: libraryId(), pendingTotal: countPending(u) }
   if (p.get('library') !== now.libraryId || !canAnswerFrom(since)) return json(res, 200, { resync: true, ...now })
   json(res, 200, { ...now, notes: itemsChangedSince(u, since).map(toCard), deleted: deletedSince(u, since) })
 }

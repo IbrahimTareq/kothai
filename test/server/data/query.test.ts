@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyFilters, facetsOf, pageOf, sortNotes, sourceKey, matchesQ } from '../../../apps/server/data/query.ts'
+import { applyFilters, facetsOf, pageOf, sourceKey, matchesQ } from '../../../apps/server/data/query.ts'
 import type { ServerNote } from '../../../apps/server/types.ts'
 
 // A complete ServerNote, because a complete one is what the store hands these
@@ -123,81 +123,4 @@ test('applyFilters: an empty list is not a filter', () => {
   assert.equal(applyFilters(notes, { type: '' }).length, 2)
   assert.equal(applyFilters(notes, { type: [] }).length, 2)
   assert.equal(applyFilters(notes, { type: ',, ,' }).length, 2, 'a list of blanks is still no filter')
-})
-
-// --- board ordering ----------------------------------------------------------
-// By the date the tile shows (createdAt — when the item was originally saved,
-// which an import takes from the export). Before sortNotes there was no sort
-// at all: notes came back in insertion order, which put a bulk import's OLDEST
-// items at the top of the board.
-
-const dated = (id: string, createdAt: string): ServerNote => N({ id, createdAt })
-
-const A = dated('a', '2024-12-15T00:00:00Z')
-const B = dated('b', '2025-08-09T00:00:00Z')
-const C = dated('c', '2026-02-11T00:00:00Z')
-
-test('sortNotes: newest first by default', () => {
-  assert.deepEqual(
-    sortNotes([A, B, C], 'newest').map(n => n.id),
-    ['c', 'b', 'a'],
-  )
-  assert.deepEqual(
-    sortNotes([A, B, C], undefined).map(n => n.id),
-    ['c', 'b', 'a'],
-  )
-})
-
-test('sortNotes: oldest first is the exact reverse', () => {
-  assert.deepEqual(
-    sortNotes([C, A, B], 'oldest').map(n => n.id),
-    ['a', 'b', 'c'],
-  )
-})
-
-test('sortNotes: an unknown sort falls back to newest rather than throwing', () => {
-  assert.deepEqual(
-    sortNotes([A, C], 'sideways').map(n => n.id),
-    ['c', 'a'],
-  )
-})
-
-test('sortNotes: exact ties keep insertion order, so a just-saved note stays on top', () => {
-  // A bulk import gives thousands of rows the same date, and two notes saved in
-  // the same second are ordinary. The store hands notes over newest-inserted
-  // first, and that is what a tie should preserve — someone who just saved
-  // something expects to find it at the top, not wherever its id sorts.
-  const same = '2025-01-01T00:00:00Z'
-  const notes = [dated('just-saved', same), dated('older', same), dated('oldest', same)]
-  assert.deepEqual(
-    sortNotes(notes, 'newest').map(n => n.id),
-    ['just-saved', 'older', 'oldest'],
-  )
-  // And oldest-first reverses ties too, rather than leaving them newest-first.
-  assert.deepEqual(
-    sortNotes(notes, 'oldest').map(n => n.id),
-    ['oldest', 'older', 'just-saved'],
-  )
-})
-
-test('sortNotes: an unparseable date sorts as the epoch rather than throwing', () => {
-  const notes = [dated('bad', 'not a date'), dated('good', '2026-01-01T00:00:00Z')]
-  assert.deepEqual(
-    sortNotes(notes, 'newest').map(n => n.id),
-    ['good', 'bad'],
-  )
-  assert.deepEqual(
-    sortNotes(notes, 'oldest').map(n => n.id),
-    ['bad', 'good'],
-  )
-})
-
-test('sortNotes: never reorders the caller array — it belongs to the note store', () => {
-  const notes = [C, A, B]
-  const before = notes.map(n => n.id)
-  sortNotes(notes, 'oldest')
-  assert.deepEqual(
-    notes.map(n => n.id),
-    before,
-  )
 })

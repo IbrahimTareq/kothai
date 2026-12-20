@@ -1092,7 +1092,7 @@ test('bulk: a no-op re-import writes the Space row zero times', async () => {
 // read it since c85c793 replaced sortNotes' 'added' order — which was its
 // only reader — with the newest/oldest createdAt sort. The incident that
 // override existed for (a bulk import's OLDEST items at the top of the
-// board, each captioned "8 months ago") is still fixed, by sortNotes'
+// board, each captioned "8 months ago") is still fixed, by the board's
 // insertion-order tiebreak; see the comment there.
 test('an imported note is stamped with no arrival time — nothing reads one', async () => {
   reset()

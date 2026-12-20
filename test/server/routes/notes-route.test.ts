@@ -1,6 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { listItems, patchItem, setContent } from '../../../apps/server/core/db/items.ts'
+import { queue } from '../../../apps/server/core/db/jobs.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { fresh, save, u } from '../../helpers/library.ts'
 import { handleNotes, handleDeleteNote } from '../../../apps/server/routes/notes.ts'
@@ -130,4 +131,56 @@ test('exclude leaves out notes deleted on the board but still held for Undo', as
     records(body.notes).map(n => n.id),
     [ids[3], ids[0]],
   )
+})
+
+test('sort=oldest turns the board round, ties included; anything unknown is newest first', async () => {
+  fresh()
+  const at = (d: number) => new Date(Date.UTC(2026, 0, d)).toISOString()
+  save({ id: 'old', createdAt: at(1) })
+  save({ id: 'tie-1', createdAt: at(2) })
+  save({ id: 'tie-2', createdAt: at(2) })
+  const ids = (sort: string) => {
+    const { res, sent } = mockRes()
+    handleNotes(res, urlOf(`?sort=${sort}`))
+    return records(sent.json().notes).map(n => n.id)
+  }
+  assert.deepEqual(ids('newest'), ['tie-2', 'tie-1', 'old'])
+  assert.deepEqual(ids('oldest'), ['old', 'tie-1', 'tie-2'])
+  assert.deepEqual(ids('sideways'), ids('newest'))
+})
+
+test('the search looks at typed text, titles, the site’s text, tags and the host', async () => {
+  fresh()
+  save({ id: 'typed', content: 'my shoe size' })
+  save({ id: 'site', url: 'https://www.example.org/x', siteTitle: 'Harbour lights', siteText: 'At dusk' })
+  save({ id: 'tagged', tags: ['ceramics', 'wheel throwing'] })
+  for (const [q, id] of [
+    ['SHOE', 'typed'],
+    ['harbour', 'site'],
+    ['dusk', 'site'],
+    ['example.org', 'site'],
+    ['wheel thr', 'tagged'],
+  ]) {
+    const { res, sent } = mockRes()
+    handleNotes(res, urlOf(`?q=${encodeURIComponent(q)}`))
+    assert.deepEqual(
+      records(sent.json().notes).map(n => n.id),
+      [id],
+      q,
+    )
+  }
+})
+
+test('pendingTotal counts items, not jobs, and not what is held for Undo', async () => {
+  fresh()
+  const a = save({ pending: true })
+  const b = save({ pending: true })
+  queue(u, a.id, 'label', { priority: 1, reason: 'save' })
+  const total = (qs: string) => {
+    const { res, sent } = mockRes()
+    handleNotes(res, urlOf(qs))
+    return sent.json().pendingTotal
+  }
+  assert.equal(total(''), 2)
+  assert.equal(total(`?exclude=${b.id}`), 1)
 })
