@@ -1,0 +1,74 @@
+// What an item needs next: one answer, from what it already carries and which
+// AI roles are on. A save runs fetch, describe, label, index, each queued when
+// the one before it ends.
+import * as ai from '../ai/index.ts'
+import type { Role } from '../ai/roles.ts'
+import { getItem } from '../core/db/items.ts'
+import type { Item } from '../core/db/items.ts'
+import { jobKinds } from '../core/db/job-progress.ts'
+import { queue } from '../core/db/jobs.ts'
+import type { Job, Kind } from '../core/db/jobs.ts'
+import { isInstagramPost } from '../links/instagram.ts'
+
+// Below this many words of caption prose, the picture is described. A vision
+// pass was the bulk of the model time per item (9.6s a frame, against 2.2s to
+// label), and it ran on every thumbnail, including posts whose caption already
+// says what they are about. Half the library's captions run to 27 words or
+// more; under ~15 they are mostly calls to action ("Follow for more…",
+// "Comment GAME to get the PDF") that name no topic, and that is where a
+// frame's burned-in hook text earns its keep. Hashtags, mentions and links are
+// not counted: a caption of nothing but those still gets its frame read.
+const CAPTION_WORDS = 15
+
+function needsThumbVision(item: Item): boolean {
+  if (!item.thumb || item.describedAt) return false
+  const words = [item.siteTitle, item.siteText, item.content?.text]
+    .filter(Boolean)
+    .join(' ')
+    .replace(/https?:\/\/\S+|[#@][\p{L}\p{N}_.]+/gu, ' ')
+    .split(/\s+/)
+    .filter(w => /[\p{L}\p{N}]{2}/u.test(w))
+  return words.length < CAPTION_WORDS
+}
+
+// An Instagram address says nothing: given `instagram.com/reel/…` alone, the
+// model invented `platform, view, web` for 80 posts of a real import, and
+// those tags then fed every later item's suggestions. It waits for a caption,
+// or for its picture to be described.
+const hasEvidence = (item: Item): boolean =>
+  !(item.url && isInstagramPost(item.url)) || Boolean(item.siteTitle || item.siteText || item.imageText || item.content)
+
+// Every step still owed, in order. A fetch that has been tried and failed is
+// not owed: its own job is trying again, and the rest goes on without it.
+// Indexing is always owed, because this is asked when something has changed.
+export function nextSteps(item: Item, on: Record<Role, boolean>): Kind[] {
+  const steps: Kind[] = []
+  if (item.url && !item.fetchedAt && !item.fetchTries) steps.push('fetch')
+  if (on.vision && needsThumbVision(item)) steps.push('describe')
+  if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
+  steps.push('index')
+  return steps
+}
+
+export const rolesOn = (): Record<Role, boolean> => ({
+  llm: ai.roleEnabled('llm'),
+  embed: ai.roleEnabled('embed'),
+  vision: ai.roleEnabled('vision'),
+})
+
+// Queues the step after `job`. One that already has a job is passed over: it
+// is waiting to be tried again, or has failed, and must not hold up the rest.
+//
+// Work Kothai starts by itself on items already saved ('boot') goes straight
+// to the index. Having a model read what was saved before costs money, so it
+// waits for the person to ask.
+export function queueNext(job: Job): void {
+  if (job.kind === 'index' || job.kind === 'slides') return
+  const item = getItem(job.userId, job.itemId)
+  if (!item) return
+  const { priority, reason } = job
+  const has = jobKinds(job.itemId)
+  const owed: Kind[] = reason === 'boot' ? ['index'] : nextSteps(item, rolesOn())
+  const next = owed.find(k => !has.has(k))
+  if (next) queue(job.userId, job.itemId, next, { priority, reason })
+}

@@ -1,0 +1,33 @@
+// Looking at the job list from outside the runner: how much is left, what an
+// item has, and what a person is looking at now.
+import { db } from './open.ts'
+import { PRIORITY } from './jobs.ts'
+import type { Kind } from './jobs.ts'
+
+// The items on screen: their fetches go ahead of the rest of an import, so
+// pictures appear where someone is looking.
+export const prioritize = (userId: string, itemIds: string[]): number =>
+  Number(
+    db()
+      .prepare(
+        `UPDATE jobs SET priority = max(priority, ?) WHERE user_id = ? AND kind = 'fetch' AND state = 'waiting'
+           AND item_id IN (SELECT value FROM json_each(?))`,
+      )
+      .run(PRIORITY.now, userId, JSON.stringify(itemIds)).changes,
+  )
+
+export function progress(userId: string): { waiting: number; running: number; failed: number } {
+  const out = { waiting: 0, running: 0, failed: 0 }
+  for (const r of db().prepare('SELECT state, count(*) AS n FROM jobs WHERE user_id = ? GROUP BY state').all(userId))
+    out[r.state as keyof typeof out] = Number(r.n)
+  return out
+}
+
+// The kinds an item has any job for, failed ones included.
+export const jobKinds = (itemId: string): Set<Kind> =>
+  new Set(
+    db()
+      .prepare('SELECT kind FROM jobs WHERE item_id = ?')
+      .all(itemId)
+      .map(r => r.kind as Kind),
+  )

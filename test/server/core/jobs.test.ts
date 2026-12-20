@@ -1,0 +1,176 @@
+// The runner: lanes, limits, leases, and what each kind of failure does.
+import { test, beforeEach, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { _useMemoryDb, db, ownerId } from '../../../apps/server/core/db/open.ts'
+import { addItem } from '../../../apps/server/core/db/items.ts'
+import * as jobs from '../../../apps/server/core/db/jobs.ts'
+import type { Job, Kind } from '../../../apps/server/core/db/jobs.ts'
+import { progress } from '../../../apps/server/core/db/job-progress.ts'
+import { startJobs, stopJobs, settled } from '../../../apps/server/core/jobs.ts'
+import type { Handlers } from '../../../apps/server/core/jobs.ts'
+import { FeatureDisabledError } from '../../../apps/server/ai/roles.ts'
+import { setAiCredentials } from '../../../apps/server/config.ts'
+
+let u = ''
+beforeEach(() => {
+  _useMemoryDb()
+  u = ownerId()
+})
+afterEach(async () => {
+  await stopJobs()
+  setAiCredentials(null)
+})
+
+const done = (job: Job) => void jobs.finish(job, () => {})
+const handlers = (over: Partial<Handlers>): Handlers => ({
+  fetch: async job => done(job),
+  image: async job => done(job),
+  slides: async job => done(job),
+  describe: async job => done(job),
+  label: async job => done(job),
+  index: async job => done(job),
+  ...over,
+})
+let n = 0
+function queue(kind: Kind, url = `https://x/${++n}`) {
+  const { id } = addItem(u, { type: 'link', url, title: 't' })
+  jobs.queue(u, id, kind, { priority: 30, reason: 'save' })
+  return id
+}
+const tick = (ms = 5) => new Promise(r => setTimeout(r, ms))
+async function until(ok: () => boolean, what: string) {
+  for (let i = 0; i < 400; i++) {
+    if (ok()) return
+    await tick()
+  }
+  assert.fail(`never happened: ${what}`)
+}
+const idle = () => progress(u).waiting + progress(u).running === 0
+
+// Runs every queued job through a handler that holds for a moment, and answers
+// the most that ran at once.
+async function mostAtOnce(kind: Kind, count: number, url?: () => string) {
+  let running = 0
+  let most = 0
+  const hold = async (job: Job) => {
+    most = Math.max(most, ++running)
+    await tick()
+    running--
+    done(job)
+  }
+  for (let i = 0; i < count; i++) queue(kind, url?.())
+  startJobs(handlers({ [kind]: hold }))
+  await until(idle, 'all work done')
+  return most
+}
+
+test('web pages are fetched four at a time, Instagram one', async () => {
+  assert.equal(await mostAtOnce('fetch', 12), 4)
+  await stopJobs()
+  let code = 0
+  assert.equal(await mostAtOnce('fetch', 4, () => `https://www.instagram.com/p/c${++code}/`), 1)
+})
+
+test('AI work runs four at a time, or one when the language model is Ollama', async () => {
+  assert.equal(await mostAtOnce('label', 12), 4)
+  await stopJobs()
+  setAiCredentials({ baseUrl: 'http://localhost:11434/v1', apiKey: null, providerId: 'ollama-local' })
+  assert.equal(await mostAtOnce('label', 4), 1)
+})
+
+test('a job queued while the runner is idle starts at once', async () => {
+  startJobs(handlers({}), { sleep: () => new Promise(() => {}) })
+  await tick()
+  const id = queue('fetch')
+  await settled(id, 'fetch')
+  assert.ok(idle())
+})
+
+test('settled answers after a failure too', async () => {
+  startJobs(handlers({ slides: async () => Promise.reject(new Error('no')) }))
+  const id = queue('slides')
+  await settled(id, 'slides')
+  assert.equal(progress(u).failed, 1)
+})
+
+const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status })
+
+test('404 fails at once; 429 waits a minute; an open circuit uses up no try', async () => {
+  const at = 5_000
+  const outcome = async (error: Error) => {
+    _useMemoryDb()
+    u = ownerId()
+    const id = queue('label')
+    startJobs(handlers({ label: async () => Promise.reject(error) }), { now: () => at })
+    await settled(id, 'label')
+    await stopJobs()
+    const r = db().prepare('SELECT state, attempts, run_after FROM jobs').get()
+    return [r?.state, r?.attempts, r?.run_after]
+  }
+  assert.deepEqual(await outcome(httpError(404)), ['failed', 1, 0])
+  assert.deepEqual(await outcome(httpError(429)), ['waiting', 1, at + 60_000])
+  assert.deepEqual(await outcome(Object.assign(new Error('busy'), { transient: true })), ['waiting', 1, at + 60_000])
+  assert.deepEqual(await outcome(new FeatureDisabledError('llm', { code: 'circuit_open' })), [
+    'waiting',
+    0,
+    at + 60_000,
+  ])
+})
+
+test('a failure is told to the caller, who may queue what comes next', async () => {
+  const failed: string[] = []
+  const id = queue('fetch')
+  startJobs(handlers({ fetch: async () => Promise.reject(httpError(404)) }), { onFail: job => failed.push(job.itemId) })
+  await settled(id, 'fetch')
+  assert.deepEqual(failed, [id])
+})
+
+test('stopJobs waits for what is running and starts nothing more', async () => {
+  let finished = 0
+  const slow = async (job: Job) => {
+    await tick(20)
+    finished++
+    done(job)
+  }
+  for (let i = 0; i < 8; i++) queue('fetch')
+  startJobs(handlers({ fetch: slow }))
+  await tick(5)
+  await stopJobs()
+  assert.equal(finished, 4)
+  assert.deepEqual(progress(u), { waiting: 4, running: 0, failed: 0 })
+})
+
+test('a long job keeps its lease while it runs', async () => {
+  let clock = 1_000
+  const id = queue('fetch')
+  let release = () => {}
+  let kept: boolean | null = null
+  startJobs(
+    handlers({
+      fetch: async job => {
+        await new Promise<void>(r => {
+          release = r
+        })
+        kept = jobs.finish(job, () => {})
+      },
+    }),
+    { now: () => clock, sleep: () => tick(1) },
+  )
+  await until(() => progress(u).running === 1, 'claimed')
+  // Twenty minutes pass, a minute at a time, as the idle loops tick.
+  for (let i = 0; i < 20; i++) {
+    clock += 60_000
+    await tick(6)
+  }
+  release()
+  await settled(id, 'fetch')
+  assert.equal(kept, true)
+})
+
+test('a dead process’s jobs are picked up by the next one without waiting out their lease', async () => {
+  const id = queue('fetch')
+  assert.ok(jobs.claim('web', Date.now()))
+  startJobs(handlers({}))
+  await settled(id, 'fetch')
+  assert.ok(idle())
+})
