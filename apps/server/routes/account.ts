@@ -1,0 +1,69 @@
+// Signing in and out, and named keys. Signing in is answered with nobody signed
+// in (router.ts's `open` table); the rest need a session.
+import { bodies } from '@kothai/api/requests'
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { createKey, normalEmail, signIn, startSession, toKey } from '../accounts/index.ts'
+import type { Who } from '../accounts/index.ts'
+import { LEGACY_PASSWORD } from '../config.ts'
+import { endSession, keys } from '../core/db/accounts.ts'
+import { clearedCookie, createThrottle, isSecureRequest, sessionCookie } from '../lib/auth.ts'
+import { fail, json, readBodyAs } from '../lib/http.ts'
+
+// Bounds what an unauthenticated caller can make the server buffer.
+const SIGN_IN_LIMIT = 4096
+
+// Two locks, either of which refuses. Per address, as before accounts: one
+// guesser cannot try forever. Per account: a guesser on many addresses cannot
+// either. The cost of the second is that someone who knows your email can make
+// your own sign-in wait up to 15 minutes; a restart forgives everyone.
+const byAddress = createThrottle()
+const byAccount = createThrottle()
+
+// The socket address, deliberately NOT x-forwarded-for: without a
+// trusted-proxy list XFF is caller-supplied, so keying on it lets an attacker
+// rotate the header and skip the throttle entirely. The cost is that behind a
+// reverse proxy every client shares one bucket, which the per-account lock
+// above makes no worse.
+const clientKey = (req: IncomingMessage) => req.socket?.remoteAddress || 'unknown'
+
+export async function handleSignIn(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // A body that is not an email and a password is just a failed attempt.
+  const body = await readBodyAs(req, bodies.signIn, SIGN_IN_LIMIT).catch(() => ({ email: '', password: '' }))
+  const email = normalEmail(body.email)
+  const locked = [byAddress.check(clientKey(req)), byAccount.check(email)].find(k => !k.allowed)
+  if (locked) {
+    res.setHeader('Retry-After', String(locked.retryAfterSec))
+    return fail(res, 429, 'rate_limited', 'Too many attempts. Try again shortly.')
+  }
+  const userId = await signIn(email, body.password, LEGACY_PASSWORD)
+  if (!userId) {
+    byAddress.fail(clientKey(req))
+    byAccount.fail(email)
+    // One answer for an unknown email and a wrong password alike.
+    return fail(res, 401, 'bad_credentials', 'Wrong email or password.')
+  }
+  byAddress.succeed(clientKey(req))
+  byAccount.succeed(email)
+  res.setHeader('Set-Cookie', sessionCookie(startSession(userId), { secure: isSecureRequest(req) }))
+  json(res, 200, { ok: true })
+}
+
+export function handleSignOut(who: Who, req: IncomingMessage, res: ServerResponse): void {
+  if (who.kind === 'browser') endSession(who.userId, who.sessionId, 'browser')
+  res.setHeader('Set-Cookie', clearedCookie({ secure: isSecureRequest(req) }))
+  json(res, 200, { ok: true })
+}
+
+export function handleKeys(userId: string, res: ServerResponse): void {
+  json(res, 200, keys(userId).map(toKey))
+}
+
+export async function handleCreateKey(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { name, scope } = await readBodyAs(req, bodies.createKey)
+  json(res, 200, createKey(userId, name, scope))
+}
+
+export function handleRemoveKey(userId: string, res: ServerResponse, id: string): void {
+  if (endSession(userId, id, 'key')) json(res, 200, { ok: true })
+  else fail(res, 404, 'not_found', 'There is no such key.')
+}

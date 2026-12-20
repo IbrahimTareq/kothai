@@ -31,6 +31,8 @@ mock.module('../../../apps/server/routes/ask.ts', {
 })
 const { _useMemoryDb, db, ownerId } = await import('../../../apps/server/core/db/open.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
+// Signed in, as every request past the gate must be.
+const { fetchSignedIn: fetch } = await import('../../helpers/call.ts')
 const { listenOnLoopback } = await import('../../helpers/http.ts')
 const server = createServer()
 const BASE = `http://127.0.0.1:${await listenOnLoopback(server)}`

@@ -1,6 +1,6 @@
 // Kothai backend entry — opens the library, then starts the AI provider, the
 // background work and the HTTP server.
-import { PORT, PASSWORD, setAiCredentials } from './config.ts'
+import { DATA_DIR, LEGACY_PASSWORD, PORT, setAiCredentials } from './config.ts'
 import { readCredentials } from './data/credentials.ts'
 import { MoveError } from './core/db/move.ts'
 import { openOrMoveLibrary } from './core/open-library.ts'
@@ -17,6 +17,8 @@ try {
 }
 
 const { createServer } = await import('./router.ts')
+const { moveCaptureToken } = await import('./accounts/index.ts')
+const { isClaimed } = await import('./core/db/accounts.ts')
 const ai = await import('./ai/index.ts')
 const { startUsageLog } = await import('./ai/usage.ts')
 const { purgeDeleted } = await import('./core/db/changes.ts')
@@ -43,6 +45,9 @@ const tryTo = (what: string, fn: () => void) => {
 const purge = () => tryTo('clear out old deletions', purgeDeleted)
 
 purge()
+// Before the first request, so a Shortcut holding the old capture token never
+// meets a gate that does not know it yet.
+tryTo('keep the capture token as a key', () => moveCaptureToken(ownerId(), DATA_DIR))
 // Before the provider starts: it reads each role's endpoint from config at
 // init, so loading the credential later would boot every role with none.
 setAiCredentials(readCredentials())
@@ -76,14 +81,10 @@ server.listen(PORT, () => {
   // The port it got, not the one asked for: PORT=0 lets the system pick a free one.
   const at = server.address()
   console.log(`\n  📒 Kothai running at  http://localhost:${typeof at === 'object' && at ? at.port : PORT}\n`)
-  // Stated on every boot, both ways round: "no password" is the historical
-  // default and safe on a LAN, but it is exactly the thing you want to notice
-  // before pointing a public hostname at this.
-  if (PASSWORD) console.log('  Auth: password required (KOTHAI_PASSWORD is set)\n')
-  else
-    console.log(
-      '  Auth: none — anyone who can reach this port has full access. Set KOTHAI_PASSWORD to require a password.\n',
-    )
+  // Left set after an upgrade it does nothing, and someone reading the
+  // environment would think it still guards the install.
+  if (LEGACY_PASSWORD && isClaimed(ownerId()))
+    console.log('  KOTHAI_PASSWORD is no longer used: sign in with your email. You can remove it.\n')
   if (telegramActive) console.log('  Telegram capture: on\n')
 })
 

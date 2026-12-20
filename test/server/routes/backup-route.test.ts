@@ -36,6 +36,8 @@ const { db: live } = await import('../../../apps/server/core/db/open.ts')
 const { writeCredentials, readCredentials } = await import('../../../apps/server/data/credentials.ts')
 const { setAiCredentials } = await import('../../../apps/server/config.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
+// Signed in, as every request past the gate must be.
+const { fetchSignedIn: fetch } = await import('../../helpers/call.ts')
 
 const server = createServer()
 const BASE = `http://127.0.0.1:${await listenOnLoopback(server)}`

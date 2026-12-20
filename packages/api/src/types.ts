@@ -11,7 +11,7 @@ export interface ApiError {
 export interface Info {
   apiVersion: number
   minClientVersion: number
-  signIn: ('password' | 'none')[]
+  signIn: 'password'[]
   cloud: boolean
 }
 
@@ -251,12 +251,20 @@ export interface TelegramState {
   pairingCode: string | null
 }
 
-export interface CaptureTokenState {
-  exists: boolean
-  /** Whether KOTHAI_PASSWORD is set — without it nothing needs a token. */
-  gated: boolean
-  /** Present only in the response that created it; never sent again. */
-  token?: string
+// A named key, for a Shortcut, a script or the phone. `save` keys can only save
+// links; `full` keys can do anything a signed-in browser can.
+export type KeyScope = 'save' | 'full'
+export interface Key {
+  id: string
+  name: string
+  scope: KeyScope
+  createdAt: string
+  lastUsedAt: string | null // to the hour
+}
+// Only the answer that creates a key carries the key itself.
+export interface NewKey {
+  key: Key
+  token: string
 }
 
 // Background work left and failed, and what was saved

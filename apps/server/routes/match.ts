@@ -1,14 +1,22 @@
 // Finds the route for a request in router.ts's table. Paths are fixed words and
 // `:names`, nothing else, which is all this API uses.
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Who } from '../accounts/index.ts'
 
-export interface Call {
+// A request answered with nobody signed in: only the ways in.
+export interface OpenCall {
   req: IncomingMessage
   res: ServerResponse
   url: URL
   params: Record<string, string>
 }
+// Every other request, with who made it.
+export interface Call extends OpenCall {
+  who: Who
+  userId: string
+}
 export type Route = [method: string, path: string, run: (c: Call) => unknown]
+export type OpenRoute = [method: string, path: string, run: (c: OpenCall) => unknown]
 
 function paramsOf(pattern: string, path: string): Record<string, string> | null {
   const want = pattern.split('/')
@@ -26,15 +34,15 @@ function paramsOf(pattern: string, path: string): Record<string, string> | null 
 
 // 'method': the path is there, but not for this method. The fewest names wins,
 // so /items/duplicates is never the item called "duplicates".
-export function match(
-  routes: Route[],
+export function match<R extends Route | OpenRoute>(
+  routes: R[],
   method: string,
   path: string,
-): { run: Route[2]; params: Record<string, string> } | 'method' | null {
+): { run: R[2]; params: Record<string, string> } | 'method' | null {
   try {
-    const hits = routes.flatMap(([m, pattern, run]) => {
-      const params = paramsOf(pattern, path)
-      return params ? [{ m, run, params }] : []
+    const hits = routes.flatMap(r => {
+      const params = paramsOf(r[1], path)
+      return params ? [{ m: r[0], run: r[2] as R[2], params }] : []
     })
     const [best] = hits
       .filter(h => h.m === method)

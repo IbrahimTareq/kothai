@@ -18,7 +18,8 @@ const endpoint = z.object({
 const upload = z.object({ name: z.string().optional(), data: z.string().optional() })
 
 export const bodies = {
-  signIn: z.object({ password: z.string() }),
+  signIn: z.object({ email: z.string().max(320), password: z.string().max(1024) }),
+  createKey: z.object({ name: z.string().trim().min(1).max(100), scope: z.enum(['save', 'full']) }),
   saveItem: z.object({ url: z.string(), note: z.string().nullish() }),
   updateItem: z.object({ tags: z.array(z.string()), note: z.string() }).partial(),
   createSpace: z.object({ name: z.string(), tags: z.array(z.string()).optional(), parentId: z.string().optional() }),

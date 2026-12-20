@@ -37,6 +37,8 @@ const settings = await import('../../../apps/server/core/db/settings.ts')
 const { indexed } = await import('../../helpers/library.ts')
 const { passagesFor } = await import('../../../apps/server/understand/passages.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
+// Signed in, as every request past the gate must be.
+const { fetchSignedIn: fetch } = await import('../../helpers/call.ts')
 
 mkdirSync(UPLOADS)
 openLibrary(path.join(DATA_DIR, 'library.db'))

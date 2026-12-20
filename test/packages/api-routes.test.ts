@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { createClient } from '@kothai/api'
 import { match } from '../../apps/server/routes/match.ts'
-import { routes } from '../../apps/server/router.ts'
+import { open, routes } from '../../apps/server/router.ts'
 
 const sent: { method: string; path: string; type: string | null }[] = []
 const fetch = (async (url: string, init?: RequestInit) => {
@@ -51,9 +51,11 @@ const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> 
   telegram: () => api.telegram(),
   connectTelegram: () => api.connectTelegram('t'),
   disconnectTelegram: () => api.disconnectTelegram(),
-  captureToken: () => api.captureToken(),
-  createCaptureToken: () => api.createCaptureToken(),
-  revokeCaptureToken: () => api.revokeCaptureToken(),
+  signIn: () => api.signIn({ email: 'a@b.c', password: 'p' }),
+  signOut: () => api.signOut(),
+  keys: () => api.keys(),
+  createKey: () => api.createKey({ name: 'k', scope: 'save' }),
+  removeKey: () => api.removeKey('k'),
   usage: () => api.usage(),
   jobs: () => api.jobs(),
   retryJobs: () => api.retryJobs(),
@@ -80,10 +82,8 @@ test('every method of the client reaches a route of its own', async () => {
   assert.deepEqual(unused, ['GET /api/v1/files/:id'])
 })
 
-const found = (method: string, path: string) => {
-  const m = match(routes, method, path)
-  return m !== null && m !== 'method'
-}
+const found = (method: string, path: string) =>
+  [match(routes, method, path), match(open, method, path)].some(m => m !== null && m !== 'method')
 
 const linked = () =>
   [api.links.export, api.links.backupNow, api.links.backup('a b.tar.gz')].map(link => {
@@ -92,7 +92,7 @@ const linked = () =>
     return m.run
   })
 
-// The server refuses a change without it: see the content types in routes/auth.ts.
+// The server refuses a change without it: see the content types in router.ts.
 test('every change names a content type a browser must ask about first', () => {
   const bare = sent.filter(
     s => s.method !== 'GET' && !['application/json', 'application/octet-stream'].includes(s.type ?? ''),

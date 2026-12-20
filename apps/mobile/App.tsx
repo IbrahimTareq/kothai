@@ -68,7 +68,7 @@ export default function App() {
     try {
       const [baseUrl, token] = await Promise.all([SecureStore.getItemAsync(URL_KEY), SecureStore.getItemAsync(TOKEN_KEY)])
       if (!baseUrl) {
-        setShareMessage('Set the server URL and capture token first, then Retry.')
+        setShareMessage('Set the server URL and key first, then Retry.')
         setCanRetry(true)
         return
       }
@@ -112,8 +112,8 @@ export default function App() {
     }
   }
 
-  // No token: Ask needs a session, which a capture token cannot give, so this
-  // runs against a scratch server with no password (plan ruling E3).
+  // No key: Ask needs a full key, which this prototype does not hold, so this
+  // runs against a scratch SSE server (plan ruling E3).
   async function ask() {
     askRun.current?.abort()
     const run = new AbortController()
@@ -158,7 +158,7 @@ export default function App() {
         autoCorrect={false}
         keyboardType="url"
       />
-      <Text>Capture token</Text>
+      <Text>Key (a save-only one is enough to share links)</Text>
       <TextInput
         style={styles.input}
         value={token}

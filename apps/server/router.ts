@@ -1,8 +1,13 @@
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import http from 'node:http'
+import path from 'node:path'
 import { BadBody, fail, json, serveStatic } from './lib/http.ts'
-import { PASSWORD } from './config.ts'
-import { authGate } from './routes/auth.ts'
+import { LEGACY_PASSWORD } from './config.ts'
+import { whoIs } from './accounts/index.ts'
+import { signInPage } from './accounts/pages.ts'
+import { isClaimed } from './core/db/accounts.ts'
+import { ownerId } from './core/db/open.ts'
+import { handleCreateKey, handleKeys, handleRemoveKey, handleSignIn, handleSignOut } from './routes/account.ts'
 import {
   handleDeleteItem,
   handleItem,
@@ -23,7 +28,6 @@ import { handleListBackups, handleSetBackups, handleDownloadBackup } from './rou
 import { handleWipe } from './routes/wipe.ts'
 import { handleAsk } from './routes/ask.ts'
 import { withTrigger } from './ai/usage.ts'
-import { handleGetCaptureToken, handleCreateCaptureToken, handleClearCaptureToken } from './routes/capture-token.ts'
 import { handleChats, handleChat, handleRenameChat, handleDeleteChat } from './routes/chats.ts'
 import {
   handleAddToSpace,
@@ -43,12 +47,21 @@ import {
 } from './routes/settings.ts'
 import { handleJobs, handlePrioritize, handleReadSaved, handleRelabelAll, handleRetryFailed } from './routes/jobs.ts'
 import { match } from './routes/match.ts'
-import type { Route } from './routes/match.ts'
+import type { OpenRoute, Route } from './routes/match.ts'
 import { handleSetupTest } from './routes/ai-test.ts'
 import { handleGetTelegram, handleSaveTelegram, handleClearTelegram } from './routes/telegram.ts'
 
-// Every route but the two that answer before the password gate (below).
+// The ways in, answered with nobody signed in. Kept short on purpose:
+// test/server/router-gate.test.ts fixes what is here, so nothing joins it by accident.
+export const open: OpenRoute[] = [['POST', '/api/v1/sessions', c => handleSignIn(c.req, c.res)]]
+
+// Every other route, behind the gate (below).
 export const routes: Route[] = [
+  ['DELETE', '/api/v1/sessions/current', c => handleSignOut(c.who, c.req, c.res)],
+  ['GET', '/api/v1/keys', c => handleKeys(c.userId, c.res)],
+  ['POST', '/api/v1/keys', c => handleCreateKey(c.userId, c.req, c.res)],
+  ['DELETE', '/api/v1/keys/:id', c => handleRemoveKey(c.userId, c.res, c.params.id)],
+
   ['GET', '/api/v1/items', c => handleItems(c.res, c.url)],
   ['POST', '/api/v1/items', c => handleSaveItem(c.req, c.res)],
   ['GET', '/api/v1/items/duplicates', c => handleDuplicates(c.res)],
@@ -85,9 +98,6 @@ export const routes: Route[] = [
   ['PUT', '/api/v1/settings/telegram', c => handleSaveTelegram(c.req, c.res)],
   ['DELETE', '/api/v1/settings/telegram', c => handleClearTelegram(c.res)],
   ['POST', '/api/v1/setup', c => handleSetup(c.req, c.res)],
-  ['GET', '/api/v1/capture-token', c => handleGetCaptureToken(c.res)],
-  ['POST', '/api/v1/capture-token', c => handleCreateCaptureToken(c.res)],
-  ['DELETE', '/api/v1/capture-token', c => handleClearCaptureToken(c.res)],
   ['GET', '/api/v1/usage', c => handleUsage(c.res, c.url)],
 
   ['GET', '/api/v1/jobs', c => handleJobs(c.res)],
@@ -110,6 +120,29 @@ export const routes: Route[] = [
   ['POST', '/api/v1/wipe', c => handleWipe(c.req, c.res)],
 ]
 
+const MUTATIONS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
+const PREFLIGHTED = ['application/json', 'application/octet-stream']
+const isPreflighted = (req: IncomingMessage) => {
+  const type = (req.headers['content-type'] || '').toLowerCase()
+  return PREFLIGHTED.some(t => type.startsWith(t))
+}
+// The sign-in page's only dependency. Font files carry no data, and the
+// alternative is a gate that renders in a fallback face on a design-led app.
+const PUBLIC_ASSET = /^\/vendor\/fonts\//
+// A path the SPA would route client-side (no file extension), as opposed to an
+// asset request. Serving sign-in HTML in answer to a request for a .js bundle
+// surfaces as a syntax error in the console instead of a sign-in form.
+const isNavigation = (p: string) => !p.startsWith('/api/') && !path.extname(p)
+
+// Nobody is signed in: the font passes, a page gets the way in, anything else a 401.
+async function refuse(req: IncomingMessage, res: ServerResponse, p: string): Promise<void> {
+  if (req.method === 'GET' && PUBLIC_ASSET.test(p)) return serveStatic(req, res, p)
+  if (req.method !== 'GET' || !isNavigation(p)) return fail(res, 401, 'auth_required', 'Sign in to continue.')
+  const claimed = isClaimed(ownerId())
+  res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
+  res.end(signInPage(claimed ? 'sign-in' : LEGACY_PASSWORD ? 'upgrade' : 'unclaimed'))
+}
+
 async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<unknown> {
   // A base of our own, not the Host header. Both are whatever was sent: `GET //`
   // or a Host with a space made this throw, outside the try below and in front of
@@ -119,25 +152,45 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
   const p = url.pathname
   const method = req.method ?? ''
   try {
-    // Liveness, and the ONLY thing in front of the password gate. The container
+    // Liveness, in front of the sign-in gate. The container
     // healthcheck carries no credentials, so a 401 here would have every
     // orchestrator mark the container unhealthy and restart-loop it forever.
     // Deliberately says nothing about the install; /api/v1/status, which reports
     // model config and note counts, stays behind the gate.
     if (method === 'GET' && p === '/api/health') return json(res, 200, { ok: true })
-    // The second thing in front of the gate. A mobile app must learn the sign-in
-    // method (password or none) before it can sign in, so a 401 here would leave
+    // Also in front of the gate. A mobile app must learn the sign-in method
+    // before it can sign in, so a 401 here would leave
     // it unable to ask how to authenticate at all. Safe to expose because it only
     // carries API-version and sign-in facts — never counts, nor the server build or anything about the
     // library; /api/v1/items and the rest stay behind the gate.
     if (method === 'GET' && p === '/api/v1/info') return handleInfo(res)
+    // CSRF, before anything else so it covers signing in too. SameSite=Lax on
+    // the cookie blocks the cross-SITE case, but "site" ignores the port — a
+    // page on http://localhost:3000 is same-site with a Kothai on :5173 and its
+    // cookie would ride along. Neither type is CORS-safelisted, so requiring one
+    // forces a preflight, which nothing here answers, and an HTML form cannot
+    // send either. octet-stream is a restore's backup archive.
+    if (MUTATIONS.has(method) && !isPreflighted(req))
+      return fail(res, 415, 'content_type_required', 'Requests that change data must be sent as application/json.')
+    const opening = match(open, method, p)
+    if (opening && opening !== 'method') return await opening.run({ req, res, url, params: opening.params })
+
     // Guards every route in the table AND the built app below them, which
-    // is why it lives here rather than being repeated per handler. No-op when
-    // KOTHAI_PASSWORD is unset.
-    if (PASSWORD && (await authGate(req, res, p, { password: PASSWORD }))) return
+    // is why it lives here rather than being repeated per handler.
+    const who = whoIs(req)
+    if (!who) return refuse(req, res, p)
+    if (who.renew) res.setHeader('Set-Cookie', who.renew)
+    // A save-only key opens this one route and no other. A key pasted into a
+    // Shortcut or a script can leak, and a leak should cost junk links in the
+    // library, not the library itself — so it cannot read, export, wipe, or
+    // reach /api/v1/keys to mint a full one. One fixed route, not an allowlist:
+    // a list is what goes stale when a route is added.
+    if (who.scope === 'save' && !(method === 'POST' && p === '/api/v1/items'))
+      return fail(res, 401, 'auth_required', 'This key only saves links, with POST /api/v1/items.')
 
     const route = match(routes, method, p)
-    if (route && route !== 'method') return await route.run({ req, res, url, params: route.params })
+    if (route && route !== 'method')
+      return await route.run({ req, res, url, params: route.params, who, userId: who.userId })
     // Below the routes and the gate: a path under /api that no route claims must
     // not fall through to the SPA (GET answered 200 HTML, POST a code-less 405),
     // or a newer app calling a route this server predates, or a script still

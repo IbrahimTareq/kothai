@@ -1,20 +1,18 @@
-// Unit tests for apps/server/lib/auth.ts — the primitives behind the optional
-// password gate. Everything here is pure or injectable: the token functions
-// take the password and the clock, so a test never depends on process.env or
-// on real time passing.
+// Unit tests for apps/server/lib/auth.ts — the primitives behind sign-in:
+// password hashes, tokens, cookies and the throttle.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   parseCookies,
-  issueSession,
-  verifySession,
-  passwordMatches,
+  hashPassword,
+  checkPassword,
   sessionCookie,
   clearedCookie,
   isSecureRequest,
   createThrottle,
-  bearerMatches,
+  bearerToken,
   hashToken,
+  newToken,
 } from '../../../apps/server/lib/auth.ts'
 
 const PW = 'correct horse battery staple'
@@ -37,85 +35,52 @@ test('parseCookies: no header, empty header and junk all yield an empty object r
   assert.deepEqual(parseCookies('novalue'), {})
 })
 
-// ---- session tokens -----------------------------------------------------
+// ---- passwords ----------------------------------------------------------
 
-test('issueSession/verifySession: a freshly issued token verifies', () => {
-  const token = issueSession(PW, { now: T0 })
-  assert.equal(verifySession(token, PW, { now: T0 + 1000 }), true)
+test('a password hash checks its own password and not a near miss', async () => {
+  const stored = await hashPassword(PW)
+  assert.match(stored, /^scrypt\$15\$8\$1\$/)
+  assert.equal(await checkPassword(PW, stored), true)
+  assert.equal(await checkPassword(`${PW}!`, stored), false)
+  assert.equal(await checkPassword('', stored), false)
 })
 
-test('verifySession: a token whose expiry has passed is rejected', () => {
-  const token = issueSession(PW, { now: T0, ttlMs: 60_000 })
-  assert.equal(verifySession(token, PW, { now: T0 + 59_000 }), true)
-  assert.equal(verifySession(token, PW, { now: T0 + 61_000 }), false)
+test('two hashes of one password differ: each has its own salt', async () => {
+  assert.notEqual(await hashPassword(PW), await hashPassword(PW))
 })
 
-test('verifySession: the expiry is signed, so extending it by hand invalidates the token', () => {
-  // The expiry travels in the clear where the client can see it — the whole
-  // job of the signature is that editing it is useless.
-  const token = issueSession(PW, { now: T0, ttlMs: 60_000 })
-  const [, sig] = token.split('.')
-  const forged = `${T0 + 10 * 365 * 24 * 3600 * 1000}.${sig}`
-  assert.equal(verifySession(forged, PW, { now: T0 + 61_000 }), false)
+// The parameters travel with the hash, so raising them later does not lock
+// out everyone whose password was hashed before.
+test('a hash made with other parameters still checks', async () => {
+  const { scryptSync, randomBytes } = await import('node:crypto')
+  const salt = randomBytes(16)
+  const hash = scryptSync(PW, salt, 32, { N: 2 ** 10, r: 8, p: 1 })
+  const stored = `scrypt$10$8$1$${salt.toString('base64url')}$${hash.toString('base64url')}`
+  assert.equal(await checkPassword(PW, stored), true)
+  assert.equal(await checkPassword('nope', stored), false)
 })
 
-test('verifySession: a tampered signature is rejected', () => {
-  const token = issueSession(PW, { now: T0 })
-  const [exp, sig] = token.split('.')
-  const flipped = sig[0] === 'A' ? `B${sig.slice(1)}` : `A${sig.slice(1)}`
-  assert.equal(verifySession(`${exp}.${flipped}`, PW, { now: T0 }), false)
+// An unclaimed account has no hash at all; a damaged one must not throw out of
+// sign-in, nor ask scrypt for a memory-exhausting N.
+test('a missing or malformed stored hash checks nothing, without throwing', async () => {
+  for (const stored of ['', 'scrypt$15$8$1$', 'plain', 'scrypt$40$8$1$c2FsdA$aGFzaA', 'scrypt$x$8$1$a$b'])
+    assert.equal(await checkPassword(PW, stored), false, stored)
 })
 
-test('verifySession: a token issued under a different password is rejected — changing the password logs every session out', () => {
-  // This is why the signing key is derived from the password rather than from
-  // a separate random secret: revocation comes free.
-  const token = issueSession(PW, { now: T0 })
-  assert.equal(verifySession(token, 'a different password', { now: T0 }), false)
+// ---- tokens -------------------------------------------------------------
+
+test('a new token is 256 random bits, and only its hash is kept', () => {
+  const t = newToken()
+  assert.match(t, /^[A-Za-z0-9_-]{43}$/)
+  assert.notEqual(newToken(), t)
+  assert.match(hashToken(t), /^[0-9a-f]{64}$/)
 })
 
-test('verifySession: malformed input is rejected without throwing', () => {
-  for (const junk of ['', 'nodot', 'a.b.c', '.', 'abc.', undefined, null, 'NaN.xxxx']) {
-    assert.equal(verifySession(junk, PW, { now: T0 }), false)
-  }
-})
-
-// ---- the password itself ------------------------------------------------
-
-test('passwordMatches: accepts the password and rejects a near miss', () => {
-  assert.equal(passwordMatches(PW, PW), true)
-  assert.equal(passwordMatches(`${PW}x`, PW), false)
-  assert.equal(passwordMatches('', PW), false)
-})
-
-test('passwordMatches: a length mismatch is compared, not thrown on (timingSafeEqual needs equal lengths)', () => {
-  // Hashing both sides first is what makes the comparison safe here; a naive
-  // timingSafeEqual on the raw strings throws on differing lengths, which
-  // would leak the length through the error path.
-  assert.doesNotThrow(() => passwordMatches('x', PW))
-  assert.equal(passwordMatches('x', PW), false)
-})
-
-// ---- the capture token --------------------------------------------------
-
-test('bearerMatches: accepts the token its hash was made from and rejects a near miss', () => {
-  const hash = hashToken('abc123')
-  assert.equal(bearerMatches('Bearer abc123', hash), true)
-  assert.equal(bearerMatches('bearer abc123', hash), true)
-  assert.equal(bearerMatches('Bearer abc124', hash), false)
-  assert.equal(bearerMatches('Bearer ', hash), false)
-})
-
-test('bearerMatches: only a Bearer header carries the token', () => {
-  const hash = hashToken('abc123')
-  assert.equal(bearerMatches('abc123', hash), false)
-  assert.equal(bearerMatches('Basic abc123', hash), false)
-  for (const junk of [undefined, null, 42, {}]) assert.equal(bearerMatches(junk, hash), false)
-})
-
-test('bearerMatches: no stored token, or a corrupt one, matches nothing', () => {
-  assert.equal(bearerMatches('Bearer abc123', null), false)
-  assert.doesNotThrow(() => bearerMatches('Bearer abc123', 'not-a-hash'))
-  assert.equal(bearerMatches('Bearer abc123', 'not-a-hash'), false)
+test('bearerToken: only a Bearer header carries a token', () => {
+  assert.equal(bearerToken('Bearer abc123'), 'abc123')
+  assert.equal(bearerToken('bearer abc123'), 'abc123')
+  for (const junk of ['Bearer ', 'abc123', 'Basic abc123', undefined, null, 42, {}])
+    assert.equal(bearerToken(junk), null, String(junk))
 })
 
 // ---- Set-Cookie ---------------------------------------------------------

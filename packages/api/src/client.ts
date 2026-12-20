@@ -5,7 +5,6 @@ import type {
   Answer,
   ApiError,
   Backups,
-  CaptureTokenState,
   Changes,
   Chat,
   ChatsPage,
@@ -16,7 +15,9 @@ import type {
   ItemDetail,
   ItemsPage,
   ItemsQuery,
+  Key,
   Jobs,
+  NewKey,
   RestoreResult,
   Settings,
   Space,
@@ -172,10 +173,13 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     connectTelegram: (botToken: string) =>
       call<TelegramState>('PUT', '/settings/telegram', { body: { botToken } satisfies Body<'telegram'> }),
     disconnectTelegram: () => del<TelegramState>('/settings/telegram'),
-    // Only the answer to create carries the token itself.
-    captureToken: () => get<CaptureTokenState>('/capture-token'),
-    createCaptureToken: () => post<CaptureTokenState>('/capture-token'),
-    revokeCaptureToken: () => del<CaptureTokenState>('/capture-token'),
+    // A browser keeps the session as a cookie; a script should use a key instead.
+    signIn: (req: Body<'signIn'>) => post<{ ok: true }>('/sessions', req),
+    signOut: () => del<{ ok: true }>('/sessions/current'),
+    keys: () => get<Key[]>('/keys'),
+    // Only this answer carries the key itself.
+    createKey: (req: Body<'createKey'>) => post<NewKey>('/keys', req),
+    removeKey: (id: string) => del<{ ok: true }>(`/keys/${at(id)}`),
     usage: () => get<Usage>('/usage'),
 
     jobs: () => get<Jobs>('/jobs'),

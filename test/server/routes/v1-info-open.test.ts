@@ -1,6 +1,5 @@
-// The other sign-in state: no KOTHAI_PASSWORD means signIn ['none']. Its own
-// file because config.ts freezes the password at import time.
-delete process.env.KOTHAI_PASSWORD
+// A server whose library is not open: a fault no route expects, answered in the
+// same shape as every other refusal.
 const { createServer } = await import('../../../apps/server/router.ts')
 
 import test, { after } from 'node:test'
@@ -11,28 +10,14 @@ const server = createServer()
 const BASE = `http://127.0.0.1:${await listenOnLoopback(server)}`
 after(() => server.close())
 
-test('an unknown /api/v1 path is 404 not_found JSON on any method, never the SPA', async () => {
-  const get = await fetch(`${BASE}/api/v1/nope`)
-  assert.equal(get.status, 404)
-  assert.match(get.headers.get('content-type') ?? '', /json/)
-  assert.equal(((await get.json()) as { code: string }).code, 'not_found')
-  const post = await fetch(`${BASE}/api/v1/nope`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: '{}',
-  })
-  assert.equal(post.status, 404)
-  assert.equal(((await post.json()) as { code: string }).code, 'not_found')
-})
-
 test('the router catch-all 500 carries code internal', async () => {
-  // This file opens no library, which is a fault no route expects.
-  const res = await fetch(`${BASE}/api/v1/spaces`)
+  // A cookie, so the gate has to look in the library to answer.
+  const res = await fetch(`${BASE}/api/v1/spaces`, { headers: { cookie: 'stash_session=x' } })
   assert.equal(res.status, 500)
   assert.equal(((await res.json()) as { code: string }).code, 'internal')
 })
 
-test('info reports signIn none when no password is set', async () => {
+test('info answers even so: it reads nothing from the library', async () => {
   const body = (await (await fetch(`${BASE}/api/v1/info`)).json()) as { signIn: string[] }
-  assert.deepEqual(body.signIn, ['none'])
+  assert.deepEqual(body.signIn, ['password'])
 })

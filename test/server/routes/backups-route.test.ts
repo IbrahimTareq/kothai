@@ -17,6 +17,8 @@ const BACKUPS = path.join(DATA_DIR, 'backups')
 const settings = await import('../../../apps/server/core/db/settings.ts')
 const lib = await import('../../helpers/library.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
+// Signed in, as every request past the gate must be.
+const { fetchSignedIn: fetch } = await import('../../helpers/call.ts')
 lib.fresh()
 
 const server = createServer()

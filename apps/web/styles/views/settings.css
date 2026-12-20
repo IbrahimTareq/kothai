@@ -433,4 +433,4 @@
 .telegram-live::before{content:"";width:.5em;height:.5em;border-radius:var(--radius-circle);flex-shrink:0}
 .telegram-waiting > span::before{background:var(--ink-mute);animation:slides-dot 1.4s ease-in-out infinite}
 .telegram-live::before{background:var(--ok)}
-.capture-token-actions{display:flex;gap:var(--space-8)}
+.keys-new{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8)}

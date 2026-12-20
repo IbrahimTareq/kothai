@@ -20,7 +20,8 @@ interface Config {
   UPLOAD_DIR: string
   SETUP_PROVIDER: string | null
   ALLOW_PRIVATE_FETCH: boolean
-  PASSWORD: string | null
+  LEGACY_PASSWORD: string | null
+  RESET_PASSWORD: boolean
 }
 
 // Exported pure so tests can exercise precedence without touching process.env.
@@ -51,12 +52,14 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env, root: string
     // are deliberately narrow — a typo must fail closed, since anything that
     // silently disables an SSRF guard is worse than no guard at all.
     ALLOW_PRIVATE_FETCH: ['1', 'true'].includes((env.KOTHAI_ALLOW_PRIVATE_FETCH || '').toLowerCase()),
-    // Optional single password gating the whole app (apps/server/lib/auth.ts).
-    // Unset means no auth at all, which is the historical behavior and stays
-    // the default: every LAN and Tailscale install must be unaffected by an
-    // upgrade. Env-only, like the remote credentials above — it is never
-    // written to SQLite, so it cannot leak through a backup or an export.
-    PASSWORD: env.KOTHAI_PASSWORD || null,
+    // Retired: before accounts, one shared password gated the whole app. It is
+    // read only to claim an unclaimed account (apps/server/accounts/), so an
+    // install that set it signs in with an email and the password it already
+    // uses, without hunting for anything. Ignored once the account exists.
+    LEGACY_PASSWORD: env.KOTHAI_PASSWORD || null,
+    // Prints a one-time link to set a new password at every start, for hosts
+    // with no shell to run `cli.ts reset-password` in (Railway).
+    RESET_PASSWORD: ['1', 'true'].includes((env.KOTHAI_RESET_PASSWORD || '').toLowerCase()),
   }
 }
 
@@ -67,7 +70,8 @@ export const DATA_DIR: string = config.DATA_DIR
 export const UPLOAD_DIR: string = config.UPLOAD_DIR
 export const SETUP_PROVIDER: string | null = config.SETUP_PROVIDER
 export const ALLOW_PRIVATE_FETCH: boolean = config.ALLOW_PRIVATE_FETCH
-export const PASSWORD: string | null = config.PASSWORD
+export const LEGACY_PASSWORD: string | null = config.LEGACY_PASSWORD
+export const RESET_PASSWORD: boolean = config.RESET_PASSWORD
 
 // ---- inference endpoint ---------------------------------------------------
 // Resolved on demand rather than frozen at import, because the app can now be

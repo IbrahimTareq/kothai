@@ -1,0 +1,70 @@
+// Keys in Settings, mounted for real against a stand-in server: a new key's
+// token is shown once, and is gone when that key is removed.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { parseHTML } from 'linkedom'
+
+// The app's imports leave the extension to Vite.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context)
+    } catch (e) {
+      if (!specifier.startsWith('.')) throw e
+      return next(`${specifier}.ts`, context)
+    }
+  },
+})
+
+const { document } = parseHTML('<div id="root"></div>')
+Object.assign(globalThis, { window: globalThis, document, IS_REACT_ACT_ENVIRONMENT: true })
+const { act, createElement } = await import('react')
+const { createRoot } = await import('react-dom/client')
+const { useKeys } = await import('../../apps/web/data/useKeys.ts')
+
+const stored = [{ id: 'k1', name: 'Capture token', scope: 'save', createdAt: 'a', lastUsedAt: null }]
+const asked: string[] = []
+globalThis.fetch = (async (input: string, init?: RequestInit) => {
+  const url = new URL(input, 'http://h')
+  const method = init?.method ?? 'GET'
+  asked.push(`${method} ${url.pathname}`)
+  const answer = (body: unknown) => new Response(JSON.stringify(body))
+  if (method === 'GET') return answer(stored)
+  if (method === 'POST') {
+    const { name, scope } = JSON.parse(String(init?.body))
+    return answer({ key: { id: 'k2', name, scope, createdAt: 'b', lastUsedAt: null }, token: 'secret-token' })
+  }
+  return answer({ ok: true })
+}) as typeof globalThis.fetch
+
+test('a new key is listed and its token shown; removing it forgets the token', async () => {
+  let keys: ReturnType<typeof useKeys> | undefined
+  const Probe = () => {
+    keys = useKeys()
+    return null
+  }
+  const root = createRoot(document.getElementById('root') as unknown as Element)
+  await act(async () => root.render(createElement(Probe)))
+  assert.deepEqual(
+    keys?.keys?.map(k => k.name),
+    ['Capture token'],
+  )
+  await act(async () => keys?.create('Phone', 'full'))
+  assert.deepEqual(
+    keys?.keys?.map(k => [k.name, k.scope]),
+    [
+      ['Capture token', 'save'],
+      ['Phone', 'full'],
+    ],
+  )
+  assert.deepEqual(keys?.shown, { id: 'k2', token: 'secret-token' })
+  await act(async () => keys?.remove('k2'))
+  assert.equal(keys?.shown, null)
+  assert.deepEqual(
+    keys?.keys?.map(k => k.id),
+    ['k1'],
+  )
+  assert.deepEqual(asked, ['GET /api/v1/keys', 'POST /api/v1/keys', 'DELETE /api/v1/keys/k2'])
+  await act(async () => root.unmount())
+})

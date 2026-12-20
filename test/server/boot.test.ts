@@ -42,6 +42,19 @@ const serve = (dir: string) => run(['apps/server/index.ts'], { KOTHAI_DATA_DIR: 
 
 const AT = '2026-02-02T00:00:00.000Z'
 
+// A key made in the server's own library, from this process: SQLite lets two
+// connections share the file.
+async function keyFor(dir: string): Promise<{ authorization: string }> {
+  const { openLibrary, ownerId, db } = await import('../../apps/server/core/db/open.ts')
+  const { createKey } = await import('../../apps/server/accounts/index.ts')
+  openLibrary(path.join(dir, 'library.db'))
+  try {
+    return { authorization: `Bearer ${createKey(ownerId(), 'test', 'full').token}` }
+  } finally {
+    db().close()
+  }
+}
+
 test('a library from 1.4 is moved at the first start, served, and not moved again at the next', async () => {
   const dir = folder()
   const { file } = writeOldLibrary(dir, {
@@ -61,7 +74,8 @@ test('a library from 1.4 is moved at the first start, served, and not moved agai
     try {
       await server.says('running at')
       const base = `http://127.0.0.1:${/localhost:(\d+)/.exec(server.text())?.[1]}`
-      const get = async (p: string) => record(await (await fetch(base + p)).json())
+      const headers = await keyFor(dir)
+      const get = async (p: string) => record(await (await fetch(base + p, { headers })).json())
       assert.equal(server.text().includes('moved 2 items, 0 spaces and 1 chats'), start === 'first')
       assert.deepEqual(
         records((await get('/api/v1/items')).items).map(n => n.title),
@@ -98,7 +112,8 @@ test('a database that refuses writes does not stop the server from starting', as
     await server.says('running at')
     await server.says('could not pick up what was running')
     const base = `http://127.0.0.1:${/localhost:(\d+)/.exec(server.text())?.[1]}`
-    const { items } = record(await (await fetch(`${base}/api/v1/items`)).json())
+    const headers = await keyFor(dir)
+    const { items } = record(await (await fetch(`${base}/api/v1/items`, { headers })).json())
     assert.equal(records(items)[0].title, 'Still here')
   } finally {
     server.child.kill()

@@ -1,83 +1,61 @@
-// Primitives for the optional password gate. Kothai is single-user, so this is
-// deliberately one shared password rather than an account system — the goal is
-// to make a public URL safe to expose, not to model identity.
-//
-// Everything here is pure or takes its clock and secret as arguments, so the
-// router can hold the policy and the tests never touch process.env or real time.
-import { createHash, createHmac, hkdfSync, timingSafeEqual } from 'node:crypto'
+// Primitives for signing in: password hashes, tokens, cookies and the throttle.
+// The policy (who is asking, what they may do) lives in accounts/; everything
+// here is pure or takes its clock as an argument.
+import { createHash, randomBytes, scrypt, timingSafeEqual } from 'node:crypto'
+import { promisify } from 'node:util'
 
 export const COOKIE_NAME = 'stash_session'
-const DEFAULT_TTL_MS = 30 * 24 * 60 * 60 * 1000 // 30 days
-const HKDF_SALT = 'kothai-session-v1'
+const DEFAULT_TTL_MS = 365 * 24 * 60 * 60 * 1000 // a year, as a browser session
 
-// ---- session tokens -----------------------------------------------------
+// ---- passwords ----------------------------------------------------------
 
-// The signing key is DERIVED FROM THE PASSWORD rather than being a separate
-// random secret kept on disk. Two things fall out of that for free: there is no
-// extra secret to generate, persist or lose (so a container restart does not
-// log you out, which a server-side session table would), and changing the
-// password invalidates every outstanding session without any revocation list.
-function signingKey(password: string): Buffer {
-  return Buffer.from(hkdfSync('sha256', password, HKDF_SALT, 'session-signing', 32))
+const scryptAsync = promisify(scrypt) as (pw: string, salt: Buffer, len: number, o: object) => Promise<Buffer>
+const KEY_LEN = 32
+// 2^15 is about 50 ms here: slow for a guesser, not for a person. The
+// parameters are stored with each hash, so raising them later still checks
+// every password hashed before.
+const COST = { log2N: 15, r: 8, p: 1 }
+// scrypt needs 128·N·r bytes; Node's default ceiling of 32 MiB is exactly
+// what 2^15 needs, and it refuses at the ceiling.
+const MAX_MEM = 64 * 1024 * 1024
+
+const run = (pw: string, salt: Buffer, log2N: number, r: number, p: number) =>
+  scryptAsync(pw, salt, KEY_LEN, { N: 2 ** log2N, r, p, maxmem: MAX_MEM })
+
+export async function hashPassword(password: string): Promise<string> {
+  const salt = randomBytes(16)
+  const hash = await run(password, salt, COST.log2N, COST.r, COST.p)
+  return ['scrypt', COST.log2N, COST.r, COST.p, salt.toString('base64url'), hash.toString('base64url')].join('$')
 }
 
-function sign(exp: number | string, password: string): string {
-  return createHmac('sha256', signingKey(password)).update(String(exp)).digest('base64url')
+// False for anything malformed rather than throwing: an unclaimed account has
+// no hash, and a damaged one must not turn a sign-in into a 500. The cost is
+// capped so a tampered row cannot ask for gigabytes.
+export async function checkPassword(password: string, stored: string): Promise<boolean> {
+  const m = /^scrypt\$(\d{1,2})\$(\d{1,2})\$(\d{1,2})\$([\w-]+)\$([\w-]+)$/.exec(stored)
+  if (!m) return false
+  const [log2N, r, p] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  if (log2N > 20 || r < 1 || r > 16 || p < 1 || p > 4) return false
+  const expected = Buffer.from(m[5], 'base64url')
+  if (expected.length !== KEY_LEN) return false
+  const actual = await run(password, Buffer.from(m[4], 'base64url'), log2N, r, p)
+  return timingSafeEqual(actual, expected)
 }
 
-// Token is `<expiry>.<signature>`. The expiry travels in the clear — the
-// client can read it, and the signature is what stops it being edited.
-export function issueSession(
-  password: string,
-  { now = Date.now(), ttlMs = DEFAULT_TTL_MS }: { now?: number; ttlMs?: number } = {},
-): string {
-  const exp = now + ttlMs
-  return `${exp}.${sign(exp, password)}`
-}
+// ---- tokens -------------------------------------------------------------
 
-export function verifySession(token: unknown, password: string, { now = Date.now() }: { now?: number } = {}): boolean {
-  if (typeof token !== 'string') return false
-  const parts = token.split('.')
-  if (parts.length !== 2) return false
-  const [exp, sig] = parts
-  // Checked before signing so a garbage expiry can never reach Number() and
-  // come back NaN (NaN > now is false, but only by luck — better to reject).
-  if (!/^\d{1,15}$/.test(exp)) return false
-  const expected = sign(exp, password)
-  // timingSafeEqual throws on a length mismatch, which would itself be a
-  // (useless, but avoidable) signal; a wrong-length signature is wrong anyway.
-  if (sig.length !== expected.length) return false
-  if (!timingSafeEqual(Buffer.from(sig), Buffer.from(expected))) return false
-  return Number(exp) > now
-}
-
-// Both sides are hashed first so the comparison is over two 32-byte digests.
-// timingSafeEqual requires equal lengths, and comparing the raw strings would
-// throw on a wrong-length guess — leaking the password's length through the
-// error path, and only for that guess.
-export function passwordMatches(input: unknown, password: unknown): boolean {
-  if (typeof input !== 'string' || typeof password !== 'string') return false
-  const digest = (s: string) => createHash('sha256').update(s).digest()
-  return timingSafeEqual(digest(input), digest(password))
-}
-
-// ---- capture token ------------------------------------------------------
+export const newToken = (): string => randomBytes(32).toString('base64url')
 
 // Only the digest is ever stored, so a copied data/ folder does not hand over
-// a working token. No salt or slow hash: the token is 32 random bytes, not a
-// human-chosen password, so there is no dictionary to slow down.
+// a working session or key. No salt or slow hash: a token is 32 random bytes,
+// not a human-chosen password, so there is no dictionary to slow down.
 export function hashToken(token: string): string {
   return createHash('sha256').update(token).digest('hex')
 }
 
 // Takes the raw Authorization header: anything but `Bearer <token>` is no token.
-export function bearerMatches(header: unknown, storedHash: string | null): boolean {
-  const supplied = typeof header === 'string' ? /^Bearer\s+(\S+)$/i.exec(header.trim())?.[1] : undefined
-  if (!supplied || !storedHash) return false
-  const expected = Buffer.from(storedHash, 'hex')
-  const actual = Buffer.from(hashToken(supplied), 'hex')
-  // A corrupt stored hash decodes short; timingSafeEqual would throw on it.
-  return expected.length === actual.length && timingSafeEqual(expected, actual)
+export function bearerToken(header: unknown): string | null {
+  return (typeof header === 'string' && /^Bearer\s+(\S+)$/i.exec(header.trim())?.[1]) || null
 }
 
 // ---- cookies ------------------------------------------------------------
@@ -121,8 +99,11 @@ export function clearedCookie({ secure = false }: { secure?: boolean } = {}): st
 
 // Structural rather than http.IncomingMessage: `encrypted` lives on TLSSocket,
 // not on the plain Socket the IncomingMessage type declares.
+// `remoteAddress` is never read: it is there because a plain Socket has it, so
+// an IncomingMessage shares a property with this type and is accepted, where a
+// type of optional properties it shares none of is rejected as a mismatch.
 interface SecureRequestLike {
-  socket?: { encrypted?: boolean }
+  socket?: { encrypted?: boolean; remoteAddress?: string }
   headers?: Record<string, string | string[] | undefined>
 }
 
@@ -137,10 +118,10 @@ export function isSecureRequest(req: SecureRequestLike): boolean {
 
 // ---- login throttle -----------------------------------------------------
 
-// A single password on a public URL is exactly the shape brute force likes, and
-// there is no rate limiting anywhere else in this server. Sliding window over
-// failures per key (the client IP), in memory — a restart forgives everyone,
-// which is the right trade for a single-user app.
+// A password on a public URL is exactly the shape brute force likes, and there
+// is no rate limiting anywhere else in this server. Sliding window over
+// failures per key (an address, or an account), in memory — a restart forgives
+// everyone, which is the right trade for a self-hosted app.
 const MAX_KEYS = 5000
 
 interface Throttle {

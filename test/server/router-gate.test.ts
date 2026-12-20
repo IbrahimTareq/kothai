@@ -1,18 +1,52 @@
-// Every route is behind the password. Read from the table itself, so a route
-// added later cannot be missed here.
+// Every route is behind the gate. Read from the table itself, so a route added
+// later cannot be missed here.
 import test from 'node:test'
 import assert from 'node:assert/strict'
 
-process.env.KOTHAI_PASSWORD = 'gate-test'
-const { routes } = await import('../../apps/server/router.ts')
+const { open, routes } = await import('../../apps/server/router.ts')
 const { call } = await import('../helpers/call.ts')
-const { fresh } = await import('../helpers/library.ts')
+const { fresh, u } = await import('../helpers/library.ts')
+const { createKey } = await import('../../apps/server/accounts/index.ts')
+const lib = await import('../helpers/library.ts')
+
+const tryEach = async (headers: Record<string, string>, skip: (method: string, path: string) => boolean) => {
+  for (const [method, path] of routes) {
+    if (skip(method, path)) continue
+    const r = await call(method, path.replace(/:\w+/g, 'x'), method === 'GET' ? undefined : {}, headers)
+    assert.deepEqual([r.status, r.body.code], [401, 'auth_required'], `${method} ${path}`)
+  }
+}
 
 test('no route answers without a session', async () => {
   fresh()
   assert.ok(routes.length > 40)
-  for (const [method, path] of routes) {
-    const r = await call(method, path.replace(/:\w+/g, 'x'), method === 'GET' ? undefined : {})
-    assert.deepEqual([r.status, r.body.code], [401, 'auth_required'], `${method} ${path}`)
-  }
+  await tryEach({ cookie: '' }, () => false)
+})
+
+test('a save-only key opens saving and no other route', async () => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Shortcut', 'save')
+  await tryEach({ authorization: `Bearer ${token}` }, (m, p) => m === 'POST' && p === '/api/v1/items')
+})
+
+// The ways in are the only rows answered with nobody signed in. Adding one is a
+// decision about who may reach what, so it has to change this line too.
+test('only signing in sits in front of the gate', () => {
+  assert.deepEqual(
+    open.map(([method, path]) => `${method} ${path}`),
+    ['POST /api/v1/sessions'],
+  )
+})
+
+// whoIs is the one answer to "who is asking". A second reader of these headers
+// is a second answer, which is how a gate gets bypassed.
+test('nothing but whoIs reads the Cookie or Authorization header', async () => {
+  const { readdirSync, readFileSync } = await import('node:fs')
+  const path = await import('node:path')
+  const root = path.join(import.meta.dirname, '..', '..', 'apps', 'server')
+  const readers = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
+    f =>
+      f.endsWith('.ts') && /headers\s*(\.|\[')(cookie|authorization)\b/i.test(readFileSync(path.join(root, f), 'utf8')),
+  )
+  assert.deepEqual(readers, [path.join('accounts', 'index.ts')])
 })

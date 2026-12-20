@@ -61,10 +61,17 @@ test('ALLOW_PRIVATE_FETCH is off unless explicitly opted into', () => {
   assert.equal(resolveConfig({ KOTHAI_ALLOW_PRIVATE_FETCH: '' }, '/app').ALLOW_PRIVATE_FETCH, false)
 })
 
-test('PASSWORD is null unless KOTHAI_PASSWORD is set — auth stays off for every existing install', () => {
-  assert.equal(resolveConfig({}, '/app').PASSWORD, null)
-  assert.equal(resolveConfig({ KOTHAI_PASSWORD: '' }, '/app').PASSWORD, null)
-  assert.equal(resolveConfig({ KOTHAI_PASSWORD: 'hunter2' }, '/app').PASSWORD, 'hunter2')
+test('KOTHAI_PASSWORD is kept only as the old password an account may be claimed with', () => {
+  assert.equal(resolveConfig({}, '/app').LEGACY_PASSWORD, null)
+  assert.equal(resolveConfig({ KOTHAI_PASSWORD: '' }, '/app').LEGACY_PASSWORD, null)
+  assert.equal(resolveConfig({ KOTHAI_PASSWORD: 'hunter2' }, '/app').LEGACY_PASSWORD, 'hunter2')
+})
+
+test('KOTHAI_RESET_PASSWORD asks for a reset link only when it says yes', () => {
+  assert.equal(resolveConfig({}, '/app').RESET_PASSWORD, false)
+  assert.equal(resolveConfig({ KOTHAI_RESET_PASSWORD: '0' }, '/app').RESET_PASSWORD, false)
+  assert.equal(resolveConfig({ KOTHAI_RESET_PASSWORD: '1' }, '/app').RESET_PASSWORD, true)
+  assert.equal(resolveConfig({ KOTHAI_RESET_PASSWORD: 'TRUE' }, '/app').RESET_PASSWORD, true)
 })
 
 // The inference endpoint (base URL and key per role) is no longer part of

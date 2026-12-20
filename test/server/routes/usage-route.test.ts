@@ -63,7 +63,8 @@ for (const [query, days] of [
 test('the route is registered', async () => {
   const server = createServer()
   after(() => server.close())
-  const res = await fetch(`http://127.0.0.1:${await listenOnLoopback(server)}/api/v1/usage`)
+  const { fetchSignedIn } = await import('../../helpers/call.ts')
+  const res = await fetchSignedIn(`http://127.0.0.1:${await listenOnLoopback(server)}/api/v1/usage`)
   assert.equal(res.status, 200)
   assert.equal(record(await res.json()).days, 30)
 })

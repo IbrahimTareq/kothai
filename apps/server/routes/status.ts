@@ -7,7 +7,6 @@ import { ROLES } from '../ai/roles.ts'
 import { countItems } from '../core/db/items.ts'
 import { ownerId } from '../core/db/open.ts'
 import { isConfigured, wasOnDevice } from '../core/db/settings.ts'
-import { PASSWORD } from '../config.ts'
 import { json } from '../lib/http.ts'
 import { searchKey } from '../understand/embed-key.ts'
 import type { ServerResponse } from 'node:http'
@@ -42,7 +41,7 @@ export function handleInfo(res: ServerResponse): void {
   const info: Info = {
     apiVersion: API_VERSION,
     minClientVersion: MIN_CLIENT_VERSION,
-    signIn: PASSWORD ? ['password'] : ['none'],
+    signIn: ['password'],
     cloud: false,
   }
   json(res, 200, info)

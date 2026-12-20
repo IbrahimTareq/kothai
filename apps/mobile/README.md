@@ -1,6 +1,6 @@
 # Kothai mobile (prototype)
 
-An Expo dev build with one screen: server URL and capture token (kept in
+An Expo dev build with one screen: server URL and a key made in Settings (kept in
 `expo-secure-store`) and a "Check server" button that calls `/api/v1/info`.
 A link shared to Kothai from another app (iOS share extension, Android
 `text/*` intent, through `expo-share-intent`) is saved with `/api/v1/items`.
