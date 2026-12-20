@@ -106,7 +106,7 @@ export function readBacklog(userId: string): { queued: number; estimate: Estimat
 
 // Search vectors are made at once, unlike labels: the whole of a 2,000-item
 // library costs a cent or two.
-export function indexAll(userId: string): void {
+function indexAll(userId: string): void {
   transaction(() => {
     for (const { id } of listItems(userId)) queue(userId, id, 'index', { priority: PRIORITY.bulk, reason: 'reembed' })
   })

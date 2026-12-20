@@ -165,7 +165,7 @@ async function igThrottle() {
 // The embed page, behind the throttle. Every Instagram request goes through
 // here — metadata and carousel slides — so none of
 // them can skip igThrottle and put the IP at risk of a soft-ban.
-export async function fetchInstagramEmbed(url: string): Promise<string> {
+async function fetchInstagramEmbed(url: string): Promise<string> {
   await igThrottle()
   const embedUrl = instagramEmbedUrl(url)
   // Unreachable: every caller reaches here past isInstagramPost(), which
