@@ -172,11 +172,16 @@ test('a downloaded backup contains no part of a stored credential', async () => 
   assert.ok(dump.includes('gpt-4o-mini'), 'model names ARE settings and should be in it')
 })
 
-test('a downloaded backup holds no way in: no address, no password hash, no work in progress', async () => {
+test('a downloaded backup holds no way in: no address, no password or session hash, no work in progress', async () => {
   fresh()
   live()
     .prepare('UPDATE users SET email = ?, password_hash = ?')
     .run('someone@MUST-NOT-APPEAR.example', 'scrypt$MUST-NOT-APPEAR')
+  live()
+    .prepare(
+      "INSERT INTO sessions (id, user_id, token_hash, kind, scope, created_at) VALUES ('s', ?, 'SESSION-MUST-NOT-APPEAR', 'key', 'full', '')",
+    )
+    .run(lib.u)
   save({ title: 'kept', pending: true })
   const archive = gunzipSync(Buffer.from(await (await backup()).arrayBuffer())).toString('latin1')
   assert.ok(archive.includes('kept'))
@@ -186,6 +191,7 @@ test('a downloaded backup holds no way in: no address, no password hash, no work
   assert.equal(live().prepare('SELECT password_hash FROM users').get()?.password_hash, 'scrypt$MUST-NOT-APPEAR')
   const { db } = await downloadAndExtract(await backup())
   assert.equal(db.prepare('SELECT count(*) AS n FROM jobs').get()?.n, 0)
+  assert.equal(db.prepare('SELECT count(*) AS n FROM sessions').get()?.n, 0)
 })
 
 test('words of a deleted item are not in a backup either', async () => {

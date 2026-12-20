@@ -12,7 +12,8 @@ import { indexWords } from './passages.ts'
 const literal = (value: string) => `'${value.replace(/'/g, "''")}'`
 
 // One consistent copy of the live library, taken while it runs. A backup holds
-// what was saved and never the way in: no address, no password hash. Nor jobs,
+// what was saved and never the way in: no address, no password hash, no
+// session, key or reset link (all only hashes, but each one opens). Nor jobs,
 // which belong to the server that queued them. Vacuumed again afterwards,
 // because deleted bytes otherwise stay in the file for anyone to find. The word
 // index is rewritten for the same reason: it keeps the words of what was
@@ -21,7 +22,7 @@ export function copyLibraryTo(file: string): void {
   db().exec(`VACUUM INTO ${literal(file)}`)
   const copy = new DatabaseSync(file)
   try {
-    copy.exec(`UPDATE users SET email = NULL, password_hash = NULL; DELETE FROM jobs;
+    copy.exec(`UPDATE users SET email = NULL, password_hash = NULL; DELETE FROM sessions; DELETE FROM jobs;
       INSERT INTO passage_words (passage_words) VALUES ('optimize'); VACUUM`)
   } finally {
     copy.close()
