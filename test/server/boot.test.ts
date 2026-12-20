@@ -38,7 +38,8 @@ function run(args: string[], extra: Record<string, string> = {}) {
 }
 // The server picks its own port. Picking one here and closing it first let a
 // test file running alongside take it in between: EADDRINUSE, now and then.
-const serve = (dir: string) => run(['apps/server/index.ts'], { KOTHAI_DATA_DIR: dir, PORT: '0' })
+const serve = (dir: string, extra: Record<string, string> = {}) =>
+  run(['apps/server/index.ts'], { KOTHAI_DATA_DIR: dir, PORT: '0', ...extra })
 
 const AT = '2026-02-02T00:00:00.000Z'
 
@@ -185,4 +186,29 @@ test('a server killed in the middle of an import finishes it at the next start, 
   for (const url of midway.labelled) assert.equal(times(`label ${url}`), 1, `${url} was labelled again`)
   // Only what was in hand at that moment, four at a time, was asked for twice.
   assert.ok(calls.length - 2 * COUNT <= 8, `${calls.length - 2 * COUNT} calls repeated`)
+})
+
+// Until first run has a setup code, the link in the log is the way into an
+// install nobody has claimed. Once claimed, a link is printed only when asked.
+test('a link to set a password is printed while unclaimed, or when KOTHAI_RESET_PASSWORD asks', async () => {
+  const dir = folder()
+  const says = async (extra: Record<string, string> = {}) => {
+    const server = serve(dir, extra)
+    try {
+      await server.says('running at')
+      await new Promise(r => setTimeout(r, 50))
+      return /\/reset#[\w-]{43}/.test(server.text())
+    } finally {
+      server.child.kill()
+      await server.gone
+    }
+  }
+  assert.equal(await says(), true, 'unclaimed')
+  const { openLibrary, ownerId, db } = await import('../../apps/server/core/db/open.ts')
+  const { setPassword } = await import('../../apps/server/core/db/accounts.ts')
+  openLibrary(path.join(dir, 'library.db'))
+  setPassword(ownerId(), 'scrypt$x', 'me@example.com')
+  db().close()
+  assert.equal(await says(), false, 'claimed')
+  assert.equal(await says({ KOTHAI_RESET_PASSWORD: '1' }), true, 'asked for')
 })

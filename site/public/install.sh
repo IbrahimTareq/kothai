@@ -248,6 +248,10 @@ case ${1:-help} in
   logs)
     exists || die "No '$NAME' container."
     shift; docker logs "$@" "$NAME" ;;
+  reset-password)
+    exists || die "No '$NAME' container."
+    # The link names the port inside the container; this one is the host's.
+    docker exec "$NAME" node apps/server/cli.ts reset-password | sed "s#http://localhost:[0-9]*#http://localhost:$(port)#" ;;
   update)
     exists || die "No '$NAME' container. Re-run the installer to create one."
     # Everything is read back off the container, so nothing had to be stored.
@@ -287,13 +291,14 @@ case ${1:-help} in
     printf '  Delete this command with: rm %s\n' "$0" ;;
   -h|--help|help)
     cat <<'USAGE'
-  kothai start | stop | restart | status | logs | update | uninstall
+  kothai start | stop | restart | status | logs | reset-password | update | uninstall
 
     start       start it (and wait until it serves)
     stop        stop it
     restart     restart it
     status      is it running, and where
     logs        docker logs — takes -f, --tail N, etc.
+    reset-password  print a one-time link to set a new password
     update      pull the newest image and recreate, keeping your settings
     uninstall   remove the container; your data directory is left alone
 USAGE

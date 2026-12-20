@@ -31,10 +31,10 @@ test('a save-only key opens saving and no other route', async () => {
 
 // The ways in are the only rows answered with nobody signed in. Adding one is a
 // decision about who may reach what, so it has to change this line too.
-test('only signing in sits in front of the gate', () => {
+test('only the ways in sit in front of the gate', () => {
   assert.deepEqual(
     open.map(([method, path]) => `${method} ${path}`),
-    ['POST /api/v1/sessions'],
+    ['POST /api/v1/sessions', 'POST /api/v1/password', 'GET /reset'],
   )
 })
 

@@ -1,8 +1,8 @@
 // The pages shown to someone not signed in: signing in, the first sign-in after
-// an upgrade, and an install nobody has claimed yet. Served by the server rather
+// an upgrade, an install nobody has claimed yet, and a link to set a password. Served by the server rather
 // than from ./dist so the gate needs no exception for hashed Vite assets: these
 // depend on nothing but the font. Piece 6's first run replaces the last two.
-export type Door = 'sign-in' | 'upgrade' | 'unclaimed'
+export type Door = 'sign-in' | 'upgrade' | 'unclaimed' | 'reset' | 'claim'
 
 const HEAD = `<!doctype html>
 <html lang="en">
@@ -69,7 +69,46 @@ f.addEventListener('submit', async (e) => {
 })
 </script>`
 
+// The token is after `#` in the link, so only this page ever sees it.
+const RESET = (claim: boolean) => `<form id="f">
+  <h1>Kothai</h1>
+  <p>${claim ? 'Choose the email and password you will sign in with.' : 'Choose a new password. Every browser signed in is signed out; keys keep working.'}</p>
+  ${claim ? '<label for="email">Email</label>\n  <input id="email" name="email" type="email" autocomplete="username" autofocus required>' : ''}
+  <label for="password"${claim ? ' style="margin-top:16px"' : ''}>New password</label>
+  <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required${claim ? '' : ' autofocus'}>
+  <button type="submit">${claim ? 'Create account' : 'Set password'}</button>
+  <div class="err" id="err" role="alert"></div>
+</form>
+<script>
+const f = document.getElementById('f'), err = document.getElementById('err')
+const token = location.hash.slice(1)
+if (!token) err.textContent = 'This page needs the whole link, including what follows #.'
+f.addEventListener('submit', async (e) => {
+  e.preventDefault()
+  const btn = f.querySelector('button')
+  btn.disabled = true
+  err.textContent = ''
+  try {
+    const body = { token, password: f.password.value }
+    if (f.email) body.email = f.email.value
+    const r = await fetch('/api/v1/password', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify(body),
+    })
+    if (r.ok) { location.replace('/') ; return }
+    const d = await r.json().catch(() => ({}))
+    err.textContent = d.error || 'That did not work.'
+  } catch {
+    err.textContent = 'Could not reach the server.'
+  }
+  btn.disabled = false
+})
+</script>`
+
 const BODY: Record<Door, string> = {
+  reset: RESET(false),
+  claim: RESET(true),
   'sign-in': FORM('Sign in to continue.', 'Sign in'),
   // KOTHAI_PASSWORD is still set and nobody has signed in since the upgrade.
   upgrade: FORM('Kothai now signs in with an email. Choose one, and enter the password you use now.', 'Continue'),

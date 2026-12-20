@@ -2,7 +2,7 @@
 // in (router.ts's `open` table); the rest need a session.
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { createKey, normalEmail, signIn, startSession, toKey } from '../accounts/index.ts'
+import { createKey, normalEmail, setPasswordWithLink, signIn, startSession, toKey } from '../accounts/index.ts'
 import type { Who } from '../accounts/index.ts'
 import { LEGACY_PASSWORD } from '../config.ts'
 import { endSession, keys } from '../core/db/accounts.ts'
@@ -45,6 +45,15 @@ export async function handleSignIn(req: IncomingMessage, res: ServerResponse): P
   byAddress.succeed(clientKey(req))
   byAccount.succeed(email)
   res.setHeader('Set-Cookie', sessionCookie(startSession(userId), { secure: isSecureRequest(req) }))
+  json(res, 200, { ok: true })
+}
+
+// The link's page, then the new password, which also signs this browser in.
+export async function handleSetPassword(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { token, password, email } = await readBodyAs(req, bodies.setPassword, SIGN_IN_LIMIT)
+  const done = await setPasswordWithLink(token, password, email)
+  if ('error' in done) return fail(res, done.code === 'bad_link' ? 410 : 400, done.code, done.error)
+  res.setHeader('Set-Cookie', sessionCookie(startSession(done.userId), { secure: isSecureRequest(req) }))
   json(res, 200, { ok: true })
 }
 

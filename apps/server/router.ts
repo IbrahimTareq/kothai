@@ -5,9 +5,17 @@ import { BadBody, fail, json, serveStatic } from './lib/http.ts'
 import { LEGACY_PASSWORD } from './config.ts'
 import { whoIs } from './accounts/index.ts'
 import { signInPage } from './accounts/pages.ts'
+import type { Door } from './accounts/pages.ts'
 import { isClaimed } from './core/db/accounts.ts'
 import { ownerId } from './core/db/open.ts'
-import { handleCreateKey, handleKeys, handleRemoveKey, handleSignIn, handleSignOut } from './routes/account.ts'
+import {
+  handleCreateKey,
+  handleKeys,
+  handleRemoveKey,
+  handleSetPassword,
+  handleSignIn,
+  handleSignOut,
+} from './routes/account.ts'
 import {
   handleDeleteItem,
   handleItem,
@@ -53,7 +61,13 @@ import { handleGetTelegram, handleSaveTelegram, handleClearTelegram } from './ro
 
 // The ways in, answered with nobody signed in. Kept short on purpose:
 // test/server/router-gate.test.ts fixes what is here, so nothing joins it by accident.
-export const open: OpenRoute[] = [['POST', '/api/v1/sessions', c => handleSignIn(c.req, c.res)]]
+export const open: OpenRoute[] = [
+  ['POST', '/api/v1/sessions', c => handleSignIn(c.req, c.res)],
+  ['POST', '/api/v1/password', c => handleSetPassword(c.req, c.res)],
+  // Signed in or not: a reset link opened in a browser that is still signed in
+  // must still set the password.
+  ['GET', '/reset', c => page(c.res, isClaimed(ownerId()) ? 'reset' : 'claim')],
+]
 
 // Every other route, behind the gate (below).
 export const routes: Route[] = [
@@ -142,9 +156,12 @@ const isNavigation = (p: string) => !p.startsWith('/api/') && !path.extname(p)
 async function refuse(req: IncomingMessage, res: ServerResponse, p: string): Promise<void> {
   if (req.method === 'GET' && PUBLIC_ASSET.test(p)) return serveStatic(req, res, p)
   if (req.method !== 'GET' || !isNavigation(p)) return fail(res, 401, 'auth_required', 'Sign in to continue.')
-  const claimed = isClaimed(ownerId())
+  page(res, isClaimed(ownerId()) ? 'sign-in' : LEGACY_PASSWORD ? 'upgrade' : 'unclaimed')
+}
+
+function page(res: ServerResponse, door: Door): void {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
-  res.end(signInPage(claimed ? 'sign-in' : LEGACY_PASSWORD ? 'upgrade' : 'unclaimed'))
+  res.end(signInPage(door))
 }
 
 async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<unknown> {

@@ -1,6 +1,6 @@
 // Kothai backend entry — opens the library, then starts the AI provider, the
 // background work and the HTTP server.
-import { DATA_DIR, LEGACY_PASSWORD, PORT, setAiCredentials } from './config.ts'
+import { DATA_DIR, LEGACY_PASSWORD, PORT, RESET_PASSWORD, setAiCredentials } from './config.ts'
 import { readCredentials } from './data/credentials.ts'
 import { MoveError } from './core/db/move.ts'
 import { openOrMoveLibrary } from './core/open-library.ts'
@@ -17,7 +17,7 @@ try {
 }
 
 const { createServer } = await import('./router.ts')
-const { moveCaptureToken } = await import('./accounts/index.ts')
+const { moveCaptureToken, resetLink } = await import('./accounts/index.ts')
 const { isClaimed } = await import('./core/db/accounts.ts')
 const ai = await import('./ai/index.ts')
 const { startUsageLog } = await import('./ai/usage.ts')
@@ -80,7 +80,16 @@ setInterval(
 server.listen(PORT, () => {
   // The port it got, not the one asked for: PORT=0 lets the system pick a free one.
   const at = server.address()
-  console.log(`\n  📒 Kothai running at  http://localhost:${typeof at === 'object' && at ? at.port : PORT}\n`)
+  const base = `http://localhost:${typeof at === 'object' && at ? at.port : PORT}`
+  console.log(`\n  📒 Kothai running at  ${base}\n`)
+  // Until piece 6's setup code, the way into an install nobody has claimed:
+  // a new link at every start, since each lasts an hour. KOTHAI_RESET_PASSWORD
+  // is for hosts with no shell to run cli.ts in (Railway).
+  const claimed = isClaimed(ownerId())
+  if (!claimed || RESET_PASSWORD)
+    console.log(
+      `  ${claimed ? 'To set a new password' : 'No account yet. To create one'}, open within the hour:\n  ${resetLink(ownerId(), base)}\n  (use your own address for Kothai in place of ${base} if it differs)\n`,
+    )
   // Left set after an upgrade it does nothing, and someone reading the
   // environment would think it still guards the install.
   if (LEGACY_PASSWORD && isClaimed(ownerId()))

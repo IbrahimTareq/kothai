@@ -1,0 +1,48 @@
+// `cli.ts reset-password`, run as a person would, beside the library file.
+import { test, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { spawnSync } from 'node:child_process'
+import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import { setPasswordWithLink } from '../../apps/server/accounts/index.ts'
+import { userByEmail } from '../../apps/server/core/db/accounts.ts'
+import { db, openLibrary } from '../../apps/server/core/db/open.ts'
+
+const ROOT = mkdtempSync(path.join(os.tmpdir(), 'kothai-cli-'))
+after(() => rmSync(ROOT, { recursive: true, force: true }))
+
+const env = Object.fromEntries(Object.entries(process.env).filter(([k]) => !k.startsWith('KOTHAI_')))
+const cli = (dir: string, ...args: string[]) =>
+  spawnSync(process.execPath, ['apps/server/cli.ts', ...args], {
+    env: { ...env, KOTHAI_DATA_DIR: dir },
+    encoding: 'utf8',
+  })
+
+test('with no library yet it says to start Kothai first, and makes none', () => {
+  const dir = mkdtempSync(path.join(ROOT, 'empty-'))
+  const r = cli(dir, 'reset-password')
+  assert.equal(r.status, 1)
+  assert.match(r.stderr, /Start Kothai once first/)
+  assert.equal(existsSync(path.join(dir, 'library.db')), false)
+})
+
+test('an unknown command is refused with the usage', () => {
+  const r = cli(mkdtempSync(path.join(ROOT, 'x-')), 'nope')
+  assert.equal(r.status, 2)
+  assert.match(r.stderr, /reset-password/)
+})
+
+test('it prints a link that sets the password', async () => {
+  const dir = mkdtempSync(path.join(ROOT, 'lib-'))
+  openLibrary(path.join(dir, 'library.db'))
+  const r = cli(dir, 'reset-password')
+  assert.equal(r.status, 0, r.stderr)
+  const token = /\/reset#([\w-]+)/.exec(r.stdout)?.[1]
+  assert.ok(token, r.stdout)
+  // Unclaimed here, so the link creates the account.
+  assert.deepEqual(await setPasswordWithLink(token, 'a long password', 'me@example.com'), {
+    userId: userByEmail('me@example.com')?.id,
+  })
+  db().close()
+})

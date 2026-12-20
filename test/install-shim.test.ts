@@ -163,3 +163,25 @@ test('the installer maps host.docker.internal, so a host Ollama is reachable on 
   assert.ok(run)
   assert.ok(run.includes(ADD_HOST))
 })
+
+// The link the server prints names the port inside the container; a person
+// opens the one Docker published on the host.
+test('kothai reset-password asks the container for a link, with the host port in it', () => {
+  assert.ok(body, 'could not find the shim body in install.sh')
+  const dir = mkdtempSync(join(tmpdir(), 'kothai-shim-'))
+  const shim = join(dir, 'kothai')
+  writeFileSync(shim, `#!/bin/sh\nset -eu\nNAME=kothai\n${body}\n`)
+  writeFileSync(
+    join(dir, 'docker'),
+    `#!${process.execPath}
+const a = process.argv.slice(2)
+if (a[0] === 'ps') process.stdout.write('kothai\\n')
+else if (a[0] === 'inspect') process.stdout.write('8080\\n')
+else if (a[0] === 'exec') process.stdout.write(JSON.stringify(a) + ' http://localhost:5173/reset#tok\\n')
+`,
+  )
+  for (const f of ['kothai', 'docker']) chmodSync(join(dir, f), 0o755)
+  const out = execFileSync('sh', [shim, 'reset-password'], { env: { PATH: `${dir}:/usr/bin:/bin`, HOME: dir } })
+  assert.match(String(out), /\["exec","kothai","node","apps\/server\/cli.ts","reset-password"\]/)
+  assert.match(String(out), /http:\/\/localhost:8080\/reset#tok/)
+})

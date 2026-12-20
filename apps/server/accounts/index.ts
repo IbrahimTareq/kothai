@@ -137,3 +137,49 @@ export function moveCaptureToken(userId: string, dataDir: string): void {
     })
   unlinkSync(file)
 }
+
+// A one-time link to set a password, good for an hour: from `cli.ts
+// reset-password`, from KOTHAI_RESET_PASSWORD, and at every start while nobody
+// has claimed the install. The token is after `#`, so it never reaches a
+// server log or a Referer header.
+export function resetLink(userId: string, base: string, now: Date = new Date()): string {
+  const token = newToken()
+  store.addSession(userId, {
+    kind: 'reset',
+    scope: 'full',
+    name: '',
+    tokenHash: hashToken(token),
+    expiresAt: new Date(now.getTime() + HOUR).toISOString(),
+    now: now.toISOString(),
+  })
+  return `${base.replace(/\/+$/, '')}/reset#${token}`
+}
+
+const MIN_PASSWORD = 8
+
+// Sets the password a link was made for, and on an unclaimed install the email
+// too: the same link claims it. Everything is checked before the link is used
+// up, so a password too short does not cost the person their link. Every
+// browser is signed out; keys stay.
+export async function setPasswordWithLink(
+  token: string,
+  password: string,
+  email: string | undefined,
+): Promise<{ userId: string } | { error: string; code: string }> {
+  const claiming = !store.isClaimed(ownerId())
+  const address = email === undefined ? undefined : normalEmail(email)
+  if (claiming && !(address && isEmail(address)))
+    return { code: 'invalid_input', error: 'Enter the email you will sign in with.' }
+  if (!claiming && address !== undefined)
+    return { code: 'invalid_input', error: 'This Kothai has an account already; its email stays as it is.' }
+  if (password.length < MIN_PASSWORD)
+    return { code: 'invalid_input', error: `Choose a password of at least ${MIN_PASSWORD} characters.` }
+  const hash = await hashPassword(password)
+  const link = store.takeResetLink(hashToken(token), new Date().toISOString())
+  if (!link)
+    return { code: 'bad_link', error: 'This link has been used or is more than an hour old. Ask for a new one.' }
+  if (!store.setPassword(link.userId, hash, claiming ? address : undefined))
+    return { code: 'bad_link', error: 'This link is for an account that has changed. Ask for a new one.' }
+  store.endBrowserSessions(link.userId)
+  return { userId: link.userId }
+}
