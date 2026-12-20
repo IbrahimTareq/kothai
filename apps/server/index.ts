@@ -26,6 +26,7 @@ const { shrinkStoredThumbs } = await import('./links/fetch.ts')
 const telegram = await import('./telegram/index.ts')
 const { startWork } = await import('./understand/index.ts')
 const { indexIfNeeded } = await import('./understand/requests.ts')
+const { writeMissingWords } = await import('./understand/words.ts')
 
 const server = createServer()
 
@@ -49,6 +50,8 @@ await ai.initProvider(settings.get(ownerId()))
 // Before the first model call. Off until here, so tests and scripts never write
 // usage rows.
 tryTo('start the record of AI calls', startUsageLog)
+// Before the first request: a library just moved is searchable at once.
+tryTo('make the library searchable', () => writeMissingWords(ownerId()))
 // The embedding model can have changed while the server was off, by an
 // environment variable or an upgrade.
 tryTo('index the library again', () => indexIfNeeded(ownerId()))

@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { saveCapture } from '../../apps/server/capture.ts'
 import { countItems } from '../../apps/server/core/db/items.ts'
 import { db } from '../../apps/server/core/db/open.ts'
-import { fresh, jobs, u } from '../helpers/library.ts'
+import { fresh, indexed, jobs, u } from '../helpers/library.ts'
 
 beforeEach(fresh)
 
@@ -31,4 +31,9 @@ test('an item is never saved without the job that fetches it', async () => {
   db().exec("CREATE TRIGGER full BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT, 'disk is full'); END")
   await assert.rejects(saveCapture({ url: 'https://example.com/a' }), /disk is full/)
   assert.equal(countItems(u), 0)
+})
+
+test('it can be found by its address and its note before any work has run', async () => {
+  const { id } = await saveCapture({ url: 'https://ouagadougou.example/a', mindNote: 'for later' })
+  assert.deepEqual([indexed('text:ouagadougou'), indexed('text:later')], [[id], [id]])
 })

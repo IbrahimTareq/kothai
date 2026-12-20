@@ -16,6 +16,7 @@ import { moveLibrary } from '../core/db/move.ts'
 import { ownerId } from '../core/db/open.ts'
 import { extractTar } from '../lib/tar.ts'
 import { json } from '../lib/http.ts'
+import { writeMissingWords } from '../understand/words.ts'
 
 export async function handleBackup(_req: IncomingMessage, res: ServerResponse): Promise<void> {
   try {
@@ -95,6 +96,7 @@ async function restore(source: AsyncIterable<Buffer>): Promise<[number, unknown]
     // wrong file is undone by restoring this one.
     const savedAs = await saveBackup('before-restore')
     const { items, spaces, chats } = swapIn(file, uploads, staging)
+    writeMissingWords(ownerId())
     return [200, { restored: { notes: items, collections: spaces, chats }, savedAs }]
   } catch (err) {
     const code = (err as { code?: string }).code

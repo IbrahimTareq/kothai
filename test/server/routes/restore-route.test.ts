@@ -33,6 +33,7 @@ const passages = await import('../../../apps/server/core/db/passages.ts')
 const spaces = await import('../../../apps/server/core/db/spaces.ts')
 const chats = await import('../../../apps/server/core/db/chats.ts')
 const settings = await import('../../../apps/server/core/db/settings.ts')
+const { indexed } = await import('../../helpers/library.ts')
 const { passagesFor } = await import('../../../apps/server/understand/passages.ts')
 const { toNote } = await import('../../../apps/server/note-shape.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
@@ -169,6 +170,7 @@ test('restoring a backup 1.4 made gives the library that moving it would', async
     chats: chats.all(u).map(c => [c.id, c.messages[0].sources[0].thumb?.name]),
   }
   assert.ok(readFileSync(path.join(UPLOADS, 'a.jpg')))
+  assert.deepEqual(indexed('text:article'), ['a'], 'and is found by its words at once')
 
   const live = path.join(DATA_DIR, 'library.db')
   db().close()

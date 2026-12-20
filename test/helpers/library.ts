@@ -39,6 +39,16 @@ export function save({ content, thumb, slides, pending, ...item }: Saved = {}): 
   return saved
 }
 
+// The items whose passages the word index matches.
+export const indexed = (match: string): string[] =>
+  db()
+    .prepare(
+      `SELECT DISTINCT p.item_id FROM passage_words w JOIN passages p ON p.id = w.rowid
+         WHERE passage_words MATCH ? ORDER BY p.item_id`,
+    )
+    .all(match)
+    .map(r => String(r.item_id))
+
 export const jobs = (): { item: string; kind: string; reason: string; priority: number }[] =>
   db()
     .prepare('SELECT item_id AS item, kind, reason, priority FROM jobs ORDER BY id')

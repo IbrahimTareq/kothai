@@ -15,6 +15,7 @@ import { json, readBody } from '../lib/http.ts'
 import { isInstagramPost } from '../links/instagram.ts'
 import { toCard, toNote } from '../note-shape.ts'
 import { relabel } from '../understand/requests.ts'
+import { writeWords } from '../understand/words.ts'
 
 // readBody hands back `unknown` on purpose — the body is whatever a client
 // posted, and an annotation here would be a claim nothing checks at runtime.
@@ -125,6 +126,7 @@ export async function handleUpdateNote(req: IncomingMessage, res: ServerResponse
     if (Array.isArray(tags)) setTags(u, id, normalizeTags(tags, { max: 40 }), { edited: true })
     if (typeof mindNote === 'string') patchItem(u, id, { note: mindNote.slice(0, 4000) })
     // Both are searched, so the index follows the edit.
+    writeWords(u, id)
     queue(u, id, 'index', { priority: PRIORITY.edit, reason: 'tag-edit' })
     return getItem(u, id)
   })

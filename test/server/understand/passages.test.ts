@@ -2,6 +2,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { passagesFor } from '../../../apps/server/understand/passages.ts'
+import { db } from '../../../apps/server/core/db/open.ts'
+import { replacePassages } from '../../../apps/server/core/db/passages.ts'
 import type { Passage } from '../../../apps/server/core/db/passages.ts'
 import { add, get, reset, u } from '../../helpers/work.ts'
 import { patchItem, setContent } from '../../../apps/server/core/db/items.ts'
@@ -78,7 +80,7 @@ test('an 8,000-character article is covered to its last sentence, in pieces that
 test('text with no sentence ends, or no spaces, is still cut and still all there', () => {
   for (const unit of ['word ', 'কথা', '漢字', '😀']) {
     const { id } = add()
-    const text = unit.repeat(1500).trim()
+    const text = `${unit.repeat(1500)}${unit.trim()}${unit.trim()}`
     setContent(u, id, 'page', text)
     const { body } = of(id)
     assert.ok(body.length > 1)
@@ -94,4 +96,25 @@ test('what a person typed is searched like an article', () => {
   const { id } = add({ url: null, title: 'This is a note about myself' })
   setContent(u, id, 'typed', 'This is a note about myself, and my shoe size')
   assert.deepEqual(of(id).body, ['This is a note about myself, and my shoe size'])
+})
+
+// Some keyboards write this letter as one character, others as two. Either way
+// it looks the same, and a search for it found only its own kind.
+test('a letter that can be written two ways is kept in one', () => {
+  const one = '\u09df'
+  const two = '\u09af\u09bc'
+  assert.equal(of(add({ title: `সম${one}` }).id).card[0].includes(`সম${two}`), true)
+  assert.equal(of(add({ title: `সম${two}` }).id).card[0].includes(`সম${two}`), true)
+  assert.equal(of(add({ note: 'cafe\u0301' }).id).note[0], 'café')
+})
+
+test('text that repeats itself is one passage, however often the item is indexed', () => {
+  const { id } = add()
+  setContent(u, id, 'page', 'a'.repeat(6000))
+  const count = () => Number(db().prepare('SELECT count(*) AS n FROM passages WHERE item_id = ?').get(id)?.n)
+  replacePassages(u, id, passagesFor(get(id)))
+  const first = count()
+  replacePassages(u, id, passagesFor(get(id)))
+  assert.equal(count(), first)
+  assert.equal(of(id).body.filter(t => t.length === 1200).length, 1)
 })

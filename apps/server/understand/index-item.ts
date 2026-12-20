@@ -1,14 +1,14 @@
-// Makes an item findable: its passages and their words at once, then a vector
-// for each passage when there is an embedding model.
+// The last step: a vector for each of an item's passages, when there is an
+// embedding model.
 import * as ai from '../ai/index.ts'
 import { getItem } from '../core/db/items.ts'
 import { queue } from '../core/db/jobs.ts'
 import type { Job } from '../core/db/jobs.ts'
-import { dropOtherVectors, replacePassages, saveVector, withoutVector } from '../core/db/passages.ts'
+import { dropOtherVectors, saveVector, withoutVector } from '../core/db/passages.ts'
 import { embedKey } from './embed-key.ts'
 import { complete } from './next-step.ts'
-import { passagesFor } from './passages.ts'
 import { learnTags } from './tag-match.ts'
+import { writeWords } from './words.ts'
 
 export async function indexItem(job: Job): Promise<void> {
   const { userId, itemId, priority, reason } = job
@@ -16,7 +16,7 @@ export async function indexItem(job: Job): Promise<void> {
   if (!item) return void complete(job, () => {})
   // Saved before any model is asked, so a provider that is down, or refuses
   // this text, never keeps an item from being found by its words.
-  replacePassages(userId, itemId, passagesFor(item))
+  writeWords(userId, itemId)
   const key = embedKey(userId)
   if (key) await embed(itemId, key, () => learnTags(userId, key, item.tags))
   complete(job, () => {

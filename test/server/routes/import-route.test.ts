@@ -7,7 +7,7 @@ import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateRawSync } from 'node:zlib'
 import { mockReq, mockRes, text, texts } from '../../helpers/http.ts'
-import { fresh, jobs, save, u } from '../../helpers/library.ts'
+import { fresh, indexed, jobs, save, u } from '../../helpers/library.ts'
 import { getItem, selectCards } from '../../../apps/server/core/db/items.ts'
 import type { NewItem } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
@@ -228,6 +228,7 @@ test('an imported item carries the instagram tag and a createdAt derived from sa
   assert.deepEqual(added.tags, ['instagram'])
   assert.equal(added.createdAt, new Date(1718000000 * 1000).toISOString())
   assert.equal(added.url, 'https://www.instagram.com/p/AAA111/')
+  assert.deepEqual(indexed('text:natgeo'), [added.id], 'found by its words before any work has run')
 })
 
 test('url dedup: re-importing the same export is idempotent', async () => {

@@ -1,6 +1,7 @@
 // Passages: the pieces of an item that search looks at, their word index, and
 // their vectors. What the pieces are is decided in understand/passages.ts.
 import { packVector } from '../../data/embedding.ts'
+import { spaced } from '../../find/words.ts'
 import { db, transaction } from './open.ts'
 
 export interface Passage {
@@ -44,11 +45,20 @@ export function replacePassages(userId: string, itemId: string, passages: Passag
       if (kept !== undefined) {
         move.run(pos, kept)
         have.delete(key(p.kind, p.text))
-      } else index.run(add.run(userId, itemId, p.kind, pos, p.text).lastInsertRowid, userId, p.text)
+      } else index.run(add.run(userId, itemId, p.kind, pos, p.text).lastInsertRowid, userId, spaced(p.text))
     }
     for (const id of have.values()) drop('id = ?', id)
   })
 }
+
+export const itemsWithoutPassages = (userId: string): string[] =>
+  db()
+    .prepare(
+      `SELECT id FROM items i WHERE user_id = ? AND deleted_at IS NULL
+         AND NOT EXISTS (SELECT 1 FROM passages WHERE item_id = i.id)`,
+    )
+    .all(userId)
+    .map(r => String(r.id))
 
 export const withoutVector = (itemId: string, model: string): { id: number; text: string }[] =>
   db()

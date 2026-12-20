@@ -19,13 +19,19 @@ export function passagesFor(item: Item): Passage[] {
     item.url,
     item.tags.join(' '),
   ].filter(s => s?.trim())
-  return [
+  const passages = [
     // A site's title is very often the item's own; once is enough.
     { kind: 'card' as const, text: [...new Set(card)].join('\n') },
     { kind: 'note' as const, text: item.note },
     { kind: 'image' as const, text: item.imageText ?? '' },
     ...split(item.content?.text ?? '').map(text => ({ kind: 'body' as const, text })),
   ].filter(p => p.text.trim())
+  // In one form of Unicode, which every search is put in too. Bengali's য় is
+  // one character from some keyboards and two from others, and neither found
+  // the other.
+  const seen = new Map(passages.map(p => ({ ...p, text: p.text.normalize('NFC') })).map(p => [p.kind + p.text, p]))
+  // Each once: a page that repeats itself says nothing new the second time.
+  return [...seen.values()]
 }
 
 // Long text in pieces of about 1,200 characters, cut at the end of a sentence

@@ -24,6 +24,7 @@ import {
   work,
 } from '../../helpers/work.ts'
 import { relabel } from '../../../apps/server/understand/requests.ts'
+import { writeMissingWords } from '../../../apps/server/understand/words.ts'
 import { deleteItem, getItem, patchItem, setTags } from '../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../apps/server/core/db/files.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
@@ -354,6 +355,35 @@ test('only YouTube is asked for captions', async () => {
   }
   await process1()
   assert.equal(n, 0)
+})
+
+test('what a page says is found while its label is still waiting', async () => {
+  model.on.embed = false
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: 'All about Ouagadougou.' })
+  let found: unknown[] = []
+  model.classify = async () => {
+    found = words('Ouagadougou')
+    return { type: 'link', category: 'C', title: 'T', summary: 'S', tags: [] }
+  }
+  const { id } = await process1()
+  assert.deepEqual(found, [id])
+})
+
+test('a word inside text written without spaces is found', async () => {
+  const { id } = await process1({ note: '使用React开发' })
+  assert.deepEqual(words('React'), [id])
+  assert.equal(
+    db().prepare("SELECT text FROM passages WHERE item_id = ? AND kind = 'note'").get(id)?.text,
+    '使用React开发',
+    'and the text itself is as it was written',
+  )
+})
+
+test('a library that arrived without words is found by them before any job runs', () => {
+  const ids = ['Zanzibar', 'Zanzibar too'].map((title, i) => add({ url: `https://x/${i}`, title }).id)
+  deleteItem(u, add({ title: 'Zanzibar gone' }).id)
+  writeMissingWords(u)
+  assert.deepEqual(words('Zanzibar').sort(), ids.sort())
 })
 
 // ---- index ---------------------------------------------------------------------------

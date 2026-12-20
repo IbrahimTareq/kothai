@@ -8,6 +8,7 @@ import { PRIORITY, queue } from './core/db/jobs.ts'
 import { ownerId, transaction } from './core/db/open.ts'
 import { toCard } from './note-shape.ts'
 import type { ServerNote } from './types.ts'
+import { writeWords } from './understand/words.ts'
 
 // `url` has already passed ai.isLikelyUrl: each caller refuses anything else
 // in its own words (a 400 on /api/save, a reply in Telegram).
@@ -32,6 +33,7 @@ export async function saveCapture({
     // Labelled here rather than at /api/save, so a Telegram save counts as a
     // save too: both arrive through this function.
     queue(u, id, 'fetch', { priority: PRIORITY.now, reason: 'save' })
+    writeWords(u, id)
     const saved = getItem(u, id)
     if (!saved) throw new Error('the new item is gone')
     return toCard(saved)

@@ -10,6 +10,7 @@ import { finish, queue } from '../core/db/jobs.ts'
 import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
 import { isInstagramPost } from '../links/instagram.ts'
+import { writeWords } from './words.ts'
 
 // Below this many words of caption prose, the picture is described. A vision
 // pass was the bulk of the model time per item (9.6s a frame, against 2.2s to
@@ -81,10 +82,12 @@ export function queueNext(job: Job): void {
   if (next) queue(job.userId, job.itemId, next, { priority, reason })
 }
 
-// How a step ends: its result saved and the next step queued, as one change.
+// How a step ends: its result saved, its words made searchable and the next
+// step queued, as one change.
 // False when the job was no longer its own, and nothing was saved.
 export const complete = (job: Job, save: () => void): boolean =>
   finish(job, () => {
     save()
     queueNext(job)
+    if (job.kind !== 'index') writeWords(job.userId, job.itemId)
   })

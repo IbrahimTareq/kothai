@@ -3,9 +3,9 @@ import assert from 'node:assert/strict'
 import { listItems, patchItem, setContent } from '../../../apps/server/core/db/items.ts'
 import { queue } from '../../../apps/server/core/db/jobs.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
-import { fresh, save, u } from '../../helpers/library.ts'
-import { handleNotes, handleDeleteNote } from '../../../apps/server/routes/notes.ts'
-import { mockRes, record, records } from '../../helpers/http.ts'
+import { fresh, indexed, save, u } from '../../helpers/library.ts'
+import { handleNotes, handleDeleteNote, handleUpdateNote } from '../../../apps/server/routes/notes.ts'
+import { mockReq, mockRes, record, records } from '../../helpers/http.ts'
 
 const urlOf = (qs: string) => new URL(`http://x/api/notes${qs}`)
 
@@ -169,6 +169,14 @@ test('the search looks at typed text, titles, the site’s text, tags and the ho
       q,
     )
   }
+})
+
+test('an edited note and edited tags are found at once', async () => {
+  fresh()
+  const { id } = save()
+  const body = JSON.stringify({ mindNote: 'present for mum', tags: ['birthday'] })
+  await handleUpdateNote(mockReq({ method: 'PATCH', body }), mockRes().res, id)
+  assert.deepEqual([indexed('text:mum'), indexed('text:birthday')], [[id], [id]])
 })
 
 test('pendingTotal counts items, not jobs, and not what is held for Undo', async () => {

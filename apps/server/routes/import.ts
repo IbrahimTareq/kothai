@@ -11,6 +11,7 @@ import type { Importer, ParsedExport } from '../import/index.ts'
 import { readZip, MAX_TOTAL_BYTES } from '../lib/zip.ts'
 import { json, readBody } from '../lib/http.ts'
 import { canonicalUrl } from '../links/canonical.ts'
+import { writeWords } from '../understand/words.ts'
 // The same narrowing the importers use on a parsed export — an HTTP body from
 // this route is the same untrusted JSON, one layer earlier.
 import { isRecord } from '../import/untrusted.ts'
@@ -213,6 +214,7 @@ function saveAll(
     const { id } = addItem(u, importer.deriveNote(item))
     byUrl.set(key, id)
     queue(u, id, 'fetch', { priority: PRIORITY.bulk, reason: 'import' })
+    writeWords(u, id)
     imported++
   }
   for (const c of collections) for (const url of Array.isArray(c?.urls) ? c.urls : []) look(url)
