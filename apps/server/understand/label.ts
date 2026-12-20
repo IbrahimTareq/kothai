@@ -1,0 +1,41 @@
+// A title, summary, category and tags from a language model, read from all the
+// item carries by now.
+import * as ai from '../ai/index.ts'
+import { getItem, patchItem, setTags } from '../core/db/items.ts'
+import type { Job } from '../core/db/jobs.ts'
+import * as spaces from '../core/db/spaces.ts'
+import { topTags } from '../core/db/tags.ts'
+import { extractHashtags, withAccountTag } from '../data/tags.ts'
+import { isInstagramPost } from '../links/instagram.ts'
+import { embedKey } from './embed-key.ts'
+import { complete } from './next-step.ts'
+import { matchTags } from './tag-match.ts'
+
+export async function label(job: Job): Promise<void> {
+  const { userId } = job
+  const item = getItem(userId, job.itemId)
+  if (!item || !ai.roleEnabled('llm')) return void complete(job, () => {})
+  const { title, summary, category, type, tags } = await ai.classify({
+    text: [item.url, item.siteTitle, item.siteText, item.content?.text, item.imageText].filter(Boolean).join('\n\n'),
+    now: new Date().toISOString(),
+    knownTags: topTags(userId),
+    // The poster's own hashtags are candidates, not tags: as many are noise
+    // (#fyp) as are topics, and the model tells them apart.
+    candidateTags: item.url && isInstagramPost(item.url) ? extractHashtags(item.siteText) : [],
+  })
+  const key = embedKey(userId)
+  const matched = key ? await matchTags(userId, key, tags) : tags
+  complete(job, () => {
+    patchItem(userId, item.id, { title, summary, category, type, labelledAt: new Date().toISOString() })
+    // Read again: an edit made while the model was thinking wins, as every
+    // hand edit does. An import's Instagram queue gave people minutes to make
+    // one, and the model's tags then replaced it.
+    const now = getItem(userId, item.id)
+    if (!now || now.tagsEdited) return
+    // A handle is an identity, not a topic: added as it is, never judged or
+    // matched to a neighbour.
+    const all = withAccountTag(matched, now.account)
+    setTags(userId, item.id, all, { edited: false })
+    spaces.autoAdd(userId, item.id, all)
+  })
+}

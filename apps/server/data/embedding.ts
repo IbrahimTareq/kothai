@@ -46,3 +46,13 @@ export function cosine(a: Vector | null | undefined, b: Vector | null | undefine
   const denom = Math.sqrt(na) * Math.sqrt(nb)
   return denom ? dot / denom : 0
 }
+
+// A search vector as it is kept: one byte per number, a quarter of the size.
+// Scaled by its own largest number first. Comparing by angle ignores length,
+// so that loses nothing, where scaling from -1..1 would leave the small numbers
+// of a 768-number vector only four or five steps each.
+export function packVector(vector: Vector): Uint8Array | null {
+  let most = 0
+  for (const x of vector) most = Math.max(most, Math.abs(x))
+  return most ? new Uint8Array(Int8Array.from(vector, x => Math.round((x / most) * 127)).buffer) : null
+}

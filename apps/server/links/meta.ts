@@ -329,8 +329,7 @@ export interface LinkMeta {
   author?: string | null
 }
 
-// Returns { siteTitle, siteDesc, siteName, thumb, article } (thumb = local
-// /uploads path). Throws on total failure; partial results are fine.
+// `thumb` is a local /uploads path. Throws on total failure; partial results are fine.
 export async function fetchLinkMeta(rawUrl: string, noteId: string): Promise<LinkMeta> {
   if (isInstagramPost(rawUrl)) return fetchInstagramMeta(rawUrl, noteId)
   // Resolved before anything else looks at it, so oEmbed and the OpenGraph
@@ -386,8 +385,10 @@ export async function fetchLinkMeta(rawUrl: string, noteId: string): Promise<Lin
     if ((res.headers.get('content-type') || '').includes('html')) {
       meta.article = extractArticle(html)
     }
-  } catch {
-    // oEmbed's weaker signal (if any) is still better than nothing.
+  } catch (e) {
+    // oEmbed's weaker signal is still better than nothing. Nothing at all is
+    // the caller's to know: a site down for a minute was once kept as empty.
+    if (!meta.siteTitle && !oembedDesc && !thumbUrl) throw e
     meta.siteDesc = oembedDesc
   }
 

@@ -1,0 +1,410 @@
+// A save taken through fetch, describe, label and index, on the real database
+// and job list. Each behaviour here was learned from a real library; the old
+// tests they come from were enrich-*, thumb-vision, youtube-captions, retag-all
+// and thumbnails (git show 98b8979:test/server/ai/).
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { existsSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import {
+  add,
+  asked,
+  calls,
+  get,
+  httpError,
+  jobsLeft,
+  model,
+  NOTHING,
+  process1,
+  queue,
+  reset,
+  u,
+  UPLOADS,
+  web,
+  work,
+} from '../../helpers/work.ts'
+import { deleteItem, getItem, patchItem, setTags } from '../../../apps/server/core/db/items.ts'
+import { setThumb } from '../../../apps/server/core/db/files.ts'
+import { db } from '../../../apps/server/core/db/open.ts'
+import * as spaces from '../../../apps/server/core/db/spaces.ts'
+import { FeatureDisabledError } from '../../../apps/server/ai/roles.ts'
+
+beforeEach(reset)
+
+const IG = 'https://www.instagram.com/p/AAA111/'
+const YT = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
+const LONG = 'a caption of easily fifteen plain words so that nobody needs to look at the picture to know it'
+const picture = (name: string) => {
+  writeFileSync(path.join(UPLOADS, name), name)
+  return { thumb: `/uploads/${name}`, thumbRatio: 1.5 }
+}
+const words = (q: string) =>
+  db()
+    .prepare('SELECT p.item_id FROM passage_words w JOIN passages p ON p.id = w.rowid WHERE passage_words MATCH ?')
+    .all(`text:"${q}"`)
+    .map(r => r.item_id)
+const vectors = () => Number(db().prepare('SELECT count(*) AS n FROM vectors').get()?.n)
+
+// ---- fetch ----------------------------------------------------------------------
+
+test('a new link ends up fetched, labelled, indexed, and no longer pending', async () => {
+  web.page = async (_u, id) => ({
+    ...NOTHING,
+    siteTitle: 'Site title',
+    siteDesc: LONG,
+    siteName: 'Example',
+    article: 'All about Ouagadougou.',
+    ...picture(`meta-${id}.jpg`),
+  })
+  const item = await process1()
+  assert.deepEqual(
+    [item.siteTitle, item.siteText, item.siteName, item.content, item.thumb?.ratio],
+    ['Site title', LONG, 'Example', { source: 'page', text: 'All about Ouagadougou.' }, 1.5],
+  )
+  assert.deepEqual([item.title, item.category, item.tags], ['Labelled title', 'Labelled', ['topic']])
+  assert.ok(item.fetchedAt && item.labelledAt)
+  assert.equal(item.pending, false)
+  assert.deepEqual(jobsLeft(), [])
+  assert.deepEqual(words('Ouagadougou'), [item.id])
+  assert.equal(vectors(), 2, 'the card and the article')
+})
+
+test('with AI off a link is still fetched, titled from its page, and found by its words', async () => {
+  model.on = { llm: false, embed: false, vision: false }
+  web.page = async () => ({ ...NOTHING, siteTitle: 'A real title' })
+  const item = await process1()
+  assert.equal(item.title, 'A real title', 'not the placeholder the save made up')
+  assert.equal(item.pending, false)
+  assert.deepEqual(words('real'), [item.id])
+  assert.deepEqual([calls.classify.length, calls.embed.length, vectors()], [0, 0, 0])
+})
+
+test('a fetch that finds nothing blanks nothing the item already had', async () => {
+  model.on.llm = false
+  const item = await process1({ siteTitle: 'From the export', account: 'me' })
+  assert.deepEqual([item.siteTitle, item.account, item.title], ['From the export', 'me', 'placeholder'])
+  assert.ok(item.fetchedAt)
+})
+
+test('the page’s author becomes the account when there is none, and its tag lands in the same run', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', author: 'Some One' })
+  const item = await process1()
+  assert.equal(item.account, 'Some One')
+  assert.deepEqual(item.tags, ['@some-one', 'topic'])
+})
+
+test('an account the person or the export set is never replaced', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', author: 'Display Name' })
+  assert.equal((await process1({ account: 'handle' })).account, 'handle')
+})
+
+test('a dead link is labelled from the title its export gave it', async () => {
+  web.page = async () => Promise.reject(httpError(404))
+  const item = await process1({ siteTitle: 'Saved in 2014', url: 'https://gone.example/x' })
+  assert.match(calls.classify[0].text, /gone\.example[\s\S]*Saved in 2014/)
+  assert.equal(item.title, 'Labelled title')
+  assert.equal(item.pending, false)
+  assert.deepEqual(jobsLeft(), ['fetch failed 1'])
+  assert.deepEqual(words('Labelled'), [item.id])
+})
+
+test('a site that is down does not hold the item up, and its text is used once it comes back', async () => {
+  web.page = async () => Promise.reject(httpError(503))
+  const { id } = await process1()
+  assert.equal(get(id).title, 'Labelled title')
+  assert.deepEqual(jobsLeft(), ['fetch waiting 1'])
+  web.page = async () => ({ ...NOTHING, siteDesc: LONG })
+  await work({ now: () => Date.now() + 61_000 })
+  assert.equal(calls.classify.length, 2, 'labelled from its address alone the first time')
+  assert.ok(calls.classify[1].text.includes(LONG))
+  assert.deepEqual(jobsLeft(), [])
+})
+
+test('an item deleted while its page is fetched: nothing is written, and its picture is removed', async () => {
+  const { id } = add()
+  web.page = async () => {
+    const saved = picture(`meta-${id}.jpg`)
+    deleteItem(u, id)
+    return { ...NOTHING, siteTitle: 'late', ...saved }
+  }
+  queue(id, 'fetch')
+  await work()
+  assert.equal(getItem(u, id), null)
+  assert.ok(!existsSync(path.join(UPLOADS, `meta-${id}.jpg`)))
+  assert.equal(calls.classify.length, 0)
+  assert.deepEqual(jobsLeft(), [])
+})
+
+test('a late picture is not removed when another item has come to use that file', async () => {
+  const { id } = add()
+  const { id: other } = add({ url: 'https://example.com/b' })
+  web.page = async () => {
+    const saved = picture('meta-shared.jpg')
+    setThumb(u, other, { name: 'meta-shared.jpg', ratio: 1 })
+    deleteItem(u, id)
+    return { ...NOTHING, ...saved }
+  }
+  queue(id, 'fetch')
+  await work()
+  assert.ok(existsSync(path.join(UPLOADS, 'meta-shared.jpg')))
+})
+
+// ---- pictures ---------------------------------------------------------------------
+
+test('a picture that was only rate-limited is fetched again later, without the page', async () => {
+  model.on = { llm: false, embed: false, vision: false }
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', thumbSrc: 'https://cdn.example/p.png' })
+  const { id } = await process1()
+  assert.equal(get(id).imageSource, 'https://cdn.example/p.png')
+  assert.deepEqual(jobsLeft(), ['image waiting 0'], 'not asked for again in the same breath')
+  web.image = async () => Promise.reject(httpError(429))
+  await work({ now: () => Date.now() + 61_000 })
+  assert.deepEqual(jobsLeft(), ['image waiting 1'])
+  web.image = async (_url, key) => picture(`meta-${key}.jpg`)
+  await work({ now: () => Date.now() + 200_000 })
+  assert.deepEqual([get(id).thumb?.name, get(id).imageSource], [`meta-${id}.jpg`, null])
+  assert.equal(asked.length, 1)
+  assert.deepEqual(jobsLeft(), [])
+})
+
+test('something that is not a picture is let go', async () => {
+  const { id } = add({ imageSource: 'https://cdn.example/p.txt', fetchedAt: 'x', labelledAt: 'x' })
+  queue(id, 'image')
+  await work()
+  assert.equal(get(id).imageSource, null)
+  assert.deepEqual(jobsLeft(), [])
+})
+
+test('slides are kept for a carousel, and a single picture is only marked as checked', async () => {
+  web.slides = async () => ['/uploads/meta-a-0.jpg', '/uploads/meta-a-1.jpg']
+  const deck = await process1({ url: IG, fetchedAt: 'x' }, 'slides')
+  assert.deepEqual(
+    deck.slides.map(s => s.name),
+    ['meta-a-0.jpg', 'meta-a-1.jpg'],
+  )
+  assert.ok(deck.slidesCheckedAt)
+  web.slides = async () => ['/uploads/meta-b-0.jpg']
+  const single = await process1({ url: `${IG}b`, fetchedAt: 'x' }, 'slides')
+  assert.deepEqual([single.slides, Boolean(single.slidesCheckedAt)], [[], true])
+  assert.equal(calls.classify.length, 0, 'opening a post does not relabel it')
+})
+
+// ---- describe ---------------------------------------------------------------------
+
+const thin = async (_u: string, id: string) => ({
+  ...NOTHING,
+  siteDesc: 'Follow for more #fyp',
+  ...picture(`meta-${id}.jpg`),
+})
+
+test('a thinly captioned picture is described first, and labelled from that', async () => {
+  web.page = thin
+  const item = await process1()
+  assert.equal(calls.describe.length, 1)
+  assert.equal(calls.describe[0].absPath, path.join(UPLOADS, `meta-${item.id}.jpg`))
+  assert.match(calls.describe[0].prompt ?? '', /transcribe any text/)
+  assert.equal(item.imageText, 'what the picture shows')
+  assert.match(calls.classify[0].text, /what the picture shows/)
+  assert.deepEqual(words('shows'), [item.id])
+})
+
+test('a well-captioned one is not: judged on the caption this save just fetched', async () => {
+  web.page = async (url, id) => ({ ...(await thin(url, id)), siteDesc: LONG })
+  await process1()
+  assert.equal(calls.describe.length, 0)
+})
+
+test('with vision off nothing is described, and the rest still runs', async () => {
+  model.on.vision = false
+  web.page = thin
+  assert.equal((await process1()).title, 'Labelled title')
+  assert.equal(calls.describe.length, 0)
+})
+
+test('a failed description does not hold up the label, and is searchable once it arrives', async () => {
+  web.page = thin
+  model.describe = async () => Promise.reject(httpError(500))
+  const { id } = await process1()
+  assert.equal(get(id).title, 'Labelled title')
+  assert.deepEqual(jobsLeft(), ['describe waiting 1'])
+  model.describe = async () => 'a lighthouse'
+  await work({ now: () => Date.now() + 61_000 })
+  assert.deepEqual(words('lighthouse'), [id])
+  assert.equal(calls.classify.length, 1, 'already labelled: a description is for search')
+})
+
+// ---- label ------------------------------------------------------------------------
+
+test('an Instagram post waits for its caption, then is labelled once from it and its hashtags', async () => {
+  web.page = async () => ({ ...NOTHING, siteDesc: `${LONG} #Lisbon #lisbon #travel` })
+  const item = await process1({ url: IG, account: 'someone', tags: ['instagram'] })
+  assert.equal(calls.classify.length, 1)
+  assert.ok(calls.classify[0].text.includes(LONG))
+  assert.deepEqual(calls.classify[0].candidateTags, ['lisbon', 'travel'])
+  assert.deepEqual(item.tags, ['@someone', 'topic'])
+})
+
+test('an Instagram post is never labelled from its address alone', async () => {
+  for (const page of [async () => NOTHING, async () => Promise.reject(httpError(429))]) {
+    await reset()
+    web.page = page
+    const item = await process1({ url: IG, title: '@someone · Post', account: 'someone', tags: ['instagram'] })
+    assert.equal(calls.classify.length, 0)
+    assert.equal(item.title, '@someone · Post', 'it keeps the title its import gave it')
+    assert.deepEqual(item.tags, ['@someone', 'instagram'], 'and gets its account tag')
+    assert.equal(item.pending, false)
+    assert.deepEqual(words('someone'), [item.id])
+  }
+})
+
+test('an Instagram post with only a picture is labelled from the picture', async () => {
+  web.page = async (_u, id) => ({ ...NOTHING, ...picture(`meta-${id}.jpg`) })
+  await process1({ url: IG })
+  assert.match(calls.classify[0].text, /what the picture shows/)
+})
+
+test('a tag edit made while the model was reading wins over the model’s tags', async () => {
+  const { id } = add({ tags: ['old'] })
+  model.classify = async () => {
+    setTags(u, id, ['mine'], { edited: true })
+    return { type: 'video', category: 'C', title: 'Better title', summary: 'S', tags: ['theirs'] }
+  }
+  queue(id, 'label')
+  await work()
+  const item = get(id)
+  assert.deepEqual([item.tags, item.title, item.type], [['mine'], 'Better title', 'video'])
+})
+
+test('tags an import brought are the person’s own and are kept', async () => {
+  const item = await process1({ tags: ['mine'], tagsEdited: true })
+  assert.deepEqual(item.tags, ['mine'])
+  assert.equal(item.title, 'Labelled title')
+})
+
+test('labelling files the item in the spaces whose rule it now matches', async () => {
+  const space = spaces.create(u, { name: 'Topics', tags: ['topic'] })
+  const item = await process1()
+  assert.deepEqual(spaces.get(u, space.id)?.itemIds, [item.id])
+})
+
+test('the model is offered the library’s most used tags, and a new one snaps to its equal', async () => {
+  for (const n of [1, 2]) add({ url: `https://x/${n}`, tags: ['recipes', n === 1 ? 'rare' : 'Recipes'] })
+  model.embed = async text => (/recipes|cooking/.test(text) ? [1, 0, 0] : [0, 1, 0])
+  for (const r of db().prepare('SELECT id FROM items').all()) queue(String(r.id), 'index')
+  await work()
+  model.classify = async () => ({ type: 'link', category: 'C', title: 'T', summary: 'S', tags: ['cooking'] })
+  const item = await process1()
+  assert.equal(calls.classify[0].knownTags?.[0], 'recipes', 'counted whatever case it was written in')
+  assert.deepEqual(item.tags, ['recipes'])
+})
+
+test('a model that is down costs the item nothing: it is found by its words, and labelled later', async () => {
+  model.classify = async () => Promise.reject(new FeatureDisabledError('llm', { code: 'circuit_open' }))
+  const { id } = await process1({ title: 'Zanzibar' })
+  assert.deepEqual(words('Zanzibar'), [id])
+  assert.equal(get(id).pending, false)
+  assert.deepEqual(jobsLeft(), ['label waiting 0'])
+  model.classify = async () => ({ type: 'link', category: 'C', title: 'Back', summary: 'S', tags: [] })
+  await work({ now: () => Date.now() + 61_000 })
+  assert.equal(get(id).title, 'Back')
+})
+
+test('a role switched off after its job was queued runs nothing and leaves nothing behind', async () => {
+  model.on = { llm: false, embed: false, vision: false }
+  const { id } = add()
+  queue(id, 'label')
+  queue(id, 'describe')
+  await work()
+  assert.deepEqual([calls.classify.length, calls.describe.length, get(id).labelledAt], [0, 0, null])
+  assert.deepEqual(jobsLeft(), [])
+})
+
+// ---- YouTube -------------------------------------------------------------------------
+
+test('a video’s transcript is its text, not the page around it, and needs no model', async () => {
+  model.on = { llm: false, embed: false, vision: false }
+  web.page = async () => ({ ...NOTHING, siteTitle: 'A talk', article: 'player chrome' })
+  web.captions = async () => ({ text: 'never gonna give you up', done: true })
+  const item = await process1({ url: YT })
+  assert.deepEqual(item.content, { source: 'captions', text: 'never gonna give you up' })
+  assert.deepEqual(words('gonna'), [item.id])
+})
+
+test('a video without captions is done; one whose captions failed for now is asked again', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 'A talk' })
+  const none = await process1({ url: YT })
+  assert.ok(none.fetchedAt)
+  assert.deepEqual(jobsLeft(), [])
+  web.captions = async () => ({ text: null, done: false })
+  const { id } = await process1({ url: `${YT}&t=1` })
+  assert.equal(get(id).siteTitle, 'A talk', 'what did arrive is kept')
+  assert.equal(get(id).title, 'Labelled title')
+  assert.deepEqual(jobsLeft(), ['fetch waiting 1'])
+  web.captions = async () => ({ text: 'strangers to love', done: true })
+  await work({ now: () => Date.now() + 61_000 })
+  assert.deepEqual(words('strangers'), [id])
+})
+
+test('only YouTube is asked for captions', async () => {
+  let n = 0
+  web.captions = async () => {
+    n++
+    return { text: null, done: true }
+  }
+  await process1()
+  assert.equal(n, 0)
+})
+
+// ---- index ---------------------------------------------------------------------------
+
+test('only what changed is embedded again', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: 'The article.' })
+  const { id } = await process1()
+  calls.embed.length = 0
+  patchItem(u, id, { note: 'for mum' })
+  queue(id, 'index', 'tag-edit')
+  await work()
+  assert.deepEqual(calls.embed, ['for mum'])
+  assert.equal(vectors(), 3)
+  patchItem(u, id, { note: '' })
+  queue(id, 'index', 'tag-edit')
+  await work()
+  assert.equal(vectors(), 2, 'a passage that is gone takes its vector and words with it')
+  assert.deepEqual(words('mum'), [])
+})
+
+test('an item changed while it is being indexed is indexed again', async () => {
+  const { id } = add({ title: 'first', fetchedAt: 'x', labelledAt: 'x' })
+  let once = true
+  model.embed = async () => {
+    if (once) patchItem(u, id, { title: 'second' })
+    once = false
+    return [1, 0, 0]
+  }
+  queue(id, 'index')
+  await work()
+  assert.deepEqual(words('second'), [id])
+  assert.deepEqual(words('first'), [])
+})
+
+test('one passage the endpoint refuses does not cost the others their vectors', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: 'refuse me' })
+  model.embed = async text => {
+    if (text === 'refuse me') throw Object.assign(new Error('too long'), { transient: false, code: 'bad_request' })
+    return [1, 0, 0]
+  }
+  const { id } = await process1({ note: 'mine' })
+  assert.equal(vectors(), 2)
+  assert.deepEqual(words('refuse'), [id], 'and words find it all the same')
+  assert.deepEqual(jobsLeft(), ['index failed 1'])
+})
+
+test('work Kothai starts by itself never has a model read what was saved before', async () => {
+  web.page = async (_u, id) => ({ ...NOTHING, siteDesc: 'hi', ...picture(`meta-${id}.jpg`) })
+  const item = await process1({ title: 'Saved long ago' }, 'fetch', 'boot')
+  assert.ok(item.fetchedAt)
+  assert.deepEqual([calls.classify.length, calls.describe.length], [0, 0])
+  assert.equal(item.title, 'Saved long ago')
+  assert.equal(item.siteText, 'hi')
+  assert.equal(vectors(), 1)
+})

@@ -3,11 +3,12 @@
 // the one before it ends.
 import * as ai from '../ai/index.ts'
 import type { Role } from '../ai/roles.ts'
-import { getItem } from '../core/db/items.ts'
+import { getItem, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { jobKinds } from '../core/db/job-progress.ts'
-import { queue } from '../core/db/jobs.ts'
+import { finish, queue } from '../core/db/jobs.ts'
 import type { Job, Kind } from '../core/db/jobs.ts'
+import { withAccountTag } from '../data/tags.ts'
 import { isInstagramPost } from '../links/instagram.ts'
 
 // Below this many words of caption prose, the picture is described. A vision
@@ -68,7 +69,20 @@ export function queueNext(job: Job): void {
   if (!item) return
   const { priority, reason } = job
   const has = jobKinds(job.itemId)
-  const owed: Kind[] = reason === 'boot' ? ['index'] : nextSteps(item, rolesOn())
+  const on = rolesOn()
+  const owed: Kind[] = reason === 'boot' ? ['index'] : nextSteps(item, on)
+  // With nothing to label it from, a post keeps the tags its import gave it and
+  // gets the one thing that is known for certain.
+  if (job.kind === 'fetch' && reason !== 'boot' && on.llm && !hasEvidence(item) && !item.tagsEdited)
+    setTags(job.userId, item.id, withAccountTag(item.tags, item.account), { edited: false })
   const next = owed.find(k => !has.has(k))
   if (next) queue(job.userId, job.itemId, next, { priority, reason })
 }
+
+// How a step ends: its result saved and the next step queued, as one change.
+// False when the job was no longer its own, and nothing was saved.
+export const complete = (job: Job, save: () => void): boolean =>
+  finish(job, () => {
+    save()
+    queueNext(job)
+  })
