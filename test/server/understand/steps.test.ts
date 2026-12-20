@@ -23,6 +23,7 @@ import {
   web,
   work,
 } from '../../helpers/work.ts'
+import { relabel } from '../../../apps/server/understand/requests.ts'
 import { deleteItem, getItem, patchItem, setTags } from '../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../apps/server/core/db/files.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
@@ -407,4 +408,60 @@ test('work Kothai starts by itself never has a model read what was saved before'
   assert.equal(item.title, 'Saved long ago')
   assert.equal(item.siteText, 'hi')
   assert.equal(vectors(), 1)
+})
+
+// ---- timing that only goes wrong now and then ------------------------------------------
+
+test('with the embedding model out of reach, a whole moved library is still found by its words', async () => {
+  // More items than run at once: put off together, the same first four were
+  // tried every minute and the rest were never reached.
+  model.on = { llm: false, embed: true, vision: false }
+  model.embed = async () => Promise.reject(new FeatureDisabledError('embed', { code: 'circuit_open' }))
+  const ids = Array.from({ length: 30 }, (_, i) => add({ url: `https://x/${i}`, title: 'Zanzibar', fetchedAt: 'x' }).id)
+  for (const id of ids) queue(id, 'index', 'boot')
+  await work()
+  assert.deepEqual(words('Zanzibar').sort(), ids.sort())
+  assert.equal(jobsLeft().length, 30, 'and their vectors are still owed')
+})
+
+test('re-tagging an item whose first fetch after an upgrade is still waiting does label it', async () => {
+  const { id } = add({ title: 'Saved long ago', tags: ['mine'], tagsEdited: true })
+  queue(id, 'fetch', 'boot')
+  relabel(u, id)
+  await work()
+  assert.deepEqual([get(id).title, get(id).tags], ['Labelled title', ['topic']])
+  assert.ok(get(id).labelledAt)
+})
+
+test('re-tagging after a failure shows the item as in progress again', async () => {
+  model.classify = async () => Promise.reject(httpError(500))
+  const { id } = await process1()
+  assert.equal(get(id).pending, false)
+  assert.equal(relabel(u, id)?.pending, true)
+})
+
+test('an item whose index once failed is indexed again when it changes', async () => {
+  model.embed = async () =>
+    Promise.reject(Object.assign(new Error('refused'), { transient: false, code: 'bad_request' }))
+  const { id } = await process1()
+  assert.deepEqual(jobsLeft(), ['index failed 1'])
+  model.classify = async () => ({ type: 'link', category: 'C', title: 'Zanzibar holiday', summary: 'S', tags: [] })
+  relabel(u, id)
+  await work()
+  assert.deepEqual(words('Zanzibar'), [id])
+})
+
+test('a page that lands while the item is being labelled from its address gets it labelled again', async () => {
+  const { id } = add({ fetchTries: 1 })
+  let once = true
+  model.classify = async () => {
+    if (once) patchItem(u, id, { siteTitle: 'Real page', fetchedAt: 'x' })
+    once = false
+    return { type: 'link', category: 'C', title: 'T', summary: 'S', tags: [] }
+  }
+  queue(id, 'label')
+  await work()
+  assert.equal(calls.classify.length, 2)
+  assert.match(calls.classify[1].text, /Real page/)
+  assert.ok(get(id).labelledAt)
 })

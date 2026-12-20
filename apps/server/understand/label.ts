@@ -2,6 +2,7 @@
 // item carries by now.
 import * as ai from '../ai/index.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
+import type { Item } from '../core/db/items.ts'
 import type { Job } from '../core/db/jobs.ts'
 import * as spaces from '../core/db/spaces.ts'
 import { topTags } from '../core/db/tags.ts'
@@ -11,12 +12,16 @@ import { embedKey } from './embed-key.ts'
 import { complete } from './next-step.ts'
 import { matchTags } from './tag-match.ts'
 
+const readable = (i: Item): string =>
+  [i.url, i.siteTitle, i.siteText, i.content?.text, i.imageText].filter(Boolean).join('\n\n')
+
 export async function label(job: Job): Promise<void> {
   const { userId } = job
   const item = getItem(userId, job.itemId)
   if (!item || !ai.roleEnabled('llm')) return void complete(job, () => {})
+  const text = readable(item)
   const { title, summary, category, type, tags } = await ai.classify({
-    text: [item.url, item.siteTitle, item.siteText, item.content?.text, item.imageText].filter(Boolean).join('\n\n'),
+    text,
     now: new Date().toISOString(),
     knownTags: topTags(userId),
     // The poster's own hashtags are candidates, not tags: as many are noise
@@ -26,12 +31,16 @@ export async function label(job: Job): Promise<void> {
   const key = embedKey(userId)
   const matched = key ? await matchTags(userId, key, tags) : tags
   complete(job, () => {
-    patchItem(userId, item.id, { title, summary, category, type, labelledAt: new Date().toISOString() })
-    // Read again: an edit made while the model was thinking wins, as every
+    const now = getItem(userId, item.id)
+    if (!now) return
+    // Its page arrived while the model was reading the bare address: still owed
+    // a label, from what there is to read now.
+    const labelledAt = readable(now) === text ? new Date().toISOString() : null
+    patchItem(userId, item.id, { title, summary, category, type, labelledAt })
+    // As it is now: an edit made while the model was thinking wins, as every
     // hand edit does. An import's Instagram queue gave people minutes to make
     // one, and the model's tags then replaced it.
-    const now = getItem(userId, item.id)
-    if (!now || now.tagsEdited) return
+    if (now.tagsEdited) return
     // A handle is an identity, not a topic: added as it is, never judged or
     // matched to a neighbour.
     const all = withAccountTag(matched, now.account)

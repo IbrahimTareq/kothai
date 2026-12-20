@@ -390,3 +390,23 @@ test('a job that was running for the replaced library changes nothing in the res
   )
   assert.equal(items.getItem(u, id)?.title, 'https://x/1')
 })
+
+test('a backup whose pictures point outside uploads is refused', async () => {
+  const { id } = add('https://x/1')
+  setThumb(u, id, { name: 'a.jpg', ratio: 1 })
+  const dir = unpack(await takeBackup())
+  for (const name of ['../credentials.json', 'sub/a.jpg', '..', '']) {
+    const d = new DatabaseSync(path.join(dir, 'library.db'))
+    d.prepare('UPDATE files SET name = ?').run(name)
+    d.close()
+    await refuses(pack(dir), /picture/)
+  }
+})
+
+test('removing a file never reaches outside uploads', async () => {
+  const { removeUnused } = await import('../../../apps/server/core/uploads.ts')
+  const outside = path.join(DATA_DIR, 'credentials.json')
+  writeFileSync(outside, '{}')
+  await removeUnused(['../credentials.json'])
+  assert.ok(existsSync(outside))
+})

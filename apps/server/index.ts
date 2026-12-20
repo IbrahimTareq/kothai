@@ -29,17 +29,29 @@ const { indexIfNeeded } = await import('./understand/requests.ts')
 
 const server = createServer()
 
-purgeDeleted()
+// Housekeeping that can wait for another day. On a full disk it throws, and
+// ending the server over it would leave nobody able to open Kothai and free
+// some space.
+const tryTo = (what: string, fn: () => void) => {
+  try {
+    fn()
+  } catch (e) {
+    console.error(`[library] could not ${what}:`, e instanceof Error ? e.message : e)
+  }
+}
+const purge = () => tryTo('clear out old deletions', purgeDeleted)
+
+purge()
 // Before the provider starts: it reads each role's endpoint from config at
 // init, so loading the credential later would boot every role with none.
 setAiCredentials(readCredentials())
 await ai.initProvider(settings.get(ownerId()))
 // Before the first model call. Off until here, so tests and scripts never write
 // usage rows.
-startUsageLog()
+tryTo('start the record of AI calls', startUsageLog)
 // The embedding model can have changed while the server was off, by an
 // environment variable or an upgrade.
-indexIfNeeded(ownerId())
+tryTo('index the library again', () => indexIfNeeded(ownerId()))
 // After the provider: a job asks which roles are on, and that throws until
 // initProvider has run. Picks up whatever the last run left unfinished.
 startWork()
@@ -52,7 +64,7 @@ const { backupIfDue } = await import('./backups.ts')
 setTimeout(backupIfDue, 60_000).unref()
 setInterval(
   () => {
-    purgeDeleted()
+    purge()
     return backupIfDue()
   },
   60 * 60 * 1000,

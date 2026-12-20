@@ -6,6 +6,7 @@ import { isTransient } from '../links/fetch.ts'
 import { withTrigger } from '../ai/usage.ts'
 import { claim, fail, onQueued, postpone, reclaimExpired, renew } from './db/jobs.ts'
 import type { Job, Kind, Lane } from './db/jobs.ts'
+import { jobKinds } from './db/job-progress.ts'
 import { transaction } from './db/open.ts'
 
 // A handler does one job and ends it with finish() from db/jobs.ts. Throwing
@@ -50,7 +51,12 @@ export function startJobs(
   stopping = false
   // Every running job belongs to a server that is no longer here: there is
   // only ever one. Waiting out its lease would stall an import for minutes.
-  reclaimExpired(Number.MAX_SAFE_INTEGER)
+  try {
+    reclaimExpired(Number.MAX_SAFE_INTEGER)
+  } catch (e) {
+    // A full disk, say. Their leases bring them back instead.
+    console.error('[jobs] could not pick up what was running:', e instanceof Error ? e.message : e)
+  }
 
   let toll = () => {}
   const hang = () =>
@@ -104,6 +110,7 @@ export function startJobs(
       const rung = bell
       let job: Job | null = null
       try {
+        tellOfDeleted()
         if (running.size < LIMIT[name]()) job = next(name)
       } catch (e) {
         console.error('[jobs] could not read the job list:', e instanceof Error ? e.message : e)
@@ -135,6 +142,17 @@ export async function stopJobs(): Promise<void> {
   ring()
   await Promise.all(lanes)
   lanes = []
+}
+
+// A job goes with its item, and then never runs: whoever opened a post and
+// deleted it at once was left waiting for its slides for good.
+function tellOfDeleted(): void {
+  for (const [key, tell] of waiters) {
+    const [itemId, kind] = key.split(' ')
+    if (jobKinds(itemId).has(kind as Kind)) continue
+    waiters.delete(key)
+    for (const done of tell) done()
+  }
 }
 
 // When the next run of this job is over, whichever way it went. For a person

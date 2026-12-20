@@ -39,7 +39,10 @@ export function onQueued(fn: () => void): void {
 }
 
 // A job already waiting keeps its place in the line and takes the more urgent
-// of the two priorities and start times. A failed one is replaced.
+// of the two priorities and start times. It also becomes the newer request's: a
+// "Re-tag" that met a fetch Kothai had queued by itself was once carried out as
+// that, and labelled nothing. Never the other way round. A failed one is
+// replaced.
 export function queue(
   userId: string,
   itemId: string,
@@ -58,7 +61,9 @@ export function queue(
              WHEN canonical_url LIKE 'instagram:%' AND ?1 <> 'image' THEN 'instagram' ELSE 'web' END, ?2, 'waiting', ?3, ?4
            FROM items WHERE id = ?5 AND user_id = ?6 AND deleted_at IS NULL
          ON CONFLICT (item_id, kind) WHERE state = 'waiting' DO UPDATE
-           SET priority = max(priority, excluded.priority), run_after = min(run_after, excluded.run_after)`,
+           SET priority = max(priority, excluded.priority), run_after = min(run_after, excluded.run_after),
+             attempts = iif(excluded.reason = 'boot', attempts, 0),
+             reason = iif(excluded.reason = 'boot', reason, excluded.reason)`,
       )
       .run(kind, priority, runAfter, reason, itemId, userId)
   })
@@ -163,9 +168,15 @@ export function fail(job: Job, error: unknown, { transient }: { transient: boole
 // The AI provider is down, which is not this job's failure: every waiting job
 // of its kind starts later, and none uses up a try. All of them, or each of a
 // thousand would be claimed only to learn the same thing.
+//
+// Except for indexing, where only this one waits: the others still have their
+// words to write, which needs no provider. Put off together, the same first
+// four were tried every minute, and a library just moved stayed unsearchable
+// for as long as its provider was out of reach.
 export function postpone(job: Job, until: number): void {
   transaction(() => {
     if (!holds(job)) return
+    if (job.kind === 'index') return putBack(job, job.attempts, until)
     putBack(job, job.attempts, 0)
     db()
       .prepare(

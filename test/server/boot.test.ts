@@ -77,6 +77,34 @@ test('a library from 1.4 is moved at the first start, served, and not moved agai
   assert.deepEqual(readFileSync(file), before, 'the old database is as it was')
 })
 
+// A full disk is the likely cause. Ending there would be a restart loop, and
+// nobody could open Kothai to free some space.
+test('a database that refuses writes does not stop the server from starting', async () => {
+  const dir = folder()
+  const { openLibrary, ownerId, db } = await import('../../apps/server/core/db/open.ts')
+  const { addItem } = await import('../../apps/server/core/db/items.ts')
+  const { claim, queue } = await import('../../apps/server/core/db/jobs.ts')
+  openLibrary(path.join(dir, 'library.db'))
+  const u = ownerId()
+  const { id } = addItem(u, { type: 'link', url: 'https://x.invalid/1', title: 'Still here' })
+  queue(u, id, 'index', { priority: 10, reason: 'import' })
+  assert.ok(claim('ai', 0))
+  for (const on of ['UPDATE ON jobs', 'DELETE ON jobs', 'INSERT ON jobs', 'UPDATE ON items'])
+    db().exec(`CREATE TRIGGER "full ${on}" BEFORE ${on} BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END`)
+  db().close()
+  const server = serve(dir)
+  try {
+    await server.says('running at')
+    await server.says('could not pick up what was running')
+    const base = `http://127.0.0.1:${/localhost:(\d+)/.exec(server.text())?.[1]}`
+    const { notes } = record(await (await fetch(`${base}/api/notes`)).json())
+    assert.equal(records(notes)[0].title, 'Still here')
+  } finally {
+    server.child.kill()
+    await server.gone
+  }
+})
+
 test('a library that cannot be moved stops the start with the reason, and nothing else', async () => {
   const dir = folder()
   writeOldLibrary(dir, { notes: [{ id: 'a', url: 'https://x/1', mood: 'good' }] })

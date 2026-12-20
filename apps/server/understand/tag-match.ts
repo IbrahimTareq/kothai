@@ -4,7 +4,7 @@
 // types is left as they typed it.
 import * as ai from '../ai/index.ts'
 import { withStep } from '../ai/usage.ts'
-import { saveTagVector, tagVectors } from '../core/db/tags.ts'
+import { saveTagVector, tagsWithVector, tagVectors } from '../core/db/tags.ts'
 import { cosine } from '../data/embedding.ts'
 
 const THRESHOLD = 0.88
@@ -61,6 +61,6 @@ export async function matchTags(userId: string, model: string, tags: string[], e
 // time, unlike above: this runs for the whole library at once when a model is
 // connected, and each item's tags together would swamp the provider.
 export async function learnTags(userId: string, model: string, tags: string[], embed = tagEmbed): Promise<void> {
-  const known = new Set(tagVectors(userId, model).map(([tag]) => tag))
+  const known = tagsWithVector(userId, model, tags)
   for (const tag of new Set(tags)) if (!known.has(tag)) saveTagVector(userId, model, tag, await embed(tag))
 }

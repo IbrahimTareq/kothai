@@ -2,7 +2,7 @@
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { _useMemoryDb, db, ownerId } from '../../../apps/server/core/db/open.ts'
-import { addItem } from '../../../apps/server/core/db/items.ts'
+import { addItem, deleteItem } from '../../../apps/server/core/db/items.ts'
 import * as jobs from '../../../apps/server/core/db/jobs.ts'
 import type { Job, Kind } from '../../../apps/server/core/db/jobs.ts'
 import { progress } from '../../../apps/server/core/db/job-progress.ts'
@@ -241,4 +241,22 @@ test('a dead process’s jobs are picked up by the next one without waiting out 
   startJobs(handlers({}))
   await settled(id, 'fetch')
   assert.ok(idle())
+})
+
+test('starting on a database that refuses writes is logged, not fatal', async () => {
+  queue('fetch')
+  assert.ok(jobs.claim('web', 1_000))
+  db().exec("CREATE TRIGGER full BEFORE UPDATE ON jobs BEGIN SELECT RAISE(ABORT, 'database or disk is full'); END")
+  startJobs(handlers({}), { sleep: () => tick(1) })
+  await tick(10)
+  db().exec('DROP TRIGGER full')
+  await settled(queue('fetch'), 'fetch')
+})
+
+test('waiting for a job whose item is deleted first does not wait for ever', async () => {
+  startJobs(handlers({ fetch: () => tick(30).then(() => {}) }), { sleep: () => tick(1) })
+  const id = queue('slides', 'https://www.instagram.com/p/a/')
+  const waiting = settled(id, 'slides')
+  deleteItem(u, id)
+  await waiting
 })

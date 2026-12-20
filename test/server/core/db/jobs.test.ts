@@ -262,3 +262,17 @@ test('prioritize moves the visible items’ fetches up, and only those', () => {
   assert.equal(claim('web').itemId, ids[2])
   assert.equal(claim('ai').priority, bulk)
 })
+
+test('a person’s request takes over a job Kothai had queued by itself, and gives it a fresh start', () => {
+  const id = item()
+  jobs.queue(u, id, 'fetch', { priority: bulk, reason: 'boot' })
+  jobs.fail(claim('web'), new Error('HTTP 500'), { transient: true }, 1_000)
+  jobs.queue(u, id, 'fetch', { priority: NOW, reason: 'retag' })
+  const job = claim('web')
+  assert.deepEqual([job.reason, job.priority, job.attempts], ['retag', NOW, 0])
+  // And not the other way round.
+  const other = item()
+  jobs.queue(u, other, 'fetch', { priority: NOW, reason: 'save' })
+  jobs.queue(u, other, 'fetch', { priority: bulk, reason: 'boot' })
+  assert.equal(claim('web').reason, 'save')
+})

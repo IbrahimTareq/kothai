@@ -59,6 +59,8 @@ export const rolesOn = (): Record<Role, boolean> => ({
 
 // Queues the step after `job`. One that already has a job is passed over: it
 // is waiting to be tried again, or has failed, and must not hold up the rest.
+// But never the index: it ends every change, and one that failed before is for
+// the text as it was then.
 //
 // Work Kothai starts by itself on items already saved ('boot') goes straight
 // to the index. Having a model read what was saved before costs money, so it
@@ -75,7 +77,7 @@ export function queueNext(job: Job): void {
   // gets the one thing that is known for certain.
   if (job.kind === 'fetch' && reason !== 'boot' && on.llm && !hasEvidence(item) && !item.tagsEdited)
     setTags(job.userId, item.id, withAccountTag(item.tags, item.account), { edited: false })
-  const next = owed.find(k => !has.has(k))
+  const next = owed.find(k => k === 'index' || !has.has(k))
   if (next) queue(job.userId, job.itemId, next, { priority, reason })
 }
 

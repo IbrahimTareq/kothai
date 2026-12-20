@@ -187,3 +187,15 @@ test('a downloaded backup holds no way in: no address, no password hash, no work
   const { db } = await downloadAndExtract(await backup())
   assert.equal(db.prepare('SELECT count(*) AS n FROM jobs').get()?.n, 0)
 })
+
+test('words of a deleted item are not in a backup either', async () => {
+  fresh()
+  const { id } = save({ title: 'Xylophonequartz' })
+  const { replacePassages } = await import('../../../apps/server/core/db/passages.ts')
+  const { deleteItem } = await import('../../../apps/server/core/db/items.ts')
+  replacePassages(lib.u, id, [{ kind: 'card', text: 'Xylophonequartz' }])
+  for (let i = 0; i < 20; i++) replacePassages(lib.u, save().id, [{ kind: 'card', text: `kept ${i}` }])
+  deleteItem(lib.u, id)
+  const archive = gunzipSync(Buffer.from(await (await backup()).arrayBuffer())).toString('latin1')
+  assert.ok(!/xylophone/i.test(archive))
+})

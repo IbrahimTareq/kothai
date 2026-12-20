@@ -27,6 +27,17 @@ export function tagVectors(userId: string, model: string): [string, Float32Array
   return out
 }
 
+// Which of these already have a vector, without reading thousands to find out.
+export const tagsWithVector = (userId: string, model: string, tags: string[]): Set<string> =>
+  new Set(
+    db()
+      .prepare(
+        'SELECT tag FROM tag_vectors WHERE user_id = ? AND model = ? AND tag IN (SELECT value FROM json_each(?))',
+      )
+      .all(userId, model, JSON.stringify(tags))
+      .map(r => String(r.tag)),
+  )
+
 // An empty vector is not kept: the tag would never be embedded again, and
 // never matched.
 export function saveTagVector(userId: string, model: string, tag: string, vector: number[] | Float32Array): void {

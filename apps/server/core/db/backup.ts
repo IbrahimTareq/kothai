@@ -13,12 +13,15 @@ const literal = (value: string) => `'${value.replace(/'/g, "''")}'`
 // One consistent copy of the live library, taken while it runs. A backup holds
 // what was saved and never the way in: no address, no password hash. Nor jobs,
 // which belong to the server that queued them. Vacuumed again afterwards,
-// because deleted bytes otherwise stay in the file for anyone to find.
+// because deleted bytes otherwise stay in the file for anyone to find. The word
+// index is rewritten for the same reason: it keeps the words of what was
+// deleted until it next tidies itself.
 export function copyLibraryTo(file: string): void {
   db().exec(`VACUUM INTO ${literal(file)}`)
   const copy = new DatabaseSync(file)
   try {
-    copy.exec('UPDATE users SET email = NULL, password_hash = NULL; DELETE FROM jobs; VACUUM')
+    copy.exec(`UPDATE users SET email = NULL, password_hash = NULL; DELETE FROM jobs;
+      INSERT INTO passage_words (passage_words) VALUES ('optimize'); VACUUM`)
   } finally {
     copy.close()
   }
@@ -46,6 +49,12 @@ export function checkLibraryFile(file: string): void {
     const sound =
       copy.prepare('PRAGMA quick_check').get()?.quick_check === 'ok' && !copy.prepare('PRAGMA foreign_key_check').get()
     if (!sound) throw new Error('damaged')
+    // A name is joined to the uploads folder, to be served and to be deleted.
+    const outside = copy
+      .prepare('SELECT name FROM files')
+      .all()
+      .find(r => !/^[^/\\.][^/\\]*$/.test(String(r.name)))
+    if (outside) throw new MoveError('The backup has a picture that is not where pictures are kept.')
     const spaces = copy.prepare('SELECT id, parent_id FROM spaces WHERE deleted_at IS NULL').all()
     checkNesting(
       spaces.map(r => ({ id: String(r.id), parentId: r.parent_id === null ? undefined : String(r.parent_id) })),
