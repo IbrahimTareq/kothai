@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'apps', 'web')
-const WRITES = /\b(?:API\.(?:update|retag|del|delChat)|Spaces\.update)\(/g
+const WRITES = /\bAPI\.(?:updateItem|relabelItem|deleteItem|renameChat|deleteChat|updateSpace|deleteSpace)\(/g
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(e =>
@@ -19,6 +19,9 @@ function sources(dir: string): string[] {
 }
 
 test('no optimistic write swallows its failure', () => {
+  // Renamed once without this test, which then matched nothing and passed.
+  const all = sources(CLIENT).flatMap(file => [...readFileSync(file, 'utf8').matchAll(WRITES)])
+  assert.ok(all.length >= 8, `found only ${all.length} writes`)
   const silent = sources(CLIENT).flatMap(file => {
     const src = readFileSync(file, 'utf8')
     return [...src.matchAll(WRITES)]

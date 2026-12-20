@@ -110,7 +110,7 @@ export async function handleSaveItem(req: IncomingMessage, res: ServerResponse) 
   if (!ai.isLikelyUrl(link)) {
     return fail(res, 400, 'links_only', 'Kothai saves links: paste one starting with https://')
   }
-  answer(res, saveCapture({ url: link, note }))
+  answer(res, saveCapture({ url: link, note: note ?? '' }))
 }
 
 // The client's deep-linked expanded view (/item/<id>) opens before any page of

@@ -1,5 +1,5 @@
 // POST /api/v1/imports — ties together the ZIP reader, the importer registry, and
-// the phase-one save + background-enrich pattern used by handleSave. This is
+// the phase-one save + background-enrich pattern used by a save. This is
 // the ONLY consumer of apps/server/import/* today.
 import type { ImportResult } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'

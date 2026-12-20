@@ -111,7 +111,11 @@ export const routes: Route[] = [
 ]
 
 async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<unknown> {
-  const url = new URL(req.url ?? '', `http://${req.headers.host}`)
+  // A base of our own, not the Host header. Both are whatever was sent: `GET //`
+  // or a Host with a space made this throw, outside the try below and in front of
+  // the gate, so anyone who could reach the port could end the process.
+  const url = URL.parse(req.url ?? '', 'http://localhost')
+  if (!url) return fail(res, 400, 'bad_address', 'That address cannot be read.')
   const p = url.pathname
   const method = req.method ?? ''
   try {
@@ -142,6 +146,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     if (method === 'GET' && route !== 'method') return await serveStatic(req, res, p)
     fail(res, 405, 'method_not_allowed', 'method not allowed')
   } catch (err) {
+    // Too late to say anything: a download given up halfway, or a stream that
+    // broke. Writing a second status line threw from in here and ended the process.
+    if (res.headersSent) return res.destroy()
     if (err instanceof BadBody) return fail(res, err.code === 'too_large' ? 413 : 400, err.code, err.message)
     console.error('[server] error:', err)
     fail(res, 500, 'internal', (err instanceof Error && err.message) || 'internal error')

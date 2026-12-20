@@ -89,6 +89,22 @@ test('the token opens no other route', async () => {
   assert.deepEqual(opened, ['POST /api/v1/items'])
 })
 
+// A Shortcut from before 2.0 still calls /api/save. "Sign in to continue" sent
+// its owner to look at the token, which is fine, and not at the address.
+test('a good token at the wrong address is told which one it is for', async () => {
+  const { token } = (await jsonBody(await tokenRoute('POST'))) as { token: string }
+  const at = (t: string) =>
+    fetch(`${BASE}/api/save`, {
+      method: 'POST',
+      headers: { ...JSON_TYPE, Authorization: `Bearer ${t}` },
+      body: JSON.stringify({ text: 'https://example.com' }),
+    })
+  const res = await at(token)
+  assert.equal(res.status, 401)
+  assert.match(String((await jsonBody(res)).error), /POST \/api\/v1\/items/)
+  assert.equal((await jsonBody(await at('wrong'))).error, 'Sign in to continue.')
+})
+
 test('a wrong token is refused', async () => {
   const { token } = (await jsonBody(await tokenRoute('POST'))) as { token: string }
   assert.equal((await saveWith(`${token}x`)).status, 401)

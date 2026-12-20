@@ -165,9 +165,8 @@ export function useChat(nav: string) {
     taRef.current?.focus()
   }
 
-  // Stop waiting on the answer in flight. The server is already generating it
-  // and will still record it to the chat — this releases the composer, it does
-  // not cancel the model.
+  // Closing the request stops the model too, and a stopped question is not
+  // recorded (apps/server/routes/ask.ts).
   const stopAsk = () => askAbort.current?.abort()
 
   // Empty the composer's conversation without touching history — for the

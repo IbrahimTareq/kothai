@@ -2,7 +2,7 @@ import type { ChatsPage } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as chats from '../core/db/chats.ts'
-import { ownerId } from '../core/db/open.ts'
+import { libraryId, ownerId } from '../core/db/open.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
 import { decodeCursor, encodeCursor } from './cursor.ts'
 import { toChat } from './wire.ts'
@@ -11,12 +11,14 @@ const MAX_PAGE = 200
 
 export function handleChats(res: ServerResponse, query: URLSearchParams) {
   const raw = query.get('cursor')
-  const at = raw === null ? null : (decodeCursor<{ pos: unknown }>(raw)?.pos ?? NaN)
-  if (at !== null && !(typeof at === 'number' && Number.isInteger(at)))
+  const library = libraryId()
+  const at = raw === null ? null : decodeCursor<{ pos: unknown; library: unknown }>(raw)
+  // A restore brings other chats, whose places in the list mean something else.
+  if (raw !== null && !(typeof at?.pos === 'number' && Number.isInteger(at.pos) && at.library === library))
     return fail(res, 400, 'bad_cursor', 'bad cursor')
   const limit = Math.min(MAX_PAGE, Math.max(1, parseInt(query.get('limit') || '', 10) || MAX_PAGE))
-  const { next, ...page } = chats.list(ownerId(), { before: at, limit })
-  const body: ChatsPage = { ...page, next: next === null ? null : encodeCursor({ pos: next }) }
+  const { next, ...page } = chats.list(ownerId(), { before: at && Number(at.pos), limit })
+  const body: ChatsPage = { ...page, next: next === null ? null : encodeCursor({ pos: next, library }) }
   json(res, 200, body)
 }
 

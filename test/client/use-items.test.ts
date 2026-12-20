@@ -1,0 +1,179 @@
+// The hooks that drive the pager, mounted for real against a stand-in server.
+// The pager's own tests cannot see a request that fails and is never sent again.
+import { mock, test, afterEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { registerHooks } from 'node:module'
+import { parseHTML } from 'linkedom'
+
+// The app's imports leave the extension to Vite.
+registerHooks({
+  resolve(specifier, context, next) {
+    try {
+      return next(specifier, context)
+    } catch (e) {
+      if (!specifier.startsWith('.')) throw e
+      return next(`${specifier}.ts`, context)
+    }
+  },
+})
+
+const { document } = parseHTML('<div id="root"></div>')
+let reloads = 0
+Object.assign(globalThis, {
+  window: globalThis,
+  document,
+  IS_REACT_ACT_ENVIRONMENT: true,
+  location: { reload: () => reloads++ },
+})
+const { act, createElement } = await import('react')
+const { createRoot } = await import('react-dom/client')
+const { useItems } = await import('../../apps/web/data/useItems.ts')
+const { useSpaceMembers } = await import('../../apps/web/data/useSpaceMembers.ts')
+type Source = ReturnType<typeof useItems>
+
+// ---- a server ------------------------------------------------------------
+const all = Array.from({ length: 700 }, (_, i) => ({
+  id: `i${i}`,
+  type: 'link',
+  url: `https://x.test/${i}`,
+  title: `${i}`,
+  createdAt: new Date(1e12 - i * 1000).toISOString(),
+  tags: [],
+  slides: [],
+}))
+let have: typeof all = all
+let failNext = 0 // how many item pages to fail
+let onlyPages = false // fail only pages after the first
+let resync = false
+const asked: string[] = []
+globalThis.fetch = (async (input: string) => {
+  const url = new URL(input, 'http://h')
+  asked.push(url.pathname + (url.searchParams.has('cursor') ? ' next' : ''))
+  const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
+  if (url.pathname.endsWith('/changes')) {
+    if (!url.searchParams.get('since')) return answer(400, { error: 'bad cursor', code: 'bad_cursor' })
+    return answer(
+      200,
+      resync
+        ? { resync: true, cursor: 's' }
+        : { cursor: 's', items: [], deleted: [], pending: 0, spacesChanged: false },
+    )
+  }
+  const from = Number(url.searchParams.get('cursor') ?? 0)
+  if (failNext > 0 && (from > 0 || !onlyPages)) {
+    failNext--
+    throw new TypeError('offline')
+  }
+  const exclude = (url.searchParams.get('exclude') ?? '').split(',')
+  const list = have.filter(i => !exclude.includes(i.id))
+  const limit = Number(url.searchParams.get('limit'))
+  const counts = { total: list.length, facets: { types: {}, sources: {} }, pending: 0, since: 's' }
+  return answer(200, {
+    items: list.slice(from, from + limit),
+    next: from + limit < list.length ? String(from + limit) : null,
+    ...(from ? {} : { first: counts }),
+  })
+}) as typeof fetch
+
+// ---- mounting --------------------------------------------------------------
+const settle = async () => {
+  for (let i = 0; i < 12; i++) await act(async () => new Promise(r => setImmediate(r)))
+}
+const wait = async (ms: number) => {
+  await act(async () => mock.timers.tick(ms))
+  await settle()
+}
+let unmount = () => {}
+async function mount<P extends object, R>(use: (props: P) => R, props: P) {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  const seen: { now?: R } = {}
+  const Probe = (p: P) => {
+    seen.now = use(p)
+    return null
+  }
+  const root = createRoot(document.getElementById('root') as unknown as Element)
+  const render = async (p: P) => {
+    await act(async () => root.render(createElement(Probe, p)))
+    await settle()
+  }
+  unmount = () => act(() => root.unmount())
+  await render(props)
+  return { render, now: () => seen.now as R }
+}
+afterEach(() => {
+  unmount()
+  mock.timers.reset()
+  have = all
+  failNext = 0
+  onlyPages = resync = false
+  reloads = 0
+  asked.length = 0
+})
+const loaded = (s: Source) => s.slots.filter(x => !('ph' in x)).length
+
+// ---- tests -----------------------------------------------------------------
+test('a board whose first request fails asks again by itself', async () => {
+  failNext = 1
+  const board = await mount(() => useItems({}), {})
+  assert.deepEqual([board.now().ready, loaded(board.now())], [false, 0])
+  await wait(5000)
+  assert.deepEqual([board.now().ready, loaded(board.now())], [true, 120])
+})
+
+test('a filter whose first request fails does not leave the old cards under the new chip', async () => {
+  const board = await mount((p: { type?: string }) => useItems(p), {})
+  failNext = 1
+  have = all.slice(0, 5)
+  await board.render({ type: 'video' })
+  await wait(1)
+  await wait(5000)
+  assert.deepEqual([board.now().ready, loaded(board.now())], [true, 5])
+})
+
+test('a page that fails is asked for again without a scroll', async () => {
+  const board = await mount(() => useItems({}), {})
+  onlyPages = true
+  failNext = 1
+  await act(async () => board.now().ensure(0, 300))
+  await settle()
+  assert.equal(loaded(board.now()), 120)
+  await wait(5000)
+  assert.ok(loaded(board.now()) > 300)
+})
+
+test('a library replaced elsewhere reloads the page: every view holds the old one', async () => {
+  await mount(() => useItems({}), {})
+  resync = true
+  await wait(5000)
+  assert.equal(reloads, 1)
+})
+
+const space = (itemIds: string[]) =>
+  ({ id: 's', name: 'S', itemIds, removedIds: [], tags: [], count: itemIds.length, covers: [], createdAt: '' }) as const
+type Members = Parameters<typeof useSpaceMembers>
+const members = (p: { space: Members[0] }) => useSpaceMembers(p.space, true)
+const idsOf = (n: number, from = 0) => all.slice(from, n).map(i => i.id)
+
+test('a canvas waits for every member, however the pages arrive', async () => {
+  onlyPages = true
+  failNext = 1
+  const view = await mount(members, { space: space(idsOf(700)) as unknown as Members[0] })
+  assert.equal(view.now().membersReady, false)
+  await wait(5000)
+  assert.deepEqual([view.now().membersReady, view.now().collItems.length], [true, 700])
+})
+
+// Its Undo put the item back in the space and never back on the canvas, which
+// then dropped the card's place and lines and saved that.
+test('an item taken out of a space and put back is there again', async () => {
+  have = all.slice(0, 3)
+  const before = space(['i0', 'i1', 'i2']) as unknown as Members[0]
+  const view = await mount(members, { space: before })
+  await act(async () => view.now().takeOut('i1'))
+  const ids = () => view.now().collItems.map(i => i.id)
+  assert.deepEqual(ids(), ['i0', 'i2'])
+  await view.render({ space: space(['i0', 'i2']) as unknown as Members[0] })
+  assert.deepEqual(ids(), ['i0', 'i2'])
+  await view.render({ space: space(['i1', 'i0', 'i2']) as unknown as Members[0] })
+  assert.deepEqual(ids(), ['i1', 'i0', 'i2'])
+})

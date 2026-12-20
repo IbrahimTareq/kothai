@@ -1,6 +1,6 @@
 // One space's member notes, for Space.tsx: every page loaded up front, in
 // membership order. Its own module because Space.tsx sits at its line budget.
-import { useEffect, useMemo, type MutableRefObject } from 'react'
+import { useEffect, useMemo, useRef, type MutableRefObject } from 'react'
 import { useItems, type ItemSource } from './useItems'
 import { isPlaceholder } from './pager'
 import type { Space, UIItem } from '../types'
@@ -30,7 +30,7 @@ export function useSpaceMembers(space: Space | null, board: boolean, notesRef?: 
   // reconcile in layout/canvas.ts) — mounting it against a partial page would
   // have it silently delete cards/lines for not-yet-loaded members and
   // autosave that damage. Only mount once every page has actually landed.
-  const membersReady = notes.ready && !notes.slots.some(isPlaceholder)
+  const membersReady = notes.ready && notes.complete
 
   useEffect(() => {
     if (!notesRef) return
@@ -48,5 +48,25 @@ export function useSpaceMembers(space: Space | null, board: boolean, notesRef?: 
     if (notes.total > 0) notes.ensure(0, notes.total - 1)
   }, [notes.total, notes.ready])
 
-  return { notes, collItems, membersReady }
+  // Taken out here, before the server has said so. Kept until it is either gone
+  // for good or back in the space, by an Undo or by hand: the pager goes on
+  // hiding what it was told to remove, so a card put back was never seen again,
+  // and the canvas then dropped its place and its lines and saved that.
+  const takenOut = useRef(new Map<string, { item: UIItem; left: boolean }>())
+  const takeOut = (id: string) => {
+    const item = collItems.find(i => i.id === id)
+    if (item) takenOut.current.set(id, { item, left: false })
+    notes.removeLocal(id)
+  }
+  useEffect(() => {
+    for (const [id, was] of takenOut.current) {
+      if (!space?.itemIds.includes(id)) was.left = true
+      else if (was.left) {
+        takenOut.current.delete(id)
+        notes.restoreLocal(was.item)
+      }
+    }
+  }, [space?.itemIds])
+
+  return { notes, collItems, membersReady, takeOut }
 }

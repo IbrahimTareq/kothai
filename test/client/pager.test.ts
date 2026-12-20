@@ -89,6 +89,28 @@ test('a save goes to the front, and edits and deletes keep the rest in place', (
   assert.deepEqual((p.slots()[2] as UIItem).tags, ['x'])
 })
 
+test('a save that a poll has already brought is not shown twice', () => {
+  const p = loaded([item('a', { ts: 1 })])
+  p.applyDelta({ items: [item('new', { ts: 9 })], deleted: [], pending: 0 }, {})
+  p.insertLocal(item('new', { ts: 9, pending: true }))
+  assert.deepEqual([ids(p), p.total], [['new', 'a'], 2])
+})
+
+// A count already without a deleted item, then the change saying so: subtracted
+// twice, the total was what was loaded while a page was still to come. A canvas
+// opened on that deletes the cards it thinks have left.
+test('complete means there are no more pages, not that no placeholder is left', () => {
+  const p = loaded(run(3), 4)
+  p.applyCounts(counts(3), p.requestCounts())
+  p.applyDelta({ items: [], deleted: ['n1'], pending: 0 }, {})
+  assert.equal(p.slots().some(isPlaceholder), false)
+  assert.equal(p.complete, false)
+  p.applyPage({ items: run(1, 3), next: null })
+  assert.equal(p.complete, true)
+  p.beginQuery()
+  assert.equal(p.complete, false)
+})
+
 test('oldest first, a save goes to the end: shown if the end is loaded, counted if not', () => {
   const up = [item('a', { ts: 1 }), item('b', { ts: 2 })]
   const whole = loaded(up)

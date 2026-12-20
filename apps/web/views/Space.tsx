@@ -77,7 +77,7 @@ export function SpaceView({
   const [creating, setCreating] = useState(false) // a sub-space's draft card is showing
   const scrollRef = useRef<HTMLDivElement>(null)
 
-  const { notes, collItems, membersReady } = useSpaceMembers(space, board, notesRef)
+  const { notes, collItems, membersReady, takeOut } = useSpaceMembers(space, board, notesRef)
 
   // The rule strip scrolls sideways on phones, so it carries the same fade
   // hints the Everything filter bar does — one module, one behaviour.
@@ -98,7 +98,7 @@ export function SpaceView({
   // no such step — App's deleteItem reaches this pager through notesRef, and
   // has to find the card still in it to put it back on Undo.
   const handleRemoveFrom = (cid: string, itemId: string) => {
-    if (cid === space.id) notes.removeLocal(itemId)
+    if (cid === space.id) takeOut(itemId)
     removeFromSpace(cid, itemId)
   }
 

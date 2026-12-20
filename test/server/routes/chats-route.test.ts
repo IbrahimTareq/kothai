@@ -2,6 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import * as chats from '../../../apps/server/core/db/chats.ts'
+import { newLibraryId } from '../../../apps/server/core/db/open.ts'
 import { call } from '../../helpers/call.ts'
 import { records } from '../../helpers/http.ts'
 import { fresh, u } from '../../helpers/library.ts'
@@ -19,6 +20,14 @@ test('chats page by cursor, and one used meanwhile is neither repeated nor lost'
   const rest = (await call('GET', `/api/v1/chats?limit=2&cursor=${first.next}`)).body
   assert.deepEqual([titles(rest), rest.next], [['two', 'one'], null])
   assert.equal((await call('GET', '/api/v1/chats?cursor=nonsense')).body.code, 'bad_cursor')
+})
+
+test('a place in a list that has since been replaced is refused, not answered from the new one', async () => {
+  fresh()
+  for (const t of ['one', 'two', 'three']) ask(t)
+  const { next } = (await call('GET', '/api/v1/chats?limit=1')).body
+  newLibraryId() // as a restore and a wipe do
+  assert.equal((await call('GET', `/api/v1/chats?cursor=${next}`)).body.code, 'bad_cursor')
 })
 
 test('a chat is renamed and deleted, and one that is gone is a 404', async () => {

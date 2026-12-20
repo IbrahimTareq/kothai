@@ -140,19 +140,17 @@ export async function authGate(
   // allowlist: a list is what goes stale when a route is added. No throttle
   // either: 256 random bits cannot be guessed, and a throttle keyed on the
   // shared proxy address would only let a stranger lock the owner out.
-  if (
-    req.method === 'POST' &&
-    pathname === '/api/v1/items' &&
-    bearerMatches(req.headers.authorization, readCaptureTokenHash())
-  )
-    return false
+  const token = bearerMatches(req.headers.authorization, readCaptureTokenHash())
+  if (token && req.method === 'POST' && pathname === '/api/v1/items') return false
   if (req.method === 'GET' && PUBLIC_ASSET.test(pathname)) return false
   if (req.method === 'GET' && isNavigation(pathname)) {
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
     res.end(LOGIN_PAGE)
     return true
   }
-  json(res, 401, { error: 'Sign in to continue.', code: 'auth_required' })
+  // A Shortcut from before 2.0 has a good token and the old address.
+  const error = token ? 'This token only saves links, with POST /api/v1/items.' : 'Sign in to continue.'
+  json(res, 401, { error, code: 'auth_required' })
   return true
 }
 

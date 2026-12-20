@@ -3,6 +3,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mockRes, record, records } from '../../helpers/http.ts'
 import { fresh, save, u } from '../../helpers/library.ts'
+import { deleteItem } from '../../../apps/server/core/db/items.ts'
 import * as chats from '../../../apps/server/core/db/chats.ts'
 import * as settings from '../../../apps/server/core/db/settings.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
@@ -43,4 +44,16 @@ test('the export holds items, spaces, chats and settings, and downloads as a fil
   assert.deepEqual([question.text, answer.text], ['hi', 'hello'])
   assert.equal(records(answer.sources)[0].title, 'Item one')
   assert.equal(record(record(bundle.settings).current).llm, 'model-a')
+})
+
+// The quotation in the chat is then the only copy of those words.
+test('what a person once typed is still in the export after its item is deleted', () => {
+  fresh()
+  const typed = save({ content: 'the door code is under the mat' })
+  chats.appendExchange(u, null, { text: 'q' }, { text: 'a', sources: [typed] })
+  deleteItem(u, typed.id)
+  const { res, sent } = mockRes()
+  handleExport(res)
+  const [, answer] = records(records(sent.json().chats)[0].messages)
+  assert.equal(records(answer.sources)[0].text, 'the door code is under the mat')
 })

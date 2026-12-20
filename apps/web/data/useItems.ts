@@ -16,6 +16,8 @@ export interface ItemSource {
   total: number
   facets: { types: Record<string, number>; sources: Record<string, number> }
   ready: boolean
+  /** Every item the query matches is loaded. */
+  complete: boolean
   /** Notes still waiting for their labelling pass, and how long the rate so
    *  far says that will take (null until there is a rate). */
   pendingTotal: number
@@ -79,6 +81,8 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
     })
       .then(p => {
         if (!pager.current.applyPage(p, gen, req)) return
+        // How far down the old list was scrolled says nothing about this one.
+        if (p.first) wanted.current = 0
         setReady(true)
         rerender()
         fetchMore()
@@ -86,12 +90,14 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
       .catch(e => {
         // A superseded query's failure says nothing about the current one's page.
         if (gen !== pager.current.generation) return
-        pager.current.loading = false // the next scroll tick retries
-        // The library was replaced since the last page: what is on screen is not
-        // in it. Waiting for the next poll to say so would retry this until then.
-        if (e instanceof ApiRequestError && e.code === 'bad_cursor') restart()
+        pager.current.loading = false // the next poll retries, or a scroll before it
+        if (e instanceof ApiRequestError && e.code === 'bad_cursor') libraryReplaced()
       })
   }
+  // Restored or wiped from another tab or device. Every open view holds the
+  // library that has gone, spaces and their canvases too, and a canvas would save
+  // its old layout over the restored one. A reload drops all of it at once.
+  const libraryReplaced = () => window.location.reload()
   const fetchMore = () => {
     const ask = pager.current.need(wanted.current)
     if (ask) fetchPage(ask.cursor, ask.limit)
@@ -148,12 +154,17 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
     const id = window.setTimeout(async () => {
       const gen = pager.current.generation
       try {
-        const d = await API.changes(pager.current.since)
-        // Asked for one query and answered after another began: its first page
-        // carries all of this and starts from later.
-        if (gen === pager.current.generation) {
-          if (d.resync) restart()
-          else {
+        // No first page yet: there is nothing to ask for changes to. One that
+        // failed is asked for again here, because nothing else would: the board
+        // stayed blank, or kept the last filter's cards, until a reload.
+        if (pager.current.replacing) {
+          if (!pager.current.loading) fetchPage()
+        } else {
+          const d = await API.changes(pager.current.since)
+          if (d.resync) libraryReplaced()
+          // Asked for one query and answered after another began: its first page
+          // carries all of this and starts from later.
+          else if (gen === pager.current.generation) {
             pager.current.applyDelta({ ...d, items: d.items.map(mapItem) }, JSON.parse(key))
             pager.current.since = d.cursor
             // Enrichment can turn a fresh link into a video, and another device
@@ -161,6 +172,9 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
             if (d.items.length || d.deleted.length) refreshCounts()
             rerender()
           }
+          // A later page that failed. A space asks for all of its pages once, so
+          // without this it never got the rest, and its canvas never opened.
+          fetchMore()
         }
       } catch {
         /* next tick retries */
@@ -181,6 +195,7 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
       total: pager.current.total,
       facets: pager.current.facets,
       ready,
+      complete: pager.current.complete,
       pendingTotal: pager.current.pendingTotal,
       pendingEta: pager.current.pendingEta(Date.now()),
       ensure: (first: number, last: number) => {

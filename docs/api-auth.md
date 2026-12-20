@@ -35,7 +35,7 @@ curl -X POST https://kothai.example.com/api/v1/items \
 
 The `Content-Type: application/json` header is required, the same as for every request that changes data (a restore's `application/octet-stream` is the one other type accepted).
 
-**Upgrading:** before 2.0 this was `POST /api/save` with `{"text":"…"}`. That address is gone: a Shortcut that still uses it gets an error, and nothing is saved. Change the address and the field. The token stays the same.
+**Upgrading:** before 2.0 this was `POST /api/save` with `{"text":"…"}`. That address is gone: a Shortcut that still uses it gets an error naming the new one, and nothing is saved. Change the address and the field. The token stays the same.
 
 ### GET /api/v1/capture-token
 

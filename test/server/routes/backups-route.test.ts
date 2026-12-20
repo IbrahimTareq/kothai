@@ -83,3 +83,17 @@ test('anything but a true or false is refused', async () => {
   }
   assert.equal(settings.backupsOn(lib.u), true)
 })
+
+// The headers are out by then, so the error could not be answered: trying to
+// threw inside the router's own catch and ended the process.
+test('a download given up halfway leaves the server running', async () => {
+  const big = 'kothai-backup-2026-09-26T03-00-00-000Z.tar.gz'
+  writeFileSync(path.join(BACKUPS, big), Buffer.alloc(40 * 1024 * 1024))
+  const stop = new AbortController()
+  const res = await fetch(`${BASE}/api/v1/backups/${big}`, { signal: stop.signal })
+  await res.body?.getReader().read()
+  stop.abort()
+  await new Promise(r => setTimeout(r, 200))
+  const health = await fetch(`${BASE}/api/health`, { signal: AbortSignal.timeout(2000) })
+  assert.equal(health.status, 200)
+})

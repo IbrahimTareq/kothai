@@ -19,7 +19,7 @@ const upload = z.object({ name: z.string().optional(), data: z.string().optional
 
 export const bodies = {
   signIn: z.object({ password: z.string() }),
-  saveItem: z.object({ url: z.string(), note: z.string().optional() }),
+  saveItem: z.object({ url: z.string(), note: z.string().nullish() }),
   updateItem: z.object({ tags: z.array(z.string()), note: z.string() }).partial(),
   createSpace: z.object({ name: z.string(), tags: z.array(z.string()).optional(), parentId: z.string().optional() }),
   updateSpace: z

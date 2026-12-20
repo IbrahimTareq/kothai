@@ -54,6 +54,11 @@ export const toChat = ({ messages, ...chat }: Chat): WireChat => ({
   messages: messages.map(m =>
     m.role === 'user'
       ? { role: m.role, text: m.text, createdAt: m.createdAt, image: fileAt(m.image) }
-      : { role: m.role, text: m.text, createdAt: m.createdAt, sources: m.sources.map(quoted) },
+      : {
+          role: m.role,
+          text: m.text,
+          createdAt: m.createdAt,
+          sources: m.sources.map(s => ({ ...quoted(s), ...(s.typed ? { text: s.typed } : {}) })),
+        },
   ),
 })

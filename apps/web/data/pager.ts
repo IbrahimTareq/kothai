@@ -91,7 +91,7 @@ export class ItemPager {
   // page arrived — a full blink of the page on each chip click. Now the old
   // results stay on screen and the first page of the new query replaces them.
   private gen = 0
-  private replacing = false
+  replacing = false // until that first page lands
   private countReq = 0
   private countsFrom = 0 // ticket of the counts currently held
 
@@ -104,6 +104,12 @@ export class ItemPager {
   // a slot for it would be a skeleton that never fills.
   get total(): number {
     return this.next === null ? this.items.length : Math.max(this.serverTotal, this.items.length)
+  }
+
+  // Every item is loaded. Not the same as there being no placeholder: the count
+  // can briefly be one short of what the server still has to give.
+  get complete(): boolean {
+    return this.next === null && !this.replacing
   }
 
   beginQuery(): number {
@@ -207,8 +213,9 @@ export class ItemPager {
   }
 
   insertLocal(item: UIItem, oldestFirst = false): void {
-    this.serverTotal++
-    this.place(item, oldestFirst)
+    // Already here: a poll can bring a save before the save's own answer does.
+    if (!this.known.has(item.id)) this.serverTotal++
+    this.put(item, oldestFirst)
   }
 
   removeLocal(id: string): void {

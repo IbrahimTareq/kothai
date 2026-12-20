@@ -1,10 +1,13 @@
 // What every route shares: how a wrong address, a wrong method and a wrong body
 // are answered. Through a real server, so the wiring is what is tested.
+import net from 'node:net'
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { countItems } from '../../apps/server/core/db/items.ts'
 import * as spaces from '../../apps/server/core/db/spaces.ts'
+import { createServer } from '../../apps/server/router.ts'
 import { call } from '../helpers/call.ts'
+import { listenOnLoopback } from '../helpers/http.ts'
 import { fresh, save, u } from '../helpers/library.ts'
 
 test('an address nothing answers is a JSON 404 for every method, never the web page', async () => {
@@ -64,4 +67,28 @@ test('the answer to a wrong body names the field', async () => {
   fresh()
   const r = await call('POST', '/api/v1/spaces', { name: 'x', tags: ['ok', 7] })
   assert.match(String(r.body.error), /tags/)
+})
+
+// `GET //` is a valid request and not a valid URL. Parsed outside the router's
+// try, it ended the process, and it needed no password.
+test('an address that cannot be read is refused, and the server goes on', async () => {
+  fresh()
+  const server = createServer()
+  const port = await listenOnLoopback(server)
+  const raw = (text: string) =>
+    new Promise<string>((resolve, reject) => {
+      let got = ''
+      const s = net.connect(port, '127.0.0.1', () => s.end(text))
+      s.on('data', d => {
+        got += d
+      })
+      // No answer at all is a failure to report, not a reason to wait for ever.
+      s.setTimeout(1000, () => s.destroy())
+      s.on('close', () => resolve(got))
+      s.on('error', reject)
+    })
+  assert.match(await raw('GET // HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'), /^HTTP\/1.1 400 .*bad_address/s)
+  assert.match(await raw('GET /api/health HTTP/1.1\r\nHost: a b\r\nConnection: close\r\n\r\n'), /^HTTP\/1.1 \d/)
+  assert.match(await raw('GET /api/health HTTP/1.1\r\nHost: x\r\nConnection: close\r\n\r\n'), /"ok":true/)
+  server.close()
 })

@@ -30,6 +30,7 @@ Every failure is `{ "error": "<message>", "code": "<code>" }`. Branch on `code`;
 | 400 | `invalid_input` | A field is missing or of the wrong kind. The message names it |
 | 400 | `nothing_to_update` | A change that changes nothing |
 | 400 | `links_only` | Saving something that is not a link |
+| 400 | `bad_address` | The address itself cannot be read |
 | 400 | `bad_cursor` | `cursor` or `since` is not one this server gave out, or the library has been replaced since |
 | 400 | `bad_image`, `bad_import`, `import_source_mismatch`, `bad_backup`, `bad_token`, `confirm_required` | The route's own refusals |
 | 401 | `auth_required`, `bad_password` | No session, or the wrong password |

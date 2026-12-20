@@ -22,6 +22,13 @@ test('a link is saved with the person’s note, found at once, and its page is f
   )
 })
 
+// Scripts send null for "none". The save must not be what that costs.
+test('a note of null is no note', async () => {
+  fresh()
+  const r = await post({ url: 'https://example.com/c', note: null })
+  assert.deepEqual([r.status, record(r.body.item).note], [200, ''])
+})
+
 // Kothai saves links only. The capture box refuses anything else first, so this
 // is the rule for a client that skipped it.
 test('anything but a link is refused, and nothing is saved', async () => {

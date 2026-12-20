@@ -68,7 +68,7 @@ export function get(userId: string, id: string): Space | null {
 }
 
 // Moves on every change to any space, membership included, so the feed knows
-// when to send the list again.
+// when to say that they have changed.
 export const spacesRev = (userId: string): number =>
   Number(db().prepare('SELECT max(rev) AS rev FROM spaces WHERE user_id = ?').get(userId)?.rev ?? 0)
 
