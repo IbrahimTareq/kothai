@@ -39,8 +39,8 @@ function modelIds(payload: unknown): string[] {
   return ids
 }
 
-export function createEndpoint({ baseUrl, apiKey, embeddingsPath = '' }: RemoteEndpoint, onRecover?: () => void) {
-  const circuit = new Circuit({ threshold: 5, cooldownMs: 60_000, onRecover })
+export function createEndpoint({ baseUrl, apiKey, embeddingsPath = '' }: RemoteEndpoint) {
+  const circuit = new Circuit({ threshold: 5, cooldownMs: 60_000 })
   const state = {
     baseUrl,
     apiKey,

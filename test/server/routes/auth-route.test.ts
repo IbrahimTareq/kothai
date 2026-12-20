@@ -102,18 +102,6 @@ test('/api/status stays behind the gate — it reports model config and note cou
   assert.equal((await fetch(`${BASE}/api/status`)).status, 401)
 })
 
-test('/api/checkpoint stays behind the gate — it writes to the database', async () => {
-  // A backup tool running inside the container has KOTHAI_PASSWORD in its
-  // environment and logs in like any other client. Leaving this endpoint open
-  // so it could skip that would hand an unauthenticated stranger a repeatable
-  // write and disk-flush.
-  const res = await fetch(`${BASE}/api/checkpoint`, {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-  })
-  assert.equal(res.status, 401)
-})
-
 test('/api/backup stays behind the gate — it hands over the entire database', async () => {
   assert.equal((await fetch(`${BASE}/api/backup`)).status, 401)
 })

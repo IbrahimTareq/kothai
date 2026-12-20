@@ -8,11 +8,10 @@ import { Readable } from 'node:stream'
 import { createGunzip } from 'node:zlib'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
-import { DatabaseSync } from 'node:sqlite'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { DATA_DIR, UPLOAD_DIR } from '../config.ts'
 import { saveBackup, writeBackup } from '../backups.ts'
-import { checkLibraryFile, replaceLibrary } from '../core/db/backup.ts'
+import { checkLibraryFile, isOldLibrary, replaceLibrary } from '../core/db/backup.ts'
 import { moveLibrary } from '../core/db/move.ts'
 import { ownerId } from '../core/db/open.ts'
 import { extractTar } from '../lib/tar.ts'
@@ -136,23 +135,10 @@ async function stage(source: AsyncIterable<Buffer>, staging: string): Promise<st
   if (head.subarray(0, SQLITE_MAGIC.length).equals(SQLITE_MAGIC)) {
     const file = path.join(staging, 'bare.db')
     await pipeline(body, createWriteStream(file))
-    renameSync(file, path.join(staging, isOld(file) ? 'kothai.db' : 'library.db'))
+    renameSync(file, path.join(staging, isOldLibrary(file) ? 'kothai.db' : 'library.db'))
     return null
   }
   throw new Error('This is not a Kothai backup — choose a file from Download backup.')
-}
-
-// Whether a bare database is from 1.4 or before.
-function isOld(file: string): boolean {
-  let db: DatabaseSync | undefined
-  try {
-    db = new DatabaseSync(file, { readOnly: true })
-    return db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'notes'").get() !== undefined
-  } catch {
-    return false // damaged: checkLibraryFile says so
-  } finally {
-    db?.close()
-  }
 }
 
 // The files and the database together, with nothing awaited, so no request and

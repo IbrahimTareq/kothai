@@ -152,7 +152,7 @@ export function nextIgFetchDelay(now: number, lastFetch: number, jitter = 0): nu
 }
 
 // >=2.5s + jitter between Instagram fetches. Module-level state is fine here:
-// callers (enrich.ts's dedicated Instagram meta queue, one job at a time)
+// callers (the job list's Instagram lane, one job at a time, core/jobs.ts)
 // serialize every Instagram fetch onto a single FIFO, so two Instagram
 // fetches never run concurrently and never race this variable.
 let lastIgFetch = 0

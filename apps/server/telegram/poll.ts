@@ -15,7 +15,7 @@ interface PollArgs {
   handle: (update: TelegramUpdate) => Promise<void>
   // Only ever true once startPolling has already retried the update sitting at
   // `offset` through every backoff tier below. A write that can never succeed
-  // — not a transient blip — would otherwise retry forever: data/notes.ts's
+  // — not a transient blip — would otherwise retry forever: the store's
   // addNote unshifts into the in-memory notes list before the database
   // insert, so a permanently failing insert leaves a phantom record every
   // single pass, unbounded, and blocks every update behind it from ever being

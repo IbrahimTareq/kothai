@@ -29,4 +29,4 @@ Kothai itself needs about 300 MB. Models run on whatever endpoint you point it a
 
 | Path | Contents | Back up? |
 |---|---|---|
-| `./data` | `kothai.db`, `uploads/`, `backups/`, and `credentials.json` if you entered an API key in the app (plain text) | **Yes** |
+| `./data` | `library.db`, `uploads/`, `backups/`, and `credentials.json` if you entered an API key in the app (plain text) | **Yes** |

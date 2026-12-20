@@ -65,10 +65,9 @@ const MIME: Record<string, string> = {
 interface RemoteProviderOptions {
   endpoints: Record<Role, RemoteEndpoint>
   models: ModelSelection
-  onRecover?: () => void
 }
 
-export function createRemoteProvider({ endpoints, models, onRecover }: RemoteProviderOptions) {
+export function createRemoteProvider({ endpoints, models }: RemoteProviderOptions) {
   // One breaker, catalogue and probe per distinct URL and key, shared by the
   // roles that name it. A role with no URL has no endpoint and is off.
   const byIdentity = new Map<string, Endpoint>()
@@ -77,12 +76,12 @@ export function createRemoteProvider({ endpoints, models, onRecover }: RemotePro
     const { baseUrl, apiKey } = endpoints[role]
     if (!baseUrl) continue
     const id = `${baseUrl}\n${apiKey ?? ''}`
-    const ep = byIdentity.get(id) ?? createEndpoint(endpoints[role], onRecover)
+    const ep = byIdentity.get(id) ?? createEndpoint(endpoints[role])
     byIdentity.set(id, ep)
     endpointOf[role] = ep
   }
   const distinct = () => [...byIdentity.values()]
-  const breaker = () => new Circuit({ threshold: 5, cooldownMs: 60_000, onRecover })
+  const breaker = () => new Circuit({ threshold: 5, cooldownMs: 60_000 })
   // A second breaker per role, for failures that belong to ONE role's model
   // rather than to the endpoint. With only the shared breaker, a Railway
   // install whose vision role named a text-only model got a 400 on every

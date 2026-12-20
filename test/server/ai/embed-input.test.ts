@@ -10,7 +10,7 @@
 // GTE-Large, and a remote endpoint can be running anything at all.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { embedInput, isPromptedEmbedModel, EMBED_RECIPE } from '../../../apps/server/ai/prompts.ts'
+import { embedInput, isPromptedEmbedModel } from '../../../apps/server/ai/prompts.ts'
 
 const GEMMA = 'EMBEDDINGGEMMA_300M_Q8_0'
 
@@ -55,9 +55,4 @@ test('empty and null input never produce a bare prefix with nothing after it', (
   assert.equal(embedInput('', { model: 'GTE_LARGE_FP16' }), '')
   assert.equal(embedInput(null, { model: 'GTE_LARGE_FP16' }), '')
   assert.equal(embedInput('   ', { model: 'GTE_LARGE_FP16' }), '')
-})
-
-test('EMBED_RECIPE is a non-empty identifier — it is what triggers the library re-embed', () => {
-  assert.equal(typeof EMBED_RECIPE, 'string')
-  assert.ok(EMBED_RECIPE.length > 0)
 })

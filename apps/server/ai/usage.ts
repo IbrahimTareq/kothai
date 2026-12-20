@@ -32,7 +32,7 @@ export function withTrigger<T>(trigger: Trigger, fn: () => T): T {
   return labels.run({ ...labels.getStore(), trigger }, fn)
 }
 
-// The outer step wins. tagvocab labels its embeds 'tag-embed' before they
+// The outer step wins. tag-match.ts labels its embeds 'tag-embed' before they
 // reach the facade, which would otherwise relabel every one of them 'embed'
 // and hide what tag matching costs.
 export function withStep<T>(step: Step, fn: () => T): T {

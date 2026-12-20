@@ -1,5 +1,5 @@
-// What happens to a link's og:image: shrunk before it is stored, and fetched
-// again later when the download failed for a reason that passes.
+// What happens to a link's og:image: shrunk before it is stored, and remembered
+// when the download failed for a reason that passes.
 //
 // Mocks are installed before the subjects are imported; see oembed.test.ts.
 import { test, mock } from 'node:test'
@@ -8,8 +8,6 @@ import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import sharp from 'sharp'
-import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../apps/server/data/notes.ts'
 
 // apps/server/config.ts freezes the upload dir at import time, and saving a
 // thumbnail writes it there.
@@ -25,7 +23,6 @@ const solid = (width: number, height: number, alpha = 1) =>
 
 // What the image URL answers. Swapped per test.
 let image: { status?: number; error?: Error; body?: Buffer } = {}
-let imageRequests = 0
 const serve = async (body: Buffer | Promise<Buffer>) => {
   image = { body: await body }
 }
@@ -40,7 +37,6 @@ mock.module('../../../apps/server/lib/ssrf.ts', {
           headers: { 'content-type': 'text/html' },
         })
       if (url !== IMAGE) return new Response(null, { status: 404 })
-      imageRequests++
       if (image.error) throw image.error
       if (image.status) return new Response(null, { status: image.status })
       return new Response(image.body, { headers: { 'content-type': 'image/png' } })
@@ -48,20 +44,7 @@ mock.module('../../../apps/server/lib/ssrf.ts', {
   },
 })
 
-const notes = new Map<string, NoteRecord>()
-mock.module('../../../apps/server/data/notes.ts', {
-  namedExports: {
-    getNote: (id: string) => notes.get(id),
-    updateNote: async (id: string, patch: Partial<NoteRecord>) => {
-      const n = notes.get(id)
-      if (n) Object.assign(n, patch)
-      return n ?? null
-    },
-  },
-})
-
 const { fetchLinkMeta } = await import('../../../apps/server/links/meta.ts')
-const { queueThumbRetry } = await import('../../../apps/server/links/thumb-retry.ts')
 
 const stored = (thumb: string | null | undefined) =>
   sharp(readFileSync(path.join(UPLOAD_DIR, path.basename(thumb || ''))))
@@ -130,52 +113,6 @@ test('fetchLinkMeta: an image that is gone (404) is not remembered', async () =>
   const meta = await fetchLinkMeta(PAGE, 'n1')
   assert.equal(meta.thumb, null)
   assert.ok(!meta.thumbSrc)
-})
-
-// The retry runs on a timer, then on the network mock and sharp's thread pool,
-// and a failed one schedules its next timer only once that work settles. So a
-// test keeps advancing the mocked clock by `step` until the note changes, and
-// is bounded by real time (Date is not mocked), not by a count of event-loop
-// turns: under the full suite's load a fixed count ran out first.
-async function until(check: () => boolean, tick: (ms: number) => void, step: number) {
-  const deadline = Date.now() + 5000
-  while (!check() && Date.now() < deadline) {
-    tick(step)
-    await new Promise(r => setImmediate(r))
-  }
-  assert.ok(check(), 'timed out waiting for the retry to land')
-}
-
-test('queueThumbRetry: keeps backing off while rate-limited, then stores the image and forgets the source', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  notes.set('n2', { ...note({ id: 'n2', url: PAGE }), thumbSrc: IMAGE })
-  image = { status: 429 }
-  imageRequests = 0
-  const tick = (ms: number) => t.mock.timers.tick(ms)
-  queueThumbRetry('n2')
-  tick(60_000)
-  await until(() => imageRequests === 1, tick, 0)
-  assert.equal(notes.get('n2')?.thumbSrc, IMAGE, 'still worth asking')
-
-  await serve(solid(40, 20).png().toBuffer())
-  await until(() => notes.get('n2')?.thumbSrc === null, tick, 10 * 60_000)
-  assert.equal(notes.get('n2')?.thumb, '/uploads/meta-n2.jpg')
-  assert.equal(notes.get('n2')?.thumbRatio, 2)
-  assert.equal(imageRequests, 2)
-})
-
-test('queueThumbRetry: an image that turns out to be gone is let go, and not asked for again', async t => {
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  notes.set('n3', { ...note({ id: 'n3', url: PAGE }), thumbSrc: IMAGE })
-  image = { status: 404 }
-  imageRequests = 0
-  const tick = (ms: number) => t.mock.timers.tick(ms)
-  queueThumbRetry('n3')
-  await until(() => notes.get('n3')?.thumbSrc === null, tick, 60_000)
-  tick(2 * 60 * 60_000)
-  await new Promise(r => setImmediate(r))
-  assert.equal(imageRequests, 1)
-  assert.ok(!notes.get('n3')?.thumb)
 })
 
 // Thumbnails saved before the 960px shrink are still stored as published: the

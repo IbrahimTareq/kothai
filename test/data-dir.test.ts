@@ -1,6 +1,6 @@
 // The suite must never open the checkout's own data/ folder. A test that
 // reached the settings store without a data dir of its own (recovery.test.ts,
-// once recovery asked reembed whether a sweep was owed) opened the developer's
+// since deleted) opened the developer's
 // real data/kothai.db and reset its settings row: first run reopened and the
 // library was marked as already re-embedded. `pnpm test` now points
 // KOTHAI_DATA_DIR at a fresh temp dir for every test process; this holds it

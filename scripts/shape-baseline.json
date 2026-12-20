@@ -1,4 +1,16 @@
 {
+  "apps/server/ai/index.ts": {
+    "lines": 95,
+    "exports": 17
+  },
+  "apps/server/ai/prompts.ts": {
+    "lines": 343,
+    "exports": 15
+  },
+  "apps/server/import/instagram.ts": {
+    "lines": 523,
+    "exports": 8
+  },
   "apps/web/app/App.tsx": {
     "lines": 511,
     "exports": 1
@@ -8,7 +20,7 @@
     "exports": 1
   },
   "apps/web/data/api.ts": {
-    "lines": 462,
+    "lines": 454,
     "exports": 4
   },
   "apps/web/layout/canvas.ts": {
@@ -16,45 +28,17 @@
     "exports": 17
   },
   "apps/web/views/Core.tsx": {
-    "lines": 571,
+    "lines": 550,
     "exports": 1
   },
   "apps/web/views/Expanded.tsx": {
-    "lines": 541,
-    "exports": 1
-  },
-  "apps/server/ai/enrich.ts": {
-    "lines": 636,
-    "exports": 6
-  },
-  "apps/server/ai/index.ts": {
-    "lines": 98,
-    "exports": 19
-  },
-  "apps/server/ai/prompts.ts": {
-    "lines": 349,
-    "exports": 16
-  },
-  "apps/server/data/collections.ts": {
-    "lines": 304,
-    "exports": 14
-  },
-  "apps/server/data/notes.ts": {
-    "lines": 677,
-    "exports": 21
-  },
-  "apps/server/import/instagram.ts": {
-    "lines": 525,
-    "exports": 8
-  },
-  "apps/server/routes/import.ts": {
-    "lines": 292,
+    "lines": 533,
     "exports": 1
   },
   "_governance": {
     "claudeMdLines": 45,
     "cleanCodeRulesLines": 40,
-    "baselineEntries": 13,
-    "exportTotal": 700
+    "baselineEntries": 9,
+    "exportTotal": 567
   }
 }

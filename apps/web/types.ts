@@ -223,7 +223,7 @@ export interface WorkProgress {
   estimate: { costUsd: number | null; minutes: number | null }
 }
 
-// GET /api/usage — apps/server/data/usage.ts's UsageGroup, duplicated
+// GET /api/usage — apps/server/core/db/usage.ts's UsageGroup, duplicated
 // deliberately: apps/web/ and apps/server/ never import from each other. A null
 // count means the endpoint did not report it, which is not the same as zero.
 export interface UsageGroup {

@@ -2,13 +2,7 @@
 // No filesystem or model access: every function is a pure transform.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import {
-  normalizeTag,
-  normalizeTags,
-  buildVocabulary,
-  extractHashtags,
-  withAccountTag,
-} from '../../../apps/server/data/tags.ts'
+import { normalizeTag, normalizeTags, extractHashtags, withAccountTag } from '../../../apps/server/data/tags.ts'
 
 test('normalizeTag: lowercases, trims, collapses whitespace to single hyphen', () => {
   assert.equal(normalizeTag('  Machine   Learning '), 'machine-learning')
@@ -27,18 +21,6 @@ test('normalizeTags: dedups (order-preserving), drops empties, respects max', ()
   assert.deepEqual(normalizeTags(['AI', 'ai', ' ', 'ML']), ['ai', 'ml'])
   assert.deepEqual(normalizeTags(['a', 'b', 'c'], { max: 2 }), ['a', 'b'])
   assert.deepEqual(normalizeTags(null), [])
-})
-
-test('buildVocabulary: counts normalized tags, orders by frequency then name', () => {
-  const notes = [{ tags: ['Recipe', 'dinner'] }, { tags: ['recipe', 'ML'] }, { tags: ['ml'] }, { tags: null }]
-  // recipe:2, ml:2, dinner:1 → freq desc, then alpha for ties
-  assert.deepEqual(buildVocabulary(notes), ['ml', 'recipe', 'dinner'])
-})
-
-test('buildVocabulary: respects limit and returns [] for empty corpus', () => {
-  const notes = [{ tags: ['a', 'b', 'c'] }]
-  assert.deepEqual(buildVocabulary(notes, { limit: 2 }), ['a', 'b'])
-  assert.deepEqual(buildVocabulary([]), [])
 })
 
 test('extractHashtags: pulls #tags out of prose, normalized and deduped, order-preserving', () => {

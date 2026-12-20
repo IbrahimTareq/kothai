@@ -94,7 +94,4 @@ export interface Provider {
   // finished answer as one delta, and the route and the client never branch
   // on whether the provider streams.
   answerStream?(args: AnswerStreamArgs): Promise<string>
-
-  // Optional so a test's fake provider need not have a circuit. See circuit.ts.
-  onRecover?(fn: () => void): void
 }

@@ -1,20 +1,12 @@
-// Tests for the YouTube caption step: the pure URL/segment helpers, the
-// permanent-vs-transient error discrimination that the idempotency marker
-// turns on, and the enrich.ts wiring that carries a transcript into classify,
-// embed and the stored note.
+// YouTube captions (links/meta.ts): the pure URL and segment helpers, and which
+// errors are final. What a transcript does for an item is in
+// test/server/understand/steps.test.ts.
 //
 // youtube-transcript is mocked at the package specifier, so nothing here
-// touches the network — and the transcript step is the one place in this
-// codebase that fetches outside safeFetch, which makes an offline test of its
-// gating worth more than usual.
+// touches the network.
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import type { TranscriptResponse } from 'youtube-transcript'
-import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../apps/server/data/notes.ts'
-import type { LinkMeta } from '../../../apps/server/links/meta.ts'
-import type { Role } from '../../../apps/server/ai/roles.ts'
-import type { ClassifyArgs } from '../../../apps/server/ai/providers/types.ts'
 
 const WATCH = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 
@@ -126,167 +118,6 @@ test('fetchYouTubeCaptions never calls out for a non-YouTube URL', async () => {
   const r = await fetchYouTubeCaptions('https://vimeo.com/12345')
   assert.deepEqual(transcriptCalls, [])
   assert.deepEqual(r, { text: null, done: false })
-})
-
-// ---- enrich.ts wiring ----------------------------------------------------
-// Same harness shape as test/enrich-article.test.ts: every module enrich.ts
-// touches is stubbed, so this asserts behaviour with no network and no model.
-
-let notes: NoteRecord[] = []
-let classifyCalls: string[] = []
-let embedCalls: string[] = []
-
-const realMeta = await import('../../../apps/server/links/meta.ts')
-const realStore = await import('../../../apps/server/data/notes.ts')
-const realTags = await import('../../../apps/server/data/tags.ts')
-const realTagvocab = await import('../../../apps/server/data/tagvocab.ts')
-const realNormalise = await import('../../../apps/server/ai/normalise.ts')
-const realCollections = await import('../../../apps/server/data/collections.ts')
-const realSettings = await import('../../../apps/server/data/settings.ts')
-
-let enabledImpl = (): Record<Role, boolean> => ({ llm: true, embed: true, vision: true })
-
-mock.module('../../../apps/server/links/meta.ts', {
-  namedExports: {
-    ...realMeta,
-    fetchLinkMeta: async (): Promise<LinkMeta> => ({
-      siteTitle: 'Rick Astley - Never Gonna Give You Up',
-      siteDesc: null,
-      siteName: 'YouTube',
-      thumb: null,
-      article: null,
-    }),
-  },
-})
-mock.module('../../../apps/server/data/notes.ts', {
-  namedExports: {
-    ...realStore,
-    allNotes: () => notes,
-    getNote: (id: string) => notes.find(n => n.id === id) ?? null,
-    updateNote: async (id: string, patch: Partial<NoteRecord>) => {
-      const n = notes.find(x => x.id === id)
-      if (n) Object.assign(n, patch)
-      return n
-    },
-  },
-})
-mock.module('../../../apps/server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
-mock.module('../../../apps/server/data/tagvocab.ts', {
-  namedExports: { ...realTagvocab, canonicalize: async (t: string[]) => t },
-})
-mock.module('../../../apps/server/ai/index.ts', {
-  namedExports: {
-    roleEnabled: (role: Role) => enabledImpl()[role],
-    ...realNormalise,
-    classify: async (args: ClassifyArgs) => {
-      classifyCalls.push(args.text)
-      return { type: 'video', category: 'Music', title: 'T', summary: 'S', tags: [] }
-    },
-    embedText: async (text: string) => {
-      embedCalls.push(text)
-      return [0, 0, 0]
-    },
-  },
-})
-mock.module('../../../apps/server/data/collections.ts', {
-  namedExports: { ...realCollections, autoAdd: async () => {} },
-})
-mock.module('../../../apps/server/data/settings.ts', {
-  namedExports: { ...realSettings },
-})
-
-const enrich = await import('../../../apps/server/ai/enrich.ts')
-
-function seed(over: Partial<NoteRecord> = {}) {
-  notes = [{ ...note({ id: 'y1', content: WATCH, url: WATCH, type: 'video' }), ai: {}, ...over }]
-  classifyCalls = []
-  embedCalls = []
-  transcriptCalls = []
-}
-
-test('a transcript reaches classify, embed and the stored article field', async () => {
-  seed()
-  transcriptImpl = async () => [seg('we are no strangers to love')]
-  await enrich.queueEnrich('y1', WATCH)
-
-  assert.match(classifyCalls[0], /no strangers to love/, 'transcript missing from the classify input')
-  assert.match(embedCalls[0], /no strangers to love/, 'transcript missing from the embed input')
-  const stored = notes[0]
-  assert.equal(stored.article, 'we are no strangers to love')
-  assert.ok(stored.ai)
-  assert.equal(stored.ai.captions, true)
-})
-
-test('a video with no captions is marked done once and never fetched again', async () => {
-  seed()
-  transcriptImpl = async () => {
-    throw new realYt.YoutubeTranscriptDisabledError('off')
-  }
-  await enrich.queueEnrich('y1', WATCH)
-  assert.equal(transcriptCalls.length, 1)
-  assert.ok(notes[0].ai)
-  assert.equal(notes[0].ai.captions, true)
-  assert.equal(notes[0].article, undefined, 'no captions means no article, not an empty one')
-
-  // A second pass over the same note must not spend another request.
-  await enrich.queueEnrich('y1', WATCH)
-  assert.equal(transcriptCalls.length, 1, 'the marker short-circuits the repeat fetch')
-})
-
-test('a transient caption failure leaves the note eligible for a later retry', async () => {
-  seed()
-  transcriptImpl = async () => {
-    throw new realYt.YoutubeTranscriptTooManyRequestError()
-  }
-  await enrich.queueEnrich('y1', WATCH)
-  assert.ok(notes[0].ai)
-  assert.equal(notes[0].ai.captions, undefined)
-
-  transcriptImpl = async () => [seg('the transcript, eventually')]
-  await enrich.queueEnrich('y1', WATCH)
-  assert.equal(transcriptCalls.length, 2, 'the retry actually happened')
-  assert.ok(notes[0].article)
-  assert.match(notes[0].article, /the transcript, eventually/)
-  assert.ok(notes[0].ai)
-  assert.equal(notes[0].ai.captions, true)
-})
-
-test('a transcript landing on an ALREADY-embedded note forces a re-embed — otherwise it contributes nothing to retrieval', async () => {
-  // Exactly the shape the boot backfill sweeps up: classified and embedded
-  // long ago from the URL alone, so stepsFor offers neither classify nor
-  // embed, and without the forced step the transcript would sit on disk
-  // invisible to search.
-  seed({ ai: { classify: true, embed: true } })
-  transcriptImpl = async () => [seg('a transcript worth embedding')]
-  await enrich.queueEnrich('y1', WATCH)
-
-  assert.equal(classifyCalls.length, 0, 'classify was already done and must not be re-run')
-  assert.equal(embedCalls.length, 1, 'the new text must be embedded')
-  assert.match(embedCalls[0], /a transcript worth embedding/)
-})
-
-test('with the embed role off, the transcript is still fetched and stored — it is not a model step', async () => {
-  seed({ ai: { classify: true, embed: true } })
-  enabledImpl = () => ({ llm: false, embed: false, vision: false })
-  transcriptImpl = async () => [seg('still worth storing')]
-  await enrich.queueEnrich('y1', WATCH)
-  enabledImpl = () => ({ llm: true, embed: true, vision: true })
-
-  assert.equal(embedCalls.length, 0)
-  assert.ok(notes[0].article)
-  assert.match(notes[0].article, /still worth storing/, 'textSearch and the answer prompt still benefit')
-  assert.ok(notes[0].ai)
-  assert.equal(notes[0].ai.captions, true)
-})
-
-test('a non-YouTube link never reaches the caption step', async () => {
-  const vimeo = 'https://vimeo.com/12345'
-  notes = [{ ...note({ id: 'v1', content: vimeo, url: vimeo, type: 'video' }), ai: {} }]
-  transcriptCalls = []
-  await enrich.queueEnrich('v1', vimeo)
-  assert.deepEqual(transcriptCalls, [])
-  assert.ok(notes[0].ai)
-  assert.equal(notes[0].ai.captions, undefined)
 })
 
 test('English captions are preferred, with a fall back to whatever the video actually has', async () => {

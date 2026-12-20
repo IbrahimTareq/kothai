@@ -1,5 +1,5 @@
 // spaceTree.ts — where a space sits among the others. Spaces nest by parentId
-// alone (apps/server/data/collections.ts) and arrive as one flat list; every view
+// alone (apps/server/core/db/spaces.ts) and arrive as one flat list; every view
 // that needs the tree reads it through here.
 import type { Collection } from '../types'
 

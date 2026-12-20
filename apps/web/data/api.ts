@@ -174,8 +174,8 @@ export const API = {
     return { ...d, notes: (d.notes || []).map(mapNote) }
   },
   // "what changed since rev X" — replaces refetching loaded pages on a timer.
-  // A mismatched boot (server restarted) or a since predating the server's
-  // tombstone window comes back as { resync: true } instead of a delta.
+  // Another library (a restore or a wipe replaced it), or a since from before
+  // the oldest deletion the server remembers, comes back as { resync: true }.
   async delta(
     since: number,
     library: string,
@@ -282,7 +282,7 @@ export const API = {
     return mapNote(d.note)
   },
   // Ask the server to fetch this Instagram post's carousel slides. Lazy by
-  // design (see queueIgSlides): the expanded view calls it on open, and the
+  // design (see fetchSlides on the server): the expanded view calls it on open, and the
   // answer is the note either way — deck-less if it was a single image.
   async slides(id: string): Promise<UIItem> {
     const d = await apiPost<{ note: ServerNote }>(`/api/notes/${encodeURIComponent(id)}/slides`)

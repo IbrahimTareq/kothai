@@ -48,7 +48,7 @@ export function provider(partial: Partial<Provider> = {}): Provider {
     describeImage: async () => '',
     answer: async () => '',
 
-    // The optional members (answerStream, onRecover) are deliberately left
+    // The optional member (answerStream) is deliberately left
     // absent: it is what makes the facade's streaming fallback reachable from
     // a test.
     ...partial,

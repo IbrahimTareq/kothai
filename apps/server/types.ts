@@ -45,12 +45,12 @@ export interface ServerNote {
   embedding?: Float32Array | number[] | null
 }
 
-// A Space (data/collections.ts). Mirrors Collection in apps/web/types.ts, minus
+// A Space (core/db/spaces.ts). Mirrors Collection in apps/web/types.ts, minus
 // what the server adds on the way out (count, covers).
 export type NewCollection = { name: string; tags?: string[]; parentId?: string }
 
 // The stored document. `canvas` is optional rather than nullable because
-// update() in data/collections.ts DELETES the key to clear a board — the
+// clearing a board leaves the key out — the
 // route sends null, and the absence is what a reader tests for.
 export interface Collection extends NewCollection {
   id: string

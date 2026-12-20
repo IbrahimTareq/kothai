@@ -64,9 +64,12 @@ node --test --test-name-pattern="embed"   # by name
 test/
 ├─ client/          pure client modules: layout, router, markdown, source, pager
 └─ server/
-   ├─ ai/           facade, enrich chain, prompts, normalise, backlog, circuit
+   ├─ ai/           facade, prompts, normalise, circuit, usage log
    │  └─ providers/ the remote provider and its contract test
-   ├─ data/         db columns, embedding blobs, migration, query, RRF
+   ├─ core/         the job runner
+   │  └─ db/        stores, job list, moving an old library
+   ├─ data/         tags, vectors, board filters, keyword search, settings files
+   ├─ understand/   what happens to an item after it is saved
    ├─ import/       importers (Instagram, TikTok, Pocket, Raindrop, Omnivore, mymind)
    ├─ lib/          auth, ssrf, zip, tags, http
    └─ routes/       each route's handler

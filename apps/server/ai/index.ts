@@ -22,7 +22,6 @@ import type {
 } from './providers/types.ts'
 
 export { FeatureDisabledError } from './roles.ts'
-export { DEFAULTS } from './presets.ts'
 export { normaliseClassification, isJunkTag, heuristicType, deriveTitle, isLikelyUrl } from './normalise.ts'
 
 // The test seam: `load()` hands back a fake provider instead of the real one.

@@ -1,5 +1,5 @@
-// How an embedding vector is stored on disk and compared, shared by the two
-// tables that hold one (notes.embedding and tag_vocab.embedding).
+// How a vector is stored on disk and compared. Tags keep theirs in full
+// (tag_vectors), passages one byte per number (vectors, packVector below).
 //
 // Float32 bytes rather than JSON text. As decimal text a 768-dim vector is
 // ~15 KB; as float32 it is 3 KB. float32 is what the models emit anyway, and
@@ -28,11 +28,6 @@ export function decodeEmbedding(blob: Uint8Array | null | undefined): Float32Arr
 
 // Cosine similarity of two equal-length vectors; 0 for anything malformed, so
 // a missing or half-written embedding ranks last instead of throwing.
-//
-// notes.ts and tagvocab.ts each carried a byte-identical private copy of this,
-// the second one commented "local copy ... to keep this module self-contained".
-// Both already imported the codec above, so self-containment was not what the
-// copy bought. It lives here with the vectors it compares.
 export function cosine(a: Vector | null | undefined, b: Vector | null | undefined): number {
   if (!a || !b || a.length !== b.length) return 0
   let dot = 0

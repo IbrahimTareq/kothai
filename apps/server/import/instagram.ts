@@ -476,7 +476,7 @@ export function parse(files: Map<string, Buffer>): ParseResult {
   //
   // A post can legitimately live in several IG collections at once, and
   // Kothai's own collections already support multi-membership (see
-  // apps/server/data/collections.ts), so a url simply appears under each.
+  // apps/server/core/db/spaces.ts), so a url simply appears under each.
   return {
     items,
     collections: [...collections].map(([name, set]) => ({ name, urls: [...set] })),

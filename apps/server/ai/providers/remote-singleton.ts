@@ -10,9 +10,6 @@ import { createRemoteProvider } from './remote.ts'
 import type { ModelSelection, Provider } from './types.ts'
 
 let singleton: Provider | null = null
-// Held here rather than handed to one instance: boot() replaces the instance
-// every time the endpoint is re-pointed, and the handler must survive that.
-let recover = () => {}
 const current = (): Provider => singleton || boot({})
 
 // One object rather than a module of forwarders: what this file announces is a
@@ -30,9 +27,6 @@ export const remoteProvider = {
   embedText: (...a: Parameters<Provider['embedText']>) => current().embedText(...a),
   describeImage: (...a: Parameters<Provider['describeImage']>) => current().describeImage(...a),
   answer: (...a: Parameters<Provider['answer']>) => current().answer(...a),
-  onRecover: (fn: () => void) => {
-    recover = fn
-  },
   shutdown: async () => {
     if (singleton) await singleton.shutdown()
   },
@@ -58,7 +52,6 @@ function boot(models: ModelSelection): Provider {
   singleton = createRemoteProvider({
     endpoints: { llm: endpoint(roles.llm), embed: endpoint(roles.embed), vision: endpoint(roles.vision) },
     models: { llm: model('llm'), embed: model('embed'), vision: model('vision') },
-    onRecover: () => recover(),
   })
   return singleton
 }

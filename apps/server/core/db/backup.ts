@@ -24,6 +24,19 @@ export function copyLibraryTo(file: string): void {
   }
 }
 
+// Whether a bare database is from 1.4 or before.
+export function isOldLibrary(file: string): boolean {
+  let d: DatabaseSync | undefined
+  try {
+    d = new DatabaseSync(file, { readOnly: true })
+    return d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'notes'").get() !== undefined
+  } catch {
+    return false // damaged: checkLibraryFile says so
+  } finally {
+    d?.close()
+  }
+}
+
 // Before anything is replaced: a backup that cannot be read must fail while the
 // library is still whole. Also brings one from an older version up to date.
 export function checkLibraryFile(file: string): void {

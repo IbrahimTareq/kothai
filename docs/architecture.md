@@ -6,22 +6,24 @@ One Node process serves both the built client and the JSON API on a single port.
 
 **Phase one** runs inside the request. It writes the note using heuristic guesses for type and title. The response returns immediately.
 
-**Phase two** is a background FIFO queue that runs enrichment: fetch metadata, describe the thumbnail, classify, embed.
+**Phase two** runs from a job list kept in the database: fetch the page, describe its picture when the caption says too little, label it, index it. Each step saves its result and queues the next as one change, so a server killed halfway through an import of thousands carries on where it stopped. Pages are fetched four at a time, Instagram one, AI four (one for Ollama).
 
 What this buys:
 
 - The UI never blocks on a model
-- Failure degrades (the heuristic version stays in place)
+- Failure degrades (the heuristic version stays in place), is tried again if it may pass, and is shown in Settings if not
 - Models can be absent entirely
 
 ## Storage
 
-SQLite through `node:sqlite`. One file: `data/kothai.db`.
+SQLite through `node:sqlite`. One file: `data/library.db`. Only `apps/server/core/db/` contains SQL, and `pnpm test` checks that.
 
-Notes are held in an in-memory array as well as on disk, so search stays synchronous. SQLite is the durability layer; the array is the query layer.
+Nothing is kept in memory between requests: every read is a query. Each item is also cut into passages, which a full-text index covers and, with an embedding model, vectors.
+
+A library from 1.4 or before (`data/kothai.db`) is moved into the new file at the first start. The old file is only read, and the new one takes its name after every item has been compared with the original, so if anything goes wrong the previous version still works.
 
 ## Retrieval
 
-Ask uses **hybrid retrieval**: embedding cosine search combined with keyword search via reciprocal rank fusion. This matters because embeddings are weak on exact tokens and keyword search is weak on paraphrase.
+Ask finds items by the words of the question, over the whole text of each. Search by meaning beside it is being rebuilt on the new index.
 
 The retrieved cards are the *only* context the language model gets.

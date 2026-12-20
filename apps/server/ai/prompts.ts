@@ -31,7 +31,7 @@ interface AnswerNote extends ContextNote {
   category: string
 }
 
-// One turn of a persisted chat (see apps/server/data/chats.ts). `text` is optional
+// One turn of a persisted chat (see apps/server/core/db/chats.ts). `text` is optional
 // because formatHistory has always guarded it.
 interface HistoryMessage {
   role: string
@@ -141,14 +141,6 @@ export function isPromptedEmbedModel(model: string | null | undefined): boolean 
   return PROMPTED_EMBED_MODEL.test(model || '')
 }
 
-// Bump when anything about how a note becomes a vector changes — the prefix
-// scheme here, or which fields enrich.ts feeds in. Notes record the recipe
-// they were embedded under, and a mismatch triggers the same full re-embed a
-// model swap does (see reembed.reembedAll). Without it, a library ends up
-// holding two incompatible sets of vectors and retrieval silently degrades
-// for whichever half is older.
-export const EMBED_RECIPE = 'v2-gemma-task-prefix'
-
 // Embedding models run a fixed batch size — EmbeddingGemma's is 1024 tokens —
 // and overflowing it is a hard failure, not a truncation: "batch overflow:
 // number of tokens in input line (1032) exceeds batch size (1024)", and the
@@ -201,15 +193,13 @@ export function answerSystemPrompt(): string {
 }
 
 // ---- answer context ------------------------------------------------------
-// A note's EMBEDDING is built from title + summary + content + siteTitle +
-// siteDesc + article + thumbnail description + tags (see enrich.ts's richText
-// and toEmbed assembly). This block must show the answer model the SAME
-// fields, or retrieval and answering disagree: a saved reel is found on the
-// strength of its caption or its thumbnail description, and the model that
-// has to describe it then sees only `content` — which for a saved link is
-// just the URL again (42 chars on average in a real library). Symmetry
-// between what was embedded and what is shown is the entire point of this
-// function.
+// An item is FOUND by its passages (understand/passages.ts): title, summary,
+// caption, article, what is seen in its picture, the person's own note, tags.
+// This block must show the answer model the same fields, or retrieval and
+// answering disagree: a saved reel is found on the strength of its caption or
+// its picture, and the model that has to describe it then sees only a URL (42
+// chars on average in a real library). Symmetry between what is searched and
+// what is shown is the entire point of this function.
 //
 // Budgets are chars, sized against the LLM's 8192-token ctx (see local.ts's
 // ctx_size): ~4 chars/token puts a full CONTEXT_CHARS block at roughly 3k

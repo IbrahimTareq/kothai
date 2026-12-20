@@ -75,9 +75,8 @@ interface OembedResponse {
 // The two narrowings the JSON boundary needs. Deliberately local rather than
 // lifted into apps/server/lib/: that directory is the security floor, and a change
 // there needs a test that fails without it (CLAUDE.md) — which a type-only
-// migration has no business writing. apps/server/data/migrate.ts and
-// apps/server/routes/setup-test.ts each carry their own isRecord for the same
-// reason; apps/server/import/untrusted.ts exports the fourth.
+// migration has no business writing. apps/server/routes/setup-test.ts
+// carries its own isRecord for the same reason; apps/server/import/untrusted.ts exports the fourth.
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null
 }
@@ -220,7 +219,7 @@ export function isYouTubeVideo(url: string): boolean {
 // providers clip their input at 4000 chars, so only roughly the first half of
 // a long transcript reaches the embedding. That is deliberate rather than a
 // bug to fix here — chunking a note into multiple vectors is explicitly out
-// of scope — and the full 8000 still serves textSearch and the answer prompt.
+// of scope — and the full 8000 is still searched, in passages.
 export function joinCaptions(
   segments: readonly (TranscriptResponse | null | undefined)[] | null | undefined,
 ): string | null {
@@ -237,8 +236,8 @@ export function joinCaptions(
 // right now". The distinction is what the caller's idempotency marker turns
 // on: a permanent answer is worth recording so the video is never asked
 // about again, while a rate-limit or a network blip must stay retryable —
-// the same false-positive-vs-false-negative call enrich.ts's other markers
-// make, resolved the same way.
+// the same false-positive-vs-false-negative call made everywhere a step
+// decides whether it is done, resolved the same way.
 const PERMANENT_CAPTION_ERRORS = [
   YoutubeTranscriptDisabledError,
   YoutubeTranscriptNotAvailableError,
@@ -324,7 +323,7 @@ export interface LinkMeta {
   siteName: string | null
   thumb: string | null
   thumbRatio?: number | null // width / height; see fetch.ts's saveThumb
-  thumbSrc?: string | null // an image that failed only for now; see thumb-retry.ts
+  thumbSrc?: string | null // an image that failed only for now; see understand/fetch.ts's fetchImage
   article?: string | null
   author?: string | null
 }

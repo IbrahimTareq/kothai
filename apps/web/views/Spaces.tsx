@@ -15,7 +15,7 @@ interface SpacesViewProps {
 }
 
 // A space's cover is a set, not a picture: its newest three members (withCovers
-// in apps/server/data/collections.ts), one large beside two stacked. One thumbnail
+// in apps/server/core/db/spaces.ts), one large beside two stacked. One thumbnail
 // made a space look like an item, and threw away two covers the server sent.
 function SpaceCover({ covers = [] }: { covers?: UIItem[] }) {
   return (

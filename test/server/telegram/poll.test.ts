@@ -87,7 +87,7 @@ test('pollOnce: a handle failure is logged, not silently swallowed', async t => 
 // update sitting at `offset` has already been retried through every backoff
 // tier, the next pass skips it instead of stopping on it forever. Without
 // this, a permanently failing write — not a transient blip — would retry the
-// same update every pass, and data/notes.ts's addNote unshifts into the
+// same update every pass, and the store's add unshifts into the
 // in-memory notes list before the database insert, so every retry leaves
 // another phantom record nothing ever cleans up.
 test('pollOnce: giveUp skips the update stuck at offset, logs it, and processes the rest of the batch', async t => {
