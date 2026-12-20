@@ -26,7 +26,7 @@ openLibrary(file)
 const u = ownerId()
 web.page = async url => {
   await asked(`fetch ${url}`)
-  return { siteTitle: `Title of ${url}`, siteDesc: null, siteName: null, thumb: null }
+  return { siteTitle: `Title of ${url}`, siteText: null, siteName: null, thumb: null }
 }
 await initProvider(
   {},

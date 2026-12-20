@@ -2,9 +2,9 @@
 // the current header with `cursor` and the older one without) with synthetic rows.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, deriveNote } from '../../../apps/server/import/pocket.ts'
+import { sniff, parse, deriveItem } from '../../../apps/server/import/pocket.ts'
 import { findImporter } from '../../../apps/server/import/index.ts'
-import { deriveBookmarkNote } from '../../../apps/server/import/bookmark.ts'
+import { deriveBookmarkItem } from '../../../apps/server/import/bookmark.ts'
 
 const files = (obj: Record<string, string>) => new Map(Object.entries(obj).map(([k, v]) => [k, Buffer.from(v)]))
 
@@ -90,8 +90,8 @@ test("parse: a CSV that is not Pocket's adds a warning instead of throwing", () 
   assert.ok(warnings.length > 0)
 })
 
-test('deriveNote is the shared bookmark derivation', () => {
-  assert.equal(deriveNote, deriveBookmarkNote)
+test('deriveItem is the shared bookmark derivation', () => {
+  assert.equal(deriveItem, deriveBookmarkItem)
 })
 
 test('findImporter: a Pocket CSV routes to Pocket, and Instagram/TikTok exports still route to themselves', () => {

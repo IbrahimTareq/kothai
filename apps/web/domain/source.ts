@@ -126,10 +126,10 @@ export const SOURCE_BY_KEY: Record<string, SourceDef> = Object.fromEntries(SOURC
 // screen of permanently shimmering tiles — a worse lie than the placeholder it
 // replaced, since a skeleton promises something is coming.
 //
-// `metaFetched` is the honest signal: it records that the metadata fetch has
+// `fetched` is the honest signal: it records that the metadata fetch has
 // been ATTEMPTED. Un-attempted means a caption and picture genuinely may still
 // arrive — exactly the window right after a bulk import, and it closes within a
 // minute or two once the metadata lane reaches the note.
-export function isAwaitingContent(it: Pick<UIItem, 'pending' | 'metaFetched' | 'thumb'>): boolean {
-  return !!it.pending && !it.metaFetched && !it.thumb
+export function isAwaitingContent(it: Pick<UIItem, 'pending' | 'fetched' | 'thumb'>): boolean {
+  return !!it.pending && !it.fetched && !it.thumb
 }

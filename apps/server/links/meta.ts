@@ -284,7 +284,7 @@ export async function fetchYouTubeCaptions(url: string): Promise<{ text: string 
 // adds a little context rather than being thrown away. Pure, split out for
 // testability — fetchLinkMeta's network calls aren't unit-tested, same as
 // fetchInstagramMeta.
-export function mergeSiteDesc(ogDesc: string | null, oembedDesc: string | null): string | null {
+export function mergeSiteText(ogDesc: string | null, oembedDesc: string | null): string | null {
   return [ogDesc, oembedDesc].filter(Boolean).join('\n\n') || null
 }
 
@@ -319,7 +319,7 @@ export function extractArticle(html: string): string | null {
 // whichever fields came back truthy.
 export interface LinkMeta {
   siteTitle: string | null
-  siteDesc: string | null
+  siteText: string | null
   siteName: string | null
   thumb: string | null
   thumbRatio?: number | null // width / height; see fetch.ts's saveThumb
@@ -329,12 +329,12 @@ export interface LinkMeta {
 }
 
 // `thumb` is the name of a file in data/uploads. Throws on total failure; partial results are fine.
-export async function fetchLinkMeta(rawUrl: string, noteId: string): Promise<LinkMeta> {
-  if (isInstagramPost(rawUrl)) return fetchInstagramMeta(rawUrl, noteId)
+export async function fetchLinkMeta(rawUrl: string, itemId: string): Promise<LinkMeta> {
+  if (isInstagramPost(rawUrl)) return fetchInstagramMeta(rawUrl, itemId)
   // Resolved before anything else looks at it, so oEmbed and the OpenGraph
   // scrape both see a canonical post URL — see isRedditShare.
   const url = isRedditShare(rawUrl) ? (await resolveRedditShare(rawUrl)) || rawUrl : rawUrl
-  const meta: LinkMeta = { siteTitle: null, siteDesc: null, siteName: null, thumb: null, article: null, author: null }
+  const meta: LinkMeta = { siteTitle: null, siteText: null, siteName: null, thumb: null, article: null, author: null }
   let thumbUrl: string | null = null
 
   let oembedDesc: string | null = null
@@ -373,8 +373,8 @@ export async function fetchLinkMeta(rawUrl: string, noteId: string): Promise<Lin
       tt?.siteTitle || metaTag(html, 'og:title') || metaTag(html, 'twitter:title') || (tt ? null : titleTag(html))
     meta.author ||= tt?.author ?? null
     if (!meta.siteName) meta.siteName = metaTag(html, 'og:site_name')
-    const desc = metaTag(html, 'og:description') || metaTag(html, 'description') || tt?.siteDesc
-    meta.siteDesc = mergeSiteDesc(desc ?? null, oembedDesc)
+    const desc = metaTag(html, 'og:description') || metaTag(html, 'description') || tt?.siteText
+    meta.siteText = mergeSiteText(desc ?? null, oembedDesc)
     thumbUrl = thumbUrl || tt?.cover || metaTag(html, 'og:image') || metaTag(html, 'twitter:image')
 
     // Only parse when the body is actually HTML — a PDF or JSON response can
@@ -388,11 +388,11 @@ export async function fetchLinkMeta(rawUrl: string, noteId: string): Promise<Lin
     // oEmbed's weaker signal is still better than nothing. Nothing at all is
     // the caller's to know: a site down for a minute was once kept as empty.
     if (!meta.siteTitle && !oembedDesc && !thumbUrl) throw e
-    meta.siteDesc = oembedDesc
+    meta.siteText = oembedDesc
   }
 
   // Not swallowed, as Instagram's is: a 429 is not "no thumbnail" (a demo's GitHub card, for good).
   const src = thumbUrl && URL.canParse(thumbUrl, url) ? new URL(thumbUrl, url).href : null
-  if (src) Object.assign(meta, await saveThumb(src, noteId).catch(e => ({ thumbSrc: isTransient(e) ? src : null })))
+  if (src) Object.assign(meta, await saveThumb(src, itemId).catch(e => ({ thumbSrc: isTransient(e) ? src : null })))
   return meta
 }

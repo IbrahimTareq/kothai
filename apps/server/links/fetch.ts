@@ -81,7 +81,7 @@ export function decodeEntities(s: string): string {
 }
 
 // `key` names the file, not just the note: a note's own thumbnail keys off the
-// bare note id, its carousel slides off `<noteId>-<i>`. Every file still starts
+// bare note id, its carousel slides off `<itemId>-<i>`. Every file still starts
 // `meta-` so the uploads wipe and the per-note delete sweep keep matching them.
 // Named as the note fields they land in, so a caller can assign them straight
 // on. `thumbRatio` is width over height: with it a card holds its shape before

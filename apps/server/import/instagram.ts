@@ -109,7 +109,7 @@ function isHttpUrl(v: unknown): v is string {
 // This also absorbs Infinity/NaN (JSON's `1e400` parses to Infinity, which
 // would otherwise sail through as "a number > 0") and anything past MAX_TS,
 // so a hostile timestamp degrades to "no timestamp" (falls back to "now" in
-// deriveNote) instead of producing an Invalid Date that throws downstream.
+// deriveItem) instead of producing an Invalid Date that throws downstream.
 function normalizeTimestamp(t: unknown): number {
   if (typeof t !== 'number' || !Number.isFinite(t) || t <= 0) return 0
   const ms = t > 1e11 ? t : t * 1000
@@ -500,9 +500,9 @@ function isReelUrl(url: string): boolean {
 // Import item → phase-one note fields (store.addNote spread overrides its
 // defaults, so createdAt here wins — imports keep their IG saved-on date and
 // interleave into the timeline where they belong).
-export function deriveNote(item: ImportItem) {
+export function deriveItem(item: ImportItem) {
   const isReel = isReelUrl(item.url)
-  // Total guard: deriveNote can be called directly (e.g. in tests, or by a
+  // Total guard: deriveItem can be called directly (e.g. in tests, or by a
   // future caller) with input that bypassed parseSavedPosts' own timestamp
   // sanitization, so re-run the same MAX_TS/finiteness bounding here rather
   // than trusting the caller. A bare `Number.isFinite` check is NOT enough —

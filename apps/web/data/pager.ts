@@ -1,7 +1,7 @@
 // ItemPager — the one client-side data source for lists of items. Holds the top
 // of the server's list, an unbroken run that grows a page at a time; everything
 // below it renders as placeholder slots the board shows as skeleton cards. Pure
-// module: fetching and polling live in useNotes.ts.
+// module: fetching and polling live in useItems.ts.
 //
 // It used to hold pages by offset, wherever the scrollbar went. Offsets move
 // when anything is saved, imported or deleted elsewhere, and a card then showed
@@ -116,7 +116,7 @@ export class ItemPager {
   // The counts are the server's: they cover every item the search matches,
   // whatever chips are on, so the loaded run can't recount them. They used to
   // arrive only with a page, so deleting the one GitHub item left "GitHub 1" on
-  // the strip, opening an empty board. useNotes' refreshCounts re-asks after
+  // the strip, opening an empty board. useItems' refreshCounts re-asks after
   // each add or remove. Every request that brings counts back, page or refresh,
   // takes a ticket as it is sent, and counts are only replaced by a later
   // ticket's: two quick deletes send two refreshes, and either can answer last.

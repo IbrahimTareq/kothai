@@ -2,7 +2,7 @@
 // Pure (html string in, string|null out), so no network or fetch mocking.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { extractArticle, fetchLinkMeta, mergeSiteDesc } from '../../../apps/server/links/meta.ts'
+import { extractArticle, fetchLinkMeta, mergeSiteText } from '../../../apps/server/links/meta.ts'
 
 // Readability needs a real-ish document: a <title>, and enough prose in a
 // single container to beat the nav/footer noise around it.
@@ -101,9 +101,9 @@ test('fetchLinkMeta: skips extraction when the response is not html', async t =>
   assert.equal(meta.article, null)
 })
 
-test('mergeSiteDesc: real og:description wins position, oEmbed author still kept; either alone still works', () => {
-  assert.equal(mergeSiteDesc('the real video description', 'by MrBeast'), 'the real video description\n\nby MrBeast')
-  assert.equal(mergeSiteDesc('the real video description', null), 'the real video description')
-  assert.equal(mergeSiteDesc(null, 'by MrBeast'), 'by MrBeast')
-  assert.equal(mergeSiteDesc(null, null), null)
+test('mergeSiteText: real og:description wins position, oEmbed author still kept; either alone still works', () => {
+  assert.equal(mergeSiteText('the real video description', 'by MrBeast'), 'the real video description\n\nby MrBeast')
+  assert.equal(mergeSiteText('the real video description', null), 'the real video description')
+  assert.equal(mergeSiteText(null, 'by MrBeast'), 'by MrBeast')
+  assert.equal(mergeSiteText(null, null), null)
 })

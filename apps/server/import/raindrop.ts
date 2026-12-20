@@ -10,7 +10,7 @@
 import {
   type BookmarkItem,
   CAP_WARNING,
-  deriveBookmarkNote,
+  deriveBookmarkItem,
   refusedLinksWarning,
   unterminatedWarning,
 } from './bookmark.ts'
@@ -25,7 +25,7 @@ export const expects = 'the CSV from Raindrop → Settings → Backups/Export'
 const REQUIRED = ['url', 'folder', 'excerpt']
 const hasRaindropHeader = (header: string[]) => REQUIRED.every(c => header.includes(c))
 
-// The note and the highlights each get half of deriveBookmarkNote's 4000-character
+// The note and the highlights each get half of deriveBookmarkItem's 4000-character
 // cap on the joined text: capped at 4000 apiece, a long note filled the whole
 // cap and the highlights were clipped away entirely.
 const MAX_NOTE_PART = 2000
@@ -84,4 +84,4 @@ export function parse(files: Map<string, Buffer>) {
   return { items, collections, warnings }
 }
 
-export const deriveNote = deriveBookmarkNote
+export const deriveItem = deriveBookmarkItem

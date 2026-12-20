@@ -1,6 +1,6 @@
 // Tests for apps/web/domain/tagSuggest.ts — the smart-rule tag picker's ranking.
 //
-// Five behaviours that were inline in CollectionView's render with no coverage:
+// Five behaviours that were inline in SpaceView's render with no coverage:
 // exclusion of existing rules, the count, the two-key sort, substring matching,
 // and when "add this as a new tag" is offered.
 import { test } from 'node:test'

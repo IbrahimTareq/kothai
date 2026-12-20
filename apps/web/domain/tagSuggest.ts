@@ -1,7 +1,7 @@
 // Which tags to offer as smart rules for a space, ranked.
 //
 // Five behaviours in four lines, all of them previously inline in
-// CollectionView's render and none of them covered:
+// SpaceView's render and none of them covered:
 //
 //   - tags already used as a rule are excluded, so the list never offers
 //     something that would be a no-op

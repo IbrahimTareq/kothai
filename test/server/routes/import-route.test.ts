@@ -39,7 +39,7 @@ function seedSpaces(list: { id: string; name: string; tags: string[]; itemIds: s
 interface MisbehavingImporter {
   name: string
   parse: () => { items: unknown[]; collections: unknown[]; warnings: undefined }
-  deriveNote: (item: { url: string }) => NewItem
+  deriveItem: (item: { url: string }) => NewItem
 }
 let importerOverride: MisbehavingImporter | null = null
 
@@ -393,8 +393,8 @@ test('a post in multiple IG collections lands in each corresponding Space', asyn
     .map(s => s.name)
     .sort()
   assert.deepEqual(names, ['Recipes', 'Travel'])
-  const noteId = notes()[0].id
-  for (const s of all()) assert.ok(s.itemIds.includes(noteId), `note filed into ${s.name}`)
+  const itemId = notes()[0].id
+  for (const s of all()) assert.ok(s.itemIds.includes(itemId), `note filed into ${s.name}`)
 })
 
 test('an existing Space is matched case-insensitively rather than duplicated', async () => {
@@ -423,7 +423,7 @@ test('re-import with a NEWLY-added IG collection files the already-existing note
   await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(first) }), res1)
   assert.equal(sent1.json().imported, 1)
   assert.equal(sent1.json().spaces, 0)
-  const noteId = notes()[0].id
+  const itemId = notes()[0].id
 
   // Second import: same post (now a dedup-skip) but the export now also
   // carries a "Recipes" collection membership for it.
@@ -439,7 +439,7 @@ test('re-import with a NEWLY-added IG collection files the already-existing note
   assert.equal(sent2.json().spaces, 1, 'a Space was still created/filed for the already-existing note')
   const space = all().find(s => s.name === 'Recipes')
   assert.ok(space, 'the Recipes Space was created')
-  assert.ok(space.itemIds.includes(noteId), 'the EXISTING note (not a new one) was filed into it')
+  assert.ok(space.itemIds.includes(itemId), 'the EXISTING note (not a new one) was filed into it')
 })
 
 // MUST FIX F2 (review round, promoted from an earlier looser "addItem is
@@ -458,7 +458,7 @@ test('re-importing an unchanged export writes nothing to its Spaces', async () =
   )
   const { res: res1, sent: sent1 } = mockRes()
   await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res1)
-  const noteId = notes()[0].id
+  const itemId = notes()[0].id
   const filed = spaces.spacesRev(u)
   assert.equal(sent1.json().spaces, 1)
 
@@ -468,7 +468,7 @@ test('re-importing an unchanged export writes nothing to its Spaces', async () =
   assert.equal(sent2.json().spaces, 0, 'nothing actually changed, so this collection is not reported as touched')
   const space = all().find(s => s.name === 'Recipes')
   assert.ok(space, 'the Space the import filed into went missing')
-  assert.deepEqual(space.itemIds, [noteId])
+  assert.deepEqual(space.itemIds, [itemId])
 })
 
 // MUST FIX F4 (review round, MEDIUM — undoes a deliberate user action on the
@@ -557,8 +557,8 @@ test('if the "(Instagram)" fallback name is ALSO a smart Space, a further fresh 
   assert.deepEqual(smart2.itemIds, ['note-x'], 'the "(Instagram)"-named smart Space must ALSO be untouched')
   assert.deepEqual(smart2.removedIds, ['note-y'])
 
-  const noteId = notes()[0].id
-  const freshMirror = all().find(s => s.itemIds.includes(noteId))
+  const itemId = notes()[0].id
+  const freshMirror = all().find(s => s.itemIds.includes(itemId))
   assert.ok(freshMirror, 'a third Space was created to hold the imported note')
   assert.notEqual(freshMirror.id, 'smart-1')
   assert.notEqual(freshMirror.id, 'smart-2')
@@ -651,7 +651,7 @@ test('an importer returning non-array warnings is guarded against, not trusted b
   importerOverride = {
     name: 'fake',
     parse: () => ({ items: [], collections: [], warnings: undefined }),
-    deriveNote: item => ({ type: 'link', title: 'x', url: item.url, tags: [] }),
+    deriveItem: item => ({ type: 'link', title: 'x', url: item.url, tags: [] }),
   }
   const { res, sent } = mockRes()
   await handleImport(fakeReq({ name: 'whatever.json', data: b64({ anything: true }) }), res)
@@ -780,7 +780,7 @@ test('order-independent: a collections file imported AFTER its posts still fills
   )
   assert.equal(firstSent.json().imported, 1)
   assert.equal(firstSent.json().spaces, 0, 'no collections file yet, so no Spaces')
-  const noteId = notes()[0].id
+  const itemId = notes()[0].id
 
   // A separate request, later. The posts are already in the store, so
   // membership has to resolve through the existing-notes url index.
@@ -805,7 +805,7 @@ test('order-independent: a collections file imported AFTER its posts still fills
   assert.equal(secondSent.json().spaces, 1)
   const space = all().find(s => s.name === 'Recipes')
   assert.ok(space, 'the Space the import filed into went missing')
-  assert.deepEqual(space.itemIds, [noteId])
+  assert.deepEqual(space.itemIds, [itemId])
 })
 
 test('collections-only: members with no saved post are reported, not silently dropped', async () => {

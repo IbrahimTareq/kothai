@@ -1,7 +1,7 @@
 // A space is a view onto the archive, so the action in a card's corner there
 // takes the item out of the space, not out of Kothai. Space.tsx handed every
 // card App's archive-wide deleteItem under a trash icon titled "Release": in a
-// collection, trash reads as "take it out of here", and the item went from
+// space, trash reads as "take it out of here", and the item went from
 // everywhere — the likeliest real data loss in the app, found by the first
 // design critique (2026-10-11).
 import test from 'node:test'

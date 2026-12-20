@@ -39,19 +39,19 @@ test('server sourceKey agrees with client SOURCES on every predicate', () => {
 // run, and a link with no picture stays pending and thumbnail-less forever.
 
 test('a freshly imported note, before its metadata is fetched, is awaiting content', () => {
-  assert.equal(isAwaitingContent({ pending: true, metaFetched: false, thumb: null }), true)
+  assert.equal(isAwaitingContent({ pending: true, fetched: false, thumb: null }), true)
 })
 
 test('metadata already attempted means this IS the final content, however bare', () => {
   // The case that broke it: pending (the model pass is still queued) but the
   // fetch already ran and found no picture. Nothing more is coming.
-  assert.equal(isAwaitingContent({ pending: true, metaFetched: true, thumb: null }), false)
+  assert.equal(isAwaitingContent({ pending: true, fetched: true, thumb: null }), false)
 })
 
 test('a note that already has a picture is never a skeleton, even while pending', () => {
-  assert.equal(isAwaitingContent({ pending: true, metaFetched: false, thumb: '/api/v1/files/a' }), false)
+  assert.equal(isAwaitingContent({ pending: true, fetched: false, thumb: '/api/v1/files/a' }), false)
 })
 
 test('a settled note is never a skeleton', () => {
-  assert.equal(isAwaitingContent({ pending: false, metaFetched: false, thumb: null }), false)
+  assert.equal(isAwaitingContent({ pending: false, fetched: false, thumb: null }), false)
 })

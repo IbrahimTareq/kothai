@@ -9,7 +9,7 @@
 import {
   type BookmarkItem,
   CAP_WARNING,
-  deriveBookmarkNote,
+  deriveBookmarkItem,
   refusedLinksWarning,
   unterminatedWarning,
 } from './bookmark.ts'
@@ -89,4 +89,4 @@ export function parse(files: Map<string, Buffer>) {
   return { items, collections: [], warnings }
 }
 
-export const deriveNote = deriveBookmarkNote
+export const deriveItem = deriveBookmarkItem

@@ -4,21 +4,21 @@
 import { useState } from 'react'
 import { Icon } from './icons'
 import { byPath, moveTargets, spaceLabel } from '../domain/spaceTree'
-import type { Collection } from '../types'
+import type { Space } from '../types'
 import { Button } from '../ui/Button'
 import { Confirm } from '../ui/Confirm'
 import { Menu } from '../ui/Menu'
 
 interface SpaceActionsProps {
-  collection: Collection
-  collections: Collection[]
+  space: Space
+  spaces: Space[]
   onRename: () => void
   onNewSub: () => void
   onMove: (parentId: string | null) => void
   onDelete: () => void
 }
 
-export function SpaceActions({ collection, collections, onRename, onNewSub, onMove, onDelete }: SpaceActionsProps) {
+export function SpaceActions({ space, spaces, onRename, onNewSub, onMove, onDelete }: SpaceActionsProps) {
   const [armed, setArmed] = useState(false)
   const [moving, setMoving] = useState(false) // the menu is showing where the space can go
   if (armed) {
@@ -26,10 +26,10 @@ export function SpaceActions({ collection, collections, onRename, onNewSub, onMo
     return <Confirm inline danger confirmLabel="Delete space" onConfirm={onDelete} onCancel={() => setArmed(false)} />
   }
   const moves = [
-    ...(collection.parentId ? [{ key: 'top', label: 'Top level', onSelect: () => onMove(null) }] : []),
-    ...byPath(moveTargets(collections, collection.id), collections).map(c => ({
+    ...(space.parentId ? [{ key: 'top', label: 'Top level', onSelect: () => onMove(null) }] : []),
+    ...byPath(moveTargets(spaces, space.id), spaces).map(c => ({
       key: c.id,
-      label: spaceLabel(collections, c.id),
+      label: spaceLabel(spaces, c.id),
       onSelect: () => onMove(c.id),
     })),
   ]

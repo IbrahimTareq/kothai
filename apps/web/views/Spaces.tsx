@@ -3,14 +3,14 @@
 // draws the spaces inside it with the same SpaceGrid.
 import { useState } from 'react'
 import { Icon } from '../components/icons'
-import type { Collection, UIItem } from '../types'
+import type { Space, UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { PageHeader } from '../ui/PageHeader'
 import { Input } from '../ui/Input'
 
 interface SpacesViewProps {
-  collections: Collection[]
-  createCollection: (name: string, tags: string[]) => Promise<Collection>
+  spaces: Space[]
+  createSpace: (name: string, tags: string[]) => Promise<Space>
   navigate: (next: string) => void
 }
 
@@ -38,8 +38,8 @@ function SpaceCover({ covers = [] }: { covers?: UIItem[] }) {
 }
 
 interface SpaceGridProps {
-  spaces: Collection[] // the cards to draw
-  all: Collection[] // every space, to count the ones inside each card's
+  spaces: Space[] // the cards to draw
+  all: Space[] // every space, to count the ones inside each card's
   creating: boolean
   onCreate: (name: string) => Promise<void>
   onCancel: () => void
@@ -120,12 +120,12 @@ export function SpaceGrid({ spaces, all, creating, onCreate, onCancel, navigate 
 
 // The Spaces landing: the top level only. A space inside another is reached
 // through it, so listing it here too would show it twice.
-export function SpacesView({ collections, createCollection, navigate }: SpacesViewProps) {
+export function SpacesView({ spaces, createSpace, navigate }: SpacesViewProps) {
   const [creating, setCreating] = useState(false)
-  const roots = collections.filter(c => !c.parentId)
+  const roots = spaces.filter(c => !c.parentId)
 
   const create = async (name: string) => {
-    const c = await createCollection(name, [])
+    const c = await createSpace(name, [])
     setCreating(false)
     navigate(`space:${c.id}`)
   }
@@ -151,7 +151,7 @@ export function SpacesView({ collections, createCollection, navigate }: SpacesVi
         ) : (
           <SpaceGrid
             spaces={roots}
-            all={collections}
+            all={spaces}
             creating={creating}
             onCreate={create}
             onCancel={() => setCreating(false)}

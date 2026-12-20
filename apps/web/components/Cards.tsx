@@ -5,7 +5,7 @@ import { Icon, CAT } from './icons'
 import { relTime } from '../util/format'
 import { isMediaFirst, sourceGlyph, sourceLabel } from '../domain/source'
 import { byPath, spaceLabel } from '../domain/spaceTree'
-import type { Collection, UIItem } from '../types'
+import type { Space, UIItem } from '../types'
 import { Menu } from '../ui/Menu'
 import { CardInner } from './CardBody'
 import { routeToPath } from '../app/router'
@@ -14,7 +14,7 @@ export function ItemCard({
   item,
   onDelete,
   onExpand,
-  collections,
+  spaces,
   onAddTo,
   onRemoveFrom,
   space,
@@ -22,7 +22,7 @@ export function ItemCard({
   item: UIItem
   onDelete?: (item: UIItem) => void
   onExpand?: (item: UIItem) => void
-  collections?: Collection[]
+  spaces?: Space[]
   onAddTo?: (cid: string, itemId: string) => void
   onRemoveFrom?: (cid: string, itemId: string) => void
   /** The space this card is shown in. Its corner action then takes the item
@@ -36,12 +36,12 @@ export function ItemCard({
   // The headline tile draws its own source mark inline, so the floating corner
   // badge would be a second copy of the same glyph.
   const headline = item.type === 'link' && !isMediaFirst(item)
-  const canCollect = !!(collections && onAddTo && onRemoveFrom)
+  const canCollect = !!(spaces && onAddTo && onRemoveFrom)
   // Inside a space the corner never deletes: trash there read as "take it out
   // of here" and took the item out of everything (test/client/space-card-action).
   const corner = space
     ? onRemoveFrom &&
-      collections?.some(c => c.id === space) && {
+      spaces?.some(c => c.id === space) && {
         label: 'Remove from space',
         icon: 'close' as const,
         run: () => onRemoveFrom(space, item.id),
@@ -64,11 +64,11 @@ export function ItemCard({
                 <Icon name="plus" size={14} />
               </button>
             }
-            items={byPath(collections!, collections!).map(c => {
+            items={byPath(spaces!, spaces!).map(c => {
               const on = c.itemIds.includes(item.id)
               return {
                 key: c.id,
-                label: spaceLabel(collections!, c.id),
+                label: spaceLabel(spaces!, c.id),
                 checked: on,
                 trailing: c.tags.length > 0 && (
                   <span title="Smart space">

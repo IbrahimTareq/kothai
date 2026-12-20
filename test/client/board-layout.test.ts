@@ -3,7 +3,7 @@
 // `.board` was once a CSS grid of 8px implicit rows, laid out by a `Masonry`
 // effect that measured each card and wrote `grid-row-end: span N` onto its
 // cell. When the Everything board moved to the computed windowed layout
-// (layout/masonry.ts), that effect went away — but CollectionView kept rendering
+// (layout/masonry.ts), that effect went away — but SpaceView kept rendering
 // its cards as bare `.board` children. With nothing writing the spans, every
 // card claimed a single 8px row and the whole space stacked on top of itself:
 // 15 cards, all reported at the same `top`, overlapping.

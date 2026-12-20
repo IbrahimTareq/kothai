@@ -3,7 +3,7 @@
 // prioritization. All list state for note-grid views flows through here.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import { ApiRequestError } from '@kothai/api'
-import { API, mapNote } from './api'
+import { API, mapItem } from './api'
 import { ItemPager, PAGE } from './pager'
 import type { Slot } from './pager'
 import { matchesLocal, type PagerQuery } from '../domain/boardQuery'
@@ -11,7 +11,7 @@ import type { UIItem } from '../types'
 
 const SEARCH_DEBOUNCE_MS = 150
 
-export interface NoteSource {
+export interface ItemSource {
   slots: Slot[]
   total: number
   facets: { types: Record<string, number>; sources: Record<string, number> }
@@ -31,7 +31,7 @@ export interface NoteSource {
 // `members` is for results that change server-side under an unchanged query —
 // a space's membership. A new count refetches; undefined holds off until the
 // caller can take a refetch again.
-export function useNotes(query: PagerQuery, enabled = true, members?: number): NoteSource {
+export function useItems(query: PagerQuery, enabled = true, members?: number): ItemSource {
   const pager = useRef(new ItemPager())
   // Ids already pinged this session — avoids re-sending a priority hint for
   // a note the user has already scrolled past once (server-side promote is
@@ -154,7 +154,7 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
         if (gen === pager.current.generation) {
           if (d.resync) restart()
           else {
-            pager.current.applyDelta({ ...d, items: d.items.map(mapNote) }, JSON.parse(key))
+            pager.current.applyDelta({ ...d, items: d.items.map(mapItem) }, JSON.parse(key))
             pager.current.since = d.cursor
             // Enrichment can turn a fresh link into a video, and another device
             // can add or delete, so any change can move a chip's count.

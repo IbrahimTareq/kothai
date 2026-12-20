@@ -10,7 +10,7 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'apps', 'web')
-const WRITES = /\b(?:API\.(?:update|retag|del|delChat)|Collections\.update)\(/g
+const WRITES = /\b(?:API\.(?:update|retag|del|delChat)|Spaces\.update)\(/g
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(e =>

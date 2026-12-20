@@ -21,7 +21,7 @@ export const UPLOADS = path.join(process.env.KOTHAI_DATA_DIR, 'uploads')
 mkdirSync(UPLOADS, { recursive: true })
 
 export const httpError = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status })
-export const NOTHING: LinkMeta = { siteTitle: null, siteDesc: null, siteName: null, thumb: null }
+export const NOTHING: LinkMeta = { siteTitle: null, siteText: null, siteName: null, thumb: null }
 
 // What the outside world answers. Swapped per test; reset() puts it back.
 export const web = {

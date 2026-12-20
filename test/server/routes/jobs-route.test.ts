@@ -143,7 +143,7 @@ test('what failed is counted, and can be tried again', async () => {
   jobs.queue(u, id, 'fetch', { priority: 30, reason: 'save' })
   await work()
   assert.equal(call(handleJobs).failed, 1)
-  web.page = async () => ({ siteTitle: 'Back', siteDesc: null, siteName: null, thumb: null })
+  web.page = async () => ({ siteTitle: 'Back', siteText: null, siteName: null, thumb: null })
   assert.deepEqual(call(handleRetryFailed), { code: 200, ok: true, retried: 1 })
   await work()
   assert.equal(get(id).siteTitle, 'Back')

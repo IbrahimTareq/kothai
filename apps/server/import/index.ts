@@ -1,5 +1,5 @@
 // Importer registry. Each importer exports { name, sniff(files), parse(files),
-// deriveNote(item) } over a Map<entryName, Buffer> of uploaded files. Instagram,
+// deriveItem(item) } over a Map<entryName, Buffer> of uploaded files. Instagram,
 // TikTok, Pocket, Raindrop, Omnivore and mymind today; another importer slots in here without touching the
 // route, and the client's per-source Import sections address
 // them by `name`.
@@ -14,9 +14,9 @@ import * as tiktok from './tiktok.ts'
 // The contract the header above describes in prose, written down — because
 // `[instagram, tiktok, pocket, raindrop]` on its own types the registry as a UNION of the two
 // module namespaces, and a union of call signatures is only callable with the
-// INTERSECTION of its parameter types. deriveNote's per-importer item type
+// INTERSECTION of its parameter types. deriveItem's per-importer item type
 // makes that intersection uninhabitable (`savedAt` is `number` in one and
-// `number | string` in the other), so the route could not call deriveNote at
+// `number | string` in the other), so the route could not call deriveItem at
 // all. Naming the contract once collapses the union back to one type, and a
 // third importer now has something to conform to rather than something to
 // guess at.
@@ -43,7 +43,7 @@ export interface Importer {
   expects: string
   sniff(files: Map<string, Buffer>): boolean
   parse(files: Map<string, Buffer>): ParsedExport
-  deriveNote(item: ImportItem): NewItem
+  deriveItem(item: ImportItem): NewItem
 }
 
 const IMPORTERS: Importer[] = [instagram, tiktok, pocket, raindrop, omnivore, mymind]

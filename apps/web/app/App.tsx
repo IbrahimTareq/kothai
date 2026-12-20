@@ -2,9 +2,9 @@
 import { useState, useEffect, useRef } from 'react'
 import { Icon, CAT } from '../components/icons'
 import { API } from '../data/api'
-import { useNotes, type NoteSource } from '../data/useNotes'
+import { useItems, type ItemSource } from '../data/useItems'
 import { boardQuery } from '../domain/boardQuery'
-import { useCollections } from '../data/useCollections'
+import { useSpaces } from '../data/useSpaces'
 import { useStatusPoll } from '../data/useStatusPoll'
 import { useItemWrites } from './useItemWrites'
 import { useChat } from '../data/useChat'
@@ -19,7 +19,7 @@ import { SOURCE_BY_KEY, sourceGlyph } from '../domain/source'
 import { CoreView } from '../views/Core'
 import { GalleryView } from '../views/Gallery'
 import { SpacesView } from '../views/Spaces'
-import { CollectionView } from '../views/Space'
+import { SpaceView } from '../views/Space'
 import type { UIItem, ViewMode } from '../types'
 import { RailButton } from '../components/RailButton'
 import { UpgradeBanner } from '../components/UpgradeBanner'
@@ -32,17 +32,17 @@ const KNOWN_TYPES = new Set(Object.keys(CAT))
 export default function App() {
   const { llmOff, llmWarming, upgradeNeeded, keywordOnly, needsSetup, setNeedsSetup } = useStatusPoll()
   const {
-    collections,
-    createCollection,
-    renameCollection,
-    describeCollection,
+    spaces,
+    createSpace,
+    renameSpace,
+    describeSpace,
     saveCanvas,
-    editCollectionTags,
-    deleteCollection,
-    moveCollection,
-    addToCollection,
-    removeFromCollection,
-  } = useCollections()
+    editSpaceTags,
+    deleteSpace,
+    moveSpace,
+    addToSpace,
+    removeFromSpace,
+  } = useSpaces()
   const [expanded, setExpanded] = useState<UIItem | null>(null)
   // id of the item whose Instagram carousel slides are in flight, if any
   const [slidesLoading, setSlidesLoading] = useState<string | null>(null)
@@ -72,11 +72,11 @@ export default function App() {
   const pushedItem = useRef(false) // true while the open item owns a history entry we can pop
   const askedSlides = useRef(new Set<string>()) // ids already checked for carousel slides this session
   const capturedTimer = useRef<number | undefined>(undefined)
-  // CollectionView's own useNotes pager, when a Space is open — deleteItem/
+  // SpaceView's own useItems pager, when a Space is open — deleteItem/
   // updateItem below reach into it too, since ExpandedView (an App-level
   // modal) can trigger edits/deletes while a Space is open, and that pager
   // is a separate instance from the Everything board's.
-  const spaceNotesRef = useRef<NoteSource | null>(null)
+  const spaceNotesRef = useRef<ItemSource | null>(null)
 
   useEffect(() => {
     applyTheme(document, theme)
@@ -96,7 +96,7 @@ export default function App() {
   const { query: boardQ, active: galleryActive } = boardQuery(nav, galFilter, search, galSort, KNOWN_TYPES, k =>
     Boolean(SOURCE_BY_KEY[k]),
   )
-  const notes = useNotes(boardQ, galleryActive)
+  const notes = useItems(boardQ, galleryActive)
   useEffect(() => {
     const url = location.pathname + (search && galleryActive ? `?q=${encodeURIComponent(search)}` : '')
     if (url !== location.pathname + location.search) history.replaceState(null, '', url)
@@ -110,8 +110,8 @@ export default function App() {
   // fresh tags once the server-side job finishes. Checks both pagers the
   // same way deleteItem/updateItem/retagItem already dual-write to them.
   // The interval (rather than relying solely on the effect's deps) is a
-  // safety net for the Space-pager case: CollectionView owns its own
-  // useNotes poll and re-renders itself, not App, so App has no other way
+  // safety net for the Space-pager case: SpaceView owns its own
+  // useItems poll and re-renders itself, not App, so App has no other way
   // to notice that pager's update.
   useEffect(() => {
     if (!expanded?.pending) return
@@ -179,7 +179,7 @@ export default function App() {
     }
   }
 
-  // ---- collections (Spaces) ----------------------------------------------
+  // ---- spaces (Spaces) ----------------------------------------------
   // Central navigation: update state and push a matching URL so the back/forward
   // buttons and shareable links work.
   const navigate = (next: string) => {
@@ -405,27 +405,27 @@ export default function App() {
           ) : nav === 'settings' ? (
             <SettingsView theme={theme} setTheme={setTheme} />
           ) : nav === 'spaces' ? (
-            <SpacesView {...{ collections, createCollection, navigate }} />
+            <SpacesView {...{ spaces, createSpace, navigate }} />
           ) : nav.startsWith('space:') ? (
             // Keyed: a reused pager would show the last Space's cards under this one's name.
-            <CollectionView
+            <SpaceView
               key={nav}
               {...{
-                collection: collections.find(c => c.id === nav.slice(6)) || null,
+                space: spaces.find(c => c.id === nav.slice(6)) || null,
                 view,
                 setView,
                 onExpand: openExpanded,
-                collections,
-                addToCollection,
-                removeFromCollection,
+                spaces,
+                addToSpace,
+                removeFromSpace,
                 offer: writes.offer,
-                renameCollection,
-                describeCollection,
-                editCollectionTags,
+                renameSpace,
+                describeSpace,
+                editSpaceTags,
                 saveCanvas,
-                deleteCollection,
-                createCollection,
-                moveCollection,
+                deleteSpace,
+                createSpace,
+                moveSpace,
                 navigate,
                 notesRef: spaceNotesRef,
               }}
@@ -458,9 +458,9 @@ export default function App() {
                 setGalSort,
                 facets: notes.facets,
                 onExpand: openExpanded,
-                collections,
-                addToCollection,
-                removeFromCollection,
+                spaces,
+                addToSpace,
+                removeFromSpace,
               }}
             />
           )}
@@ -495,9 +495,9 @@ export default function App() {
           onDelete={deleteItem}
           onUpdate={updateItem}
           onRetag={retagItem}
-          collections={collections}
-          onAddTo={addToCollection}
-          onRemoveFrom={removeFromCollection}
+          spaces={spaces}
+          onAddTo={addToSpace}
+          onRemoveFrom={removeFromSpace}
           onNav={navExpanded}
           slidesLoading={slidesLoading === expanded.id}
         />

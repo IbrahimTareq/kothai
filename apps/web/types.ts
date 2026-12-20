@@ -1,10 +1,10 @@
 // What the screens pass around. What the server sends is in packages/api.
-import type { ItemType, Space } from '@kothai/api'
+import type { ItemType, Space as SentSpace } from '@kothai/api'
 
 export type ViewMode = 'grid4' | 'grid6' | 'grid8'
 export type CaptureMode = 'store' | 'ask'
 
-// The flattened shape the UI renders (produced by mapNote).
+// The flattened shape the UI renders (produced by mapItem).
 export interface UIItem {
   id: string
   ts: number
@@ -12,17 +12,17 @@ export interface UIItem {
   tags: string[]
   category?: string
   summary?: string
-  mindNote?: string
+  note?: string
   pending: boolean
   /** Whether link metadata has been ATTEMPTED. `pending` only says the model
    *  pass hasn't run — a note can be permanently thumbnail-less and still
    *  pending — so this is what separates "content is on its way" from "this
    *  is all the content there will be". See isAwaitingContent in Cards.tsx. */
-  metaFetched?: boolean
+  fetched?: boolean
   url?: string | null
   host?: string
   title?: string
-  note?: string
+  siteText?: string // what the page says of itself
   thumb?: string | null
   thumbRatio?: number | null
   slides?: string[]
@@ -63,6 +63,6 @@ export interface ThreadMsg {
 }
 
 // A space, with its tile's pictures as cards.
-export interface Collection extends Omit<Space, 'covers'> {
+export interface Space extends Omit<SentSpace, 'covers'> {
   covers: UIItem[]
 }

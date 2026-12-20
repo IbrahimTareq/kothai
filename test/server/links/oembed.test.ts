@@ -132,13 +132,13 @@ test('fetchLinkMeta: a TikTok URL is resolved via the registry and fetched throu
   assert.equal(meta.siteTitle, 'three ingredient brown butter pasta #pasta #recipe')
   assert.equal(meta.siteName, 'TikTok')
   assert.equal(
-    meta.siteDesc,
+    meta.siteText,
     'by chef',
-    'author_name still becomes the weak-signal siteDesc when the page has no og:description',
+    'author_name still becomes the weak-signal siteText when the page has no og:description',
   )
 })
 
-test('fetchLinkMeta: mergeSiteDesc behaviour is unchanged — the real og:description wins, the oEmbed author line trails it', async () => {
+test('fetchLinkMeta: mergeSiteText behaviour is unchanged — the real og:description wins, the oEmbed author line trails it', async () => {
   fetched = []
   responses = {
     [endpointOf(TIKTOK)]: { json: { title: 'T', author_name: 'chef', provider_name: 'TikTok' } },
@@ -148,7 +148,7 @@ test('fetchLinkMeta: mergeSiteDesc behaviour is unchanged — the real og:descri
     },
   }
   const meta = await fetchLinkMeta(TIKTOK, 'note-2')
-  assert.equal(meta.siteDesc, 'The real description.\n\nby chef')
+  assert.equal(meta.siteText, 'The real description.\n\nby chef')
 })
 
 test('fetchLinkMeta: an unknown provider skips oEmbed entirely and still scrapes OpenGraph', async () => {
@@ -198,7 +198,7 @@ test('fetchLinkMeta: oEmbed fields that are not strings read as absent rather th
 
   assert.equal(meta.siteTitle, null)
   assert.equal(meta.siteName, null)
-  assert.equal(meta.siteDesc, null, 'a non-string author_name produces no "by …" line either')
+  assert.equal(meta.siteText, null, 'a non-string author_name produces no "by …" line either')
   assert.deepEqual(
     fetched,
     [endpointOf(TIKTOK), TIKTOK],

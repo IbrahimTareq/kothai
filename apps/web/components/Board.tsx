@@ -39,7 +39,7 @@ export function WindowedBoard({
   scroller: React.RefObject<HTMLDivElement | null>
   renderItem: (item: UIItem) => React.ReactNode
   onWindow?: (first: number, last: number) => void
-  /** The query's readiness (data/useNotes.ts). The render where it turns true
+  /** The query's readiness (data/useItems.ts). The render where it turns true
    *  swaps in a new result set, which the board animates. */
   ready?: boolean
 }) {

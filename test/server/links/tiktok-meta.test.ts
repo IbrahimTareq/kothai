@@ -97,7 +97,7 @@ test('a TikTok save gets its caption, handle and cover from the video page', asy
   fetched = []
   const meta = await fetchLinkMeta(VIDEO, 'tt-1')
   assert.equal(meta.siteTitle, POST.desc, 'the caption, not the shell page\'s "TikTok - Make Your Day"')
-  assert.equal(meta.siteDesc, POST.desc, 'the caption is the only description a TikTok has')
+  assert.equal(meta.siteText, POST.desc, 'the caption is the only description a TikTok has')
   assert.equal(meta.author, 'somebaker', 'the handle, as the TikTok importer stores it')
   assert.equal(meta.siteName, 'TikTok')
   assert.equal(meta.thumb, 'meta-tt-1.jpg')
@@ -113,7 +113,7 @@ test("a long caption's title is its first line, at most 120 characters, as an In
   pageHtml = page(item(0, { ...POST, desc }))
   const meta = await fetchLinkMeta(VIDEO, 'tt-long')
   assert.equal(meta.siteTitle, first.slice(0, 120))
-  assert.equal(meta.siteDesc, desc.slice(0, 2000))
+  assert.equal(meta.siteText, desc.slice(0, 2000))
 })
 
 test('an author that is not handle-shaped reads as absent rather than becoming the account', async () => {

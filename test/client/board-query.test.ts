@@ -89,8 +89,8 @@ test('matchesLocal looks at everything a card carries', () => {
   const it = item('t', {
     title: 'Harbour lights',
     summary: 'A guide',
-    note: 'At dusk',
-    mindNote: 'for mum',
+    siteText: 'At dusk',
+    note: 'for mum',
     tags: ['wheel throwing'],
     url: 'https://www.example.org/x',
   })
@@ -99,11 +99,11 @@ test('matchesLocal looks at everything a card carries', () => {
   assert.ok(!matchesLocal(it, { q: 'arbour' }), 'not the middle of a word')
 })
 
-// A collection-scoped query can't be mirrored client-side: an item carries no
-// record of which collections it belongs to (unlike type/source/q, which are
+// A space-scoped query can't be mirrored client-side: an item carries no
+// record of which spaces it belongs to (unlike type/source/q, which are
 // derivable from the item itself). Without this, applyDelta would treat any
 // vault-wide change as belonging to whatever Space is currently open.
-test('matchesLocal never optimistically matches a collection-scoped query', () => {
+test('matchesLocal never optimistically matches a space-scoped query', () => {
   const it = item('x', { type: 'video', tags: ['whatever'] })
   assert.ok(!matchesLocal(it, { space: 'c1' }))
   assert.ok(!matchesLocal(it, { space: 'c1', type: 'video' })) // even if every other clause matches

@@ -11,7 +11,7 @@ import { isMediaFirst, sourceGlyph, sourceLabel, githubParts } from '../domain/s
 import { byPath, spaceLabel } from '../domain/spaceTree'
 import { lockAxis, shouldDismiss, navDirection, type Axis } from '../layout/swipe'
 import { useScrollEdges } from '../layout/useScrollEdges'
-import type { Collection, UIItem } from '../types'
+import type { Space, UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
 import { Dialog } from '../ui/Dialog'
@@ -188,9 +188,9 @@ interface ExpandedProps {
   item: UIItem
   onClose: () => void
   onDelete: (item: UIItem) => void
-  onUpdate: (id: string, patch: { tags?: string[]; mindNote?: string }) => void
+  onUpdate: (id: string, patch: { tags?: string[]; note?: string }) => void
   onRetag: (id: string) => void
-  collections: Collection[]
+  spaces: Space[]
   onAddTo: (cid: string, itemId: string) => void
   onRemoveFrom: (cid: string, itemId: string) => void
   // Touch-only (see the pointerType guard below): swipe left/right on the
@@ -210,14 +210,14 @@ export function ExpandedView({
   onDelete,
   onUpdate,
   onRetag,
-  collections,
+  spaces,
   onAddTo,
   onRemoveFrom,
   onNav,
   slidesLoading,
 }: ExpandedProps) {
   const [tags, setTags] = useState<string[]>(item.tags || [])
-  const [note, setNote] = useState<string>(item.mindNote || '')
+  const [note, setNote] = useState<string>(item.note || '')
   const [adding, setAdding] = useState(false)
   const [copied, setCopied] = useState<boolean | null>(null) // test/client/clipboard
   const copyLabel = copied ? 'Copied' : copied === false ? "Couldn't copy" : 'Copy link'
@@ -251,13 +251,13 @@ export function ExpandedView({
   // new item could open already "scrolled" partway down.
   const { ref: mainRef, className: mainFade } = useScrollEdges('y', [item.id], { resetScroll: true })
 
-  const inSpaces = collections.filter(c => c.itemIds.includes(item.id))
-  const openSpaces = collections.filter(c => !c.itemIds.includes(item.id))
+  const inSpaces = spaces.filter(c => c.itemIds.includes(item.id))
+  const openSpaces = spaces.filter(c => !c.itemIds.includes(item.id))
 
   // reset local editing state when a different item is opened
   useEffect(() => {
     setTags(item.tags || [])
-    setNote(item.mindNote || '')
+    setNote(item.note || '')
     setAdding(false)
     setDraft('')
     // A nav swipe already resets these itself before the item changes, but a
@@ -267,7 +267,7 @@ export function ExpandedView({
     gesture.current = null
     setDragging(false)
     setDragY(0)
-  }, [item.id, item.tags, item.mindNote])
+  }, [item.id, item.tags, item.note])
 
   // Only ever attaches on a touch pointer (see the guard in onGestureStart),
   // so a mouse drag — text selection inside a note or a code block, most
@@ -344,7 +344,7 @@ export function ExpandedView({
   }
   const removeTag = (t: string) => commitTags(tags.filter(x => x !== t))
   const commitNote = () => {
-    if (note !== (item.mindNote || '')) onUpdate(item.id, { mindNote: note })
+    if (note !== (item.note || '')) onUpdate(item.id, { note: note })
   }
 
   // brand glyph + label, shared by the linked and unlinked forms below
@@ -456,7 +456,7 @@ export function ExpandedView({
               {inSpaces.map(c => (
                 <div key={c.id} className="exp-coll">
                   {c.tags.length > 0 && <Icon name="spark" size={11} />}
-                  <span className="exp-coll-name">{spaceLabel(collections, c.id)}</span>
+                  <span className="exp-coll-name">{spaceLabel(spaces, c.id)}</span>
                   <button
                     className="exp-coll-x"
                     aria-label={`Remove from ${c.name}`}
@@ -467,15 +467,15 @@ export function ExpandedView({
                 </div>
               ))}
               <Menu
-                empty={collections.length ? 'In every space' : 'No spaces yet'}
+                empty={spaces.length ? 'In every space' : 'No spaces yet'}
                 trigger={
                   <button className="exp-coll-plus">
                     <Icon name="plus" size={12} /> Add to space
                   </button>
                 }
-                items={byPath(openSpaces, collections).map(c => ({
+                items={byPath(openSpaces, spaces).map(c => ({
                   key: c.id,
-                  label: spaceLabel(collections, c.id),
+                  label: spaceLabel(spaces, c.id),
                   trailing: c.tags.length > 0 && (
                     <span title="Smart space">
                       <Icon name="spark" size={11} />

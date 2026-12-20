@@ -14,7 +14,7 @@ import type { NewItem } from '../core/db/items.ts'
 import { tryJson, clip, isRecord } from './untrusted.ts'
 
 // A favourite as the parser emits it. `savedAt` is Unix SECONDS out of
-// parseFavorites, but deriveNote is reachable with the export's raw date
+// parseFavorites, but deriveItem is reachable with the export's raw date
 // string still in place (see its own guard), so both forms are named.
 interface ImportItem {
   url: string
@@ -249,7 +249,7 @@ export function parse(files: Map<string, Buffer>): ParseResult {
 // export carries no caption or handle, so title is a placeholder that the
 // background enrich pass replaces with the real caption (and `account` with
 // the real handle) once oEmbed answers for the canonical URL built above.
-export function deriveNote(item: ImportItem) {
+export function deriveItem(item: ImportItem) {
   const savedAt = parseTikTokDate(item.savedAt) || (typeof item.savedAt === 'number' ? item.savedAt : 0)
   const seconds = Number.isFinite(savedAt) && savedAt > 0 && savedAt <= MAX_TS ? savedAt : 0
   return {

@@ -135,12 +135,12 @@ export function parseInstagramEmbed(html: string): InstagramEmbed {
   return { caption, thumbUrl, location }
 }
 
-// Pure caption → { siteTitle, siteDesc } truncation, split out so the ≤120 /
+// Pure caption → { siteTitle, siteText } truncation, split out so the ≤120 /
 // ≤2000 char limits are testable without a network call.
-export function captionToMeta(caption: string): { siteTitle: string; siteDesc: string } {
+export function captionToMeta(caption: string): { siteTitle: string; siteText: string } {
   return {
     siteTitle: caption.split('\n')[0].slice(0, 120),
-    siteDesc: caption.slice(0, 2000),
+    siteText: caption.slice(0, 2000),
   }
 }
 
@@ -193,7 +193,7 @@ export function describeMissingPieces(caption: string | null, thumbUrl: string |
   return [!caption && 'caption', !thumbUrl && 'thumbnail'].filter(Boolean).join(' and ')
 }
 
-// Prepend the tagged location (if any) to a caption's siteDesc, re-capped at
+// Prepend the tagged location (if any) to a caption's siteText, re-capped at
 // captionToMeta's 2000-char limit. Pure, split out for testability — exact
 // structured data (a real place name) is worth surfacing even when there's
 // no caption at all to attach it to.
@@ -201,10 +201,10 @@ export function describeMissingPieces(caption: string | null, thumbUrl: string |
 // reads and rewrites one field and copies the rest, so the caller's shape —
 // the full Instagram meta in fetchInstagramMeta, a two-field object in the
 // tests — comes back out unchanged rather than widened.
-export function withLocation<T extends { siteDesc: string | null }>(meta: T, location: string | null): T {
+export function withLocation<T extends { siteText: string | null }>(meta: T, location: string | null): T {
   if (!location) return meta
-  const siteDesc = [location, meta.siteDesc].filter(Boolean).join('\n\n').slice(0, 2000)
-  return { ...meta, siteDesc }
+  const siteText = [location, meta.siteText].filter(Boolean).join('\n\n').slice(0, 2000)
+  return { ...meta, siteText }
 }
 
 // What an Instagram post contributes. No `article` and no `author`: the embed
@@ -213,33 +213,33 @@ export function withLocation<T extends { siteDesc: string | null }>(meta: T, loc
 // the literal 'Instagram' — nothing here can report anything else.
 export interface InstagramMeta {
   siteTitle: string | null
-  siteDesc: string | null
+  siteText: string | null
   siteName: string
   thumb: string | null
 }
 
-export async function fetchInstagramMeta(url: string, noteId: string): Promise<InstagramMeta> {
+export async function fetchInstagramMeta(url: string, itemId: string): Promise<InstagramMeta> {
   const html = await fetchInstagramEmbed(url)
   const { caption, thumbUrl, location } = parseInstagramEmbed(html)
   const missing = describeMissingPieces(caption, thumbUrl)
   if (missing) console.warn(`[meta] instagram embed parse missing ${missing} for`, url)
-  let meta: InstagramMeta = { siteTitle: null, siteDesc: null, siteName: 'Instagram', thumb: null }
+  let meta: InstagramMeta = { siteTitle: null, siteText: null, siteName: 'Instagram', thumb: null }
   if (caption) {
-    // Only siteDesc is kept — captionToMeta's siteTitle is just the caption's
+    // Only siteText is kept — captionToMeta's siteTitle is just the caption's
     // FIRST LINE, which for a real Instagram caption is almost always the
     // poster's username (see parseInstagramEmbed's CaptionUsername handling),
     // not a real title. The client prefers `note.siteTitle` over the LLM's
     // generated `note.title` for card display (mapNote in apps/web/data/api.ts)
     // — so setting siteTitle here would show the handle instead of a real
     // title on every Instagram card. Leaving it unset lets a real generated
-    // title through; the username itself is still in siteDesc (the full
+    // title through; the username itself is still in siteText (the full
     // caption, username line included) so classify() still sees it.
-    meta.siteDesc = captionToMeta(caption).siteDesc
+    meta.siteText = captionToMeta(caption).siteText
   }
   meta = withLocation(meta, location)
   // A thumbnail is optional enrichment here: anything that goes wrong is no picture.
   if (thumbUrl && URL.canParse(thumbUrl, url))
-    Object.assign(meta, await saveThumb(new URL(thumbUrl, url).href, noteId).catch(() => null))
+    Object.assign(meta, await saveThumb(new URL(thumbUrl, url).href, itemId).catch(() => null))
   return meta
 }
 
@@ -295,12 +295,12 @@ export function parseInstagramCarousel(html: string): string[] {
 // Download every slide of a carousel post to data/uploads. Returns the file names
 // in post order. One slide failing to download is survivable — a short deck
 // beats no deck — but a slide that fails is dropped rather than left as a hole.
-export async function fetchInstagramSlides(url: string, noteId: string): Promise<string[]> {
+export async function fetchInstagramSlides(url: string, itemId: string): Promise<string[]> {
   const html = await fetchInstagramEmbed(url)
   const slides: string[] = []
   for (const [i, src] of parseInstagramCarousel(html).entries()) {
     try {
-      const local = await saveThumb(new URL(src, url).href, `${noteId}-${i}`)
+      const local = await saveThumb(new URL(src, url).href, `${itemId}-${i}`)
       if (local) slides.push(local.thumb)
     } catch {
       /* one unreachable slide shouldn't sink the rest of the deck */

@@ -1,9 +1,9 @@
-// mapNote is the one place a saved item becomes what a card renders, so a field
+// mapItem is the one place a saved item becomes what a card renders, so a field
 // the server sends for the card has to survive it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Item } from '@kothai/api'
-import { mapNote } from '../../apps/web/data/api.ts'
+import { mapItem } from '../../apps/web/data/api.ts'
 
 const base: Item = {
   id: 'a',
@@ -31,13 +31,13 @@ const base: Item = {
 // is zero-high until the file arrives, and every card grew and repacked the
 // board as its picture loaded.
 test('a thumbnail’s stored shape reaches the card', () => {
-  assert.equal(mapNote({ ...base, thumb: '/api/v1/files/a', thumbRatio: 1.912 }).thumbRatio, 1.912)
+  assert.equal(mapItem({ ...base, thumb: '/api/v1/files/a', thumbRatio: 1.912 }).thumbRatio, 1.912)
 })
 
 test('the page’s words and the person’s own are kept apart', () => {
-  const card = mapNote(base)
+  const card = mapItem(base)
   assert.deepEqual(
-    [card.title, card.note, card.mindNote, card.host],
+    [card.title, card.siteText, card.note, card.host],
     ['A page', 'What it says of itself', 'mine', 'example.com'],
   )
 })
@@ -45,6 +45,6 @@ test('the page’s words and the person’s own are kept apart', () => {
 // Present but empty would tell App the slides had been fetched already, and an
 // Instagram carousel would never open as one.
 test('slides are absent until there are some', () => {
-  assert.equal(mapNote(base).slides, undefined)
-  assert.deepEqual(mapNote({ ...base, slides: ['/api/v1/files/s'] }).slides, ['/api/v1/files/s'])
+  assert.equal(mapItem(base).slides, undefined)
+  assert.deepEqual(mapItem({ ...base, slides: ['/api/v1/files/s'] }).slides, ['/api/v1/files/s'])
 })

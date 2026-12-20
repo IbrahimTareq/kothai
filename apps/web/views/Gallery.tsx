@@ -6,7 +6,7 @@ import { SOURCES } from '../domain/source'
 import { ItemCard } from '../components/Cards'
 import { WindowedBoard } from '../components/Board'
 import type { Facets, ItemType } from '@kothai/api'
-import type { Collection, UIItem, ViewMode } from '../types'
+import type { Space, UIItem, ViewMode } from '../types'
 import type { Slot } from '../data/pager'
 import { useScrollEdges } from '../layout/useScrollEdges'
 import { PageHeader } from '../ui/PageHeader'
@@ -74,9 +74,9 @@ interface GalleryViewProps {
   /** Server counts over the search-filtered set, whatever chips are on. */
   facets: Facets
   onExpand: (item: UIItem) => void
-  collections: Collection[]
-  addToCollection: (cid: string, itemId: string) => void
-  removeFromCollection: (cid: string, itemId: string) => void
+  spaces: Space[]
+  addToSpace: (cid: string, itemId: string) => void
+  removeFromSpace: (cid: string, itemId: string) => void
 }
 
 // virtual "categories" for the top-nav destinations that aren't storable types
@@ -108,9 +108,9 @@ export function GalleryView({
   setGalSort,
   facets,
   onExpand,
-  collections,
-  addToCollection,
-  removeFromCollection,
+  spaces,
+  addToSpace,
+  removeFromSpace,
 }: GalleryViewProps) {
   const cat = CAT[nav as ItemType] || VIEW_CAT[nav] || { label: nav, glyph: 'all' }
 
@@ -291,9 +291,9 @@ export function GalleryView({
                 item={it}
                 onDelete={deleteItem}
                 onExpand={onExpand}
-                collections={collections}
-                onAddTo={addToCollection}
-                onRemoveFrom={removeFromCollection}
+                spaces={spaces}
+                onAddTo={addToSpace}
+                onRemoveFrom={removeFromSpace}
               />
             )}
           />

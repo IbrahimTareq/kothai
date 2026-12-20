@@ -11,7 +11,7 @@ import {
   parseCollectionNames,
   parseTikTokDate,
   canonicalVideoUrl,
-  deriveNote,
+  deriveItem,
 } from '../../../apps/server/import/tiktok.ts'
 import { findImporter } from '../../../apps/server/import/index.ts'
 
@@ -176,8 +176,8 @@ test('parseCollectionNames: names are deduped and read from either key', () => {
   )
 })
 
-test('deriveNote: a favourite becomes a video note keeping its saved-on date', () => {
-  const note = deriveNote({
+test('deriveItem: a favourite becomes a video note keeping its saved-on date', () => {
+  const note = deriveItem({
     url: 'https://www.tiktok.com/video/1',
     poster: '',
     savedAt: parseTikTokDate('2025-08-09 10:20:53'),
@@ -190,9 +190,9 @@ test('deriveNote: a favourite becomes a video note keeping its saved-on date', (
   assert.equal(note.createdAt, '2025-08-09T10:20:53.000Z')
 })
 
-test('deriveNote: an absent or absurd timestamp falls back to now rather than throwing', () => {
-  assert.doesNotThrow(() => deriveNote({ url: 'https://www.tiktok.com/video/1', poster: '', savedAt: 1e300 }))
-  assert.doesNotThrow(() => deriveNote({ url: 'https://www.tiktok.com/video/1', poster: '', savedAt: 0 }))
+test('deriveItem: an absent or absurd timestamp falls back to now rather than throwing', () => {
+  assert.doesNotThrow(() => deriveItem({ url: 'https://www.tiktok.com/video/1', poster: '', savedAt: 1e300 }))
+  assert.doesNotThrow(() => deriveItem({ url: 'https://www.tiktok.com/video/1', poster: '', savedAt: 0 }))
 })
 
 // `importedAt` was a real persisted field that reached the client on every
@@ -201,7 +201,7 @@ test('deriveNote: an absent or absurd timestamp falls back to now rather than th
 // after fe69ac4 introduced it, and the write outlived the read. Asserted
 // rather than assumed: a write-only field is invisible until something
 // checks for it.
-test('deriveNote: stamps no arrival time — nothing reads one', () => {
-  const note = deriveNote({ url: 'https://www.tiktok.com/video/1', poster: '', savedAt: 0 })
+test('deriveItem: stamps no arrival time — nothing reads one', () => {
+  const note = deriveItem({ url: 'https://www.tiktok.com/video/1', poster: '', savedAt: 0 })
   assert.equal('importedAt' in note, false)
 })

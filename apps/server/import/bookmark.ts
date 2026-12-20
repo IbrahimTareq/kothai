@@ -30,7 +30,7 @@ export interface BookmarkItem {
   savedAt: number
 }
 
-export function deriveBookmarkNote(item: BookmarkItem): NewItem {
+export function deriveBookmarkItem(item: BookmarkItem): NewItem {
   const note = clipText(item.note, MAX_NOTE_LEN)
   const title = clip(item.title)
   return {

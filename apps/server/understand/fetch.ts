@@ -52,7 +52,7 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   const saidNothing = !item.siteTitle && !item.siteText && !item.content
   patchItem(userId, itemId, {
     siteTitle: meta.siteTitle || undefined,
-    siteText: meta.siteDesc || undefined,
+    siteText: meta.siteText || undefined,
     siteName: meta.siteName || undefined,
     // An account from the export, or the person, outranks a display name.
     account: item.account || meta.author || undefined,
@@ -68,7 +68,7 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   else if (meta.article && !isYouTubeVideo(item.url ?? '')) setContent(userId, itemId, 'page', meta.article)
   // Labelled while its page was out of reach, from the bare address. Now that
   // there is something to read, it is owed a proper label.
-  if (item.labelledAt && saidNothing && (meta.siteTitle || meta.siteDesc || meta.article))
+  if (item.labelledAt && saidNothing && (meta.siteTitle || meta.siteText || meta.article))
     patchItem(userId, itemId, { labelledAt: null })
 }
 

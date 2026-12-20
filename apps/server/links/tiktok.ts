@@ -33,7 +33,7 @@ const str = (v: unknown): string | null => (typeof v === 'string' && v.trim() ? 
 
 interface TikTokPost {
   siteTitle: string | null
-  siteDesc: string | null
+  siteText: string | null
   author: string | null
   cover: string | null
 }
@@ -64,7 +64,7 @@ export function tiktokPost(url: string, html: string): TikTokPost | null {
   const caption = str(at(post, ['desc']))
   const handle = str(at(post, ['author', 'uniqueId']))
   return {
-    ...(caption ? captionToMeta(caption) : { siteTitle: null, siteDesc: null }),
+    ...(caption ? captionToMeta(caption) : { siteTitle: null, siteText: null }),
     author: handle && /^[\w.]{1,64}$/.test(handle) ? handle : null,
     cover: str(at(post, ['video', 'cover'])),
   }

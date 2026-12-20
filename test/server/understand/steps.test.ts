@@ -53,7 +53,7 @@ test('a new link ends up fetched, labelled, indexed, and no longer pending', asy
   web.page = async (_u, id) => ({
     ...NOTHING,
     siteTitle: 'Site title',
-    siteDesc: LONG,
+    siteText: LONG,
     siteName: 'Example',
     article: 'All about Ouagadougou.',
     ...picture(`meta-${id}.jpg`),
@@ -115,7 +115,7 @@ test('a site that is down does not hold the item up, and its text is used once i
   const { id } = await process1()
   assert.equal(get(id).title, 'Labelled title')
   assert.deepEqual(jobsLeft(), ['fetch waiting 1'])
-  web.page = async () => ({ ...NOTHING, siteDesc: LONG })
+  web.page = async () => ({ ...NOTHING, siteText: LONG })
   await work({ now: () => Date.now() + 61_000 })
   assert.equal(calls.classify.length, 2, 'labelled from its address alone the first time')
   assert.ok(calls.classify[1].text.includes(LONG))
@@ -195,7 +195,7 @@ test('slides are kept for a carousel, and a single picture is only marked as che
 
 const thin = async (_u: string, id: string) => ({
   ...NOTHING,
-  siteDesc: 'Follow for more #fyp',
+  siteText: 'Follow for more #fyp',
   ...picture(`meta-${id}.jpg`),
 })
 
@@ -211,7 +211,7 @@ test('a thinly captioned picture is described first, and labelled from that', as
 })
 
 test('a well-captioned one is not: judged on the caption this save just fetched', async () => {
-  web.page = async (url, id) => ({ ...(await thin(url, id)), siteDesc: LONG })
+  web.page = async (url, id) => ({ ...(await thin(url, id)), siteText: LONG })
   await process1()
   assert.equal(calls.describe.length, 0)
 })
@@ -238,7 +238,7 @@ test('a failed description does not hold up the label, and is searchable once it
 // ---- label ------------------------------------------------------------------------
 
 test('an Instagram post waits for its caption, then is labelled once from it and its hashtags', async () => {
-  web.page = async () => ({ ...NOTHING, siteDesc: `${LONG} #Lisbon #lisbon #travel` })
+  web.page = async () => ({ ...NOTHING, siteText: `${LONG} #Lisbon #lisbon #travel` })
   const item = await process1({ url: IG, account: 'someone', tags: ['instagram'] })
   assert.equal(calls.classify.length, 1)
   assert.ok(calls.classify[0].text.includes(LONG))
@@ -463,7 +463,7 @@ test('one passage the endpoint refuses does not cost the others their vectors', 
 })
 
 test('work Kothai starts by itself never has a model read what was saved before', async () => {
-  web.page = async (_u, id) => ({ ...NOTHING, siteDesc: 'hi', ...picture(`meta-${id}.jpg`) })
+  web.page = async (_u, id) => ({ ...NOTHING, siteText: 'hi', ...picture(`meta-${id}.jpg`) })
   const item = await process1({ title: 'Saved long ago' }, 'fetch', 'boot')
   assert.ok(item.fetchedAt)
   assert.deepEqual([calls.classify.length, calls.describe.length], [0, 0])

@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { usableUrl, importTags, importDate, clipText } from '../../../apps/server/import/untrusted.ts'
-import { deriveBookmarkNote, type BookmarkItem } from '../../../apps/server/import/bookmark.ts'
+import { deriveBookmarkItem, type BookmarkItem } from '../../../apps/server/import/bookmark.ts'
 
 test('usableUrl: http(s) only, capped, trimmed', () => {
   assert.equal(usableUrl('javascript:alert(1)'), null)
@@ -52,35 +52,35 @@ const item = (over: Partial<BookmarkItem> = {}): BookmarkItem => ({
   ...over,
 })
 
-test('deriveBookmarkNote: a tagged item keeps its tags and marks them user-edited', () => {
-  const n = deriveBookmarkNote(item({ tags: ['x', 'y'] }))
+test('deriveBookmarkItem: a tagged item keeps its tags and marks them user-edited', () => {
+  const n = deriveBookmarkItem(item({ tags: ['x', 'y'] }))
   assert.deepEqual(n.tags, ['x', 'y'])
   assert.equal(n.tagsEdited, true)
 })
 
-test('deriveBookmarkNote: an untagged item is not marked as tagged by hand', () => {
-  const n = deriveBookmarkNote(item())
+test('deriveBookmarkItem: an untagged item is not marked as tagged by hand', () => {
+  const n = deriveBookmarkItem(item())
   assert.deepEqual(n.tags, [])
   assert.equal(n.tagsEdited, false)
 })
 
-test('deriveBookmarkNote: an empty title falls back to deriveTitle(url)', () => {
-  assert.equal(deriveBookmarkNote(item({ title: '' })).title, 'https://example.com/a')
+test('deriveBookmarkItem: an empty title falls back to deriveTitle(url)', () => {
+  assert.equal(deriveBookmarkItem(item({ title: '' })).title, 'https://example.com/a')
 })
 
-test('deriveBookmarkNote: a YouTube URL is a video', () => {
-  assert.equal(deriveBookmarkNote(item({ url: 'https://youtu.be/abc' })).type, 'video')
-  assert.equal(deriveBookmarkNote(item()).type, 'link')
+test('deriveBookmarkItem: a YouTube URL is a video', () => {
+  assert.equal(deriveBookmarkItem(item({ url: 'https://youtu.be/abc' })).type, 'video')
+  assert.equal(deriveBookmarkItem(item()).type, 'link')
 })
 
-test('deriveBookmarkNote: savedAt 0 means now; otherwise the saved date', () => {
-  const now = Date.parse(deriveBookmarkNote(item({ savedAt: 0 })).createdAt!)
+test('deriveBookmarkItem: savedAt 0 means now; otherwise the saved date', () => {
+  const now = Date.parse(deriveBookmarkItem(item({ savedAt: 0 })).createdAt!)
   assert.ok(Math.abs(now - Date.now()) < 5000)
-  assert.equal(deriveBookmarkNote(item()).createdAt, new Date(1684913522 * 1000).toISOString())
+  assert.equal(deriveBookmarkItem(item()).createdAt, new Date(1684913522 * 1000).toISOString())
 })
 
-test('deriveBookmarkNote: a note is kept, capped; none is empty', () => {
-  assert.equal(deriveBookmarkNote(item({ note: 'hello' })).note, 'hello')
-  assert.equal(deriveBookmarkNote(item({ note: 'x'.repeat(5000) })).note!.length, 4000)
-  assert.equal(deriveBookmarkNote(item()).note, '')
+test('deriveBookmarkItem: a note is kept, capped; none is empty', () => {
+  assert.equal(deriveBookmarkItem(item({ note: 'hello' })).note, 'hello')
+  assert.equal(deriveBookmarkItem(item({ note: 'x'.repeat(5000) })).note!.length, 4000)
+  assert.equal(deriveBookmarkItem(item()).note, '')
 })

@@ -56,7 +56,7 @@ export function fileIntoSpaces(
   // collections file whose posts were already saved by hand. Resolving
   // from `items` instead (what this did before) quietly worked only in
   // the first case, creating empty Spaces — or none — in the others.
-  const membersByName = new Map<string, Set<string>>() // collection name -> Set<noteId>
+  const membersByName = new Map<string, Set<string>>() // collection name -> Set<itemId>
   const unresolved = new Set<string>() // canonical urls naming a post we don't have — reported, not silently dropped
   for (const entry of parsedCollections) {
     // A future importer mis-shaping an entry must not throw into the
@@ -73,8 +73,8 @@ export function fileIntoSpaces(
     for (const url of urls) {
       const c = canonicalUrl(url)
       if (!c) continue
-      const noteId = urlIndex.get(c)
-      if (noteId) set.add(noteId)
+      const itemId = urlIndex.get(c)
+      if (itemId) set.add(itemId)
       else unresolved.add(c) // not imported and not already saved — counted once per post, however many collections it sits in
     }
   }

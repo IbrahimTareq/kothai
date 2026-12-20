@@ -2,9 +2,9 @@
 // cards.csv with synthetic rows.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, deriveNote } from '../../../apps/server/import/mymind.ts'
+import { sniff, parse, deriveItem } from '../../../apps/server/import/mymind.ts'
 import { findImporter } from '../../../apps/server/import/index.ts'
-import { deriveBookmarkNote } from '../../../apps/server/import/bookmark.ts'
+import { deriveBookmarkItem } from '../../../apps/server/import/bookmark.ts'
 
 const files = (obj: Record<string, string>) => new Map(Object.entries(obj).map(([k, v]) => [k, Buffer.from(v)]))
 
@@ -71,8 +71,8 @@ test('parse: a cards.csv with the wrong header warns instead of throwing', () =>
   assert.deepEqual(warnings, ['cards.csv is not a mymind export (expected type, url, content and note columns)'])
 })
 
-test('deriveNote is the shared bookmark derivation', () => {
-  assert.equal(deriveNote, deriveBookmarkNote)
+test('deriveItem is the shared bookmark derivation', () => {
+  assert.equal(deriveItem, deriveBookmarkItem)
 })
 
 test('findImporter: each CSV header routes to its own importer', () => {

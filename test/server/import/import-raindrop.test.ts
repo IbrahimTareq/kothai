@@ -2,9 +2,9 @@
 // (Settings → Backups/Export) with synthetic rows.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, deriveNote } from '../../../apps/server/import/raindrop.ts'
+import { sniff, parse, deriveItem } from '../../../apps/server/import/raindrop.ts'
 import { findImporter } from '../../../apps/server/import/index.ts'
-import { deriveBookmarkNote } from '../../../apps/server/import/bookmark.ts'
+import { deriveBookmarkItem } from '../../../apps/server/import/bookmark.ts'
 
 const files = (obj: Record<string, string>) => new Map(Object.entries(obj).map(([k, v]) => [k, Buffer.from(v)]))
 
@@ -67,7 +67,7 @@ test('parse: non-http links are counted in a warning; empty urls are not', () =>
 
 test('parse: a long note cannot crowd the highlights out of the 4000-character note', () => {
   const csv = `${HEADER}\n1,A,${'n'.repeat(5000)},,https://example.org/a,,,2026-09-20T10:15:00.000Z,,the quote,false`
-  const note = deriveNote(parse(files({ 'r.csv': csv })).items[0]!).note ?? ''
+  const note = deriveItem(parse(files({ 'r.csv': csv })).items[0]!).note ?? ''
   assert.ok(note.endsWith('\n\nthe quote'), note.slice(-40))
 })
 
@@ -84,8 +84,8 @@ test("parse: a CSV that is not Raindrop's adds a warning instead of throwing", (
   assert.deepEqual(warnings, ['r.csv is not a Raindrop export (expected url, folder and excerpt columns)'])
 })
 
-test('deriveNote is the shared bookmark derivation', () => {
-  assert.equal(deriveNote, deriveBookmarkNote)
+test('deriveItem is the shared bookmark derivation', () => {
+  assert.equal(deriveItem, deriveBookmarkItem)
 })
 
 test('findImporter: a Raindrop CSV routes to Raindrop, and Pocket still routes to itself', () => {

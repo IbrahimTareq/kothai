@@ -8,7 +8,7 @@
 // `highlights/<slug>.md`. Content is the saved page itself, which Kothai
 // re-fetches anyway, so it is ignored. A highlights file joins its item by
 // slug and becomes the note.
-import { type BookmarkItem, CAP_WARNING, deriveBookmarkNote, refusedLinksWarning } from './bookmark.ts'
+import { type BookmarkItem, CAP_WARNING, deriveBookmarkItem, refusedLinksWarning } from './bookmark.ts'
 import { clip, clipText, importDate, importTags, isRecord, tryJson, usableUrl } from './untrusted.ts'
 
 export const name = 'omnivore'
@@ -95,4 +95,4 @@ export function parse(files: Map<string, Buffer>, maxItems = MAX_ITEMS) {
   return { items, collections: [], warnings }
 }
 
-export const deriveNote = deriveBookmarkNote
+export const deriveItem = deriveBookmarkItem

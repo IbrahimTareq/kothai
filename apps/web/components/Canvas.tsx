@@ -158,7 +158,7 @@ const edgeOptions = { markerEnd: { type: MarkerType.ArrowClosed, width: 12, heig
 // ---- shell ----------------------------------------------------------------
 
 export interface CanvasProps {
-  collectionId: string
+  spaceId: string
   items: UIItem[]
   doc: CanvasDoc | undefined
   onSave: (doc: CanvasDoc) => void
@@ -169,7 +169,7 @@ export interface CanvasProps {
   onOffer: (text: string, undo: () => void) => void
 }
 
-function CanvasInner({ collectionId, items, doc, onSave, onExpand, onRemoveItem, onAddItem, onOffer }: CanvasProps) {
+function CanvasInner({ spaceId, items, doc, onSave, onExpand, onRemoveItem, onAddItem, onOffer }: CanvasProps) {
   const [nodes, setNodes] = useState<FlowNode[]>([])
   const [edges, setEdges] = useState<FlowEdge[]>([])
   const { fitView, screenToFlowPosition } = useReactFlow<FlowNode, FlowEdge>()
@@ -204,7 +204,7 @@ function CanvasInner({ collectionId, items, doc, onSave, onExpand, onRemoveItem,
 
   // ---- load, and follow membership ----------------------------------------
   // Server responses never feed back in: once loaded, this component is the
-  // authority for the space it shows until the collection id changes.
+  // authority for the space it shows until the space id changes.
   const memberKey = items
     .map(i => i.id)
     .sort()
@@ -212,8 +212,8 @@ function CanvasInner({ collectionId, items, doc, onSave, onExpand, onRemoveItem,
   const loadedFor = useRef<string | null>(null)
   const loadedKey = useRef('')
   useEffect(() => {
-    if (loadedFor.current === collectionId) return
-    loadedFor.current = collectionId
+    if (loadedFor.current === spaceId) return
+    loadedFor.current = spaceId
     loadedKey.current = memberKey
     const before = doc ?? EMPTY_DOC
     const d = reconcile(before, items)
@@ -223,7 +223,7 @@ function CanvasInner({ collectionId, items, doc, onSave, onExpand, onRemoveItem,
     if (d.nodes.length !== before.nodes.length) markDirty() // first open laid cards out: keep it
     setTimeout(() => fitView({ padding: 0.2 }), 0)
     // Flush THIS space's edits when we leave it — captured directly (not via
-    // onSaveRef) so a same-render onSave swap on collectionId change can't
+    // onSaveRef) so a same-render onSave swap on spaceId change can't
     // route a stale edit to the next space's save callback.
     return () => {
       if (timer.current) {
@@ -234,9 +234,9 @@ function CanvasInner({ collectionId, items, doc, onSave, onExpand, onRemoveItem,
       dirty.current = false
       onSave(fromFlow(latest.current.nodes, latest.current.edges))
     }
-  }, [collectionId]) // eslint-disable-line react-hooks/exhaustive-deps
+  }, [spaceId]) // eslint-disable-line react-hooks/exhaustive-deps
   useEffect(() => {
-    if (loadedFor.current !== collectionId || memberKey === loadedKey.current) return
+    if (loadedFor.current !== spaceId || memberKey === loadedKey.current) return
     loadedKey.current = memberKey
     const { nodes: pn, edges: pe } = latest.current
     const f = toFlow(reconcile(fromFlow(pn, pe), items), pn)

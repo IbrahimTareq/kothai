@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, parseSavedPosts, parseCollections, deriveNote } from '../../../apps/server/import/instagram.ts'
+import { sniff, parse, parseSavedPosts, parseCollections, deriveItem } from '../../../apps/server/import/instagram.ts'
 import { findImporter } from '../../../apps/server/import/index.ts'
 
 const SAVED = JSON.stringify({
@@ -109,20 +109,20 @@ test('parse: a collections file on its own still yields its memberships, with no
   assert.deepEqual(collectionsOf(only, 'https://www.instagram.com/reel/DEF456/'), ['Recipes'])
 })
 
-test('deriveNote: reel → video, post → link, preserved timestamp, instagram tag', () => {
-  const reel = deriveNote({ url: 'https://www.instagram.com/reel/DEF456/', poster: 'chefsteps', savedAt: 1721001600 })
+test('deriveItem: reel → video, post → link, preserved timestamp, instagram tag', () => {
+  const reel = deriveItem({ url: 'https://www.instagram.com/reel/DEF456/', poster: 'chefsteps', savedAt: 1721001600 })
   assert.equal(reel.type, 'video')
   assert.equal(reel.title, '@chefsteps · Reel')
   assert.equal(reel.createdAt, new Date(1721001600 * 1000).toISOString())
   assert.deepEqual(reel.tags, ['instagram'])
-  const post = deriveNote({ url: 'https://www.instagram.com/p/ABC123/', poster: 'natgeo', savedAt: 0 })
+  const post = deriveItem({ url: 'https://www.instagram.com/p/ABC123/', poster: 'natgeo', savedAt: 0 })
   assert.equal(post.type, 'link')
   assert.equal(post.title, '@natgeo · Post')
   assert.ok(post.createdAt) // savedAt 0/missing falls back to now
 })
 
-test('deriveNote: types by URL pathname only, ignoring query strings', () => {
-  const note = deriveNote({ url: 'https://www.instagram.com/p/ABC/?ref=/tv/', poster: 'x', savedAt: 1 })
+test('deriveItem: types by URL pathname only, ignoring query strings', () => {
+  const note = deriveItem({ url: 'https://www.instagram.com/p/ABC/?ref=/tv/', poster: 'x', savedAt: 1 })
   assert.equal(note.type, 'link')
 })
 
@@ -237,8 +237,8 @@ test('parseSavedPosts: normalizes millisecond timestamps and rejects out-of-rang
   assert.equal(posted('ms').savedAt, 1721001600) // normalized down to seconds, not left as 1721001600000
   assert.equal(posted('huge').savedAt, 0) // Infinity degrades to "no timestamp"
   assert.equal(posted('future').savedAt, 0)
-  // deriveNote must never throw regardless of what savedAt ends up being.
-  for (const item of items) assert.doesNotThrow(() => deriveNote(item).createdAt)
+  // deriveItem must never throw regardless of what savedAt ends up being.
+  for (const item of items) assert.doesNotThrow(() => deriveItem(item).createdAt)
 })
 
 test('parseSavedPosts: resolves href and timestamp from the SAME string_map_data entry, not independently', () => {
@@ -347,7 +347,7 @@ test('parse: a post can belong to more than one collection', () => {
   assert.deepEqual(collectionsOf(result, 'https://www.instagram.com/reel/DEF456/'), ['Favorites', 'Recipes'])
 })
 
-// --- Re-review fixes: collections-walk regression, total deriveNote, linear join ---
+// --- Re-review fixes: collections-walk regression, total deriveItem, linear join ---
 
 test('parseCollections: titled href-bearing leaves are not stolen as their own collections (regression from the finding-6 fix)', () => {
   // `title` is ubiquitous in Meta exports — it's the poster username on every
@@ -390,12 +390,12 @@ test('parseCollections: nested wrapper collections still work alongside the titl
   assert.equal(map.has('Saved'), false)
 })
 
-test('deriveNote: is total even for an absurdly large finite savedAt (1e300) that Number.isFinite alone would admit', () => {
+test('deriveItem: is total even for an absurdly large finite savedAt (1e300) that Number.isFinite alone would admit', () => {
   // new Date(1e300 * 1000).toISOString() throws RangeError — anything past
   // ~8.64e12 seconds is outside Date's representable range, and 1e300 is
   // finite so a bare Number.isFinite guard would let it through.
-  assert.doesNotThrow(() => deriveNote({ url: 'https://www.instagram.com/p/X/', poster: 'x', savedAt: 1e300 }))
-  const note = deriveNote({ url: 'https://www.instagram.com/p/X/', poster: 'x', savedAt: 1e300 })
+  assert.doesNotThrow(() => deriveItem({ url: 'https://www.instagram.com/p/X/', poster: 'x', savedAt: 1e300 }))
+  const note = deriveItem({ url: 'https://www.instagram.com/p/X/', poster: 'x', savedAt: 1e300 })
   assert.ok(note.createdAt) // falls back to "now" rather than an Invalid Date
 })
 
@@ -691,13 +691,13 @@ test('parse: a caption that merely starts with a URL is not reported as an unusa
   assert.ok(!result.warnings.some(w => /unusable URL/.test(w)))
 })
 
-test('deriveNote: persists the poster username as a first-class `account` field', () => {
-  const note = deriveNote({ url: 'https://www.instagram.com/p/ABC123/', poster: 'natgeo', savedAt: 0 })
+test('deriveItem: persists the poster username as a first-class `account` field', () => {
+  const note = deriveItem({ url: 'https://www.instagram.com/p/ABC123/', poster: 'natgeo', savedAt: 0 })
   assert.equal(note.account, 'natgeo')
 })
 
-test('deriveNote: no poster means no account (not the "instagram" title fallback)', () => {
-  const note = deriveNote({ url: 'https://www.instagram.com/p/ABC123/', poster: '', savedAt: 0 })
+test('deriveItem: no poster means no account (not the "instagram" title fallback)', () => {
+  const note = deriveItem({ url: 'https://www.instagram.com/p/ABC123/', poster: '', savedAt: 0 })
   assert.equal(note.account, null)
   assert.equal(note.title, '@instagram · Post') // title fallback is unchanged
 })

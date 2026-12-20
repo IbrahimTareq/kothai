@@ -1,8 +1,8 @@
 // The one client the web app uses, and what a saved item becomes on its way to
 // a card.
 import { createClient } from '@kothai/api'
-import type { Chat, Item, ItemsQuery, Space } from '@kothai/api'
-import type { Collection, UIItem } from '../types'
+import type { Chat, Item, ItemsQuery, Space as SentSpace } from '@kothai/api'
+import type { Space, UIItem } from '../types'
 import type { ItemsPage } from './pager'
 
 // A session that expired, or a server restarted with a password now set. There
@@ -25,7 +25,7 @@ function hostOf(url: string): string {
   }
 }
 
-export function mapNote(i: Item): UIItem {
+export function mapItem(i: Item): UIItem {
   return {
     id: i.id,
     ts: Date.parse(i.createdAt) || Date.now(),
@@ -33,13 +33,13 @@ export function mapNote(i: Item): UIItem {
     tags: i.tags,
     category: i.category,
     summary: i.summary,
-    mindNote: i.note,
+    note: i.note,
     pending: i.pending,
-    metaFetched: i.fetched,
+    fetched: i.fetched,
     url: i.url,
     host: hostOf(i.url || '') || (i.type === 'video' ? 'video' : ''),
     title: i.siteTitle || i.title,
-    note: i.siteText || '',
+    siteText: i.siteText || '',
     thumb: i.thumb,
     thumbRatio: i.thumbRatio,
     // Absent until there are some: what tells App to go and ask for them.
@@ -48,8 +48,8 @@ export function mapNote(i: Item): UIItem {
   }
 }
 
-const mapSpace = (s: Space): Collection => ({ ...s, covers: s.covers.map(mapNote) })
-const one = async (answer: Promise<{ item: Item }>): Promise<UIItem> => mapNote((await answer).item)
+const mapSpace = (s: SentSpace): Space => ({ ...s, covers: s.covers.map(mapItem) })
+const one = async (answer: Promise<{ item: Item }>): Promise<UIItem> => mapItem((await answer).item)
 
 // The message to show for a failed call. `byCode` maps a server code to the
 // sentence for it; anything not listed falls through to the server's own
@@ -78,7 +78,7 @@ export const API = {
   },
   async items(query: ItemsQuery): Promise<ItemsPage> {
     const page = await api.items(query)
-    return { ...page, items: page.items.map(mapNote) }
+    return { ...page, items: page.items.map(mapItem) }
   },
   item: (id: string) => one(api.item(id)),
   saveItem: (url: string) => one(api.saveItem({ url })),
@@ -87,19 +87,19 @@ export const API = {
   loadSlides: (id: string) => one(api.loadSlides(id)),
   chat: async (id: string): Promise<Chat> => (await api.chat(id)).chat,
 
-  async spaces(): Promise<Collection[]> {
+  async spaces(): Promise<Space[]> {
     return (await api.spaces()).spaces.map(mapSpace)
   },
-  async createSpace(...args: Parameters<typeof api.createSpace>): Promise<Collection> {
+  async createSpace(...args: Parameters<typeof api.createSpace>): Promise<Space> {
     return mapSpace((await api.createSpace(...args)).space)
   },
-  async updateSpace(...args: Parameters<typeof api.updateSpace>): Promise<Collection> {
+  async updateSpace(...args: Parameters<typeof api.updateSpace>): Promise<Space> {
     return mapSpace((await api.updateSpace(...args)).space)
   },
-  async addToSpace(...args: Parameters<typeof api.addToSpace>): Promise<Collection> {
+  async addToSpace(...args: Parameters<typeof api.addToSpace>): Promise<Space> {
     return mapSpace((await api.addToSpace(...args)).space)
   },
-  async removeFromSpace(...args: Parameters<typeof api.removeFromSpace>): Promise<Collection> {
+  async removeFromSpace(...args: Parameters<typeof api.removeFromSpace>): Promise<Space> {
     return mapSpace((await api.removeFromSpace(...args)).space)
   },
 }

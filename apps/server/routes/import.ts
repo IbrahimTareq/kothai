@@ -191,7 +191,7 @@ function saveAll(
     if (!key || look(item.url)) continue
     // Deliberately no arrival stamp: the board sorts on the date the item was
     // first saved, and breaks ties by the order things were added.
-    const { id } = addItem(u, importer.deriveNote(item))
+    const { id } = addItem(u, importer.deriveItem(item))
     byUrl.set(key, id)
     queue(u, id, 'fetch', { priority: PRIORITY.bulk, reason: 'import' })
     writeWords(u, id)

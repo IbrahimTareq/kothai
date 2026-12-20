@@ -1,4 +1,4 @@
-// The Spaces (collections) list and every mutation the app makes to it.
+// The Spaces (spaces) list and every mutation the app makes to it.
 //
 // Lifted out of App.tsx, where its first eight handlers sat among ~30 other pieces
 // of unrelated state. They form a closed set: nothing here reads or writes any
@@ -21,32 +21,32 @@
 import { useEffect, useState } from 'react'
 import type { CanvasDoc } from '@kothai/api'
 import { API } from './api'
-import type { Collection } from '../types'
+import type { Space } from '../types'
 
-export interface CollectionSource {
-  collections: Collection[]
-  createCollection: (name: string, tags: string[], parentId?: string) => Promise<Collection>
-  renameCollection: (id: string, name: string) => void
-  describeCollection: (id: string, description: string) => void
+export interface SpaceSource {
+  spaces: Space[]
+  createSpace: (name: string, tags: string[], parentId?: string) => Promise<Space>
+  renameSpace: (id: string, name: string) => void
+  describeSpace: (id: string, description: string) => void
   saveCanvas: (id: string, canvas: CanvasDoc) => void
-  editCollectionTags: (id: string, tags: string[]) => Promise<void>
-  moveCollection: (id: string, parentId: string | null) => Promise<void>
-  deleteCollection: (id: string) => void
-  addToCollection: (cid: string, itemId: string) => Promise<void>
-  removeFromCollection: (cid: string, itemId: string) => Promise<void>
+  editSpaceTags: (id: string, tags: string[]) => Promise<void>
+  moveSpace: (id: string, parentId: string | null) => Promise<void>
+  deleteSpace: (id: string) => void
+  addToSpace: (cid: string, itemId: string) => Promise<void>
+  removeFromSpace: (cid: string, itemId: string) => Promise<void>
 }
 
-export function useCollections(): CollectionSource {
-  const [collections, setCollections] = useState<Collection[]>([])
+export function useSpaces(): SpaceSource {
+  const [spaces, setSpaces] = useState<Space[]>([])
 
   const refetch = () => {
     API.spaces()
-      .then(setCollections)
+      .then(setSpaces)
       .catch(() => {})
   }
-  const sync = (c: Collection) => setCollections(prev => prev.map(x => (x.id === c.id ? c : x)))
+  const sync = (c: Space) => setSpaces(prev => prev.map(x => (x.id === c.id ? c : x)))
   // Await the server and adopt its answer; on failure fall back to the truth.
-  const commit = async (run: () => Promise<Collection>) => {
+  const commit = async (run: () => Promise<Space>) => {
     try {
       sync(await run())
     } catch {
@@ -57,37 +57,37 @@ export function useCollections(): CollectionSource {
   useEffect(refetch, [])
 
   return {
-    collections,
-    createCollection: async (name, tags, parentId) => {
+    spaces,
+    createSpace: async (name, tags, parentId) => {
       const c = await API.createSpace({ name, tags, parentId })
-      setCollections(prev => [c, ...prev])
+      setSpaces(prev => [c, ...prev])
       return c
     },
-    renameCollection: (id, name) => {
-      setCollections(prev => prev.map(c => (c.id === id ? { ...c, name } : c)))
+    renameSpace: (id, name) => {
+      setSpaces(prev => prev.map(c => (c.id === id ? { ...c, name } : c)))
       API.updateSpace(id, { name }).catch(refetch)
     },
-    describeCollection: (id, description) => {
-      setCollections(prev => prev.map(c => (c.id === id ? { ...c, description: description || undefined } : c)))
+    describeSpace: (id, description) => {
+      setSpaces(prev => prev.map(c => (c.id === id ? { ...c, description: description || undefined } : c)))
       API.updateSpace(id, { description }).catch(refetch)
     },
     // The mounted canvas is the authority for the space it shows; this only
     // keeps the app's copy current so leaving and returning shows the latest
     // board. A failed write refetches, since a stale canvas is a lost layout.
     saveCanvas: (id, canvas) => {
-      setCollections(prev => prev.map(c => (c.id === id ? { ...c, canvas } : c)))
+      setSpaces(prev => prev.map(c => (c.id === id ? { ...c, canvas } : c)))
       API.updateSpace(id, { canvas }).catch(refetch)
     },
-    editCollectionTags: (id, tags) => commit(() => API.updateSpace(id, { tags })),
-    moveCollection: (id, parentId) => commit(() => API.updateSpace(id, { parentId })),
+    editSpaceTags: (id, tags) => commit(() => API.updateSpace(id, { tags })),
+    moveSpace: (id, parentId) => commit(() => API.updateSpace(id, { parentId })),
     // The server moves a deleted space's sub-spaces up a level
-    // (collections.remove), so the list is refetched once it lands rather
+    // (spaces.remove), so the list is refetched once it lands rather
     // than guessed at.
-    deleteCollection: id => {
-      setCollections(prev => prev.filter(c => c.id !== id))
+    deleteSpace: id => {
+      setSpaces(prev => prev.filter(c => c.id !== id))
       API.deleteSpace(id).then(refetch, refetch)
     },
-    addToCollection: (cid, itemId) => commit(() => API.addToSpace(cid, itemId)),
-    removeFromCollection: (cid, itemId) => commit(() => API.removeFromSpace(cid, itemId)),
+    addToSpace: (cid, itemId) => commit(() => API.addToSpace(cid, itemId)),
+    removeFromSpace: (cid, itemId) => commit(() => API.removeFromSpace(cid, itemId)),
   }
 }

@@ -2,9 +2,9 @@
 // (metadata_<a>_to_<b>.json arrays, highlights/<slug>.md) with synthetic data.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, deriveNote } from '../../../apps/server/import/omnivore.ts'
+import { sniff, parse, deriveItem } from '../../../apps/server/import/omnivore.ts'
 import { findImporter } from '../../../apps/server/import/index.ts'
-import { deriveBookmarkNote } from '../../../apps/server/import/bookmark.ts'
+import { deriveBookmarkItem } from '../../../apps/server/import/bookmark.ts'
 
 const files = (obj: Record<string, string>) => new Map(Object.entries(obj).map(([k, v]) => [k, Buffer.from(v)]))
 
@@ -108,8 +108,8 @@ test('parse: archived items import like any other', () => {
   assert.equal(parse(files({ 'metadata_0_to_1.json': json })).items.length, 1)
 })
 
-test('deriveNote is the shared bookmark derivation', () => {
-  assert.equal(deriveNote, deriveBookmarkNote)
+test('deriveItem is the shared bookmark derivation', () => {
+  assert.equal(deriveItem, deriveBookmarkItem)
 })
 
 test('findImporter: an Omnivore metadata file routes to Omnivore', () => {

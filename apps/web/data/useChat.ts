@@ -14,7 +14,7 @@
 // newChat) rather than reaching for the URL itself.
 import { useEffect, useRef, useState } from 'react'
 import type { ChatSummary } from '@kothai/api'
-import { API, mapNote } from './api'
+import { API, mapItem } from './api'
 import { chatPath } from '../app/router'
 import type { ThreadMsg } from '../types'
 
@@ -133,7 +133,7 @@ export function useChat(nav: string) {
       const { chatId: cid } = await API.ask(
         { question: raw, image: img, chatId: into },
         {
-          onSources: items => patch({ cited: items.map(mapNote) }),
+          onSources: items => patch({ cited: items.map(mapItem) }),
           onDelta: t => {
             acc += t
             if (timer !== undefined) return
@@ -191,7 +191,7 @@ export function useChat(nav: string) {
             lastQ = m.text || ''
             return { role: 'user', text: m.text || '▣ image', img: m.image, ts }
           }
-          return { role: 'ai', lead: m.text, cited: m.sources.map(mapNote), q: lastQ, ts }
+          return { role: 'ai', lead: m.text, cited: m.sources.map(mapItem), q: lastQ, ts }
         }),
       )
       setChatId(chat.id)

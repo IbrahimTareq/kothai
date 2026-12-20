@@ -77,22 +77,22 @@ test('parseInstagramEmbed: no Location tag (the common case — most posts carry
   assert.equal(location, null)
 })
 
-test('withLocation: prepends the location to siteDesc, re-capped at 2000 chars', () => {
-  assert.deepEqual(withLocation({ siteTitle: 't', siteDesc: 'the caption', thumb: null }, 'Masjid Al Haram Makkah'), {
+test('withLocation: prepends the location to siteText, re-capped at 2000 chars', () => {
+  assert.deepEqual(withLocation({ siteTitle: 't', siteText: 'the caption', thumb: null }, 'Masjid Al Haram Makkah'), {
     siteTitle: 't',
-    siteDesc: 'Masjid Al Haram Makkah\n\nthe caption',
+    siteText: 'Masjid Al Haram Makkah\n\nthe caption',
     thumb: null,
   })
   // no location: meta passed through unchanged
-  const meta = { siteTitle: 't', siteDesc: 'the caption', thumb: null }
+  const meta = { siteTitle: 't', siteText: 'the caption', thumb: null }
   assert.equal(withLocation(meta, null), meta)
   // no caption either — the location alone is still worth keeping
-  assert.deepEqual(withLocation({ siteTitle: null, siteDesc: null }, 'Somewhere'), {
+  assert.deepEqual(withLocation({ siteTitle: null, siteText: null }, 'Somewhere'), {
     siteTitle: null,
-    siteDesc: 'Somewhere',
+    siteText: 'Somewhere',
   })
-  const capped = withLocation({ siteDesc: 'y'.repeat(3000) }, 'Loc')
-  assert.equal(capped.siteDesc.length, 2000)
+  const capped = withLocation({ siteText: 'y'.repeat(3000) }, 'Loc')
+  assert.equal(capped.siteText.length, 2000)
 })
 
 // Meta rewrites this markup often; a naive `class="EmbeddedMediaImage"`
@@ -171,7 +171,7 @@ test('instagramEmbedUrl: a shortcode that happens to end in "embed" is not mista
 test('captionToMeta: title is the first line capped at 120 chars, desc is the full caption capped at 2000', () => {
   const short = captionToMeta('short title\nrest of the caption')
   assert.equal(short.siteTitle, 'short title')
-  assert.equal(short.siteDesc, 'short title\nrest of the caption')
+  assert.equal(short.siteText, 'short title\nrest of the caption')
 
   const longFirstLine = 'x'.repeat(200)
   const capped = captionToMeta(longFirstLine)
@@ -180,7 +180,7 @@ test('captionToMeta: title is the first line capped at 120 chars, desc is the fu
 
   const longCaption = 'y'.repeat(3000)
   const cappedDesc = captionToMeta(longCaption)
-  assert.equal(cappedDesc.siteDesc.length, 2000)
+  assert.equal(cappedDesc.siteText.length, 2000)
 })
 
 test('describeMissingPieces: warns even when only the caption is missing (thumbnail found → looks like a partial success)', () => {

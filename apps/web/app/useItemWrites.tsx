@@ -39,15 +39,15 @@ import {
 } from 'react'
 import { createPortal } from 'react-dom'
 import { API } from '../data/api'
-import type { NoteSource } from '../data/useNotes'
+import type { ItemSource } from '../data/useItems'
 import { Button } from '../ui/Button'
 import type { UIItem } from '../types'
 
 const UNDO_MS = 6000
 
 export function useItemWrites(
-  notes: NoteSource,
-  spaceNotes: MutableRefObject<NoteSource | null>,
+  notes: ItemSource,
+  spaceNotes: MutableRefObject<ItemSource | null>,
   scope: string,
   expanded: UIItem | null,
   setExpanded: Dispatch<SetStateAction<UIItem | null>>,
@@ -184,10 +184,10 @@ export function useItemWrites(
     setExpanded(cur => (cur && cur.id === id ? { ...cur, ...p } : cur))
   }
   // Optimistic tag / note edits; a failed save is put back and said (test/client/silent-writes).
-  const update = (id: string, p: { tags?: string[]; mindNote?: string }) => {
-    const before = { tags: expanded?.tags, mindNote: expanded?.mindNote } // only the open item edits
+  const update = (id: string, p: { tags?: string[]; note?: string }) => {
+    const before = { tags: expanded?.tags, note: expanded?.note } // only the open item edits
     patch(id, p)
-    API.updateItem(id, { tags: p.tags, note: p.mindNote }).catch(() => {
+    API.updateItem(id, { tags: p.tags, note: p.note }).catch(() => {
       patch(id, before)
       fail('Could not save that change')
     })
