@@ -28,6 +28,7 @@ export interface OldNote {
   thumbRatio?: number | null
   thumbSrc?: string | null
   thumbDescription?: string | null
+  description?: string | null // what was seen in a pasted image, up to 1.4.0
   slides?: string[]
   slidesFetched?: boolean
   metaFetched?: boolean
@@ -80,18 +81,25 @@ export interface OldLibrary {
 }
 
 const MOVED = `id type url content title summary category account createdAt importedAt tags mindNote siteTitle siteDesc
-  siteName article thumb thumbRatio thumbSrc thumbDescription slides slidesFetched metaFetched metaTries image ai`
+  siteName article thumb thumbRatio thumbSrc thumbDescription slides slidesFetched metaFetched metaTries image
+  description ai`
 // Not carried over, on purpose: unused, or worked out from the rest. Search
 // vectors are rebuilt when a search provider is connected.
 const DROPPED = `unavailable unavailableAt availabilityCheckedAt dueDate pending metaNextTry seed _rev embedding`
 
 const words = (s: string) => new Set(s.split(/\s+/))
 const NOTE = words(`${MOVED} ${DROPPED}`)
-const AI = words('classify captions igReclassified tagsEdited embed thumbVision embedRecipe')
+const AI = words('classify captions igReclassified tagsEdited embed vision thumbVision embedRecipe')
 const SPACE = words('id createdAt name description parentId tags itemIds removedIds canvas')
 const CHAT = words('id title createdAt updatedAt messages')
 const MESSAGE = words('ts role text image sources')
 const SOURCE = new Set([...NOTE, 'score'])
+
+// 1.4 cut long text by length, sometimes through the middle of an emoji, and
+// half of one is not text: this database stores it as the replacement
+// character. Done on reading, so what is written can be compared with it. One
+// such caption would otherwise stop the whole library from moving.
+const wellFormed = (_key: string, v: unknown): unknown => (typeof v === 'string' ? Buffer.from(v).toString() : v)
 
 function known(row: object, fields: Set<string>, what: string, prefix = ''): void {
   const odd = Object.keys(row).filter(k => !fields.has(k))
@@ -112,7 +120,7 @@ function checkNote(n: OldNote, fields: Set<string>, what: string): void {
 // A library made here nests its spaces properly (the route refuses anything
 // else), but a backup is only a file: two spaces each inside the other would
 // send the walk up the tree, here and in the browser, round forever.
-function checkNesting(spaces: OldSpace[]): void {
+export function checkNesting(spaces: { id: string; parentId?: string }[]): void {
   const parents = new Map(spaces.map(s => [s.id, s.parentId]))
   for (const { id } of spaces) {
     const seen = new Set<string>()
@@ -139,7 +147,7 @@ export function readOldLibrary(old: DatabaseSync): OldLibrary {
     old
       .prepare(`SELECT data FROM ${table} ORDER BY seq`)
       .all()
-      .map(r => JSON.parse(String(r.data)))
+      .map(r => JSON.parse(String(r.data), wellFormed))
   const library: OldLibrary = {
     notes: read('notes'),
     spaces: read('collections'),

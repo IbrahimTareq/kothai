@@ -7,6 +7,8 @@
 // Its own process, so it cannot see the password the sibling auth test sets.
 delete process.env.KOTHAI_PASSWORD
 const { createServer } = await import('../../../apps/server/router.ts')
+const { _useMemoryDb } = await import('../../../apps/server/core/db/open.ts')
+_useMemoryDb()
 
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'

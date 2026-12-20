@@ -28,7 +28,7 @@ export interface NotesPage {
   facets: Facets
   pendingTotal: number
   rev?: number
-  bootId?: string
+  libraryId?: string
 }
 export interface NotesDelta {
   notes: UIItem[]
@@ -46,7 +46,7 @@ export class NotePager {
   // Starting point for the next delta poll — set from whichever page
   // response landed most recently, then advanced by applyDelta's caller.
   rev = 0
-  bootId = ''
+  libraryId = ''
   private arr: (UIItem | undefined)[] = []
   private idToIndex = new Map<string, number>()
   private inflight = new Set<number>()
@@ -115,12 +115,12 @@ export class NotePager {
     // can land before its first page, and its counts are the newer ones.
     this.pendingTotal = 0
     this.watching.clear()
-    // Zeroing bootId (not just rev) matters: it forces a stale delta-poll
+    // Zeroing libraryId (not just rev) matters: it forces a stale delta-poll
     // timeout from a superseded query — scheduled before reset() ran, still
-    // in flight — to fail the server's boot !== bootId check and resync
+    // in flight — to fail the server's library check and resync
     // instead of applying old-query data onto this fresh pager.
     this.rev = 0
-    this.bootId = ''
+    this.libraryId = ''
   }
 
   markInflight(offset: number): void {
@@ -150,7 +150,7 @@ export class NotePager {
     // check for unknown ones. A newer rev does skip a note saved elsewhere
     // since the last poll; it shows up as offset drift, handled below.
     if (p.rev !== undefined) this.rev = p.rev
-    if (p.bootId !== undefined) this.bootId = p.bootId
+    if (p.libraryId !== undefined) this.libraryId = p.libraryId
     this.inflight.delete(p.offset)
     if (this.arr.length !== p.total) this.arr.length = p.total
     p.notes.forEach((incoming, i) => {

@@ -3,8 +3,8 @@ import { test, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { listenOnLoopback, mockRes, record, records } from '../../helpers/http.ts'
 import { createServer } from '../../../apps/server/router.ts'
-import { _resetDb } from '../../../apps/server/data/db.ts'
-import { insertUsage } from '../../../apps/server/data/usage.ts'
+import { insertUsage } from '../../../apps/server/core/db/usage.ts'
+import { fresh, u } from '../../helpers/library.ts'
 import { handleUsage } from '../../../apps/server/routes/usage.ts'
 
 const DAY = 86_400_000
@@ -32,12 +32,12 @@ async function get(url: string) {
 }
 
 beforeEach(() => {
-  _resetDb()
+  fresh()
 })
 
 test('totals and groups cover only the asked-for window', async () => {
-  await insertUsage(row(Date.now() - 2 * DAY, 'classify'))
-  await insertUsage(row(Date.now() - 10 * DAY, 'vision'))
+  insertUsage(u, row(Date.now() - 2 * DAY, 'classify'))
+  insertUsage(u, row(Date.now() - 10 * DAY, 'vision'))
   const body = await get('/api/usage?days=7')
   assert.equal(body.days, 7)
   assert.equal(record(body.totals).calls, 1)

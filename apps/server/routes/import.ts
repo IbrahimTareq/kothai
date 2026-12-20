@@ -2,14 +2,14 @@
 // the phase-one save + background-enrich pattern used by handleSave. This is
 // the ONLY consumer of apps/server/import/* today.
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import * as store from '../data/notes.ts'
-import * as enrich from '../ai/enrich.ts'
+import { addItem, findByCanonicalUrl } from '../core/db/items.ts'
+import { PRIORITY, queue } from '../core/db/jobs.ts'
+import { ownerId, transaction } from '../core/db/open.ts'
 import { fileIntoSpaces } from '../import/spaces.ts'
 import { findImporter, getImporter, importerNames } from '../import/index.ts'
 import type { Importer, ParsedExport } from '../import/index.ts'
 import { readZip, MAX_TOTAL_BYTES } from '../lib/zip.ts'
 import { json, readBody } from '../lib/http.ts'
-import { runExclusiveImport } from '../data/import-lock.ts'
 import { canonicalUrl } from '../links/canonical.ts'
 // The same narrowing the importers use on a parsed export — an HTTP body from
 // this route is the same untrusted JSON, one layer earlier.
@@ -31,18 +31,6 @@ const BODY_LIMIT = 64 * 1024 * 1024
 const MAX_UPLOADS = 1000
 
 export async function handleImport(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  // The flag this takes lives in data/import-lock.ts — it is state about the
-  // store, and three other bulk routes have to read it.
-  const ran = await runExclusiveImport(() => runImport(req, res))
-  if (!ran) {
-    return json(res, 409, {
-      error: 'Another import is already in progress. Try again once it finishes.',
-      code: 'import_in_progress',
-    })
-  }
-}
-
-async function runImport(req: IncomingMessage, res: ServerResponse): Promise<void> {
   let body: unknown
   try {
     body = await readBody(req, BODY_LIMIT)
@@ -158,138 +146,75 @@ async function runImport(req: IncomingMessage, res: ServerResponse): Promise<voi
   const parsedCollections = Array.isArray(parsed.collections) ? parsed.collections : []
   const warnings = Array.isArray(parsed.warnings) ? parsed.warnings.slice() : []
 
-  // urlIndex maps canonicalUrl -> noteId for EVERY note that will exist by
-  // the end of this import — pre-existing ones (seeded here) plus newly
-  // imported ones (added as the loop below goes). It serves two purposes at
-  // once: url-dedup (a canonical match, from either source, means "skip")
-  // and, after the loop, resolving which note id a collection member
-  // actually refers to — including items that were skipped as duplicates
-  // (see the collections-filing comment below for why that matters).
-  const urlIndex = new Map<string, string>()
-  for (const n of store.allNotes()) {
-    if (!n.url) continue
-    const c = canonicalUrl(n.url)
-    if (c && !urlIndex.has(c)) urlIndex.set(c, n.id)
-  }
-
-  const imported = [] // [{ id, url }] added THIS run, in order — url is kept alongside id so enrich can be queued after the fact without re-deriving it
-  let skipped = 0
-  let failed = 0
-  for (const item of items) {
-    const c = canonicalUrl(item.url)
-    if (!c || urlIndex.has(c)) {
-      skipped++
-      continue
-    }
-    let note: Awaited<ReturnType<typeof store.addNote>>
-    try {
-      // persist:false — see the batched flush() below. Nothing here does
-      // disk I/O, so a mid-loop failure can only be a logic bug, not a
-      // partial disk write; caught per-item so one bad row can't sink the
-      // whole import.
-      // Deliberately no arrival stamp. Notes once carried an `importedAt`,
-      // stamped once per run here so "recently added" would not sort by
-      // millisecond — i.e. by the order the export file happened to list
-      // things, which is how a library's OLDEST imported items ended up at
-      // the top of the board. Its only reader is gone: sortNotes orders on
-      // `createdAt` and breaks ties on insertion order, curing that same
-      // symptom. The write outlived the read, persisting an unread field on
-      // every row and shipping it to every client — so it was deleted
-      // rather than declared in ServerNote.
-      note = await store.addNote(importer.deriveNote(item), { persist: false })
-    } catch (e) {
-      console.error('[import] failed to add note for', item.url, '-', e instanceof Error ? e.message : e)
-      failed++
-      continue
-    }
-    urlIndex.set(c, note.id)
-    imported.push({ id: note.id, url: item.url })
-  }
-
-  // One write for the whole batch instead of one per item (see addNote's
-  // persist:false doc comment). A failure here (e.g. disk full) must NOT be
-  // reported as a partial success: the notes only exist in memory, so a
-  // reported "imported: N" would make an immediate retry see them as
-  // already-there (via urlIndex) and skip them — silently losing them for
-  // good if the process restarts before anything else happens to persist.
-  // Roll the just-added records back out of memory (no persist attempt of
-  // its own — see removeMany's doc comment) and fail loudly instead, so a
-  // retry genuinely re-imports everything.
-  if (imported.length) {
-    try {
-      await store.flush()
-    } catch (e) {
-      const why = e instanceof Error ? e.message : String(e)
-      console.error('[import] failed to persist imported notes, rolling back:', why)
-      await store.removeMany(imported.map(n => n.id))
-      return json(res, 500, {
-        error: `Could not save imported notes (${why}). Nothing was imported — try again.`,
-        code: 'import_rolled_back',
-      })
-    }
-  }
-
-  // Background enrichment is queued only NOW, after a successful flush —
-  // not inside the loop above. Queueing earlier would leave orphaned jobs
-  // for ids that get rolled back on a flush failure: enrichNote would then
-  // classify/embed a note that was never actually persisted, burn a
-  // throttled Instagram fetch (~2.5s) per rolled-back post, and — since
-  // autoAdd has no way to know the id was rolled back — permanently leave a
-  // ghost id in a smart collection's itemIds (nothing ever calls
-  // deleteItemEverywhere for a note that was never really "deleted", just
-  // never truly there). enrich.ts's enrichNote now also guards on
-  // updateNote returning null as defense in depth, but relying on that
-  // alone would still pay the throttled-fetch cost for nothing.
-  //
-  // queueEnrich can't throw synchronously today (queueJob wraps its work in
-  // .then().catch()) — but if that ever changed, an uncaught throw HERE
-  // would escape into the router's generic 500 AFTER the flush already
-  // succeeded, telling the user "nothing was imported" when everything was.
-  // Cheap insurance: the notes are already durably persisted either way: at
-  // worst, some/all miss their background enrich pass until the next
-  // backlog sweep (queueMetaBackfill / queueBacklog) picks them up.
+  // Everything or nothing: the items, the spaces they go in and the work they
+  // need are one change. Nothing here waits on anything, so nothing else can
+  // run in between either: a second import sees all of this one, and a server
+  // killed midway has imported nothing rather than some of it.
+  const u = ownerId()
+  let saved: { imported: number; skipped: number; touched: number; unresolved: number }
   try {
-    for (const { id, url } of imported) {
-      // Two lanes, deliberately. queueLinkMeta fetches the caption and
-      // thumbnail on a cheap lane — a few at a time for most links, Instagram
-      // one at a time on its throttled lane with on-screen posts promoted
-      // first — so an imported grid stops being a wall of identical
-      // placeholder tiles within minutes; queueEnrich does the model work on
-      // its own serial chain behind that. Ordered this way so the cheap lane
-      // is already running before the first classify pass takes the model.
-      enrich.queueLinkMeta(id, url)
-      enrich.queueEnrich(id, url)
-    }
+    saved = transaction(() => saveAll(u, importer, items, parsedCollections))
   } catch (e) {
-    console.error('[import] failed to queue enrich for imported notes:', e instanceof Error ? e.message : e)
+    const why = e instanceof Error ? e.message : String(e)
+    console.error('[import] nothing saved:', why)
+    return json(res, 500, {
+      error: `Could not save imported notes (${why}). Nothing was imported — try again.`,
+      code: 'import_rolled_back',
+    })
   }
-
-  // Resolved through urlIndex, not from `imported`: see fileIntoSpaces for why
-  // an already-saved post must still be filed.
-  const { touched: touchedCollections, unresolved: unresolvedMembers } = parsedCollections.length
-    ? await fileIntoSpaces(parsedCollections, urlIndex, importer.label)
-    : { touched: 0, unresolved: 0 }
 
   // "item", not "post": a bookmark import's entries are links, not posts.
-  if (failed > 0) warnings.push(`${failed} item(s) could not be saved due to an internal error.`)
+  //
   // The specific dead end this import used to hit silently: drop only
   // saved_collections.json and you'd get Spaces containing nothing, with no
   // hint that the posts file was the missing half. The file hint is
   // Instagram's alone — Raindrop reaches this too (an item that failed to
   // save), and has no saved_posts.json to point at.
-  if (unresolvedMembers > 0) {
+  if (saved.unresolved > 0) {
     const hint = importer.name === 'instagram' ? ' — import saved_posts.json too' : ''
-    warnings.push(`${unresolvedMembers} item(s) in these collections aren't saved yet${hint}.`)
+    warnings.push(`${saved.unresolved} item(s) in these collections aren't saved yet${hint}.`)
   }
 
   // `warnings` (parser + the one pushed above) always rides along — a
   // partial/degraded parse must never look like a clean, complete import.
   json(res, 200, {
     importer: importer.name,
-    imported: imported.length,
-    skipped,
-    failed,
-    collections: touchedCollections,
+    imported: saved.imported,
+    skipped: saved.skipped,
+    failed: 0, // an import that cannot save an item saves none
+    collections: saved.touched,
     warnings,
   })
+}
+
+function saveAll(
+  u: string,
+  importer: Importer,
+  items: ParsedExport['items'],
+  collections: ParsedExport['collections'],
+) {
+  // Every link this import mentions, by what it really points at: what was
+  // already saved as well as what is added now. A collection's members are
+  // found through it, so one that was skipped as a duplicate is filed all the
+  // same (see fileIntoSpaces).
+  const byUrl = new Map<string, string>()
+  const look = (url: string): string | null => {
+    const key = canonicalUrl(url)
+    const id = byUrl.get(key) ?? findByCanonicalUrl(u, url)
+    if (id) byUrl.set(key, id)
+    return id
+  }
+  let imported = 0
+  for (const item of items) {
+    const key = canonicalUrl(item.url)
+    if (!key || look(item.url)) continue
+    // Deliberately no arrival stamp: the board sorts on the date the item was
+    // first saved, and breaks ties by the order things were added.
+    const { id } = addItem(u, importer.deriveNote(item))
+    byUrl.set(key, id)
+    queue(u, id, 'fetch', { priority: PRIORITY.bulk, reason: 'import' })
+    imported++
+  }
+  for (const c of collections) for (const url of Array.isArray(c?.urls) ? c.urls : []) look(url)
+  return { imported, skipped: items.length - imported, ...fileIntoSpaces(u, collections, byUrl, importer.label) }
 }

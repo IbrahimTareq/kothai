@@ -10,7 +10,7 @@
 // and pay for an LLM enrichment pass on each one.
 //
 // Verified against a real export (197 favorites, 13 collections, Aug 2026).
-import type { ServerNote } from '../types.ts'
+import type { NewItem } from '../core/db/items.ts'
 import { tryJson, clip, isRecord } from './untrusted.ts'
 
 // A favourite as the parser emits it. `savedAt` is Unix SECONDS out of
@@ -255,12 +255,9 @@ export function deriveNote(item: ImportItem) {
   return {
     type: 'video',
     title: item.poster ? `@${item.poster} · TikTok` : 'TikTok video',
-    content: item.url, // enrich reads `content` as the note's text
     url: item.url,
     tags: ['tiktok'],
     account: item.poster || null,
     createdAt: seconds > 0 ? new Date(seconds * 1000).toISOString() : new Date().toISOString(),
-    pending: true,
-    // See instagram.ts's deriveNote — same reason.
-  } satisfies Partial<ServerNote>
+  } satisfies NewItem
 }

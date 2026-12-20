@@ -129,7 +129,7 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
     const delay = pager.current.pollDelay(Date.now())
     const id = window.setTimeout(async () => {
       try {
-        const d = await API.delta(pager.current.rev, pager.current.bootId)
+        const d = await API.delta(pager.current.rev, pager.current.libraryId)
         if (d.resync) {
           const maxLoaded = pager.current.slots().reduce((m, s, i) => (isPlaceholder(s) ? m : i), 0)
           for (let off = 0; off <= maxLoaded; off += PAGE) fetchPage(off)
@@ -139,7 +139,7 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
             JSON.parse(key),
           )
           pager.current.rev = d.rev
-          pager.current.bootId = d.bootId
+          pager.current.libraryId = d.libraryId
           // Enrichment can turn a fresh link into a video, and another device
           // can add or delete, so any change can move a chip's count.
           if (d.notes?.length || d.deleted?.length) refreshFacets()

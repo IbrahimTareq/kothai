@@ -126,11 +126,7 @@ export function SettingsView({
       // longer exist.
       setEnrichNudge(n => n + 1)
     } catch (e) {
-      setWipeError(
-        apiError(e, 'Could not erase your data — check the server and try again.', {
-          import_in_progress: 'An import is running — wait for it to finish, then try again.',
-        }),
-      )
+      setWipeError(apiError(e, 'Could not erase your data — check the server and try again.'))
       setWipeResult(null)
     }
     setWiping(false)

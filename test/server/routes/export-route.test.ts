@@ -1,65 +1,46 @@
-// Tests for apps/server/routes/export.ts — GET /api/export bundles notes, spaces,
-// chats, and settings into one downloadable JSON file. Read-only, so unlike
-// import-route.test.ts there's no rollback/mutation path to exercise; the
-// data stores are mocked purely to control what handleExport sees.
-import { test, mock } from 'node:test'
+// GET /api/export — everything a person has, as one readable JSON file.
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mockRes } from '../../helpers/http.ts'
-import { note } from '../../helpers/notes.ts'
+import { mockRes, record, records } from '../../helpers/http.ts'
+import { fresh, save, u } from '../../helpers/library.ts'
+import * as chats from '../../../apps/server/core/db/chats.ts'
+import * as settings from '../../../apps/server/core/db/settings.ts'
+import * as spaces from '../../../apps/server/core/db/spaces.ts'
+import { handleExport } from '../../../apps/server/routes/export.ts'
 
-// One fixture behind both the mocked store and the assertion, so the test says
-// what it means: a note goes into the bundle exactly as the store handed it
-// over. handleExport copies allNotes() through verbatim — it strips nothing —
-// and pinning the whole note rather than three of its fields is what would
-// catch a future filter added there.
-const N1 = note({ id: 'n1', title: 'Note one', embedding: null })
-
-const realStore = await import('../../../apps/server/data/notes.ts')
-const realCollections = await import('../../../apps/server/data/collections.ts')
-const realChats = await import('../../../apps/server/data/chats.ts')
-const realSettings = await import('../../../apps/server/data/settings.ts')
-
-mock.module('../../../apps/server/data/notes.ts', {
-  namedExports: {
-    ...realStore,
-    allNotes: () => [N1],
-    getNote: (id: string) => (id === 'n1' ? N1 : null),
-  },
-})
-mock.module('../../../apps/server/data/collections.ts', {
-  namedExports: {
-    ...realCollections,
-    all: () => [{ id: 's1', name: 'Space one', itemIds: ['n1'] }],
-  },
-})
-mock.module('../../../apps/server/data/chats.ts', {
-  namedExports: {
-    ...realChats,
-    all: () => [{ id: 'c1', title: 'Chat one', messages: [{ role: 'user', text: 'hi' }] }],
-  },
-})
-mock.module('../../../apps/server/data/settings.ts', {
-  namedExports: {
-    ...realSettings,
-    get: () => ({ llm: 'model-a' }),
-  },
-})
-
-const { handleExport } = await import('../../../apps/server/routes/export.ts')
-
-test('handleExport bundles notes, spaces, chats, and settings with a download header', () => {
+test('the export holds items, spaces, chats and settings, and downloads as a file', () => {
+  fresh()
+  const item = save({
+    title: 'Item one',
+    url: 'https://example.com/a',
+    content: 'The whole article.',
+    note: 'my words',
+    imageText: 'a red door',
+    tags: ['t'],
+    tagsEdited: true,
+    thumb: 'a.jpg',
+  })
+  const space = spaces.create(u, { name: 'Space one', tags: ['t'] })
+  chats.appendExchange(u, null, { text: 'hi', image: 'q.png' }, { text: 'hello', sources: [item] })
+  settings.save(u, { models: { llm: 'model-a' } })
   const { res, sent } = mockRes()
   handleExport(res)
 
   assert.equal(sent.code, 200)
   assert.match(sent.headers['content-disposition'], /^attachment; filename="kothai-export-\d{4}-\d{2}-\d{2}\.json"$/)
   assert.equal(sent.headers['content-type'], 'application/json; charset=utf-8')
-
   const bundle = sent.json()
   assert.equal(bundle.version, 1)
   assert.equal(typeof bundle.exportedAt, 'string')
-  assert.deepEqual(bundle.notes, [N1])
-  assert.deepEqual(bundle.collections, [{ id: 's1', name: 'Space one', itemIds: ['n1'] }])
-  assert.deepEqual(bundle.chats, [{ id: 'c1', title: 'Chat one', messages: [{ role: 'user', text: 'hi' }] }])
-  assert.deepEqual(bundle.settings, { current: { llm: 'model-a' } })
+  const [note] = records(bundle.notes)
+  assert.deepEqual(
+    [note.title, note.article, note.mindNote, note.thumbDescription, note.tags, note.tagsEdited, note.thumb],
+    ['Item one', 'The whole article.', 'my words', 'a red door', ['t'], true, '/uploads/a.jpg'],
+  )
+  const [exported] = records(bundle.collections)
+  assert.deepEqual([exported.id, exported.name, exported.itemIds], [space.id, 'Space one', [item.id]])
+  const [question, answer] = records(records(bundle.chats)[0].messages)
+  assert.deepEqual([question.text, question.image, answer.text], ['hi', '/uploads/q.png', 'hello'])
+  assert.equal(records(answer.sources)[0].title, 'Item one')
+  assert.equal(record(record(bundle.settings).current).llm, 'model-a')
 })

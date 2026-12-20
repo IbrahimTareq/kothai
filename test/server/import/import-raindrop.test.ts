@@ -67,7 +67,7 @@ test('parse: non-http links are counted in a warning; empty urls are not', () =>
 
 test('parse: a long note cannot crowd the highlights out of the 4000-character note', () => {
   const csv = `${HEADER}\n1,A,${'n'.repeat(5000)},,https://example.org/a,,,2026-09-20T10:15:00.000Z,,the quote,false`
-  const note = deriveNote(parse(files({ 'r.csv': csv })).items[0]!).mindNote ?? ''
+  const note = deriveNote(parse(files({ 'r.csv': csv })).items[0]!).note ?? ''
   assert.ok(note.endsWith('\n\nthe quote'), note.slice(-40))
 })
 

@@ -6,7 +6,7 @@
 // This module sits on the same trust boundary as apps/server/lib/zip.ts: the JSON
 // here comes straight from a user-uploaded archive, so it's treated as
 // hostile input, not just "unusual" input — see the guards below.
-import type { ServerNote } from '../types.ts'
+import type { NewItem } from '../core/db/items.ts'
 import { tryJson, clip, isRecord } from './untrusted.ts'
 
 // A saved post as the parser emits it. `savedAt` is Unix SECONDS (see
@@ -514,13 +514,9 @@ export function deriveNote(item: ImportItem) {
   return {
     type: isReel ? 'video' : 'link',
     title: `@${item.poster || 'instagram'} · ${isReel ? 'Reel' : 'Post'}`,
-    content: item.url, // enrich reads `content` as the note's text
     url: item.url,
     tags: ['instagram'],
     account: item.poster || null,
     createdAt: savedAt > 0 ? new Date(savedAt * 1000).toISOString() : new Date().toISOString(),
-    pending: true,
-    // Pins `type` to NoteType rather than letting it widen to `string`: the
-    // route hands this object straight to store.addNote.
-  } satisfies Partial<ServerNote>
+  } satisfies NewItem
 }

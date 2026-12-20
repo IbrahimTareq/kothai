@@ -115,7 +115,6 @@ test('deriveNote: reel → video, post → link, preserved timestamp, instagram 
   assert.equal(reel.title, '@chefsteps · Reel')
   assert.equal(reel.createdAt, new Date(1721001600 * 1000).toISOString())
   assert.deepEqual(reel.tags, ['instagram'])
-  assert.equal(reel.url, reel.content) // enrich pipeline reads content as text
   const post = deriveNote({ url: 'https://www.instagram.com/p/ABC123/', poster: 'natgeo', savedAt: 0 })
   assert.equal(post.type, 'link')
   assert.equal(post.title, '@natgeo · Post')

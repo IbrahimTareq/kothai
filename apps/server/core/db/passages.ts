@@ -79,3 +79,25 @@ export function dropOtherVectors(userId: string, model: string): void {
   for (const table of ['vectors', 'tag_vectors'])
     db().prepare(`DELETE FROM ${table} WHERE user_id = ? AND model <> ?`).run(userId, model)
 }
+
+// Whether the library still has something to embed for this model. Not what it
+// has refused before: that is kept as a failed job, for the person to retry.
+export const lacksVectors = (userId: string, model: string): boolean =>
+  db()
+    .prepare(
+      `SELECT 1 FROM passages p WHERE user_id = ?1
+         AND NOT EXISTS (SELECT 1 FROM vectors v WHERE v.user_id = ?1 AND v.model = ?2 AND v.passage_id = p.id)
+         AND NOT EXISTS (SELECT 1 FROM jobs j WHERE j.item_id = p.item_id AND j.kind = 'index' AND j.state = 'failed')
+       LIMIT 1`,
+    )
+    .get(userId, model) !== undefined
+
+// Everything searchable about each item, newest added first.
+export const searchTexts = (userId: string): { id: string; text: string }[] =>
+  db()
+    .prepare(
+      `SELECT i.id, group_concat(p.text, ' ') AS text FROM items i JOIN passages p ON p.item_id = i.id
+         WHERE i.user_id = ? AND i.deleted_at IS NULL GROUP BY i.seq ORDER BY i.seq DESC`,
+    )
+    .all(userId)
+    .map(r => ({ id: String(r.id), text: String(r.text) }))

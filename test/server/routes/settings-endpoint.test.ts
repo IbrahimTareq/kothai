@@ -15,10 +15,12 @@ import {
   handleSetupEndpoint,
   handleSetup,
 } from '../../../apps/server/routes/settings.ts'
-import { _resetDb } from '../../../apps/server/data/db.ts'
-import * as settings from '../../../apps/server/data/settings.ts'
-import * as store from '../../../apps/server/data/notes.ts'
-import * as enrich from '../../../apps/server/ai/enrich.ts'
+import * as settings from '../../../apps/server/core/db/settings.ts'
+import { stopJobs } from '../../../apps/server/core/jobs.ts'
+import { db } from '../../../apps/server/core/db/open.ts'
+import { queue } from '../../../apps/server/core/db/jobs.ts'
+import { startWork } from '../../../apps/server/understand/index.ts'
+import { fresh, save, u } from '../../helpers/library.ts'
 import { setAiCredentials, getAiConfig } from '../../../apps/server/config.ts'
 import { readCredentials, writeCredentials } from '../../../apps/server/data/credentials.ts'
 import { mockReq, mockRes, record } from '../../helpers/http.ts'
@@ -27,25 +29,37 @@ import { provider } from '../../helpers/providers.ts'
 const fakeReq = (body: unknown) => mockReq({ body: JSON.stringify(body) })
 const dir = () => mkdtempSync(path.join(tmpdir(), 'kothai-chg-'))
 
-// How many notes the endpoint was asked to embed, which is how a queued
-// re-embed shows itself.
+// How many passages the endpoint was asked to embed.
 const calls = { remoteEmbeds: 0 }
 const fakeProvider = () =>
   provider({
+    // On when it has an address, as the real one is.
+    roleEnabled: role => role === 'embed' && getAiConfig().roles.embed.baseUrl !== null,
     embedText: async () => {
       calls.remoteEmbeds++
       return [1]
     },
   })
 const load = fakeProvider
+// Runs all the indexing that is due.
+async function drain() {
+  startWork()
+  while (db().prepare('SELECT 1 FROM jobs LIMIT 1').get()) await new Promise(r => setTimeout(r, 2))
+  await stopJobs()
+}
+// One saved item, with its vector from the endpoint connected now.
+async function indexed() {
+  const { id } = save({ title: 'Brown butter pasta' })
+  queue(u, id, 'index', { priority: 10, reason: 'save' })
+  await drain()
+  calls.remoteEmbeds = 0
+}
 const A = 'http://127.0.0.1:1/v1'
 const B = 'http://127.0.0.1:2/v1'
 
 beforeEach(async () => {
   calls.remoteEmbeds = 0
-  _resetDb()
-  settings._reset()
-  await settings.load()
+  fresh()
   _reset()
   setAiCredentials(null)
 })
@@ -54,7 +68,7 @@ test('the endpoint can be changed once first run is over', async () => {
   const d = dir()
   writeCredentials({ baseUrl: A, apiKey: 'old-key' }, d)
   setAiCredentials(readCredentials(d))
-  await settings.save({ configured: true })
+  settings.save(u, { configured: true })
   await initProvider({}, { load })
 
   const { res, sent } = mockRes()
@@ -71,7 +85,7 @@ test('rotating just the key keeps the endpoint', async () => {
   const d = dir()
   writeCredentials({ baseUrl: A, apiKey: 'old-key' }, d)
   setAiCredentials(readCredentials(d))
-  await settings.save({ configured: true })
+  settings.save(u, { configured: true })
   await initProvider({}, { load })
 
   await handleSaveEndpoint(
@@ -87,7 +101,7 @@ test('disconnecting removes the credential and leaves every role with no endpoin
   const d = dir()
   writeCredentials({ baseUrl: A, apiKey: 'k' }, d)
   setAiCredentials(readCredentials(d))
-  await settings.save({ configured: true, remote: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' } })
+  settings.save(u, { configured: true, models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' } })
   await initProvider({}, { load })
 
   const { res, sent } = mockRes()
@@ -104,17 +118,17 @@ test('disconnecting keeps the endpoint model names for next time', async () => {
   const d = dir()
   writeCredentials({ baseUrl: A, apiKey: 'k' }, d)
   setAiCredentials(readCredentials(d))
-  await settings.save({ configured: true, remote: { llm: 'gpt-4o-mini' } })
+  settings.save(u, { configured: true, models: { llm: 'gpt-4o-mini' } })
   await initProvider({}, { load })
   await handleClearEndpoint(fakeReq({}), mockRes().res, { dir: d, load })
-  assert.equal(settings.getRemote().llm, 'gpt-4o-mini')
+  assert.equal(settings.get(u).llm, 'gpt-4o-mini')
 })
 
 test('a malformed endpoint is refused and the working one survives', async () => {
   const d = dir()
   writeCredentials({ baseUrl: A, apiKey: 'good' }, d)
   setAiCredentials(readCredentials(d))
-  await settings.save({ configured: true })
+  settings.save(u, { configured: true })
   await initProvider({}, { load })
 
   const { res, sent } = mockRes()
@@ -129,7 +143,7 @@ test('a provider that needs a key is refused without one, and the working one su
   const d = dir()
   writeCredentials({ baseUrl: A, apiKey: 'good' }, d)
   setAiCredentials(readCredentials(d))
-  await settings.save({ configured: true })
+  settings.save(u, { configured: true })
   await initProvider({}, { load })
 
   const { res, sent } = mockRes()
@@ -148,7 +162,7 @@ test('a provider that needs a key is refused without one, and the working one su
 const connected = async (d: string) => {
   writeCredentials({ baseUrl: A, apiKey: 'shared-key', providerId: 'claude' }, d)
   setAiCredentials(readCredentials(d))
-  await settings.save({ configured: true, remote: { llm: 'claude-haiku-5-5', embed: 'text-embedding-3-small' } })
+  settings.save(u, { configured: true, models: { llm: 'claude-haiku-5-5', embed: 'text-embedding-3-small' } })
   await initProvider({}, { load })
 }
 
@@ -247,9 +261,8 @@ test('GET /api/settings reports each role, and which ones borrow the shared endp
 // keep the old one's vectors while queries used the new one.
 test('moving the embedding role to another endpoint re-embeds the library, even under the same model name', async () => {
   const d = dir()
-  store._reset({ keepDb: true })
   await connected(d)
-  await store.addNote({ title: 'Brown butter pasta', embedding: [1, 0] })
+  await indexed()
 
   await handleSaveEndpoint(
     fakeReq({
@@ -260,7 +273,7 @@ test('moving the embedding role to another endpoint re-embeds the library, even 
     mockRes().res,
     { dir: d, load },
   )
-  await enrich.queueJob(() => {}) // drain
+  await drain()
   assert.equal(calls.remoteEmbeds, 1, 'the note was embedded again at the new endpoint')
 
   // Saving the same endpoint again moves nothing.
@@ -269,7 +282,7 @@ test('moving the embedding role to another endpoint re-embeds the library, even 
     mockRes().res,
     { dir: d, load },
   )
-  await enrich.queueJob(() => {})
+  await drain()
   assert.equal(calls.remoteEmbeds, 1, 'a rotated key is not a new vector space')
 })
 
@@ -286,9 +299,9 @@ const withOwnEmbed = async (d: string) => {
     d,
   )
   setAiCredentials(readCredentials(d))
-  await settings.save({
+  settings.save(u, {
     configured: true,
-    remote: { llm: 'gpt-4o-mini', embed: 'nomic-embed-text', vision: 'gpt-4.1-mini' },
+    models: { llm: 'gpt-4o-mini', embed: 'nomic-embed-text', vision: 'gpt-4.1-mini' },
   })
   await initProvider({}, { load })
 }
@@ -298,9 +311,8 @@ const withOwnEmbed = async (d: string) => {
 // whole-library re-embed was queued against a model that Ollama does not have.
 test('saving the shared endpoint leaves the model of a role with its own endpoint alone', async () => {
   const d = dir()
-  store._reset({ keepDb: true })
   await withOwnEmbed(d)
-  await store.addNote({ title: 'Brown butter pasta', embedding: [1, 0] })
+  await indexed()
   await handleSaveEndpoint(
     fakeReq({
       endpoint: { providerId: 'openrouter', baseUrl: B, apiKey: 'or' },
@@ -309,10 +321,10 @@ test('saving the shared endpoint leaves the model of a role with its own endpoin
     mockRes().res,
     { dir: d, load },
   )
-  await enrich.queueJob(() => {})
-  assert.equal(settings.getRemote().embed, 'nomic-embed-text')
-  assert.equal(settings.getRemote().llm, 'openai/gpt-4o-mini', 'the shared roles still take the new names')
-  assert.equal(settings.getRemote().vision, 'openai/gpt-4.1-mini')
+  await drain()
+  assert.equal(settings.get(u).embed, 'nomic-embed-text')
+  assert.equal(settings.get(u).llm, 'openai/gpt-4o-mini', 'the shared roles still take the new names')
+  assert.equal(settings.get(u).vision, 'openai/gpt-4.1-mini')
   assert.equal(calls.remoteEmbeds, 0, 'embeddings did not move, so nothing is re-embedded')
 })
 
@@ -322,18 +334,17 @@ test('clearing a role override puts that role back on the shared provider’s de
   const d = dir()
   await withOwnEmbed(d)
   await handleClearEndpoint(fakeReq({ role: 'embed' }), mockRes().res, { dir: d, load })
-  assert.equal(settings.getRemote().embed, 'text-embedding-3-small', "OpenAI's default, not Ollama's name")
-  assert.equal(settings.getRemote().llm, 'gpt-4o-mini', 'the other roles are untouched')
+  assert.equal(settings.get(u).embed, 'text-embedding-3-small', "OpenAI's default, not Ollama's name")
+  assert.equal(settings.get(u).llm, 'gpt-4o-mini', 'the other roles are untouched')
 })
 
 test('swapping the shared endpoint re-embeds when embeddings borrow it', async () => {
   const d = dir()
-  store._reset({ keepDb: true })
   writeCredentials({ baseUrl: A, apiKey: 'k', providerId: 'openai' }, d)
   setAiCredentials(readCredentials(d))
-  await settings.save({ configured: true, remote: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' } })
+  settings.save(u, { configured: true, models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' } })
   await initProvider({}, { load })
-  await store.addNote({ title: 'Brown butter pasta', embedding: [1, 0] })
+  await indexed()
   await handleSaveEndpoint(
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: B, apiKey: 'k' },
@@ -342,7 +353,7 @@ test('swapping the shared endpoint re-embeds when embeddings borrow it', async (
     mockRes().res,
     { dir: d, load },
   )
-  await enrich.queueJob(() => {})
+  await drain()
   assert.equal(calls.remoteEmbeds, 1)
 })
 
@@ -351,12 +362,11 @@ test('swapping the shared endpoint re-embeds when embeddings borrow it', async (
 // re-embed was queued that failed on every note. Now the role is off.
 test('switching the shared endpoint to Claude turns embeddings off rather than sending them to Claude', async () => {
   const d = dir()
-  store._reset({ keepDb: true })
   writeCredentials({ baseUrl: A, apiKey: 'k', providerId: 'openai' }, d)
   setAiCredentials(readCredentials(d))
-  await settings.save({ configured: true, remote: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' } })
+  settings.save(u, { configured: true, models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' } })
   await initProvider({}, { load })
-  await store.addNote({ title: 'Brown butter pasta', embedding: [1, 0] })
+  await indexed()
   await handleSaveEndpoint(
     fakeReq({
       endpoint: { providerId: 'claude', baseUrl: B, apiKey: 'ak' },
@@ -365,7 +375,7 @@ test('switching the shared endpoint to Claude turns embeddings off rather than s
     mockRes().res,
     { dir: d, load },
   )
-  await enrich.queueJob(() => {})
+  await drain()
   assert.equal(calls.remoteEmbeds, 0, 'no re-embed against an endpoint with no embeddings')
   assert.equal(getAiConfig().roles.embed.baseUrl, null)
   const { res, sent } = mockRes()

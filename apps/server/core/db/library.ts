@@ -3,7 +3,7 @@
 // the library's, and stay.
 import { countItems, listItems } from './items.ts'
 import { PRIORITY, queue } from './jobs.ts'
-import { db, newLibraryId, transaction } from './open.ts'
+import { db, newLibraryId, nextRev, transaction } from './open.ts'
 
 export function clearLibrary(userId: string): { items: number; spaces: number; chats: number; tags: number } {
   const count = (sql: string) => Number(db().prepare(sql).get(userId)?.n)
@@ -40,3 +40,11 @@ export function queueMissing(userId: string): void {
     queue(userId, item.id, 'index', opts)
   }
 }
+
+// For "label everything again": what was labelled is owed a label once more.
+export const forgetLabels = (userId: string): void =>
+  void db()
+    .prepare(
+      'UPDATE items SET labelled_at = NULL, rev = ? WHERE user_id = ? AND labelled_at IS NOT NULL AND deleted_at IS NULL',
+    )
+    .run(nextRev(), userId)

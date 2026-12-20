@@ -5,11 +5,17 @@
 // the chat id the client needs for follow-up questions.
 import { test, mock, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { createServer } from 'node:http'
 import type { AnswerStreamArgs } from '../../../apps/server/ai/providers/types.ts'
-import { jsonBody, listenOnLoopback, record } from '../../helpers/http.ts'
+import { jsonBody, listenOnLoopback, record, records } from '../../helpers/http.ts'
 
-const SOURCES = [{ id: 'n1', title: 'A note', summary: 'About coffee.' }]
+// An attached picture is written to the uploads folder, fixed when config loads.
+process.env.KOTHAI_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-ask-'))
+mkdirSync(path.join(process.env.KOTHAI_DATA_DIR, 'uploads'))
+
 const ANSWER = 'You saved a note about coffee [1].'
 // The default streaming behaviour's chunks. Hoisted because String.match
 // answers `string[] | null`, and a null degraded into an empty list would turn
@@ -21,8 +27,8 @@ assert.ok(CHUNKS)
 let answerBehaviour: (args: AnswerStreamArgs) => Promise<string>
 // Which roles have an endpoint and a model. Reset to all-on per test.
 let enabled: Record<string, boolean>
-// What hybridSearch was handed as the query embedding on the last call.
-let searchedWith: unknown
+// What the model was given to answer from on the last call.
+let context: AnswerStreamArgs['contextNotes']
 
 mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
@@ -31,28 +37,28 @@ mock.module('../../../apps/server/ai/index.ts', {
       roles: { llm: { state: 'ready' }, embed: { state: 'ready' }, vision: { state: 'ready' } },
     }),
     roleEnabled: (role: string) => enabled[role],
-    embedText: async () => [0.1, 0.2],
+    embedText: async () => assert.fail('a question is not embedded until search uses meaning again'),
     answer: async () => ANSWER,
-    answerStream: (args: AnswerStreamArgs) => answerBehaviour(args),
+    answerStream: (args: AnswerStreamArgs) => {
+      context = args.contextNotes
+      return answerBehaviour(args)
+    },
     describeImage: async () => 'an image',
   },
 })
-mock.module('../../../apps/server/data/notes.ts', {
-  namedExports: {
-    count: () => 3,
-    hybridSearch: (embedding: unknown) => {
-      searchedWith = embedding
-      return SOURCES
-    },
-    textSearch: () => SOURCES,
-  },
-})
-
 // Imported at module scope, not inside before(): the mocks above are already
 // installed by the time this line runs, and a module bound in a hook is
 // `T | undefined` for the rest of the file.
 const { handleAsk } = await import('../../../apps/server/routes/ask.ts')
-const chats = await import('../../../apps/server/data/chats.ts')
+const chats = await import('../../../apps/server/core/db/chats.ts')
+const { replacePassages } = await import('../../../apps/server/core/db/passages.ts')
+const { passagesFor } = await import('../../../apps/server/understand/passages.ts')
+const library = await import('../../helpers/library.ts')
+const put = (item: Parameters<typeof library.save>[0]) => {
+  const saved = library.save(item)
+  replacePassages(library.u, saved.id, passagesFor(saved))
+  return saved
+}
 
 const server = createServer((req, res) => {
   handleAsk(req, res).catch(() => {
@@ -67,14 +73,16 @@ after(async () => {
 })
 
 beforeEach(() => {
-  chats._reset()
+  library.fresh()
+  put({ id: 'n1', title: 'A note', summary: 'About coffee.', url: 'https://x/1' })
   enabled = { llm: true, embed: true, vision: true }
-  searchedWith = undefined
   answerBehaviour = async ({ onToken }) => {
     for (const chunk of CHUNKS) onToken?.(chunk)
     return ANSWER
   }
 })
+
+const ids = (sources: unknown) => records(sources).map(s => s.id)
 
 // Minimal SSE reader: returns the frames in arrival order.
 async function askStream(body: Record<string, unknown>, init: RequestInit = {}) {
@@ -103,7 +111,7 @@ test('streams sources, then deltas, then done', async () => {
   assert.equal(res.headers.get('cache-control'), 'no-cache, no-transform')
 
   assert.equal(frames[0].event, 'sources', 'sources must lead so the cards can render first')
-  assert.deepEqual(frames[0].data.sources, SOURCES)
+  assert.deepEqual(ids(frames[0].data.sources), ['n1'])
   assert.equal(frames[frames.length - 1].event, 'done')
 
   const deltas = frames.filter(f => f.event === 'delta')
@@ -115,8 +123,7 @@ test('with an llm endpoint and no embed model, ask answers from keyword retrieva
   enabled.embed = false
   const { res, frames } = await askStream({ question: 'what about coffee?' })
   assert.equal(res.status, 200)
-  assert.equal(searchedWith, null, 'no embed role means no query embedding, so the fusion is keyword-only')
-  assert.deepEqual(frames[0].data.sources, SOURCES)
+  assert.deepEqual(ids(frames[0].data.sources), ['n1'])
   assert.equal(frames[frames.length - 1].event, 'done')
 })
 
@@ -124,7 +131,7 @@ test('done carries a chat id that the exchange was recorded under', async () => 
   const { frames } = await askStream({ question: 'what about coffee?' })
   const id = frames[frames.length - 1].data.chatId
   assert.ok(typeof id === 'string')
-  const chat = chats.get(id)
+  const chat = chats.get(library.u, id)
   assert.ok(chat)
   assert.equal(chat.messages.length, 2)
   assert.equal(chat.messages[0].text, 'what about coffee?')
@@ -137,7 +144,7 @@ test('a follow-up appends to the same chat rather than starting a new one', asyn
   assert.ok(typeof id === 'string')
   const second = await askStream({ question: 'and tea?', chatId: id })
   assert.equal(second.frames[second.frames.length - 1].data.chatId, id)
-  const chat = chats.get(id)
+  const chat = chats.get(library.u, id)
   assert.ok(chat)
   assert.equal(chat.messages.length, 4)
 })
@@ -225,7 +232,7 @@ test('an aborted request records nothing — a stopped question is not a saved a
   }
   await askStream({ question: 'q' }, { signal: gate.signal }).catch(() => {})
   await new Promise(r => setTimeout(r, 100))
-  assert.equal(chats.list().total, 0, 'no chat should have been written')
+  assert.equal(chats.list(library.u).total, 0, 'no chat should have been written')
 })
 
 test('without the event-stream Accept header the response is still plain JSON', async () => {
@@ -239,6 +246,51 @@ test('without the event-stream Accept header the response is still plain JSON', 
   assert.match(contentType, /application\/json/)
   const d = await jsonBody(r)
   assert.equal(d.answer, ANSWER)
-  assert.deepEqual(d.sources, SOURCES)
+  assert.deepEqual(ids(d.sources), ['n1'])
   assert.ok(d.chatId)
+})
+
+test('the end of a long article, a person’s own note and the picture’s text are all found, and shown to the model', async () => {
+  put({
+    id: 'article',
+    title: 'Long read',
+    url: 'https://x/2',
+    content: `${'Filler words here. '.repeat(400)}It ends in Ouagadougou.`,
+  })
+  put({ id: 'noted', title: 'A lamp', url: 'https://x/3', note: 'birthday present for mum' })
+  put({ id: 'seen', title: 'A reel', url: 'https://x/4', imageText: 'a lighthouse at dusk' })
+  for (const [question, id] of [
+    ['where does it end, Ouagadougou?', 'article'],
+    ['birthday ideas', 'noted'],
+    ['that lighthouse', 'seen'],
+  ]) {
+    const { frames } = await askStream({ question })
+    assert.deepEqual(ids(frames[0].data.sources), [id], question)
+  }
+  assert.equal(context[0].thumbDescription, 'a lighthouse at dusk')
+  await askStream({ question: 'birthday ideas' })
+  assert.equal(context[0].mindNote, 'birthday present for mum')
+})
+
+test('a question about nothing that is saved reaches the model with no sources', async () => {
+  const { frames } = await askStream({ question: 'what is the capital of Mongolia' })
+  assert.deepEqual(frames[0].data.sources, [])
+  assert.deepEqual(context, [])
+})
+
+test('an empty library answers without asking the model', async () => {
+  library.fresh()
+  answerBehaviour = async () => assert.fail('nothing to answer from')
+  const r = await fetch(base, { method: 'POST', body: JSON.stringify({ question: 'anything?' }) })
+  assert.match(String((await jsonBody(r)).answer), /haven't saved anything yet/)
+})
+
+test('a question about an attached picture keeps the picture in the chat', async () => {
+  const image = `data:image/png;base64,${Buffer.from('not really a picture').toString('base64')}`
+  const r = await fetch(base, { method: 'POST', body: JSON.stringify({ question: 'what is this?', image }) })
+  const { chatId } = await jsonBody(r)
+  const { toChat } = await import('../../../apps/server/note-shape.ts')
+  const chat = chats.get(library.u, String(chatId))
+  assert.ok(chat)
+  assert.match(String(record(toChat(chat).messages[0]).image), /^\/uploads\/[\w-]+\.png$/)
 })

@@ -19,6 +19,7 @@ interface ContextNote {
   siteDesc?: string | null
   article?: string | null
   thumbDescription?: string | null
+  mindNote?: string
   tags?: string[]
 }
 
@@ -266,6 +267,8 @@ export function noteContextBody(note: ContextNote): string {
   add('Caption', note.siteDesc)
   add('Article', clip(note.article, ARTICLE_CHARS))
   add('Thumbnail', note.thumbDescription)
+  // Search looks at it, so the model has to see why this item was found.
+  add('My own note', note.mindNote)
   // `content` IS the url for a saved link — adding it would just print the
   // URL twice, once unlabelled.
   if (note.content !== note.url) add('', note.content)

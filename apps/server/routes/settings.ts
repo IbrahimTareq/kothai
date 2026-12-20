@@ -1,12 +1,9 @@
 import * as ai from '../ai/index.ts'
-import * as store from '../data/notes.ts'
-import * as settings from '../data/settings.ts'
-import * as tagvocab from '../data/tagvocab.ts'
-import * as enrich from '../ai/enrich.ts'
-import * as reembed from '../ai/reembed.ts'
+import { ownerId } from '../core/db/open.ts'
+import * as settings from '../core/db/settings.ts'
+import { indexIfNeeded } from '../understand/requests.ts'
 import { ROLES } from '../ai/roles.ts'
 import { json, readBody } from '../lib/http.ts'
-import { firstRunComplete } from './status.ts'
 import { _validateModels } from './model-selection.ts'
 import { getAiConfig, setAiCredentials, SETUP_PROVIDER } from '../config.ts'
 import { writeCredentials, writeRoleCredentials, clearCredentials } from '../data/credentials.ts'
@@ -54,22 +51,6 @@ function endpointInfo(role: Role = 'llm') {
   }
 }
 
-// What the library's vectors were made with: the embedding model (env wins, as
-// in the provider) at its endpoint. Compared, never logged: the URL is secret.
-function embedSource(): string | null {
-  const { roles, envModels } = getAiConfig()
-  const model = envModels.embed || settings.getRemote().embed
-  return model && roles.embed.baseUrl ? `${model} ${roles.embed.baseUrl}` : null
-}
-
-// Re-embed when the embedding role now answers from another model or endpoint
-// than `before`. Comparing the stored setting re-embedded for a Settings edit
-// KOTHAI_AI_EMBED_MODEL overrode, and missed a move under the same model name.
-function reembedIfMoved(before: string | null, reason: string): void {
-  const after = embedSource()
-  if (after && after !== before) enrich.queueJob(() => reembed.reembedAll(reason))
-}
-
 // 'embed' or 'vision'; anything else, absent included, is the shared endpoint.
 const endpointRole = (v: unknown): 'embed' | 'vision' | null => (v === 'embed' || v === 'vision' ? v : null)
 
@@ -79,7 +60,7 @@ const ENV_MANAGED = { error: 'The endpoint is set by environment variables on th
 export async function handleGetSettings(res: ServerResponse): Promise<void> {
   const endpoints = { llm: endpointInfo('llm'), embed: endpointInfo('embed'), vision: endpointInfo('vision') }
   json(res, 200, {
-    remote: settings.getRemote(),
+    remote: settings.get(ownerId()),
     presets: await ai.listModels(),
     endpoint: endpoints.llm,
     endpoints,
@@ -142,10 +123,10 @@ async function applyEndpointFromSetup(
       const id = typeof raw === 'string' ? raw.trim() : ''
       if (id) patch[r] = id
     }
-    if (Object.keys(patch).length) await settings.save({ remote: patch })
+    if (Object.keys(patch).length) settings.save(ownerId(), { models: patch })
   }
 
-  await ai.reconfigure(settings.getRemote(), { load: opts.load })
+  await ai.reconfigure(settings.get(ownerId()), { load: opts.load })
   return {}
 }
 
@@ -166,7 +147,7 @@ export async function handleSetupEndpoint(
   res: ServerResponse,
   opts: RouteOptions = {},
 ): Promise<void> {
-  if (firstRunComplete(settings.isConfigured(), settings.isPreGate())) {
+  if (settings.isConfigured(ownerId())) {
     return json(res, 409, { error: 'already configured' })
   }
   // With only KOTHAI_AI_EMBED_BASE_URL set, the wizard wrote a file env mode ignores and got a 200.
@@ -184,10 +165,7 @@ export async function handleSetupEndpoint(
 // cleared, so no role runs even if an endpoint is connected. Otherwise:
 // persist the model names and seed the tag registry.
 export async function handleSetup(req: IncomingMessage, res: ServerResponse, opts: RouteOptions = {}): Promise<void> {
-  // The same predicate that decides whether the client shows the screen, so
-  // the gate and the endpoint behind it can never disagree about whether
-  // first-run is still open.
-  if (firstRunComplete(settings.isConfigured(), settings.isPreGate())) {
+  if (settings.isConfigured(ownerId())) {
     return json(res, 409, { error: 'already configured' })
   }
   const body = await readBody(req)
@@ -195,7 +173,7 @@ export async function handleSetup(req: IncomingMessage, res: ServerResponse, opt
 
   if (fields.skip) {
     const none = { llm: '', embed: '', vision: '' }
-    await settings.save({ configured: true, remote: none })
+    settings.save(ownerId(), { configured: true, models: none })
     await ai.applySettings(none)
     return json(res, 200, { ok: true })
   }
@@ -212,19 +190,15 @@ export async function handleSetup(req: IncomingMessage, res: ServerResponse, opt
   if (error) return json(res, 400, { error })
 
   if (Object.keys(remote).length) {
-    await settings.save({ remote })
+    settings.save(ownerId(), { models: remote })
     // The validated patch, not the whole remote store: a role this request
     // did not name keeps the model it already had.
     await ai.applySettings(remote)
   }
 
-  await settings.save({ configured: true })
-  // Marks an empty library as the endpoint's, or sweeps one that predates
-  // first run. Unmarked, Ask stayed keyword-only until the next boot, which
-  // then re-embedded every note to set the markers it could have set here.
-  reembed.queueOwedReembed()
-  // Through the job queue so it can't race in-flight enrichment.
-  if (ai.roleEnabled('embed')) enrich.queueJob(() => tagvocab.rebuildFromNotes(store.allNotes()))
+  settings.save(ownerId(), { configured: true })
+  // Anything saved before there was a model to index it with.
+  indexIfNeeded(ownerId())
   json(res, 200, { ok: true })
 }
 
@@ -243,10 +217,11 @@ export async function handleSaveEndpoint(
   const body = await readBody(req)
   const fields = isRecord(body) ? body : {}
   if (!fields.endpoint) return json(res, 400, { error: 'an endpoint is required' })
-  const before = embedSource()
   const { error } = await applyEndpointFromSetup(fields.endpoint, opts, fields.models, endpointRole(fields.role))
   if (error) return json(res, 400, { error })
-  reembedIfMoved(before, 'embedding endpoint changed')
+  // Vectors are named after the model and address that made them, so a move is
+  // noticed here whichever of the two changed.
+  indexIfNeeded(ownerId())
   json(res, 200, { ok: true, endpoint: endpointInfo() })
 }
 
@@ -265,19 +240,18 @@ export async function handleClearEndpoint(
   if (getAiConfig().source === 'env') return json(res, 409, ENV_MANAGED)
   const body: unknown = await readBody(req).catch(() => ({}))
   const role = endpointRole(isRecord(body) && body.role)
-  const before = embedSource()
   if (role) {
     setAiCredentials(writeRoleCredentials(role, null, opts.dir))
     // Back on the shared provider's model: the override's stayed stored and was
     // sent where it was unknown. A URL outside the catalogue has no default.
     const fallback = findEndpoint(getAiConfig().roles.llm.providerId)?.defaults[role]
-    if (fallback) await settings.save({ remote: { [role]: fallback } })
+    if (fallback) settings.save(ownerId(), { models: { [role]: fallback } })
   } else {
     clearCredentials(opts.dir)
     setAiCredentials(null)
   }
-  await ai.reconfigure(settings.getRemote(), { load: opts.load })
-  reembedIfMoved(before, 'embedding endpoint changed')
+  await ai.reconfigure(settings.get(ownerId()), { load: opts.load })
+  indexIfNeeded(ownerId())
   json(res, 200, { ok: true, endpoint: endpointInfo() })
 }
 
@@ -287,16 +261,11 @@ export async function handleSaveSettings(req: IncomingMessage, res: ServerRespon
   if (models.error) return json(res, 400, { error: models.error })
   if (!Object.keys(models.remote).length) return json(res, 400, { error: 'nothing to change' })
 
-  // A plain store-and-apply: the endpoint's own catalogue is the only thing
-  // that changed. The one exception is a new embedding model, which needs a
-  // re-embed: treated like llm and vision, it left the library on the old
-  // model's vectors while queries used the new one, and search degraded
-  // silently. A blank id is the role switched off, with nothing to embed with.
-  const embedBefore = embedSource()
-  await settings.save({ remote: models.remote })
+  settings.save(ownerId(), { models: models.remote })
   // Role-keyed { llm, embed, vision }, the shape the provider takes.
-  await ai.applySettings(settings.getRemote())
-  if (models.remote.embed) reembedIfMoved(embedBefore, `endpoint model → ${models.remote.embed}`)
-
-  json(res, 200, { ok: true, remote: settings.getRemote(), warnings: models.warnings })
+  await ai.applySettings(settings.get(ownerId()))
+  // A new embedding model needs the library indexed with it: left on the old
+  // model's vectors, search would compare two that have nothing in common.
+  indexIfNeeded(ownerId())
+  json(res, 200, { ok: true, remote: settings.get(ownerId()), warnings: models.warnings })
 }

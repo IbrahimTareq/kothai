@@ -32,6 +32,18 @@ export const web = {
 }
 const quiet = { ...web }
 
+// Anything that slips past the stand-ins below fails here, instead of quietly
+// asking a real site.
+const ssrf = await import('../../apps/server/lib/ssrf.ts')
+mock.module('../../apps/server/lib/ssrf.ts', {
+  namedExports: {
+    ...ssrf,
+    safeFetch: async (url: string) => {
+      throw new Error(`a test reached for the network: ${url}`)
+    },
+  },
+})
+
 const meta = await import('../../apps/server/links/meta.ts')
 const instagram = await import('../../apps/server/links/instagram.ts')
 const links = await import('../../apps/server/links/fetch.ts')

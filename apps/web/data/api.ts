@@ -15,6 +15,7 @@ import type {
   TelegramState,
   UIItem,
   BackupsResponse,
+  WorkProgress,
 } from '../types'
 
 function hostOf(url: string): string {
@@ -150,7 +151,7 @@ export const API = {
     facets: { types: Record<string, number>; sources: Record<string, number> }
     pendingTotal: number
     rev: number
-    bootId: string
+    libraryId: string
   }> {
     const qs = new URLSearchParams()
     qs.set('offset', String(params.offset))
@@ -168,7 +169,7 @@ export const API = {
       facets: { types: Record<string, number>; sources: Record<string, number> }
       pendingTotal: number
       rev: number
-      bootId: string
+      libraryId: string
     }>(`/api/notes?${qs}`)
     return { ...d, notes: (d.notes || []).map(mapNote) }
   },
@@ -177,16 +178,16 @@ export const API = {
   // tombstone window comes back as { resync: true } instead of a delta.
   async delta(
     since: number,
-    boot: string,
+    library: string,
   ): Promise<{
     resync?: boolean
     rev: number
-    bootId: string
+    libraryId: string
     pendingTotal: number
     notes?: ServerNote[]
     deleted?: string[]
   }> {
-    return apiGet(`/api/notes/delta?since=${since}&boot=${encodeURIComponent(boot)}`)
+    return apiGet(`/api/notes/delta?since=${since}&library=${encodeURIComponent(library)}`)
   },
   async save(payload: SavePayload): Promise<{ note: UIItem; aiClassified: boolean }> {
     const d = await apiPost<{ note: ServerNote; aiClassified: boolean }>('/api/save', payload)
@@ -363,11 +364,9 @@ export const API = {
   async status(): Promise<ModelStatus> {
     return apiGet<ModelStatus>('/api/status')
   },
-  // enrichment backlog: how many notes the enabled roles could enrich,
-  // and how far the queue is through its current run (total 0 = idle)
-  async backlog(): Promise<{ count: number; done: number; total: number }> {
-    return apiGet('/api/enrich/backlog')
-  },
+  // Background work: what is left, what failed, what was never read.
+  backlog: (): Promise<WorkProgress> => apiGet('/api/enrich/backlog'),
+  retryFailed: (): Promise<{ ok: boolean; retried: number }> => apiPost('/api/enrich/retry'),
   async enrichBacklog(): Promise<{ ok: boolean; queued: number }> {
     return apiPost('/api/enrich/backlog')
   },
@@ -377,7 +376,7 @@ export const API = {
     return apiPost('/api/enrich/retag-all')
   },
   // Viewport-priority hint: bump these (visible, thumbless) note ids to the
-  // front of the server's Instagram meta queue. Fire-and-forget — a dropped
+  // front of the server's fetch queue. Fire-and-forget — a dropped
   // ping just means those notes stay wherever they already were in queue.
   async prioritize(ids: string[]): Promise<void> {
     await apiPost('/api/enrich/prioritize', { ids }).catch(() => {})

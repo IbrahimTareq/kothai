@@ -1,5 +1,5 @@
 // Files in data/uploads that nothing refers to any more.
-import { unlink } from 'node:fs/promises'
+import { readdir, rm, unlink } from 'node:fs/promises'
 import path from 'node:path'
 import { UPLOAD_DIR } from '../config.ts'
 import { isFileUsed } from './db/files.ts'
@@ -10,4 +10,11 @@ import { isFileUsed } from './db/files.ts'
 // A file that is already gone is not a failure.
 export async function removeUnused(names: string[]): Promise<void> {
   await Promise.all(names.filter(n => !isFileUsed(n)).map(n => unlink(path.join(UPLOAD_DIR, n)).catch(() => {})))
+}
+
+// Every uploaded file, after a wipe. Failures are swallowed: a leftover file is
+// cosmetic, and must not fail a wipe whose database half already succeeded.
+export async function clearUploads(): Promise<void> {
+  const names = await readdir(UPLOAD_DIR).catch(() => [])
+  await Promise.all(names.map(n => rm(path.join(UPLOAD_DIR, n), { force: true, recursive: true }).catch(() => {})))
 }

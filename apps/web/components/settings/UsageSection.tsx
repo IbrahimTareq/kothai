@@ -25,7 +25,7 @@ const TRIGGERS: Record<string, string> = {
   import: 'Imports',
   retag: 'Re-tag one note',
   'retag-all': 'Re-tag everything',
-  backlog: 'Enrichment backlog',
+  backlog: 'Reading saved items',
   recovery: 'Outage recovery',
   boot: 'Startup',
   reembed: 'Re-embedding',

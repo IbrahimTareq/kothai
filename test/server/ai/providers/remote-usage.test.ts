@@ -8,7 +8,7 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { ServerResponse } from 'node:http'
 import { listenOnLoopback } from '../../../helpers/http.ts'
-import { _resetDb, getDb } from '../../../../apps/server/data/db.ts'
+import { _useMemoryDb, db } from '../../../../apps/server/core/db/open.ts'
 import { startUsageLog, withStep } from '../../../../apps/server/ai/usage.ts'
 import { postJson, getJson } from '../../../../apps/server/ai/providers/remote-http.ts'
 
@@ -36,10 +36,9 @@ const send = (res: ServerResponse, status: number, body: unknown) => {
 const noSleep = async () => {}
 
 async function rows() {
-  const db = await getDb()
   // recordUsage is not awaited by the wire code; let its insert land.
   await new Promise(r => setImmediate(r))
-  return db
+  return db()
     .prepare(
       'SELECT step, model, ok, status, input_tokens, output_tokens, cached_tokens, reasoning_tokens, cost_usd FROM ai_usage ORDER BY id',
     )
@@ -48,8 +47,8 @@ async function rows() {
 }
 
 beforeEach(async () => {
-  _resetDb()
-  await startUsageLog()
+  _useMemoryDb()
+  startUsageLog()
   routes = {}
 })
 

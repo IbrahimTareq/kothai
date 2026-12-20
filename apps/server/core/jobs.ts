@@ -29,7 +29,7 @@ const PROVIDER_DOWN_MS = 60_000
 // A local Ollama runs one request at a time: sent four, three wait inside it
 // until they time out. Set by address, an environment variable names no
 // provider, so its usual port counts too.
-function aiLimit(): number {
+export function aiLimit(): number {
   const { providerId, baseUrl } = getAiConfig().roles.llm
   const local = providerId === 'ollama-local' || (baseUrl && URL.canParse(baseUrl) && new URL(baseUrl).port === '11434')
   return local ? 1 : 4
@@ -64,43 +64,67 @@ export function startJobs(
   }
   onQueued(() => ring())
 
+  // Nothing in here may throw: with nobody to catch it, it would end the whole
+  // server. On a full disk that was a restart loop, and a person who could not
+  // open Kothai to see why.
   async function run(job: Job) {
     try {
       await withTrigger(job.reason, () => handlers[job.kind](job))
     } catch (e) {
       console.error(`[jobs] ${job.kind} failed for ${job.itemId}:`, e instanceof Error ? e.message : e)
-      transaction(() => {
-        const verdict = judge(e)
-        if (verdict === 'provider down') postpone(job, now() + PROVIDER_DOWN_MS)
-        else fail(job, e, { transient: verdict === 'may pass' }, now())
-        onFail(job)
-      })
+      try {
+        transaction(() => {
+          const verdict = judge(e)
+          if (verdict === 'provider down') postpone(job, now() + PROVIDER_DOWN_MS)
+          else fail(job, e, { transient: verdict === 'may pass' }, now())
+          onFail(job)
+        })
+      } catch (why) {
+        // Still marked as running, so its lease brings it back.
+        console.error('[jobs] could not record that:', why instanceof Error ? why.message : why)
+      }
     }
   }
 
+  // Every lane's running jobs, renewed together before any lane takes back an
+  // expired one. Each lane minding only its own, a computer waking from sleep
+  // had one lane hand out again what another was still working on.
+  const held = new Set<Job>()
+  function next(lane: Lane): Job | null {
+    for (const job of held) if (job.leaseUntil - now() < RENEW_WITHIN_MS) renew(job, now())
+    reclaimExpired(now())
+    return claim(lane, now())
+  }
+
   async function lane(name: Lane) {
-    const running = new Map<Job, Promise<void>>()
+    const running = new Set<Promise<void>>()
     while (!stopping) {
       // Taken before looking: a job queued between the look and the wait would
       // otherwise ring a bell nobody is listening to yet.
       const rung = bell
-      for (const job of running.keys()) if (job.leaseUntil - now() < RENEW_WITHIN_MS) renew(job, now())
-      reclaimExpired(now())
-      const job = running.size < LIMIT[name]() ? claim(name, now()) : null
+      let job: Job | null = null
+      try {
+        if (running.size < LIMIT[name]()) job = next(name)
+      } catch (e) {
+        console.error('[jobs] could not read the job list:', e instanceof Error ? e.message : e)
+      }
       if (!job) {
         await Promise.race([rung, sleep(LOOK_MS)])
         continue
       }
-      const work = run(job).finally(() => {
-        running.delete(job)
-        const key = `${job.itemId} ${job.kind}`
+      const mine = job
+      held.add(mine)
+      const work = run(mine).finally(() => {
+        running.delete(work)
+        held.delete(mine)
+        const key = `${mine.itemId} ${mine.kind}`
         for (const tell of waiters.get(key) ?? []) tell()
         waiters.delete(key)
         ring()
       })
-      running.set(job, work)
+      running.add(work)
     }
-    await Promise.all(running.values())
+    await Promise.all(running)
   }
   lanes = (['web', 'instagram', 'ai'] as const).map(lane)
 }
@@ -121,11 +145,16 @@ export const settled = (itemId: string, kind: Kind): Promise<void> =>
     waiters.set(key, [...(waiters.get(key) ?? []), resolve])
   })
 
-// What a failure means for the job. The AI provider marks its own errors
-// (ai/providers/remote-http.ts); a web request carries its status.
+// Answers that are about the provider, its key or the account, and say nothing
+// about the item (ai/providers/remote-http.ts). An outage over a weekend, or a
+// key that was refused, once used up every waiting item's tries one by one.
+const PROVIDER = ['circuit_open', 'endpoint_unreachable', 'auth_failed', 'rate_limited', 'model_not_found']
+
+// What a failure means for the job. The AI provider marks its own errors; a web
+// request carries its status.
 function judge(e: unknown): 'provider down' | 'may pass' | 'final' {
   const { code, transient } = (typeof e === 'object' && e !== null ? e : {}) as { code?: unknown; transient?: unknown }
-  if (code === 'circuit_open') return 'provider down'
+  if (typeof code === 'string' && PROVIDER.includes(code)) return 'provider down'
   const passes = typeof transient === 'boolean' ? transient : isTransient(e)
   return passes ? 'may pass' : 'final'
 }

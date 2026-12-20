@@ -13,8 +13,9 @@ import type { Trigger } from '../../ai/usage.ts'
 export type Kind = 'fetch' | 'image' | 'slides' | 'describe' | 'label' | 'index'
 export type Lane = 'web' | 'instagram' | 'ai'
 
-// Something a person just did, then edits, then imports and bulk work.
-export const PRIORITY = { now: 30, edit: 20, bulk: 10 }
+// What a person is looking at and waiting for, then what they just did, then
+// edits, then imports and bulk work.
+export const PRIORITY = { waitedFor: 40, now: 30, edit: 20, bulk: 10 }
 
 export interface Job {
   id: number
@@ -123,12 +124,24 @@ const overtaken = (job: { itemId: string; kind: string }): boolean =>
   db().prepare("SELECT 1 FROM jobs WHERE item_id = ? AND kind = ? AND state = 'waiting'").get(job.itemId, job.kind) !==
   undefined
 
-function putBack(job: { id: number; itemId: string; kind: string }, attempts: number, runAfter: number): void {
+type Row = { id: number; itemId: string; kind: string }
+
+function putBack(job: Row, attempts: number, runAfter: number, error: string | null = null): void {
   if (overtaken(job)) drop(job.id)
   else
     db()
-      .prepare("UPDATE jobs SET state = 'waiting', lease_until = NULL, attempts = ?, run_after = ? WHERE id = ?")
-      .run(attempts, runAfter, job.id)
+      .prepare(
+        "UPDATE jobs SET state = 'waiting', lease_until = NULL, attempts = ?, run_after = ?, error = ? WHERE id = ?",
+      )
+      .run(attempts, runAfter, error, job.id)
+}
+
+function giveUp(job: Row, error: string): void {
+  if (overtaken(job)) drop(job.id)
+  else
+    db()
+      .prepare("UPDATE jobs SET state = 'failed', lease_until = NULL, attempts = attempts + 1, error = ? WHERE id = ?")
+      .run(error, job.id)
 }
 
 // A failure that may pass is tried again, each time later. One that will not,
@@ -137,13 +150,9 @@ export function fail(job: Job, error: unknown, { transient }: { transient: boole
   transaction(() => {
     if (!holds(job)) return
     const message = error instanceof Error ? error.message : String(error)
-    db().prepare('UPDATE jobs SET error = ? WHERE id = ?').run(message, job.id)
-    if (transient && job.attempts < BACKOFF_MS.length) putBack(job, job.attempts + 1, now + BACKOFF_MS[job.attempts])
-    else if (overtaken(job)) drop(job.id)
-    else
-      db()
-        .prepare("UPDATE jobs SET state = 'failed', lease_until = NULL, attempts = attempts + 1 WHERE id = ?")
-        .run(job.id)
+    if (transient && job.attempts < BACKOFF_MS.length)
+      putBack(job, job.attempts + 1, now + BACKOFF_MS[job.attempts], message)
+    else giveUp(job, message)
     if (job.kind === 'fetch')
       db().prepare('UPDATE items SET fetch_tries = fetch_tries + 1 WHERE id = ?').run(job.itemId)
     // The item has stopped being pending, and only a new rev tells a client.
@@ -170,12 +179,17 @@ export function postpone(job: Job, until: number): void {
   })
 }
 
-// Jobs whose holder has stopped answering go back in line.
+// Jobs whose holder has stopped answering go back in line. That counts as a
+// try: a picture that crashes the process would otherwise crash it again at
+// every start, for good.
 export function reclaimExpired(now: number): void {
   transaction(() => {
-    const lost = db().prepare("SELECT * FROM jobs WHERE state = 'running' AND lease_until < ?").all(now)
-    for (const r of lost)
-      putBack({ id: Number(r.id), itemId: String(r.item_id), kind: String(r.kind) }, Number(r.attempts), 0)
+    for (const r of db().prepare("SELECT * FROM jobs WHERE state = 'running' AND lease_until < ?").all(now)) {
+      const job = { id: Number(r.id), itemId: String(r.item_id), kind: String(r.kind) }
+      const attempts = Number(r.attempts)
+      if (attempts < BACKOFF_MS.length) putBack(job, attempts + 1, 0)
+      else giveUp(job, 'Kothai stopped each time it worked on this')
+    }
   })
 }
 

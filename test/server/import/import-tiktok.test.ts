@@ -188,7 +188,6 @@ test('deriveNote: a favourite becomes a video note keeping its saved-on date', (
   assert.equal(note.account, null, 'the export carries no handle — enrichment fills it in from oEmbed')
   assert.equal(note.title, 'TikTok video')
   assert.equal(note.createdAt, '2025-08-09T10:20:53.000Z')
-  assert.equal(note.pending, true)
 })
 
 test('deriveNote: an absent or absurd timestamp falls back to now rather than throwing', () => {

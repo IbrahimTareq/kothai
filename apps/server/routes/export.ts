@@ -3,25 +3,26 @@
 // minus the format-detection/ZIP-reading machinery (there's only one shape
 // to write here: our own).
 //
-// Note embeddings and the tag-vocab registry are both derived/regenerable
-// (from content and from tags, respectively — see tagvocab.ts), so they're
-// left out to keep the file small and human-readable; a restore just re-runs
-// enrichment.
-import * as store from '../data/notes.ts'
-import * as collections from '../data/collections.ts'
-import * as chats from '../data/chats.ts'
-import * as settings from '../data/settings.ts'
+// Search vectors are made from the rest, so they're left out to keep the file
+// small and human-readable.
+import * as chats from '../core/db/chats.ts'
+import { selectItems } from '../core/db/items.ts'
+import { ownerId } from '../core/db/open.ts'
+import * as settings from '../core/db/settings.ts'
+import * as spaces from '../core/db/spaces.ts'
+import { toChat, toCollection, toNote } from '../note-shape.ts'
 import { downloadJson } from '../lib/http.ts'
 import type { ServerResponse } from 'node:http'
 
 export function handleExport(res: ServerResponse) {
+  const u = ownerId()
   const bundle = {
     version: 1,
     exportedAt: new Date().toISOString(),
-    notes: store.allNotes(),
-    collections: collections.all(),
-    chats: chats.all(),
-    settings: { current: settings.get() },
+    notes: selectItems(u, 'ORDER BY i.seq DESC').map(toNote),
+    collections: spaces.all(u).map(toCollection),
+    chats: chats.all(u).map(toChat),
+    settings: { current: settings.get(u) },
   }
   const stamp = bundle.exportedAt.slice(0, 10)
   downloadJson(res, `kothai-export-${stamp}.json`, bundle)

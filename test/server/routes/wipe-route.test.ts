@@ -1,72 +1,35 @@
-// Tests for apps/server/routes/wipe.ts — POST /api/wipe erases the user's CONTENT
-// (notes, spaces, chats, tag vocab, uploaded images) while deliberately
-// leaving model settings alone, so the app stays configured. This is the one irreversible
-// destructive route in the app, so the confirmation token is enforced
-// server-side too — a stray fetch() must not be able to wipe anything.
-import { test, mock } from 'node:test'
+// POST /api/wipe — the only irreversible route in the app, so what matters is
+// that nothing but the exact confirmation starts it, and that it leaves the
+// install's settings alone.
+import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
 import { mockReq, mockRes } from '../../helpers/http.ts'
 
-const calls: string[] = []
-
-const realStore = await import('../../../apps/server/data/notes.ts')
-const realCollections = await import('../../../apps/server/data/collections.ts')
-const realChats = await import('../../../apps/server/data/chats.ts')
-const realTagVocab = await import('../../../apps/server/data/tagvocab.ts')
-const realSettings = await import('../../../apps/server/data/settings.ts')
-
-mock.module('../../../apps/server/data/notes.ts', {
-  namedExports: {
-    ...realStore,
-    clearAll: async () => {
-      calls.push('notes')
-      return 12
-    },
-    // Mocked so the test never deletes anything in the real data/uploads dir.
-    clearUploads: async () => {
-      calls.push('uploads')
-      return 5
-    },
-  },
-})
-mock.module('../../../apps/server/data/collections.ts', {
-  namedExports: {
-    ...realCollections,
-    clearAll: async () => {
-      calls.push('collections')
-      return 3
-    },
-  },
-})
-mock.module('../../../apps/server/data/chats.ts', {
-  namedExports: {
-    ...realChats,
-    clearAll: async () => {
-      calls.push('chats')
-      return 2
-    },
-  },
-})
-mock.module('../../../apps/server/data/tagvocab.ts', {
-  namedExports: {
-    ...realTagVocab,
-    clearAll: async () => {
-      calls.push('tagvocab')
-      return 40
-    },
-  },
-})
-mock.module('../../../apps/server/data/settings.ts', {
-  namedExports: {
-    ...realSettings,
-    clearAll: async () => {
-      calls.push('settings')
-      return 1
-    },
-  },
-})
-
+const DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-wipe-'))
+process.env.KOTHAI_DATA_DIR = DIR
+mkdirSync(path.join(DIR, 'uploads'))
 const { handleWipe, CONFIRM_TOKEN } = await import('../../../apps/server/routes/wipe.ts')
+const { fresh, save } = await import('../../helpers/library.ts')
+const lib = await import('../../helpers/library.ts')
+const { countItems } = await import('../../../apps/server/core/db/items.ts')
+const { libraryId } = await import('../../../apps/server/core/db/open.ts')
+const chats = await import('../../../apps/server/core/db/chats.ts')
+const settings = await import('../../../apps/server/core/db/settings.ts')
+const spaces = await import('../../../apps/server/core/db/spaces.ts')
+
+const picture = path.join(DIR, 'uploads', 'a.jpg')
+beforeEach(() => {
+  fresh()
+  save({ tags: ['one', 'two'], thumb: 'a.jpg' })
+  save({ tags: ['one'], pending: true })
+  spaces.create(lib.u, { name: 'S' })
+  chats.appendExchange(lib.u, null, { text: 'q' }, { text: 'a' })
+  settings.save(lib.u, { configured: true, models: { llm: 'm' } })
+  writeFileSync(picture, 'a')
+})
 
 // `body` is unknown rather than a shape: the refusal test deliberately posts
 // null and a non-JSON string, which is half of what it is checking.
@@ -77,32 +40,28 @@ async function wipe(body: unknown) {
   return sent
 }
 
-test('handleWipe clears notes, spaces, chats, and tag vocab, and reports the counts', async () => {
-  calls.length = 0
+test('a wipe takes items, spaces, chats and pictures, and says how many', async () => {
+  const before = libraryId()
   const sent = await wipe({ confirm: CONFIRM_TOKEN })
   assert.equal(sent.code, 200)
-  assert.deepEqual(sent.json().cleared, { notes: 12, collections: 3, chats: 2, tags: 40 })
-  assert.ok(
-    calls.includes('notes') && calls.includes('collections') && calls.includes('chats') && calls.includes('tagvocab'),
-  )
-  assert.ok(
-    calls.includes('uploads'),
-    'uploaded images must go too — they are only reachable from the notes just deleted',
-  )
+  assert.deepEqual(sent.json().cleared, { notes: 2, collections: 1, chats: 1, tags: 2 })
+  assert.equal(countItems(lib.u), 0)
+  assert.ok(!existsSync(picture), 'pictures are only reachable from the items just deleted')
+  assert.notEqual(libraryId(), before, 'so every other device starts afresh')
 })
 
-test('handleWipe never touches model settings — the app stays configured after a wipe', async () => {
-  calls.length = 0
+test('a wipe never touches model settings: the app stays configured', async () => {
   await wipe({ confirm: CONFIRM_TOKEN })
-  assert.ok(!calls.includes('settings'), 'settings must survive a content wipe')
+  assert.equal(settings.isConfigured(lib.u), true)
+  assert.equal(settings.get(lib.u).llm, 'm')
 })
 
-test('handleWipe refuses without the exact confirmation token, and clears nothing', async () => {
+test('anything but the exact confirmation is refused, and clears nothing', async () => {
   for (const body of [{}, { confirm: '' }, { confirm: 'delete' }, { confirm: ' DELETE ' }, null, 'not json at all']) {
-    calls.length = 0
     const sent = await wipe(body)
-    assert.ok(sent.code === 400, `expected 400 for ${JSON.stringify(body)}, got ${sent.code}`)
-    assert.deepEqual(calls, [], `nothing may be cleared for ${JSON.stringify(body)}`)
+    assert.equal(sent.code, 400, JSON.stringify(body))
     assert.ok(sent.json().error)
+    assert.equal(countItems(lib.u), 2)
+    assert.ok(existsSync(picture))
   }
 })

@@ -1,66 +1,62 @@
-// Kothai backend entry — boots the inference provider and HTTP server.
+// Kothai backend entry — opens the library, then starts the AI provider, the
+// background work and the HTTP server.
 import { PORT, PASSWORD, setAiCredentials } from './config.ts'
 import { readCredentials } from './data/credentials.ts'
+import { MoveError } from './core/db/move.ts'
+import { openOrMoveLibrary } from './core/open-library.ts'
+
+// Before anything else: every module below reads the library. A library that
+// cannot be moved stops the start with the reason and nothing else, not a stack
+// trace that buries it.
+try {
+  openOrMoveLibrary()
+} catch (e) {
+  if (!(e instanceof MoveError)) throw e
+  console.error(`\n  ${e.message}\n`)
+  process.exit(1)
+}
 
 const { createServer } = await import('./router.ts')
 const ai = await import('./ai/index.ts')
-const store = await import('./data/notes.ts')
-const chats = await import('./data/chats.ts')
-const settings = await import('./data/settings.ts')
-const enrich = await import('./ai/enrich.ts')
-const reembed = await import('./ai/reembed.ts')
-// For its side effect: re-queues what an endpoint outage cost once it is back.
-await import('./ai/recovery.ts')
-const collections = await import('./data/collections.ts')
-const tagvocab = await import('./data/tagvocab.ts')
-const telegram = await import('./telegram/index.ts')
-const { startUsageLog, withTrigger } = await import('./ai/usage.ts')
+const { startUsageLog } = await import('./ai/usage.ts')
+const { purgeDeleted } = await import('./core/db/changes.ts')
+const { ownerId } = await import('./core/db/open.ts')
+const settings = await import('./core/db/settings.ts')
 const { shrinkStoredThumbs } = await import('./links/fetch.ts')
+const telegram = await import('./telegram/index.ts')
+const { startWork } = await import('./understand/index.ts')
+const { indexIfNeeded } = await import('./understand/requests.ts')
 
 const server = createServer()
 
-await store.load()
-await chats.load()
-await settings.load()
-await collections.load()
-const hadTagRegistry = await tagvocab.load()
+purgeDeleted()
 // Before the provider starts: it reads each role's endpoint from config at
 // init, so loading the credential later would boot every role with none.
 setAiCredentials(readCredentials())
-await ai.initProvider(settings.getRemote())
-// Before the first model call: the boot sweeps below are the first thing to
-// make one. Off until here, so tests and scripts never write usage rows.
-await startUsageLog()
-// After the stores are open: an update can arrive and be saved within
-// milliseconds of the first poll returning. And after the provider and the
-// usage log: a saved link is enriched at once, roleEnabled throws until
-// initProvider has run, and a model call before the log starts goes unrecorded.
+await ai.initProvider(settings.get(ownerId()))
+// Before the first model call. Off until here, so tests and scripts never write
+// usage rows.
+startUsageLog()
+// The embedding model can have changed while the server was off, by an
+// environment variable or an upgrade.
+indexIfNeeded(ownerId())
+// After the provider: a job asks which roles are on, and that throws until
+// initProvider has run. Picks up whatever the last run left unfinished.
+startWork()
 const telegramActive = telegram.startTelegramCapture()
-withTrigger('boot', () => enrich.queueMetaBackfill())
 // In the background, one file at a time: a first run on a big library takes a while.
 shrinkStoredThumbs().catch(e => console.error('[thumb] stored-thumbnail sweep failed:', e))
-// Vectors built under an older embedding recipe (different task prefixes, or
-// a different set of note fields) are not comparable with new ones, so a
-// changed recipe re-embeds the library once, in the background, on the same
-// job queue as everything else. Vectors from the removed on-device model and
-// vectors from an endpoint's model live in different spaces too, so a library
-// still holding the former is invalidated just as thoroughly. One sweep covers
-// both (see reembed.queueOwedReembed).
-const reembedding = reembed.queueOwedReembed()
-if (settings.isConfigured()) {
-  if (!hadTagRegistry && ai.roleEnabled('embed')) {
-    withTrigger('boot', () =>
-      enrich.queueJob(async () => {
-        await tagvocab.rebuildFromNotes(store.allNotes())
-      }),
-    )
-  }
-}
 // Daily backups into data/backups (apps/server/backups.ts): checked hourly, the
-// first time a minute after boot rather than during the boot sweeps.
+// first time a minute after boot rather than while the server is still starting.
 const { backupIfDue } = await import('./backups.ts')
 setTimeout(backupIfDue, 60_000).unref()
-setInterval(backupIfDue, 60 * 60 * 1000).unref()
+setInterval(
+  () => {
+    purgeDeleted()
+    return backupIfDue()
+  },
+  60 * 60 * 1000,
+).unref()
 server.listen(PORT, () => {
   // The port it got, not the one asked for: PORT=0 lets the system pick a free one.
   const at = server.address()
@@ -74,9 +70,9 @@ server.listen(PORT, () => {
       '  Auth: none — anyone who can reach this port has full access. Set KOTHAI_PASSWORD to require a password.\n',
     )
   if (telegramActive) console.log('  Telegram capture: on\n')
-  if (reembedding) console.log('  Re-embedding the library in the background after an embedding change…\n')
 })
 
+// Nothing to wait for: work cut off here is picked up at the next start.
 process.on('SIGINT', async () => {
   console.log('\nShutting down…')
   await ai.shutdown()

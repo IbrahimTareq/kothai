@@ -1,10 +1,14 @@
+import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
-import * as store from '../data/notes.ts'
-import * as chats from '../data/chats.ts'
-import { vectorsCurrent } from '../ai/reembed.ts'
 import * as prompts from '../ai/prompts.ts'
-import type { ServerNote } from '../types.ts'
+import * as chats from '../core/db/chats.ts'
+import { countItems, getItem } from '../core/db/items.ts'
+import type { Item } from '../core/db/items.ts'
+import { ownerId } from '../core/db/open.ts'
+import { searchTexts } from '../core/db/passages.ts'
+import { keywordSearch } from '../data/keywords.ts'
+import { toCard, toNote } from '../note-shape.ts'
 import { json, readBody, saveImage } from '../lib/http.ts'
 
 // readBody hands back `unknown`: the body is whatever the client posted and
@@ -42,7 +46,11 @@ function openStream(res: ServerResponse) {
   }
 }
 
+type Found = Item & { score: number }
+const cards = (found: Found[]) => found.map(f => ({ ...toCard(f), score: f.score }))
+
 export async function handleAsk(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const u = ownerId()
   const body: unknown = await readBody(req)
   const fields: Record<string, unknown> = isRecord(body) ? body : {}
   const wantsStream = /text\/event-stream/.test(req.headers.accept || '')
@@ -51,7 +59,7 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
   // A chat id is a uuid string (see chats.ts). Anything else matched no chat
   // before this narrowing either, and started a new one — which is what null
   // does, so the two agree.
-  const asked = typeof fields.chatId === 'string' ? chats.get(fields.chatId) : null
+  const asked = typeof fields.chatId === 'string' ? chats.get(u, fields.chatId) : null
   const chatId = asked ? asked.id : null
   if (!question && !imageData) return json(res, 400, { error: 'Ask a question.' })
 
@@ -87,17 +95,13 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
   let out: ReturnType<typeof openStream> | null = null // set once the stream is open; until then errors are JSON
 
   // Persist the exchange so chats survive reloads and can be browsed/resumed.
-  const record = async (answer: string, sources: ServerNote[], image: string | null = null) => {
+  const record = async (answer: string, sources: Found[], image: string | null = null) => {
     if (ctl.signal.aborted) return out ? out.end() : undefined
-    const chat = await chats.appendExchange(
-      chatId,
-      { role: 'user', text: question, image },
-      { role: 'ai', text: answer, sources },
-    )
+    const chat = chats.appendExchange(u, chatId, { text: question, image }, { text: answer, sources })
     if (out) {
       out.send('done', { chatId: chat.id })
       out.end()
-    } else json(res, 200, { answer, sources, chatId: chat.id })
+    } else json(res, 200, { answer, sources: cards(sources), chatId: chat.id })
   }
 
   // Once the stream is open a failure has to travel down it — the status line
@@ -120,14 +124,14 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
         absPath: img.absPath,
         prompt: question || 'What is in this image? Describe it in detail.',
       })
-      return await record(answer, [], img.webPath)
+      return await record(answer, [], path.basename(img.absPath))
     } catch (e) {
       if (e instanceof ai.FeatureDisabledError) return fail(409, { error: e.message, code: e.code })
       return fail(500, { error: `Vision model error: ${isRecord(e) ? e.message : undefined}` })
     }
   }
 
-  if (store.count() === 0) {
+  if (countItems(u) === 0) {
     return await record("You haven't saved anything yet. Paste a link, note, or image first!", [])
   }
 
@@ -135,40 +139,30 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
     // The chat this question belongs to, so a follow-up ("what else did they
     // make?") can be both retrieved and answered in context. Read BEFORE the
     // exchange is recorded, so it holds the previous turns and not this one.
-    const history = chats.recentMessages(chatId)
+    const history = chats.recentMessages(u, chatId)
     // Retrieval gets the previous user turn prepended: a follow-up has no
-    // subject in it, so on its own it embeds to nothing useful and retrieval
-    // would answer a different question than the model is then asked.
+    // subject in it, so on its own it finds nothing useful and retrieval would
+    // answer a different question than the model is then asked.
     const queryText = prompts.retrievalQuery(question, history)
 
-    // Hybrid retrieval: cosine and keyword results fused by reciprocal rank
-    // (see notes.ts). They miss in opposite directions — cosine loses rare
-    // literal tokens, keyword loses every paraphrase — so one strong signal
-    // is enough for a note to surface. With the embed role off there is no
-    // query embedding and the fusion degrades to keyword-only. So too until
-    // the library's vectors are current (reembed.vectorsCurrent): mid-upgrade,
-    // or after a restore, they are the removed on-device model's, and Ollama's nomic-embed-text is as wide as
-    // EmbeddingGemma, so cosine ranked noise rather than scoring 0.
-    const queryEmbedding =
-      ai.roleEnabled('embed') && vectorsCurrent()
-        ? // A question is embedded as a query, not as a document — see
-          // prompts.ts's embedInput. The two are different kinds of text and a
-          // prompt-instructed model encodes them differently.
-          await ai.embedText(queryText, { mode: 'query' })
-        : null
-    const sources = store.hybridSearch(queryEmbedding, queryText)
+    // By words alone until search moves onto the new index, which brings back
+    // meaning beside them (Phase 1, piece 3).
+    const sources: Found[] = keywordSearch(queryText, searchTexts(u)).flatMap(({ id, score }) => {
+      const item = getItem(u, id)
+      return item ? [{ ...item, score }] : []
+    })
     // The cards can render while the prose is still arriving, so the sources
     // go out as soon as retrieval has them rather than with the answer.
     if (wantsStream) {
       out = openStream(res)
-      out.send('sources', { sources })
+      out.send('sources', { sources: cards(sources) })
     }
     // `out` is a reassigned `let`, so a narrowing on it does not reach inside
     // the onToken closure; the alias is what makes it a plain non-null capture.
     const stream = out
     const answer = await ai.answerStream({
       question,
-      contextNotes: sources,
+      contextNotes: sources.map(toNote),
       history,
       onToken: stream ? text => stream.send('delta', { text }) : undefined,
       signal: ctl.signal,

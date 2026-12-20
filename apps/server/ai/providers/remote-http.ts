@@ -194,11 +194,11 @@ async function metered(path: string, body: unknown, attempt: () => Promise<unkno
   const started = Date.now()
   try {
     const res = await attempt()
-    void recordUsage({ provider: 'remote', model, ok: true, status: 200, ...usageOf(res), ms: Date.now() - started })
+    recordUsage({ provider: 'remote', model, ok: true, status: 200, ...usageOf(res), ms: Date.now() - started })
     return res
   } catch (e) {
     const status = e instanceof RemoteError && e.status ? e.status : null
-    void recordUsage({ provider: 'remote', model, ok: false, status, ...UNREPORTED, ms: Date.now() - started })
+    recordUsage({ provider: 'remote', model, ok: false, status, ...UNREPORTED, ms: Date.now() - started })
     throw e
   }
 }

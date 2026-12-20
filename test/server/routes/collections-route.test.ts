@@ -5,7 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mockReq, mockRes, records } from '../../helpers/http.ts'
 
-const collections = await import('../../../apps/server/data/collections.ts')
+import { fresh, u } from '../../helpers/library.ts'
+import * as spaces from '../../../apps/server/core/db/spaces.ts'
 const { handleCreateCollection, handleUpdateCollection } = await import('../../../apps/server/routes/collections.ts')
 
 async function create(body: Record<string, unknown>) {
@@ -21,47 +22,47 @@ async function patch(id: string, body: Record<string, unknown>) {
 }
 
 test('sets a trimmed, capped description and clears it when emptied', async () => {
-  collections._reset()
-  const { id } = await collections.create({ name: 'Trip' })
+  fresh()
+  const { id } = spaces.create(u, { name: 'Trip' })
 
   assert.equal((await patch(id, { description: '  Places for March  ' })).code, 200)
-  assert.equal(collections.get(id)?.description, 'Places for March')
+  assert.equal(spaces.get(u, id)?.description, 'Places for March')
 
   await patch(id, { description: 'x'.repeat(1000) })
-  assert.equal(collections.get(id)?.description?.length, 500)
+  assert.equal(spaces.get(u, id)?.description?.length, 500)
 
   // Blank is how the client clears it, rather than storing ''.
   assert.equal((await patch(id, { description: '   ' })).code, 200)
-  assert.equal(collections.get(id)?.description, undefined)
+  assert.equal(spaces.get(u, id)?.description, undefined)
 })
 
 test('a description alone is an update, not "nothing to update"', async () => {
-  collections._reset()
-  const { id } = await collections.create({ name: 'Trip' })
+  fresh()
+  const { id } = spaces.create(u, { name: 'Trip' })
   const sent = await patch(id, { description: 'why' })
   assert.equal(sent.code, 200)
-  assert.equal(collections.get(id)?.name, 'Trip')
+  assert.equal(spaces.get(u, id)?.name, 'Trip')
 })
 
 test('a space can be made inside another, and lifted back to the top level', async () => {
-  collections._reset()
-  const travel = await collections.create({ name: 'Travel' })
+  fresh()
+  const travel = spaces.create(u, { name: 'Travel' })
   const made = await create({ name: 'Japan', parentId: travel.id })
   assert.equal(made.code, 200)
   const id = String(records([made.json().collection])[0].id)
-  assert.equal(collections.get(id)?.parentId, travel.id)
+  assert.equal(spaces.get(u, id)?.parentId, travel.id)
   assert.equal((await patch(id, { parentId: null })).code, 200)
-  assert.equal(collections.get(id)?.parentId, undefined)
+  assert.equal(spaces.get(u, id)?.parentId, undefined)
 })
 
 // The name rides along so the request is a valid update without the parent:
 // a bare { parentId } answered 400 "nothing to update" before parentId existed,
 // and would have passed this test for the wrong reason.
 test('a parent that is missing, not an id, or inside the space is refused', async () => {
-  collections._reset()
-  const travel = await collections.create({ name: 'Travel' })
-  const asia = await collections.create({ name: 'Asia', parentId: travel.id })
-  const japan = await collections.create({ name: 'Japan', parentId: asia.id })
+  fresh()
+  const travel = spaces.create(u, { name: 'Travel' })
+  const asia = spaces.create(u, { name: 'Asia', parentId: travel.id })
+  const japan = spaces.create(u, { name: 'Japan', parentId: asia.id })
   const bad: [string, unknown][] = [
     ['itself', travel.id],
     ['its grandchild', japan.id],
@@ -72,7 +73,7 @@ test('a parent that is missing, not an id, or inside the space is refused', asyn
   for (const [label, parentId] of bad) {
     assert.equal((await patch(travel.id, { name: 'Renamed', parentId })).code, 400, label)
   }
-  assert.equal(collections.get(travel.id)?.name, 'Travel', 'a refused move changes nothing else either')
-  assert.equal(collections.get(travel.id)?.parentId, undefined)
+  assert.equal(spaces.get(u, travel.id)?.name, 'Travel', 'a refused move changes nothing else either')
+  assert.equal(spaces.get(u, travel.id)?.parentId, undefined)
   assert.equal((await create({ name: 'Kyoto', parentId: 'nope' })).code, 400)
 })

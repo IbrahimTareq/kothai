@@ -7,7 +7,6 @@
 import { randomUUID } from 'node:crypto'
 import { existsSync, renameSync, rmSync } from 'node:fs'
 import { DatabaseSync } from 'node:sqlite'
-import { stripThinking } from '../../ai/normalise.ts'
 import { setSlides, setThumb } from './files.ts'
 import { addItem, setContent } from './items.ts'
 import { queueMissing } from './library.ts'
@@ -15,7 +14,17 @@ import { check, describe } from './move-check.ts'
 import type { MoveReport } from './move-check.ts'
 import { MoveError, readOldLibrary } from './old-format.ts'
 import type { OldChat, OldNote, OldSpace } from './old-format.ts'
-import { accountOf, contentOf, fileName, pictures, typedText, typeOf, wasFetched, wasLabelled } from './old-note.ts'
+import {
+  accountOf,
+  contentOf,
+  fileName,
+  pictures,
+  seenIn,
+  typedText,
+  typeOf,
+  wasFetched,
+  wasLabelled,
+} from './old-note.ts'
 import { connect, db, nextRev, ownerId, transaction, withLibrary } from './open.ts'
 import * as settings from './settings.ts'
 
@@ -26,9 +35,12 @@ export function moveLibrary(oldFile: string, newFile: string, uploadsDir: string
   if (existsSync(newFile)) throw new MoveError('This library has already been moved.')
   const partial = `${newFile}.partial`
   const clean = () => {
-    for (const end of ['', '-wal', '-shm']) rmSync(partial + end, { force: true })
+    for (const end of ['', '-journal']) rmSync(partial + end, { force: true })
   }
   clean()
+  // A log whose library.db was deleted, to move again, say. SQLite would play
+  // it back over the new file, and the library just moved would open empty.
+  for (const end of ['-wal', '-shm']) rmSync(newFile + end, { force: true })
   try {
     const old = new DatabaseSync(oldFile, { readOnly: true })
     let report: MoveReport
@@ -37,6 +49,7 @@ export function moveLibrary(oldFile: string, newFile: string, uploadsDir: string
     } finally {
       old.close()
     }
+    checkWritten(partial, report)
     renameSync(partial, newFile)
     return report
   } catch (e) {
@@ -52,11 +65,23 @@ export function moveLibrary(oldFile: string, newFile: string, uploadsDir: string
   }
 }
 
-// Writes the new library into `partial` and checks it. Closing it folds its
-// log into the one file, so the rename moves all of it.
+// The file itself, as it is on the disk, once nothing holds it open. The other
+// checks ran before the last of it was written.
+function checkWritten(file: string, report: MoveReport): void {
+  const d = new DatabaseSync(file, { readOnly: true })
+  try {
+    const sound = d.prepare('PRAGMA quick_check').get()?.quick_check === 'ok'
+    if (!sound || d.prepare('SELECT count(*) AS n FROM items').get()?.n !== report.items)
+      throw new MoveError('Your library could not be moved: the new file was not written whole. Nothing was changed.')
+  } finally {
+    d.close()
+  }
+}
+
+// Writes the new library into `partial` and checks it.
 function fill(old: DatabaseSync, partial: string, uploadsDir: string): MoveReport {
   const from = readOldLibrary(old)
-  const to = connect(partial)
+  const to = connect(partial, { log: false })
   try {
     return withLibrary(to, () =>
       transaction(() => {
@@ -96,14 +121,14 @@ function writeNote(u: string, n: OldNote): void {
     siteTitle: n.siteTitle ?? null,
     siteText: n.siteDesc ?? null,
     siteName: n.siteName ?? null,
-    imageText: n.thumbDescription ? stripThinking(n.thumbDescription) : null,
+    imageText: seenIn(n) || null,
     imageSource: n.thumbSrc ?? null,
     tags: n.tags ?? [],
     tagsEdited: Boolean(n.ai?.tagsEdited),
     createdAt: n.createdAt,
     importedAt: n.importedAt ?? null,
     fetchedAt: wasFetched(n) ? now : null,
-    describedAt: n.thumbDescription ? now : null,
+    describedAt: seenIn(n) ? now : null,
     labelledAt: wasLabelled(n) ? now : null,
     slidesCheckedAt: n.slidesFetched ? now : null,
     fetchTries: n.metaTries ?? 0,

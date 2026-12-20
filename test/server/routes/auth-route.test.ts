@@ -15,6 +15,8 @@ process.env.KOTHAI_PASSWORD = 'hunter2'
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-auth-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
 const { createServer } = await import('../../../apps/server/router.ts')
+const { _useMemoryDb } = await import('../../../apps/server/core/db/open.ts')
+_useMemoryDb()
 
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'

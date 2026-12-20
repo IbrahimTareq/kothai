@@ -98,15 +98,15 @@ const maybe = (v: SQLOutputValue): string | null => (typeof v === 'string' ? v :
 // Built by json_group_array/json_object in CARD below, so the shape is ours.
 const list = <T>(v: SQLOutputValue): T[] => (typeof v === 'string' ? JSON.parse(v) : [])
 
-const CARD = `SELECT i.*, t.id AS thumb_id, t.name AS thumb_name, t.ratio AS thumb_ratio,
+const CARD = `SELECT i.*, c.source AS content_source, c.text AS content_text, t.id AS thumb_id, t.name AS thumb_name, t.ratio AS thumb_ratio,
   (SELECT json_group_array(tag) FROM (SELECT tag FROM item_tags WHERE item_id = i.id ORDER BY pos)) AS tags,
   (SELECT json_group_array(json_object('id', id, 'name', name, 'ratio', ratio))
      FROM (SELECT * FROM files WHERE item_id = i.id AND role = 'slide' ORDER BY pos)) AS slides,
-  (SELECT text FROM contents WHERE item_id = i.id AND source = 'typed') AS typed,
-  i.id IN (SELECT item_id FROM jobs WHERE kind IN ('fetch', 'describe', 'label') AND attempts = 0 AND run_after = 0)
-    AS pending
+  EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND kind IN ('fetch', 'describe', 'label') AND attempts = 0
+    AND run_after = 0) AS pending
   FROM items i LEFT JOIN files t ON t.item_id = i.id AND t.role = 'thumb'
-  WHERE i.user_id = ? AND i.deleted_at IS NULL`
+    LEFT JOIN contents c ON c.item_id = i.id AND (c.source = 'typed' OR :whole)
+  WHERE i.user_id = :user AND i.deleted_at IS NULL`
 
 function toCard(r: Record<string, SQLOutputValue>): ItemCard {
   return {
@@ -142,17 +142,27 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
         }
       : null,
     slides: list<StoredFile>(r.slides),
-    typed: maybe(r.typed),
+    typed: r.content_source === 'typed' ? text(r.content_text) : null,
     pending: r.pending === 1,
   }
 }
 
-// The one query behind every list. `rest` continues its WHERE clause.
-export const selectCards = (userId: string, rest: string, ...args: SQLInputValue[]): ItemCard[] =>
+function toItem(r: Record<string, SQLOutputValue>): Item {
+  const source = r.content_source as ContentSource | null
+  return { ...toCard(r), content: source && { source, text: text(r.content_text) } }
+}
+
+const query = (userId: string, whole: boolean, rest: string, args: SQLInputValue[]) =>
   db()
     .prepare(`${CARD} ${rest}`)
-    .all(userId, ...args)
-    .map(toCard)
+    .all({ user: userId, whole: Number(whole) }, ...args)
+
+// The queries behind every list. `rest` continues the WHERE clause. Cards
+// leave out the text of articles, which is most of a library's size.
+export const selectCards = (userId: string, rest: string, ...args: SQLInputValue[]): ItemCard[] =>
+  query(userId, false, rest, args).map(toCard)
+export const selectItems = (userId: string, rest: string, ...args: SQLInputValue[]): Item[] =>
+  query(userId, true, rest, args).map(toItem)
 
 // Newest first by the date the item carries. Items saved or imported in the
 // same moment keep the order they were added in, newest first: without a tie
@@ -162,12 +172,7 @@ export const listItems = (userId: string): ItemCard[] => selectCards(userId, 'OR
 export const countItems = (userId: string): number =>
   Number(db().prepare('SELECT count(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL').get(userId)?.n)
 
-export function getItem(userId: string, id: string): Item | null {
-  const [card] = selectCards(userId, 'AND i.id = ?', id)
-  if (!card) return null
-  const c = db().prepare('SELECT source, text FROM contents WHERE item_id = ?').get(id)
-  return { ...card, content: c ? { source: c.source as ContentSource, text: text(c.text) } : null }
-}
+export const getItem = (userId: string, id: string): Item | null => selectItems(userId, 'AND i.id = ?', id)[0] ?? null
 
 // The item already saved for a link, whatever form the link arrives in.
 export function findByCanonicalUrl(userId: string, url: string): string | null {

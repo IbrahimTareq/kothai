@@ -32,3 +32,8 @@ export function save(userId: string, { models = {}, configured, backups }: Setti
     if (backups !== undefined) set('backups', Number(backups))
   })
 }
+
+// The library came from an install whose AI ran on the device, which has since
+// been removed (move.ts). Without saying so, that install would just go quiet.
+export const wasOnDevice = (): boolean =>
+  db().prepare("SELECT 1 FROM meta WHERE key = 'was_on_device'").get() !== undefined

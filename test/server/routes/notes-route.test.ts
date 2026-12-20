@@ -1,16 +1,17 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as store from '../../../apps/server/data/notes.ts'
-import * as collections from '../../../apps/server/data/collections.ts'
+import { listItems, patchItem, setContent } from '../../../apps/server/core/db/items.ts'
+import * as spaces from '../../../apps/server/core/db/spaces.ts'
+import { fresh, save, u } from '../../helpers/library.ts'
 import { handleNotes, handleDeleteNote } from '../../../apps/server/routes/notes.ts'
 import { mockRes, record, records } from '../../helpers/http.ts'
 
 const urlOf = (qs: string) => new URL(`http://x/api/notes${qs}`)
 
 test('paged /api/notes returns page, total, facets, pendingTotal', async () => {
-  store._reset()
-  for (let i = 0; i < 5; i++) await store.addNote({ type: 'link', content: `n${i}` })
-  await store.addNote({ type: 'video', url: 'https://www.instagram.com/reel/Z/', pending: true })
+  fresh()
+  for (let i = 0; i < 5; i++) save({ type: 'link', content: `n${i}` })
+  save({ type: 'video', url: 'https://www.instagram.com/reel/Z/', pending: true })
   const { res, sent } = mockRes()
   handleNotes(res, urlOf('?offset=0&limit=3'))
   const body = sent.json()
@@ -21,13 +22,12 @@ test('paged /api/notes returns page, total, facets, pendingTotal', async () => {
   assert.equal(body.pendingTotal, 1)
   assert.equal(record(record(body.facets).types).video, 1)
   assert.equal(notes[0].type, 'video', 'newest first — canonical order')
-  assert.ok(!('embedding' in notes[0]))
 })
 
 test('filters compose and facets ignore type/source narrowing', async () => {
-  store._reset()
-  await store.addNote({ type: 'link', content: 'makkah diary' })
-  await store.addNote({ type: 'video', url: 'https://www.instagram.com/reel/Y/', siteDesc: 'makkah' })
+  fresh()
+  save({ type: 'link', content: 'makkah diary' })
+  save({ type: 'video', url: 'https://www.instagram.com/reel/Y/', siteText: 'makkah' })
   const { res, sent } = mockRes()
   handleNotes(res, urlOf('?q=makkah&type=video&limit=10'))
   const body = sent.json()
@@ -36,8 +36,8 @@ test('filters compose and facets ignore type/source narrowing', async () => {
 })
 
 test('no-param request is paged with defaults (offset 0, limit 120)', async () => {
-  store._reset()
-  for (let i = 0; i < 3; i++) await store.addNote({ type: 'link', content: String(i) })
+  fresh()
+  for (let i = 0; i < 3; i++) save({ type: 'link', content: String(i) })
   const { res, sent } = mockRes()
   handleNotes(res, urlOf(''))
   const body = sent.json()
@@ -49,15 +49,14 @@ test('no-param request is paged with defaults (offset 0, limit 120)', async () =
 })
 
 test('?collection=<id> narrows to only the notes added to that collection', async () => {
-  store._reset()
-  collections._reset()
-  const a = await store.addNote({ type: 'link', content: 'in the collection' })
-  const b = await store.addNote({ type: 'link', content: 'also in the collection' })
-  await store.addNote({ type: 'link', content: 'not in the collection' })
+  fresh()
+  const a = save({ type: 'link', content: 'in the collection' })
+  const b = save({ type: 'link', content: 'also in the collection' })
+  save({ type: 'link', content: 'not in the collection' })
 
-  const c = await collections.create({ name: 'Test Space' })
-  await collections.addItem(c.id, a.id)
-  await collections.addItem(c.id, b.id)
+  const c = spaces.create(u, { name: 'Test Space' })
+  spaces.addItem(u, c.id, a.id)
+  spaces.addItem(u, c.id, b.id)
 
   const { res, sent } = mockRes()
   handleNotes(res, urlOf(`?collection=${c.id}&limit=10`))
@@ -81,9 +80,8 @@ test('deleting a note that owns uploaded files still removes the note', async ()
   // broken UPLOAD_DIR read inside it stayed invisible — the note vanishes from
   // the store first, so a throw there is reported to the user as a 500 on a
   // delete that already happened.
-  store._reset()
-  collections._reset()
-  const note = await store.addNote({
+  fresh()
+  const note = save({
     type: 'link',
     content: 'has uploads',
     thumb: '/uploads/notes-route-thumb.png',
@@ -93,7 +91,7 @@ test('deleting a note that owns uploaded files still removes the note', async ()
   await handleDeleteNote(res, note.id)
   assert.equal(sent.code, 200)
   assert.deepEqual(sent.json(), { ok: true })
-  assert.equal(store.allNotes().length, 0)
+  assert.equal(listItems(u).length, 0)
 })
 
 // The list is what the grid renders, and the grid never reads a note's
@@ -101,22 +99,19 @@ test('deleting a note that owns uploaded files still removes the note', async ()
 // enrichment bookkeeping. Sent anyway, the article alone was 89% of a fresh
 // demo's /api/notes: 162 KB of a 180 KB page of thirty notes.
 test('/api/notes sends what a card shows, not the fields only the server reads', async () => {
-  store._reset()
-  const n = await store.addNote({ type: 'link', url: 'https://example.com/a', content: 'https://example.com/a' })
-  await store.updateNote(n.id, {
+  fresh()
+  const n = save({ type: 'link', url: 'https://example.com/a', thumb: '/uploads/meta-a.jpg' })
+  patchItem(u, n.id, {
     siteTitle: 'A page',
-    siteDesc: 'What it is about',
-    thumb: '/uploads/meta-a.jpg',
-    article: 'x'.repeat(8000),
-    thumbDescription: 'a photo of a page',
-    thumbSrc: 'https://cdn.example.com/og.png',
-    ai: { classify: true, embed: true },
-    metaTries: 1,
+    siteText: 'What it is about',
+    imageText: 'a photo of a page',
+    imageSource: 'https://cdn.example.com/og.png',
   })
+  setContent(u, n.id, 'page', 'x'.repeat(8000))
   const { res, sent } = mockRes()
   handleNotes(res, urlOf(''))
   const [card] = records(sent.json().notes)
-  for (const k of ['article', 'thumbDescription', 'thumbSrc', 'ai', 'metaTries'])
+  for (const k of ['article', 'thumbDescription', 'imageSource', 'fetchTries', 'labelledAt', 'rev'])
     assert.ok(!(k in card), `${k} is server-only`)
   assert.equal(card.siteTitle, 'A page')
   assert.equal(card.siteDesc, 'What it is about')
@@ -124,9 +119,9 @@ test('/api/notes sends what a card shows, not the fields only the server reads',
 })
 
 test('exclude leaves out notes deleted on the board but still held for Undo', async () => {
-  store._reset()
+  fresh()
   const ids = []
-  for (let i = 0; i < 4; i++) ids.push((await store.addNote({ type: 'link', content: `n${i}` })).id)
+  for (let i = 0; i < 4; i++) ids.push(save({ type: 'link', content: `n${i}` }).id)
   const { res, sent } = mockRes()
   handleNotes(res, urlOf(`?offset=0&limit=10&exclude=${ids[1]},${ids[2]}`))
   const body = sent.json()

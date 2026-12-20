@@ -1,23 +1,23 @@
-// The /api/enrich/* routes: the enrichment backlog, the library-wide re-tag,
-// and the scrolling client's priority hint. Split out of routes/settings.ts —
-// they act on the library through the enrichment queue, not on settings.
+// The /api/enrich/* routes: background work as a person sees it. What is left,
+// what failed, reading what was saved before, the library-wide re-tag, and the
+// scrolling client's priority hint.
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
-import * as enrich from '../ai/enrich.ts'
-import { backlogCount } from '../ai/backlog.ts'
-import { queueProgress } from '../ai/queue.ts'
-import * as store from '../data/notes.ts'
-import { isInstagramPost } from '../links/instagram.ts'
+import { prioritize, progress } from '../core/db/job-progress.ts'
+import { retryFailed } from '../core/db/jobs.ts'
+import { ownerId } from '../core/db/open.ts'
+import { backlog, readBacklog, relabelAll } from '../understand/requests.ts'
 import { json, readBody } from '../lib/http.ts'
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null
 }
 
-// `count` is what the current AI settings could still fill; `done`/`total` are
-// the queue's current run, 0 of 0 when idle (see ai/queue.ts).
+// How much background work is left and how much failed, and what a model has
+// not read yet: `count` items, with what reading them is likely to take.
 export function handleBacklog(res: ServerResponse): void {
-  json(res, 200, { count: backlogCount(store.allNotes(), ai.roleEnabled), ...queueProgress() })
+  const u = ownerId()
+  json(res, 200, { ...backlog(u), ...progress(u) })
 }
 
 // Both bulk-enrichment routes refuse the same way when there is no reachable
@@ -30,44 +30,30 @@ const providerDown = (res: ServerResponse): void =>
   })
 
 export function handleEnrichBacklog(res: ServerResponse) {
-  if (!ai.available()) {
-    return providerDown(res)
-  }
-  const queued = enrich.queueBacklog()
-  json(res, 200, { ok: true, queued })
+  if (!ai.available()) return providerDown(res)
+  json(res, 200, { ok: true, ...readBacklog(ownerId()) })
 }
 
-// Re-tag everything: re-run classify + embed across the whole library. Unlike
-// the backlog above (which only fills in MISSING steps) this deliberately
-// re-does work that already succeeded, because a note classified from its URL
-// alone has a bad classification rather than a missing one. Hand-edited tags
-// survive — see enrich.retagAll.
-export async function handleRetagAll(res: ServerResponse): Promise<void> {
-  if (!ai.available()) {
-    return providerDown(res)
-  }
+export function handleRetryFailed(res: ServerResponse) {
+  json(res, 200, { ok: true, retried: retryFailed(ownerId()) })
+}
+
+// Re-tag everything: label the whole library again. Unlike the backlog above
+// this deliberately re-does work that already succeeded. Hand-edited tags
+// survive — see relabelAll.
+export function handleRetagAll(res: ServerResponse) {
+  if (!ai.available()) return providerDown(res)
   if (!ai.roleEnabled('llm')) {
     return json(res, 409, { error: 'Re-tagging needs the language model — enable it above.', code: 'llm_off' })
   }
-  json(res, 200, { ok: true, queued: await enrich.retagAll() })
+  json(res, 200, { ok: true, queued: relabelAll(ownerId()) })
 }
 
-// Viewport-priority hint from the scrolling client: bump the visible,
-// still-unfetched Instagram notes to the front of the meta queue.
+// Viewport-priority hint from the scrolling client: the visible items whose
+// page is still to be fetched go to the front of the line.
 export async function handlePrioritize(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const body = await readBody(req)
   const fields = isRecord(body) ? body : {}
   const ids: string[] = Array.isArray(fields.ids) ? fields.ids.filter(x => typeof x === 'string').slice(0, 200) : []
-  const byId = new Map(store.allNotes().map(n => [n.id, n]))
-  // The url is carried out of the lookup rather than looked up a second time
-  // below, where the map answers `PublicNote | undefined` and there is nothing
-  // honest to do with the undefined half.
-  const eligible: { id: string; url: string }[] = []
-  for (const id of ids) {
-    const n = byId.get(id)
-    if (n?.url && isInstagramPost(n.url) && !n.metaFetched) eligible.push({ id, url: n.url })
-  }
-  // ensure queued (a note might not be in the queue this boot), then promote
-  for (const e of eligible) enrich.queueIgMeta(e.id, e.url)
-  json(res, 200, { promoted: enrich.promoteIgMeta(eligible.map(e => e.id)) })
+  json(res, 200, { promoted: prioritize(ownerId(), ids) })
 }

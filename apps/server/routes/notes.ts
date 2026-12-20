@@ -1,16 +1,19 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { normalizeTags } from '../data/tags.ts'
-import * as store from '../data/notes.ts'
-import type { NoteRecord, PublicNote } from '../data/notes.ts'
-import type { ServerNote } from '../types.ts'
 import * as ai from '../ai/index.ts'
-import * as enrich from '../ai/enrich.ts'
-import { isInstagramPost } from '../links/instagram.ts'
-import * as collections from '../data/collections.ts'
 import * as query from '../data/query.ts'
-import { json, readBody } from '../lib/http.ts'
+import { canAnswerFrom, deletedSince, itemsChangedSince } from '../core/db/changes.ts'
+import { getItem, listItems, patchItem, setTags } from '../core/db/items.ts'
+import { PRIORITY, queue } from '../core/db/jobs.ts'
+import { currentRev, libraryId, ownerId, transaction } from '../core/db/open.ts'
+import * as spaces from '../core/db/spaces.ts'
+import { settled } from '../core/jobs.ts'
+import { removeItem } from '../core/remove-item.ts'
 import { saveCapture } from '../capture.ts'
-import { removeNote } from '../data/remove.ts'
+import { json, readBody } from '../lib/http.ts'
+import { isInstagramPost } from '../links/instagram.ts'
+import { toCard, toNote } from '../note-shape.ts'
+import { relabel } from '../understand/requests.ts'
 
 // readBody hands back `unknown` on purpose — the body is whatever a client
 // posted, and an annotation here would be a claim nothing checks at runtime.
@@ -18,21 +21,11 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null
 }
 
-// A note as the grid needs it. The record's server-only fields rode along on
-// every page and every delta poll, and the grid reads none of them: on a fresh
-// demo the extracted article alone was 162 KB of a 180 KB page of thirty notes.
-// The single-note responses below still send the whole record; they are one
-// note each.
-export function card(n: PublicNote): ServerNote {
-  const { ai, article, thumbDescription, metaTries, metaNextTry, slidesFetched, thumbSrc, ...rest } = n
-  return rest
-}
-
 // ---- API handlers ------------------------------------------------------
 // Every save returns instantly with heuristic metadata (regex type, derived
-// title) — link metadata, then LLM classify + embed, run in the background
-// and patch the note when done (`pending` flags the card). A failure anywhere
-// just leaves the heuristic version; the note itself is never lost.
+// title). The page is fetched, labelled and indexed in the background, and the
+// card updates as each lands (`pending` flags it). A failure anywhere just
+// leaves the heuristic version; the item itself is never lost.
 export async function handleSave(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const body = await readBody(req)
   const url = ((isRecord(body) ? body.text : '') || '').toString().trim()
@@ -50,9 +43,9 @@ export async function handleSave(req: IncomingMessage, res: ServerResponse): Pro
 // before any page of the board has loaded, so it asks for just that item.
 
 export function handleGetNote(res: ServerResponse, id: string) {
-  const note = store.getNote(id)
-  if (!note) return json(res, 404, { error: 'not found' })
-  json(res, 200, { note })
+  const item = getItem(ownerId(), id)
+  if (!item) return json(res, 404, { error: 'not found' })
+  json(res, 200, { note: toNote(item) })
 }
 
 export function handleNotes(res: ServerResponse, url: URL): void {
@@ -62,9 +55,12 @@ export function handleNotes(res: ServerResponse, url: URL): void {
   // after them one ahead of the board's, and the page fetched by scrolling
   // showed its first note twice — or brought the deleted one back.
   const exclude = new Set((p.get('exclude') || '').split(','))
-  const all = store.allNotes().filter(n => !exclude.has(n.id))
+  const u = ownerId()
+  const all = listItems(u)
+    .filter(i => !exclude.has(i.id))
+    .map(toCard)
   const collectionId = p.get('collection')
-  const collection = collectionId ? new Set(collections.get(collectionId)?.itemIds || []) : undefined
+  const collection = collectionId ? new Set(spaces.get(u, collectionId)?.itemIds || []) : undefined
   // Facets ignore type/source: chips only render on the Everything nav and
   // count within the search-filtered set regardless of the active chip.
   const facetBase = query.applyFilters(all, { q: p.get('q') || undefined, collection })
@@ -75,100 +71,72 @@ export function handleNotes(res: ServerResponse, url: URL): void {
   const offset = Math.max(0, parseInt(p.get('offset') || '0', 10) || 0)
   const sorted = query.sortNotes(matching, p.get('sort') || undefined)
   json(res, 200, {
-    notes: query.pageOf(sorted, offset, parseInt(p.get('limit') || '120', 10)).map(card),
+    notes: query.pageOf(sorted, offset, parseInt(p.get('limit') || '120', 10)),
     total: matching.length,
     offset,
     facets: query.facetsOf(facetBase),
     pendingTotal: all.reduce((n, x) => n + (x.pending ? 1 : 0), 0),
-    ...store.revState(),
+    rev: currentRev(),
+    libraryId: libraryId(),
   })
 }
 
-// "What changed since rev X" for the paged client — replaces full-list
-// polling. A mismatched bootId (server restarted) or a since older than the
-// tombstone window (deletions may be missing) forces a resync instead of a
-// delta, since the client can't safely trust a partial answer.
+// "What changed since rev X" for the paged client, instead of polling the whole
+// list. Another library (a restore or a wipe replaces it) or a rev from before
+// the oldest deletion still remembered forces a resync, since the client cannot
+// trust a partial answer.
 export function handleNotesDelta(res: ServerResponse, url: URL) {
   const p = url.searchParams
+  const u = ownerId()
   const since = parseInt(p.get('since') || '0', 10) || 0
-  const { rev, bootId } = store.revState()
-  const pendingTotal = store.allNotes().reduce((n, x) => n + (x.pending ? 1 : 0), 0)
-  if (p.get('boot') !== bootId || !store.deltaOk(since)) {
-    return json(res, 200, { resync: true, rev, bootId, pendingTotal })
-  }
-  json(res, 200, {
-    rev,
-    bootId,
-    pendingTotal,
-    notes: store.changedSince(since).map(card),
-    deleted: store.deletedSince(since),
-  })
+  const now = { rev: currentRev(), libraryId: libraryId(), pendingTotal: listItems(u).filter(i => i.pending).length }
+  if (p.get('library') !== now.libraryId || !canAnswerFrom(since)) return json(res, 200, { resync: true, ...now })
+  json(res, 200, { ...now, notes: itemsChangedSince(u, since).map(toCard), deleted: deletedSince(u, since) })
 }
 
-// Fetch (once) the carousel slides of an Instagram post. Called by the client
-// when the expanded view opens such an item — see queueIgSlides for why this is
-// lazy rather than a bulk backfill. Always answers with the current note, so a
-// single-image post or a failed scrape just comes back deck-less rather than
-// erroring; the view keeps showing its single thumbnail either way.
+// Fetch (once) the carousel slides of an Instagram post, when the expanded view
+// opens it (see fetchSlides in understand/fetch.ts for why not in bulk). Always
+// answers with the current note, so a single-image post or a failed scrape just
+// comes back deck-less rather than erroring; the view keeps showing its single
+// thumbnail either way.
 export async function handleNoteSlides(res: ServerResponse, id: string): Promise<void> {
-  const note = store.getNote(id)
-  if (!note) return json(res, 404, { error: 'not found' })
-  if (note.slidesFetched || !note.url || !isInstagramPost(note.url)) {
-    return json(res, 200, { note })
+  const u = ownerId()
+  const item = getItem(u, id)
+  if (!item) return json(res, 404, { error: 'not found' })
+  if (!item.slidesCheckedAt && item.url && isInstagramPost(item.url)) {
+    queue(u, id, 'slides', { priority: PRIORITY.waitedFor, reason: 'save' })
+    await settled(id, 'slides')
   }
-  await enrich.queueIgSlides(id, note.url)
-  json(res, 200, { note: store.getNote(id) || note })
+  json(res, 200, { note: toNote(getItem(u, id) ?? item) })
 }
 
 // Patch user-editable fields of a note (tags + free-form "mind note"). Used by
 // the expanded item view. Only these two fields are writable from the client.
 export async function handleUpdateNote(req: IncomingMessage, res: ServerResponse, id: string): Promise<void> {
   const body = await readBody(req)
-  const fields = isRecord(body) ? body : {}
-  const patch: Partial<NoteRecord> = {}
-  if (Array.isArray(fields.tags)) {
-    patch.tags = normalizeTags(fields.tags, { max: 40 })
-    // Marks these tags hand-edited so a later Instagram re-classify pass
-    // (apps/server/ai/enrich.ts's reclassifyWithCaption, which bypasses the
-    // normal stepsFor "don't touch an already-classified note's tags"
-    // protection) never silently overwrites them with AI-suggested ones.
-    // Merge onto the note's existing `ai` markers, not replace — this patch
-    // must not wipe out classify/embed/vision markers already set.
-    const existing = store.getNote(id)
-    patch.ai = { ...existing?.ai, tagsEdited: true }
-  }
-  if (typeof fields.mindNote === 'string') patch.mindNote = fields.mindNote.slice(0, 4000)
-  if (!Object.keys(patch).length) return json(res, 400, { error: 'nothing to update' })
-
-  const note = await store.updateNote(id, patch)
-  if (!note) return json(res, 404, { error: 'note not found' })
-  json(res, 200, { note })
-
-  // Tags feed the embedding — re-embed in the background when they change so
-  // semantic search stays fresh (best-effort; skipped if models aren't ready).
-  if (patch.tags && ai.roleEnabled('embed')) {
-    enrich.queueJob(async () => {
-      try {
-        const toEmbed = [note.title, note.summary, note.content, (note.tags || []).join(' '), note.mindNote]
-          .filter(Boolean)
-          .join('\n')
-        if (toEmbed) await store.updateNote(id, { embedding: await ai.embedText(toEmbed) })
-      } catch (e) {
-        console.error('[update] re-embed failed for', id, '-', e instanceof Error ? e.message : e)
-      }
-    })
-  }
+  const { tags, mindNote } = isRecord(body) ? body : {}
+  if (!Array.isArray(tags) && typeof mindNote !== 'string') return json(res, 400, { error: 'nothing to update' })
+  const u = ownerId()
+  const item = transaction(() => {
+    if (Array.isArray(tags)) setTags(u, id, normalizeTags(tags, { max: 40 }), { edited: true })
+    if (typeof mindNote === 'string') patchItem(u, id, { note: mindNote.slice(0, 4000) })
+    // Both are searched, so the index follows the edit.
+    queue(u, id, 'index', { priority: PRIORITY.edit, reason: 'tag-edit' })
+    return getItem(u, id)
+  })
+  if (!item) return json(res, 404, { error: 'note not found' })
+  json(res, 200, { note: toNote(item) })
 }
 
-// Force a full re-tag/re-classify of one note, discarding its current tags —
-// triggered by the "Re-tag" button in the item's detail view.
-export async function handleRetagNote(res: ServerResponse, id: string): Promise<void> {
-  const note = await enrich.retagNote(id)
-  if (!note) return json(res, 404, { error: 'note not found' })
-  json(res, 200, { note })
+// Label one note again, discarding its current tags: the "Re-tag" button in
+// the item's detail view.
+export function handleRetagNote(res: ServerResponse, id: string) {
+  const item = relabel(ownerId(), id)
+  if (!item) return json(res, 404, { error: 'note not found' })
+  json(res, 200, { note: toNote(item) })
 }
 
 export async function handleDeleteNote(res: ServerResponse, id: string): Promise<void> {
-  const ok = await removeNote(id)
+  const ok = await removeItem(ownerId(), id)
   return json(res, ok ? 200 : 404, { ok })
 }

@@ -1,7 +1,7 @@
 // What a note from the old library means in the new one. Read by the code that
 // writes it and by the code that checks what was written.
 import { basename } from 'node:path'
-import { heuristicType } from '../../ai/normalise.ts'
+import { heuristicType, stripThinking } from '../../ai/normalise.ts'
 import { isInstagramPost } from '../../links/instagram.ts'
 import { isYouTubeVideo } from '../../links/meta.ts'
 import type { Item } from './items.ts'
@@ -12,7 +12,17 @@ import type { OldNote } from './old-format.ts'
 const TITLE_ACCOUNT = /^@(\S+) · (?:Reel|Post)$/
 
 export const fileName = (p: string): string => basename(p)
-export const typedText = (n: OldNote): string => (n.content && n.content !== n.url ? n.content : '')
+
+// What a vision model saw. Up to 1.4.0 that went in `description` for an image
+// someone pasted, and was also added to the end of what they had typed.
+export const seenIn = (n: OldNote): string =>
+  [n.thumbDescription, n.description].filter(Boolean).map(stripThinking).join('\n')
+
+export function typedText(n: OldNote): string {
+  let text = n.content && n.content !== n.url ? n.content : ''
+  while (n.description && text.endsWith(n.description)) text = text.slice(0, -n.description.length).trimEnd()
+  return text
+}
 export const accountOf = (n: OldNote): string | null => n.account || TITLE_ACCOUNT.exec(n.title ?? '')?.[1] || null
 // Notes from before Kothai saved links only could be of type "image" or
 // "text". They take the type a fresh save of the same thing gets.

@@ -88,9 +88,8 @@ export interface ModelStatus {
   aggregate: { state: 'loading' | 'ready' | 'error'; progress: number; message: string }
   configured: boolean // false until the first-run model picker is completed
   count: number
-  // upgradeNeeded: on-device vectors, first run done, no role with an
-  // endpoint. keywordOnly: no embedding model, or the library's vectors not yet
-  // rebuilt on it, so Ask retrieves by keyword.
+  // upgradeNeeded: a library from when AI ran on the device, first run done, no
+  // role with an endpoint. keywordOnly: Ask finds by words, not by meaning.
   ai: { upgradeNeeded: boolean; keywordOnly: boolean }
 }
 
@@ -211,6 +210,17 @@ export interface DuplicateNote {
 
 export interface DuplicatesResponse {
   groups: DuplicateNote[][]
+}
+
+// GET /api/enrich/backlog: background work left and failed, and what was saved
+// before that no AI model has read (`count`), with what reading it would take.
+// An estimate is null until the model has run here.
+export interface WorkProgress {
+  count: number
+  waiting: number
+  running: number
+  failed: number
+  estimate: { costUsd: number | null; minutes: number | null }
 }
 
 // GET /api/usage — apps/server/data/usage.ts's UsageGroup, duplicated

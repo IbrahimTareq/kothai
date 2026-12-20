@@ -19,7 +19,6 @@ import { handleUsage } from './routes/usage.ts'
 import { handleExport } from './routes/export.ts'
 import { handleBackup, handleRestore } from './routes/backup.ts'
 import { handleListBackups, handleSetBackups, handleDownloadBackup } from './routes/backups.ts'
-import { handleCheckpoint } from './routes/checkpoint.ts'
 import { handleWipe } from './routes/wipe.ts'
 import { handleAsk } from './routes/ask.ts'
 import { withTrigger } from './ai/usage.ts'
@@ -43,7 +42,13 @@ import {
   handleSaveEndpoint,
   handleClearEndpoint,
 } from './routes/settings.ts'
-import { handleBacklog, handleEnrichBacklog, handlePrioritize, handleRetagAll } from './routes/enrich.ts'
+import {
+  handleBacklog,
+  handleEnrichBacklog,
+  handlePrioritize,
+  handleRetagAll,
+  handleRetryFailed,
+} from './routes/enrich.ts'
 import { handleSetupTest } from './routes/setup-test.ts'
 import { handleGetTelegram, handleSaveTelegram, handleClearTelegram } from './routes/telegram.ts'
 
@@ -70,10 +75,8 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
     if (req.method === 'POST' && p === '/api/save') return await handleSave(req, res)
     if (req.method === 'POST' && p === '/api/v1/save') return await handleSaveV1(req, res)
-    // Work these routes set off is labelled with what triggered it, for the
-    // Settings usage panel (ai/usage.ts). The label rides into every job they
-    // queue, so a re-tag's model calls are counted as a re-tag even when the
-    // queue runs them minutes later.
+    // Labelled for the Settings usage panel (ai/usage.ts). Background work
+    // carries its own label, on its job.
     if (req.method === 'POST' && p === '/api/ask') return await withTrigger('ask', () => handleAsk(req, res))
     if (req.method === 'GET' && p === '/api/notes/delta') return handleNotesDelta(res, url)
     if (req.method === 'GET' && p === '/api/notes') return handleNotes(res, url)
@@ -83,8 +86,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     if (req.method === 'GET' && p.startsWith('/api/chats/')) return handleChat(res, p.split('/').pop() ?? '')
     if (req.method === 'PATCH' && p.startsWith('/api/chats/'))
       return await handleRenameChat(req, res, p.split('/').pop() ?? '')
-    if (req.method === 'DELETE' && p.startsWith('/api/chats/'))
-      return await handleDeleteChat(res, p.split('/').pop() ?? '')
+    if (req.method === 'DELETE' && p.startsWith('/api/chats/')) return handleDeleteChat(res, p.split('/').pop() ?? '')
     if (req.method === 'GET' && p === '/api/status') return handleStatus(res)
     if (req.method === 'GET' && p === '/api/settings') return await handleGetSettings(res)
     if (req.method === 'POST' && p === '/api/settings') return await handleSaveSettings(req, res)
@@ -103,7 +105,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       if (req.method === 'POST') return handleCreateCaptureToken(res)
       if (req.method === 'DELETE') return handleClearCaptureToken(res)
     }
-    if (req.method === 'POST' && p === '/api/import') return await withTrigger('import', () => handleImport(req, res))
+    if (req.method === 'POST' && p === '/api/import') return await handleImport(req, res)
     if (req.method === 'GET' && p === '/api/export') return handleExport(res)
     if (req.method === 'GET' && p === '/api/backup') return await handleBackup(req, res)
     if (req.method === 'POST' && p === '/api/restore') return await handleRestore(req, res)
@@ -116,13 +118,12 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     if (req.method === 'GET' && /^\/api\/backups\/[^/]+$/.test(p)) {
       return await handleDownloadBackup(res, decodeURIComponent(p.slice('/api/backups/'.length)))
     }
-    if (req.method === 'POST' && p === '/api/checkpoint') return await handleCheckpoint(res)
     if (req.method === 'POST' && p === '/api/wipe') return await handleWipe(req, res)
     if (req.method === 'GET' && p === '/api/duplicates') return handleDuplicates(res)
-    if (req.method === 'GET' && p === '/api/usage') return await handleUsage(res, url)
+    if (req.method === 'GET' && p === '/api/usage') return handleUsage(res, url)
     if (req.method === 'GET' && p === '/api/enrich/backlog') return handleBacklog(res)
-    if (req.method === 'POST' && p === '/api/enrich/backlog')
-      return withTrigger('backlog', () => handleEnrichBacklog(res))
+    if (req.method === 'POST' && p === '/api/enrich/backlog') return handleEnrichBacklog(res)
+    if (req.method === 'POST' && p === '/api/enrich/retry') return handleRetryFailed(res)
     if (req.method === 'POST' && p === '/api/enrich/prioritize') return await handlePrioritize(req, res)
     if (req.method === 'GET' && p === '/api/v1/notes') return handleNotesPage(res, url)
     if (req.method === 'GET' && p === '/api/v1/spaces') return handleSpaces(res)
@@ -141,22 +142,21 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       const id = seg[2]
       if (seg[3] === 'items') {
         if (req.method === 'POST' && seg.length === 4) return await handleAddItem(req, res, id)
-        if (req.method === 'DELETE' && seg.length === 5) return await handleRemoveItem(res, id, seg[4])
+        if (req.method === 'DELETE' && seg.length === 5) return handleRemoveItem(res, id, seg[4])
       } else if (seg.length === 3) {
         if (req.method === 'PATCH') return await handleUpdateCollection(req, res, id)
-        if (req.method === 'DELETE') return await handleDeleteCollection(res, id)
+        if (req.method === 'DELETE') return handleDeleteCollection(res, id)
       }
     }
-    if (req.method === 'POST' && p === '/api/enrich/retag-all')
-      return await withTrigger('retag-all', () => handleRetagAll(res))
+    if (req.method === 'POST' && p === '/api/enrich/retag-all') return handleRetagAll(res)
     if (req.method === 'POST' && /^\/api\/notes\/[^/]+\/retag$/.test(p)) {
-      return await withTrigger('retag', () => handleRetagNote(res, p.split('/')[3]))
+      return handleRetagNote(res, p.split('/')[3])
     }
     if (req.method === 'POST' && /^\/api\/notes\/[^/]+\/slides$/.test(p)) {
       return await handleNoteSlides(res, decodeURIComponent(p.split('/')[3]))
     }
     if (req.method === 'PATCH' && p.startsWith('/api/notes/'))
-      return await withTrigger('tag-edit', () => handleUpdateNote(req, res, p.split('/').pop() ?? ''))
+      return await handleUpdateNote(req, res, p.split('/').pop() ?? '')
     if (req.method === 'DELETE' && p.startsWith('/api/notes/'))
       return await handleDeleteNote(res, p.split('/').pop() ?? '')
     if (req.method === 'GET') return await serveStatic(req, res, p)

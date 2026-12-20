@@ -107,7 +107,6 @@ function ImportSourceRow({ source }: { source: ImportSource }) {
     } catch (e) {
       setError(
         apiError(e, 'Import failed — check the server and try again.', {
-          import_in_progress: 'Another import is already running — wait for it to finish.',
           import_rolled_back: 'Nothing was saved — the disk write failed. Try again.',
         }),
       )

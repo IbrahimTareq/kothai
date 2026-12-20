@@ -1,8 +1,8 @@
 // Each facade method labels its calls with their step (apps/server/ai/index.ts),
-// and tag matching keeps its own label through the facade (tagvocab.ts).
+// and tag matching keeps its own label through the facade (understand/tag-match.ts).
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { _resetDb, getDb } from '../../../apps/server/data/db.ts'
+import { _useMemoryDb, db } from '../../../apps/server/core/db/open.ts'
 import { startUsageLog, recordUsage } from '../../../apps/server/ai/usage.ts'
 import {
   _reset,
@@ -13,7 +13,7 @@ import {
   answer,
   answerStream,
 } from '../../../apps/server/ai/index.ts'
-import * as tagvocab from '../../../apps/server/data/tagvocab.ts'
+import { matchTags } from '../../../apps/server/understand/tag-match.ts'
 import { provider } from '../../helpers/providers.ts'
 
 const CALL = {
@@ -34,34 +34,33 @@ const recording = provider({
   available: () => true,
   roleEnabled: () => true,
   classify: async () => {
-    await recordUsage(CALL)
+    recordUsage(CALL)
     return { type: 'link', category: 'C', title: 'T', summary: 'S', tags: [] }
   },
   embedText: async () => {
-    await recordUsage(CALL)
+    recordUsage(CALL)
     return [1, 0]
   },
   describeImage: async () => {
-    await recordUsage(CALL)
+    recordUsage(CALL)
     return 'a frame'
   },
   answer: async () => {
-    await recordUsage(CALL)
+    recordUsage(CALL)
     return 'an answer'
   },
 })
 
 async function steps() {
-  const db = await getDb()
-  return db
+  return db()
     .prepare('SELECT step FROM ai_usage ORDER BY id')
     .all()
     .map(r => r.step)
 }
 
 beforeEach(async () => {
-  _resetDb()
-  await startUsageLog()
+  _useMemoryDb()
+  startUsageLog()
   _reset()
   await initProvider({}, { load: () => recording })
 })
@@ -76,6 +75,6 @@ test('each facade method records under its own step', async () => {
 })
 
 test("tag matching's embeds are tag-embed, not plain embed", async () => {
-  await tagvocab.canonicalize(['brand-new-tag'])
+  await matchTags('u', 'm', ['brand-new-tag'])
   assert.deepEqual(await steps(), ['tag-embed'])
 })

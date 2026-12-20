@@ -1,12 +1,14 @@
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Changes, Info, NotesPage, SaveResponse, Space, SpacesList } from '@kothai/api'
 import { PASSWORD } from '../config.ts'
-import * as store from '../data/notes.ts'
-import * as collections from '../data/collections.ts'
 import * as ai from '../ai/index.ts'
+import { canAnswerFrom, deletedSince, itemsChangedSince } from '../core/db/changes.ts'
+import { listItems } from '../core/db/items.ts'
+import { currentRev, libraryId, ownerId } from '../core/db/open.ts'
+import * as spaces from '../core/db/spaces.ts'
 import { saveCapture } from '../capture.ts'
 import { json, readBody } from '../lib/http.ts'
-import { card } from './notes.ts'
+import { toCard } from '../note-shape.ts'
 import { decodeCursor, encodeCursor } from './v1-cursor.ts'
 
 // Not imported from @kothai/api: that is a runtime value, and the runtime image
@@ -59,16 +61,16 @@ export function handleNotesPage(res: ServerResponse, url: URL): void {
   const limit = Math.min(MAX_LIMIT, Math.max(1, parseInt(p.get('limit') || '', 10) || DEFAULT_LIMIT))
   // A stale cached space id must read as gone, not as an empty page.
   const spaceId = p.get('space')
-  const space = spaceId ? collections.get(spaceId) : null
+  const u = ownerId()
+  const space = spaceId ? spaces.get(u, spaceId) : null
   if (spaceId && !space) {
     json(res, 404, { error: 'space not found', code: 'not_found' })
     return
   }
   const members = space ? new Set(space.itemIds) : null
-  const rows = store
-    .allNotes()
-    .filter(n => !members || members.has(n.id))
-    .map(card)
+  const rows = listItems(u)
+    .filter(i => !members || members.has(i.id))
+    .map(toCard)
     .sort(newerFirst)
   const rest = after ? rows.filter(n => newerFirst(after, n) < 0) : rows
   const notes = rest.slice(0, limit)
@@ -81,8 +83,8 @@ export function handleNotesPage(res: ServerResponse, url: URL): void {
 }
 
 // The space list, shared by /api/v1/spaces and the change feed.
-const allSpaces = (): Space[] =>
-  collections.all().map(c => ({
+const allSpaces = (u: string): Space[] =>
+  spaces.all(u).map(c => ({
     id: c.id,
     name: c.name,
     ...(c.parentId ? { parentId: c.parentId } : {}),
@@ -91,30 +93,31 @@ const allSpaces = (): Space[] =>
   }))
 
 export function handleSpaces(res: ServerResponse): void {
-  const body: SpacesList = { spaces: allSpaces() }
+  const body: SpacesList = { spaces: allSpaces(ownerId()) }
   json(res, 200, body)
 }
 
 interface ChangesCursor {
-  boot: string
+  library: string
   rev: number
   spacesRev: number
 }
 
 function isChangesCursor(c: Partial<ChangesCursor> | null): c is ChangesCursor {
-  return typeof c?.boot === 'string' && Number.isInteger(c.rev) && Number.isInteger(c.spacesRev)
+  return typeof c?.library === 'string' && Number.isInteger(c.rev) && Number.isInteger(c.spacesRev)
 }
 
 // The offline cache's sync feed; /api/notes/delta's twin (see its comment). A
-// cursor from another boot (rev restarts at 0, so its numbers mean nothing) or
-// older than the tombstone window (deletions may be missing) answers resync,
-// since the client cannot trust a partial answer. No `since` is also a resync:
+// cursor from another library (a restore or a wipe replaced it) or from before
+// the oldest deletion still remembered answers resync, since the client cannot
+// trust a partial answer. One from before a restart is still good. No `since` is also a resync:
 // that is how a client gets its first cursor.
 export function handleChanges(res: ServerResponse, url: URL): void {
   const raw = url.searchParams.get('since')
-  const { rev, bootId } = store.revState()
-  const spacesRev = collections.spacesRevState()
-  const cursor = encodeCursor({ boot: bootId, rev, spacesRev } satisfies ChangesCursor)
+  const u = ownerId()
+  const library = libraryId()
+  const spacesRev = spaces.spacesRev(u)
+  const cursor = encodeCursor({ library, rev: currentRev(), spacesRev } satisfies ChangesCursor)
   const resync: Changes = { resync: true, cursor }
   if (raw === null) {
     json(res, 200, resync)
@@ -125,17 +128,17 @@ export function handleChanges(res: ServerResponse, url: URL): void {
     json(res, 400, { error: 'bad cursor', code: 'bad_cursor' })
     return
   }
-  if (since.boot !== bootId || !store.deltaOk(since.rev)) {
+  if (since.library !== library || !canAnswerFrom(since.rev)) {
     json(res, 200, resync)
     return
   }
   const body: Changes = {
     cursor,
-    notes: store.changedSince(since.rev).map(card),
-    deleted: store.deletedSince(since.rev),
+    notes: itemsChangedSince(u, since.rev).map(toCard),
+    deleted: deletedSince(u, since.rev),
     // The full list, not a diff: counts and covers shift with membership, so a
     // per-space delta would be as large as the list for a typical library.
-    ...(since.spacesRev !== spacesRev ? { spaces: allSpaces() } : {}),
+    ...(since.spacesRev !== spacesRev ? { spaces: allSpaces(u) } : {}),
   }
   json(res, 200, body)
 }
@@ -153,6 +156,6 @@ export async function handleSaveV1(req: IncomingMessage, res: ServerResponse): P
     return json(res, 400, { error: 'Kothai saves links: paste one starting with https://', code: 'links_only' })
   }
   const saved = await saveCapture({ url: link, mindNote: typeof note === 'string' ? note : undefined })
-  const out: SaveResponse = { note: card(saved) }
+  const out: SaveResponse = { note: saved }
   json(res, 200, out)
 }

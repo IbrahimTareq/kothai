@@ -8,15 +8,13 @@ import { initProvider, roleEnabled, _reset } from '../../../apps/server/ai/index
 import { handleGetSettings, handleSaveSettings, handleSetup } from '../../../apps/server/routes/settings.ts'
 import { _validateModels } from '../../../apps/server/routes/model-selection.ts'
 import { handleStatus } from '../../../apps/server/routes/status.ts'
-import { _resetDb } from '../../../apps/server/data/db.ts'
 import { setAiCredentials } from '../../../apps/server/config.ts'
-import * as settings from '../../../apps/server/data/settings.ts'
+import * as settings from '../../../apps/server/core/db/settings.ts'
+import { fresh, u } from '../../helpers/library.ts'
 import { mockReq, mockRes, record } from '../../helpers/http.ts'
 
 beforeEach(async () => {
-  _resetDb()
-  settings._reset()
-  await settings.load()
+  fresh()
   _reset()
 })
 
@@ -41,7 +39,7 @@ test('GET /api/settings never returns an API key or a full endpoint URL', async 
 })
 
 test('GET /api/settings includes the remote model selection', async () => {
-  await settings.save({ remote: { llm: 'gpt-4o-mini' } })
+  settings.save(u, { models: { llm: 'gpt-4o-mini' } })
   await initProvider({})
   const { res, sent } = mockRes()
   await handleGetSettings(res)
@@ -59,28 +57,13 @@ test('GET /api/status leaves first run open on a fresh install', async () => {
   assert.equal(sent.json().configured, false)
 })
 
-test('GET /api/status leaves an install that predates the gate alone', async () => {
-  // Names in the database with no `configured` flag is what an install set up
-  // before this gate existed looks like. That is decided when settings LOAD,
-  // so persist the names and reload — writing them into a store that is
-  // already loaded is a different thing entirely (see the test below).
-  await settings.save({ remote: { llm: 'gpt-oss:120b' } })
-  settings._reset()
-  await settings.load()
-  await initProvider({})
-  const { res, sent } = mockRes()
-  handleStatus(res)
-  assert.equal(sent.json().configured, true)
-})
-
-// The counterpart, and the regression that made this distinction necessary:
-// the setup wizard seeds endpoint model names partway through first run, so
+// The setup wizard seeds endpoint model names partway through first run, so
 // that the embedding role resolves before the model picker is drawn. While the
 // gate inferred completion from "are there names?", that seeding ended first
 // run early and Save & start came back 409 "already configured".
 test('names written DURING first run leave it open', async () => {
   await initProvider({})
-  await settings.save({ remote: { llm: 'gpt-oss:120b' } })
+  settings.save(u, { models: { llm: 'gpt-oss:120b' } })
   const { res, sent } = mockRes()
   handleStatus(res)
   assert.equal(sent.json().configured, false, 'first run is not over until the user says so')
@@ -97,16 +80,13 @@ test('POST /api/setup stores endpoint ids', async () => {
     body: JSON.stringify({ remote: { llm: 'gpt-oss:120b', embed: 'nomic-embed-text', vision: 'llava' } }),
   })
   const { res, sent } = mockRes()
-  const localBefore = settings.get()
   await handleSetup(req, res)
   assert.equal(sent.code, 200)
-  assert.deepEqual(settings.getRemote(), {
+  assert.deepEqual(settings.get(u), {
     llm: 'gpt-oss:120b',
     embed: 'nomic-embed-text',
     vision: 'llava',
   })
-  // The obsolete local columns keep their filler (data/db.ts).
-  assert.deepEqual(settings.get(), localBefore)
 
   const status = mockRes()
   handleStatus(status.res)
@@ -116,13 +96,13 @@ test('POST /api/setup stores endpoint ids', async () => {
 test('POST /api/setup refuses once first run is already closed', async () => {
   // Closed the way it actually closes: the flag, set by a completed setup or
   // an explicit skip. Names alone no longer mean anything here.
-  await settings.save({ remote: { llm: 'gpt-oss:120b' }, configured: true })
+  settings.save(u, { models: { llm: 'gpt-oss:120b' }, configured: true })
   await initProvider({})
   const req = mockReq({ body: JSON.stringify({ remote: { llm: 'other' } }) })
   const { res, sent } = mockRes()
   await handleSetup(req, res)
   assert.equal(sent.code, 409)
-  assert.equal(settings.getRemote().llm, 'gpt-oss:120b')
+  assert.equal(settings.get(u).llm, 'gpt-oss:120b')
 })
 
 // Regression. Sending untouched blanks once blocked first run entirely,
@@ -153,14 +133,14 @@ test('clearing an endpoint model name in Settings turns that role off', async t 
   // the endpoint to answer — only to be configured.
   setAiCredentials({ baseUrl: 'http://127.0.0.1:1/v1' })
   t.after(() => setAiCredentials(null))
-  await settings.save({ remote: { llm: 'llama3.2:3b', embed: 'nomic-embed-text', vision: 'llama3.2:3b' } })
-  await initProvider(settings.getRemote())
+  settings.save(u, { models: { llm: 'llama3.2:3b', embed: 'nomic-embed-text', vision: 'llama3.2:3b' } })
+  await initProvider(settings.get(u))
   assert.equal(roleEnabled('vision'), true)
 
   const { res, sent } = mockRes()
   await handleSaveSettings(mockReq({ body: JSON.stringify({ remote: { vision: '' } }) }), res)
   assert.equal(sent.code, 200, JSON.stringify(sent.json()))
-  assert.equal(settings.getRemote().vision, '')
+  assert.equal(settings.get(u).vision, '')
   assert.equal(roleEnabled('vision'), false)
   assert.equal(roleEnabled('llm'), true, 'the other roles are untouched')
 })

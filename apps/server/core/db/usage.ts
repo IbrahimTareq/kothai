@@ -111,3 +111,19 @@ export function summariseUsage(userId: string, sinceMs: number) {
 export function pruneUsage(beforeMs: number): void {
   db().prepare('DELETE FROM ai_usage WHERE at < ?').run(beforeMs)
 }
+
+// What one successful call of a step has cost lately with this model, to say
+// what many more would. Null until it has run. The cost alone is null when the
+// provider does not report one.
+export function averageCall(
+  userId: string,
+  step: string,
+  model: string,
+): { costUsd: number | null; ms: number } | null {
+  const r = db()
+    .prepare(
+      'SELECT avg(cost_usd) AS cost, avg(ms) AS ms FROM ai_usage WHERE user_id = ? AND step = ? AND model = ? AND ok = 1',
+    )
+    .get(userId, step, model)
+  return typeof r?.ms === 'number' ? { costUsd: sum(r.cost), ms: r.ms } : null
+}

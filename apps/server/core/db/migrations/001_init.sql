@@ -62,6 +62,7 @@ CREATE TABLE jobs (id INTEGER PRIMARY KEY, user_id TEXT NOT NULL,
   reason TEXT NOT NULL, error TEXT);
 CREATE UNIQUE INDEX jobs_one_waiting ON jobs (item_id, kind) WHERE state = 'waiting';
 CREATE UNIQUE INDEX jobs_one_running ON jobs (item_id, kind) WHERE state = 'running';
+CREATE INDEX jobs_by_item ON jobs (item_id);
 CREATE INDEX jobs_next ON jobs (lane, state, priority DESC, id);
 CREATE TABLE settings (user_id TEXT PRIMARY KEY, llm TEXT NOT NULL DEFAULT '', embed TEXT NOT NULL DEFAULT '',
   vision TEXT NOT NULL DEFAULT '', configured INTEGER NOT NULL DEFAULT 0, backups INTEGER NOT NULL DEFAULT 1);

@@ -2,7 +2,7 @@
 // All four carry the same five facts, so they share one derivation and differ
 // only in how they parse.
 import { deriveTitle, heuristicType } from '../ai/normalise.ts'
-import type { NoteRecord } from '../data/notes.ts'
+import type { NewItem } from '../core/db/items.ts'
 import { clip, clipText } from './untrusted.ts'
 
 const MAX_NOTE_LEN = 4000
@@ -30,29 +30,22 @@ export interface BookmarkItem {
   savedAt: number
 }
 
-export function deriveBookmarkNote(item: BookmarkItem): Partial<NoteRecord> {
+export function deriveBookmarkNote(item: BookmarkItem): NewItem {
   const note = clipText(item.note, MAX_NOTE_LEN)
   const title = clip(item.title)
   return {
     type: heuristicType(item.url),
     title: title || deriveTitle(item.url),
     // The export's title is often all that survives: Pocket libraries are
-    // years old and many links are dead. enrichNote's classify read only the
-    // URL plus fetched meta, so on a dead link it replaced this title (and
-    // invented tags) from the URL alone. As siteTitle it reaches classify's
-    // text, since enrichNote reads siteTitle from the fetch or else the note.
-    // A live fetch still overwrites it (applyMeta keeps only truthy fields);
-    // a note saved by hand holds no siteTitle before its first fetch, so its
-    // classify text is unchanged.
+    // years old and many links are dead. Labelled from the address alone, a
+    // dead link had this title replaced, and tags invented. As siteTitle it is
+    // part of what the model reads; a live fetch still overwrites it.
     ...(title && { siteTitle: title }),
-    content: item.url, // enrich reads `content` as the note's text
     url: item.url,
     tags: item.tags,
     createdAt: item.savedAt > 0 ? new Date(item.savedAt * 1000).toISOString() : new Date().toISOString(),
-    pending: true,
-    ...(note && { mindNote: note }),
-    // Tags in an export are the user's own; marking them edited makes
-    // enrichment keep them rather than replace them.
-    ...(item.tags.length && { ai: { tagsEdited: true } }),
+    note,
+    // Tags in an export are the person's own, so labelling keeps them.
+    tagsEdited: item.tags.length > 0,
   }
 }

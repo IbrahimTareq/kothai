@@ -3,7 +3,7 @@
 // TikTok, Pocket, Raindrop, Omnivore and mymind today; another importer slots in here without touching the
 // route, and the client's per-source Import sections address
 // them by `name`.
-import type { NoteRecord } from '../data/notes.ts'
+import type { NewItem } from '../core/db/items.ts'
 import * as instagram from './instagram.ts'
 import * as mymind from './mymind.ts'
 import * as omnivore from './omnivore.ts'
@@ -43,7 +43,7 @@ export interface Importer {
   expects: string
   sniff(files: Map<string, Buffer>): boolean
   parse(files: Map<string, Buffer>): ParsedExport
-  deriveNote(item: ImportItem): Partial<NoteRecord>
+  deriveNote(item: ImportItem): NewItem
 }
 
 const IMPORTERS: Importer[] = [instagram, tiktok, pocket, raindrop, omnivore, mymind]

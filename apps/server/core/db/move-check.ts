@@ -3,14 +3,24 @@
 // difference stops the move.
 import { readdirSync } from 'node:fs'
 import { isDeepStrictEqual } from 'node:util'
-import { stripThinking } from '../../ai/normalise.ts'
 import * as chats from './chats.ts'
 import { countItems, getItem } from './items.ts'
 import type { Item } from './items.ts'
 import { MoveError } from './old-format.ts'
 import type { OldLibrary, OldNote } from './old-format.ts'
-import { accountOf, contentOf, fileName, pictures, typeOf, wasFetched, wasLabelled } from './old-note.ts'
+import {
+  accountOf,
+  contentOf,
+  fileName,
+  pictures,
+  seenIn,
+  typedText,
+  typeOf,
+  wasFetched,
+  wasLabelled,
+} from './old-note.ts'
 import { db } from './open.ts'
+import * as settings from './settings.ts'
 import * as spaces from './spaces.ts'
 
 export interface MoveReport {
@@ -19,6 +29,7 @@ export interface MoveReport {
   distinctTags: number
   files: number
   missingFiles: string[] // already gone before the move
+  missingChatFiles: string[] // the same, for pictures only an old chat refers to
   extraFiles: number // in uploads, but no item or chat refers to them
   spaces: { name: string; members: number; removed: number }[]
   ghostMembers: number // members whose note was deleted long ago
@@ -47,7 +58,7 @@ const NOTE: [string, (i: Item) => unknown, (n: OldNote) => unknown][] = [
   ['site title', i => i.siteTitle, n => n.siteTitle ?? null],
   ['site text', i => i.siteText, n => n.siteDesc ?? null],
   ['site name', i => i.siteName, n => n.siteName ?? null],
-  ['picture text', i => i.imageText ?? '', n => stripThinking(n.thumbDescription)],
+  ['picture text', i => i.imageText ?? '', seenIn],
   ['owed picture', i => i.imageSource, n => n.thumbSrc ?? null],
   ['date', i => i.createdAt, n => n.createdAt],
   ['import date', i => i.importedAt, n => n.importedAt ?? null],
@@ -58,7 +69,7 @@ const NOTE: [string, (i: Item) => unknown, (n: OldNote) => unknown][] = [
   ['picture shape', i => i.thumb?.ratio ?? null, n => n.thumbRatio ?? null],
   ['slides', i => i.slides.map(f => f.name), n => pictures(n).slides],
   ['fetched', i => i.fetchedAt !== null, wasFetched],
-  ['described', i => i.describedAt !== null, n => Boolean(n.thumbDescription)],
+  ['described', i => i.describedAt !== null, n => Boolean(seenIn(n))],
   ['labelled', i => i.labelledAt !== null, wasLabelled],
   ['slides checked', i => i.slidesCheckedAt !== null, n => n.slidesFetched === true],
   ['fetch tries', i => i.fetchTries, n => n.metaTries ?? 0],
@@ -117,15 +128,28 @@ export function check(u: string, from: OldLibrary): void {
         m.text ?? '',
         m.image ? fileName(m.image) : null,
         m.ts ?? null,
-        (m.sources ?? []).map(s => [s.id, s.title ?? '', s.url ?? null, pictures(s).thumb, pictures(s).slides]),
+        (m.sources ?? []).map(quoted),
       ]),
       `the messages of the chat "${c.title}"`,
     )
   }
+  if (from.settings) {
+    const { models, configured, backups } = from.settings
+    same([settings.get(u), settings.isConfigured(u), settings.backupsOn(u)], [models, configured, backups], 'settings')
+  }
   same(db().prepare('PRAGMA foreign_key_check').all().length, 0, 'every link between records')
 }
 
-const quote = (s: chats.Source) => [s.id, s.title, s.url, s.thumb?.name ?? null, s.slides.map(f => f.name)]
+// One quoted note as it now reads, beside what it was.
+const quote = (s: chats.Source) => [
+  ...[s.id, s.type, s.title, s.summary, s.category, s.url, s.note, s.account, s.siteTitle, s.siteText, s.siteName],
+  ...[s.typed, s.tags, s.createdAt, s.score, s.thumb?.name ?? null, s.slides.map(f => f.name)],
+]
+const quoted = (n: OldNote) => [
+  ...[n.id, typeOf(n), n.title ?? '', n.summary ?? '', n.category ?? 'General', n.url ?? null, n.mindNote ?? ''],
+  ...[accountOf(n), n.siteTitle ?? null, n.siteDesc ?? null, n.siteName ?? null, typedText(n) || null, n.tags ?? []],
+  ...[n.createdAt, n.score, pictures(n).thumb, pictures(n).slides],
+]
 
 export function describe(u: string, from: OldLibrary, uploadsDir: string): Omit<MoveReport, 'usageRows'> {
   const count = (sql: string) => Number(db().prepare(`SELECT count(*) AS n FROM ${sql}`).get()?.n)
@@ -147,6 +171,7 @@ export function describe(u: string, from: OldLibrary, uploadsDir: string): Omit<
     distinctTags: count('(SELECT DISTINCT tag FROM item_tags)'),
     files: ofItems.length,
     missingFiles: ofItems.filter(f => !onDisk.has(f)),
+    missingChatFiles: names('item_id IS NULL').filter(f => !onDisk.has(f)),
     extraFiles: [...onDisk].filter(f => !used.has(f)).length,
     spaces: from.spaces.map(s => {
       const got = spaces.get(u, s.id)

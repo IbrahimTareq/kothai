@@ -8,11 +8,9 @@
 // confirmation is enforced HERE and not just in the UI — a mis-fired fetch(),
 // a stale tab, or a page-embedded script must not be able to erase anything
 // without the exact token. The client's type-to-confirm box produces it.
-import * as store from '../data/notes.ts'
-import * as collections from '../data/collections.ts'
-import * as chats from '../data/chats.ts'
-import * as tagvocab from '../data/tagvocab.ts'
-import { isImportInProgress, IMPORT_BUSY } from '../data/import-lock.ts'
+import { clearLibrary } from '../core/db/library.ts'
+import { ownerId } from '../core/db/open.ts'
+import { clearUploads } from '../core/uploads.ts'
 import { json, readBody } from '../lib/http.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
@@ -40,24 +38,12 @@ export async function handleWipe(req: IncomingMessage, res: ServerResponse) {
   if (!isRecord(body) || body.confirm !== CONFIRM_TOKEN) {
     return json(res, 400, { error: `Type ${CONFIRM_TOKEN} to confirm.`, code: 'confirm_required' })
   }
-  // An import writes notes in a batch it holds in memory (see import.ts) — a
-  // wipe landing mid-import would clear the table and then have that batch
-  // flushed on top of it, leaving exactly the notes the user asked to erase.
-  if (isImportInProgress()) {
-    return json(res, 409, IMPORT_BUSY)
-  }
-
-  // Ordered notes-first so that if a later step throws, what's left behind is
-  // orphaned metadata (spaces pointing at nothing, a stale tag vocab) rather
-  // than the notes themselves — the store layer already tolerates both, and
-  // re-running the wipe cleans up the remainder.
-  const notes = await store.clearAll()
-  const spaces = await collections.clearAll()
-  const conversations = await chats.clearAll()
-  const tags = await tagvocab.clearAll()
+  // All of it or none of it. Work in progress is for items that no longer
+  // exist, so whatever it brings back is thrown away (finish in core/db/jobs.ts).
+  const { items, spaces, chats, tags } = clearLibrary(ownerId())
   // Last, and non-fatal by construction (see clearUploads): the database is
   // already consistent by this point, so a stubborn file can't undo the wipe.
-  await store.clearUploads()
+  await clearUploads()
 
-  json(res, 200, { cleared: { notes, collections: spaces, chats: conversations, tags } })
+  json(res, 200, { cleared: { notes: items, collections: spaces, chats, tags } })
 }

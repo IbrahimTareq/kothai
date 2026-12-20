@@ -8,13 +8,12 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _reset, initProvider, roleEnabled } from '../../../apps/server/ai/index.ts'
 import { handleSetup, handleSetupEndpoint, handleGetSettings } from '../../../apps/server/routes/settings.ts'
-import { _resetDb } from '../../../apps/server/data/db.ts'
-import * as settings from '../../../apps/server/data/settings.ts'
+import * as settings from '../../../apps/server/core/db/settings.ts'
+import { fresh, u } from '../../helpers/library.ts'
 import { setAiCredentials, getAiConfig } from '../../../apps/server/config.ts'
 import { readCredentials } from '../../../apps/server/data/credentials.ts'
 import { mockReq, mockRes, record, records } from '../../helpers/http.ts'
 import { provider } from '../../helpers/providers.ts'
-import { EMBED_RECIPE } from '../../../apps/server/ai/prompts.ts'
 
 const fakeReq = (body: unknown) => mockReq({ body: JSON.stringify(body) })
 const dir = () => mkdtempSync(path.join(tmpdir(), 'kothai-setup-'))
@@ -29,9 +28,7 @@ const load = () => provider()
 const ENDPOINT = 'http://127.0.0.1:1/v1'
 
 beforeEach(async () => {
-  _resetDb()
-  settings._reset()
-  await settings.load()
+  fresh()
   _reset()
   setAiCredentials(null)
 })
@@ -137,7 +134,7 @@ test('applying an endpoint mid-first-run does not mark the install configured', 
   })
   assert.equal(sent.code, 200)
   assert.deepEqual(readCredentials(d), { baseUrl: ENDPOINT, apiKey: 'sk-mid', providerId: 'openai' })
-  assert.equal(settings.isConfigured(), false, 'first run must still be open')
+  assert.equal(settings.isConfigured(u), false, 'first run must still be open')
 })
 
 test('a request with no endpoint is rejected rather than silently doing nothing', async () => {
@@ -173,7 +170,7 @@ test('a provider that serves embeddings takes the embedding role too', async () 
     { dir: d },
   )
   assert.equal(sent.code, 200)
-  assert.equal(settings.getRemote().embed, 'text-embedding-3-small')
+  assert.equal(settings.get(u).embed, 'text-embedding-3-small')
   assert.equal(roleEnabled('embed'), true)
 })
 
@@ -222,30 +219,7 @@ test('connecting a provider then finishing first run is not "already configured"
     { dir: d },
   )
   assert.equal(done.sent.code, 200, `Save & start was refused: ${JSON.stringify(done.sent.body)}`)
-  assert.equal(settings.isConfigured(), true, 'and first run is genuinely over afterwards')
-})
-
-// Ask searches by meaning only once the library is marked as the endpoint's
-// (routes/ask.ts). A fresh library was never marked: boot skips the check with
-// the embed role off, so every new install answered by keyword until a reboot
-// re-embedded the whole library for nothing.
-test('finishing first run with an embedding model marks an empty library as the endpoint’s', async () => {
-  const d = dir()
-  await initProvider({}, { load })
-  await handleSetupEndpoint(
-    fakeReq({
-      endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-m' },
-      models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' },
-    }),
-    mockRes().res,
-    { dir: d },
-  )
-  assert.equal(settings.getEmbedProvider(), null)
-  const done = mockRes()
-  await handleSetup(fakeReq({ remote: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' } }), done.res, { dir: d })
-  assert.equal(done.sent.code, 200)
-  assert.equal(settings.getEmbedProvider(), 'remote')
-  assert.equal(settings.getEmbedRecipe(), EMBED_RECIPE)
+  assert.equal(settings.isConfigured(u), true, 'and first run is genuinely over afterwards')
 })
 
 // The second step of connecting Claude: it serves no embeddings, so first run
@@ -276,18 +250,18 @@ test('an endpoint applied mid-first-run for one role is written as that role alo
   const creds = readCredentials(d)
   assert.equal(creds?.providerId, 'claude', 'the shared entry is still Claude')
   assert.equal(creds?.roles?.embed?.providerId, 'openai')
-  assert.equal(settings.getRemote().embed, 'text-embedding-3-small')
-  assert.equal(settings.getRemote().llm, 'claude-haiku-5-5', "a role's save names only that role's model")
+  assert.equal(settings.get(u).embed, 'text-embedding-3-small')
+  assert.equal(settings.get(u).llm, 'claude-haiku-5-5', "a role's save names only that role's model")
 })
 
 // Skip used to store every role as 'off' and leave the model names; with
 // residency gone, the cleared names are what keep a skipped install's roles off.
 test('skipping first run marks it done and clears every model name', async () => {
-  await settings.save({ remote: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4.1-mini' } })
+  settings.save(u, { models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4.1-mini' } })
   await initProvider({}, { load })
   const { res, sent } = mockRes()
   await handleSetup(fakeReq({ skip: true }), res, { dir: dir() })
   assert.equal(sent.code, 200)
-  assert.equal(settings.isConfigured(), true)
-  assert.deepEqual(settings.getRemote(), { llm: '', embed: '', vision: '' })
+  assert.equal(settings.isConfigured(u), true)
+  assert.deepEqual(settings.get(u), { llm: '', embed: '', vision: '' })
 })

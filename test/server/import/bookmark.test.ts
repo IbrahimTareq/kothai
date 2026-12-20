@@ -55,13 +55,13 @@ const item = (over: Partial<BookmarkItem> = {}): BookmarkItem => ({
 test('deriveBookmarkNote: a tagged item keeps its tags and marks them user-edited', () => {
   const n = deriveBookmarkNote(item({ tags: ['x', 'y'] }))
   assert.deepEqual(n.tags, ['x', 'y'])
-  assert.deepEqual(n.ai, { tagsEdited: true })
+  assert.equal(n.tagsEdited, true)
 })
 
-test('deriveBookmarkNote: an untagged item has no ai key', () => {
+test('deriveBookmarkNote: an untagged item is not marked as tagged by hand', () => {
   const n = deriveBookmarkNote(item())
   assert.deepEqual(n.tags, [])
-  assert.equal('ai' in n, false)
+  assert.equal(n.tagsEdited, false)
 })
 
 test('deriveBookmarkNote: an empty title falls back to deriveTitle(url)', () => {
@@ -79,15 +79,8 @@ test('deriveBookmarkNote: savedAt 0 means now; otherwise the saved date', () => 
   assert.equal(deriveBookmarkNote(item()).createdAt, new Date(1684913522 * 1000).toISOString())
 })
 
-test('deriveBookmarkNote: a note becomes mindNote, capped; none means no key', () => {
-  assert.equal(deriveBookmarkNote(item({ note: 'hello' })).mindNote, 'hello')
-  assert.equal(deriveBookmarkNote(item({ note: 'x'.repeat(5000) })).mindNote!.length, 4000)
-  assert.equal('mindNote' in deriveBookmarkNote(item()), false)
-})
-
-test('deriveBookmarkNote: always content = url, url and pending', () => {
-  const n = deriveBookmarkNote(item())
-  assert.equal(n.content, 'https://example.com/a')
-  assert.equal(n.url, 'https://example.com/a')
-  assert.equal(n.pending, true)
+test('deriveBookmarkNote: a note is kept, capped; none is empty', () => {
+  assert.equal(deriveBookmarkNote(item({ note: 'hello' })).note, 'hello')
+  assert.equal(deriveBookmarkNote(item({ note: 'x'.repeat(5000) })).note!.length, 4000)
+  assert.equal(deriveBookmarkNote(item()).note, '')
 })

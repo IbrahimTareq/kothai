@@ -1,6 +1,8 @@
 import { normalizeTags } from '../data/tags.ts'
-import * as store from '../data/notes.ts'
-import * as collections from '../data/collections.ts'
+import { getItem } from '../core/db/items.ts'
+import { ownerId } from '../core/db/open.ts'
+import * as spaces from '../core/db/spaces.ts'
+import { toCollection } from '../note-shape.ts'
 import { json, readBody } from '../lib/http.ts'
 import { sanitizeCanvas } from '../lib/canvas.ts'
 import type { CollectionPatch } from '../types.ts'
@@ -15,18 +17,19 @@ function isRecord(v: unknown): v is Record<string, unknown> {
 
 // ---- collections (Spaces) ----------------------------------------------
 export function handleCollections(res: ServerResponse) {
-  json(res, 200, { collections: collections.all() })
+  json(res, 200, { collections: spaces.all(ownerId()).map(toCollection) })
 }
 
 // Whether `parentId` may hold space `id` (null: a space not made yet). Answers
 // the error to send, or null when it may. The walk up always ends at the top
-// level: every stored parentId passed through here, or through a restore, which
-// refuses a backup whose spaces loop (spacesNest in routes/backup.ts).
+// level: every stored parentId passed through here, or through a move or
+// restore, which refuses spaces that loop (checkNesting in core/db/old-format.ts).
 function parentError(id: string | null, parentId: unknown) {
   const bad = { code: 400, error: 'invalid parent' }
   if (typeof parentId !== 'string' || !parentId) return bad
-  if (!collections.get(parentId)) return bad
-  for (let at: string | undefined = parentId; at; at = collections.get(at)?.parentId) {
+  const u = ownerId()
+  if (!spaces.get(u, parentId)) return bad
+  for (let at: string | undefined = parentId; at; at = spaces.get(u, at)?.parentId) {
     if (at === id) return bad
   }
   return null
@@ -42,15 +45,12 @@ export async function handleCreateCollection(req: IncomingMessage, res: ServerRe
     const bad = parentError(null, parentId)
     if (bad) return json(res, bad.code, { error: bad.error })
   }
-  const c = await collections.create(
-    {
-      name: name.slice(0, 120),
-      tags: normalizeTags(fields.tags, { max: 40 }),
-      parentId: typeof parentId === 'string' ? parentId : undefined,
-    },
-    store.allNotes(),
-  )
-  json(res, 200, { collection: c })
+  const c = spaces.create(ownerId(), {
+    name: name.slice(0, 120),
+    tags: normalizeTags(fields.tags, { max: 40 }),
+    parentId: typeof parentId === 'string' ? parentId : undefined,
+  })
+  json(res, 200, { collection: toCollection(c) })
 }
 
 export async function handleUpdateCollection(req: IncomingMessage, res: ServerResponse, id: string) {
@@ -77,9 +77,9 @@ export async function handleUpdateCollection(req: IncomingMessage, res: ServerRe
     patch.canvas = doc
   }
   if (!Object.keys(patch).length) return json(res, 400, { error: 'nothing to update' })
-  const c = await collections.update(id, patch, store.allNotes())
+  const c = spaces.update(ownerId(), id, patch)
   if (!c) return json(res, 404, { error: 'collection not found' })
-  json(res, 200, { collection: c })
+  json(res, 200, { collection: toCollection(c) })
 }
 
 export async function handleAddItem(req: IncomingMessage, res: ServerResponse, id: string) {
@@ -87,19 +87,19 @@ export async function handleAddItem(req: IncomingMessage, res: ServerResponse, i
   const fields = isRecord(body) ? body : {}
   const itemId = String(fields.itemId || '')
   if (!itemId) return json(res, 400, { error: 'itemId required' })
-  if (!store.getNote(itemId)) return json(res, 404, { error: 'item not found' })
-  const c = await collections.addItem(id, itemId)
+  if (!getItem(ownerId(), itemId)) return json(res, 404, { error: 'item not found' })
+  const c = spaces.addItem(ownerId(), id, itemId)
   if (!c) return json(res, 404, { error: 'collection not found' })
-  json(res, 200, { collection: c })
+  json(res, 200, { collection: toCollection(c) })
 }
 
-export async function handleRemoveItem(res: ServerResponse, id: string, itemId: string) {
-  const c = await collections.removeItem(id, itemId)
+export function handleRemoveItem(res: ServerResponse, id: string, itemId: string) {
+  const c = spaces.removeItem(ownerId(), id, itemId)
   if (!c) return json(res, 404, { error: 'collection not found' })
-  json(res, 200, { collection: c })
+  json(res, 200, { collection: toCollection(c) })
 }
 
-export async function handleDeleteCollection(res: ServerResponse, id: string) {
-  const ok = await collections.remove(id)
+export function handleDeleteCollection(res: ServerResponse, id: string) {
+  const ok = spaces.remove(ownerId(), id)
   return json(res, ok ? 200 : 404, { ok })
 }

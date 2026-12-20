@@ -2,7 +2,7 @@
 // nothing changes and the reason is said.
 import { test, beforeEach, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readdirSync, readFileSync, rmSync } from 'node:fs'
+import { copyFileSync, existsSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { spawnSync } from 'node:child_process'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -441,4 +441,100 @@ test('running out of room leaves no new library, and says so', () => {
   )
   assert.match(out.stdout, /^MoveError There is not enough free disk space/, out.stderr)
   assert.deepEqual(readdirSync(dir).sort(), ['kothai.db', 'uploads'])
+})
+
+test('an image pasted into 1.4.0, with the text typed beside it and what the model saw', () => {
+  const pasted = {
+    id: 'pic',
+    type: 'image',
+    image: '/uploads/pasted.png',
+    content: 'my new lamp\n\nA brass lamp on a desk',
+    description: 'A brass lamp on a desk',
+    ai: { classify: true, vision: true },
+  }
+  const at = '2026-02-02T00:00:00.000Z'
+  const { u } = move({
+    notes: [pasted, { ...pasted, id: 'bare', content: 'A brass lamp on a desk', ai: { vision: false } }],
+    chats: [
+      {
+        id: 'c',
+        title: 'c',
+        createdAt: at,
+        updatedAt: at,
+        messages: [{ role: 'ai', text: 'a', sources: [{ ...pasted, createdAt: at, title: 't' }] }],
+      },
+    ],
+    files: ['pasted.png'],
+  })
+  const item = moved(u, 'pic')
+  assert.deepEqual(item.content, { source: 'typed', text: 'my new lamp' }, 'the model’s words are not the person’s')
+  assert.equal(item.imageText, 'A brass lamp on a desk')
+  assert.ok(item.describedAt)
+  assert.equal(moved(u, 'bare').content, null)
+  assert.equal(chats.get(u, 'c')?.messages[0].sources[0].typed, 'my new lamp')
+})
+
+test('text 1.4 cut through the middle of an emoji does not stop the move', () => {
+  const half = 'hello \ud83d'
+  const at = '2026-02-02T00:00:00.000Z'
+  const { u } = move({
+    notes: [{ id: 'a', url: 'https://x/1', siteTitle: half, siteDesc: half, tags: [half] }],
+    collections: [{ id: 's', name: half }],
+    chats: [{ id: 'c', title: half, createdAt: at, updatedAt: at, messages: [{ role: 'user', text: half }] }],
+  })
+  assert.equal(moved(u, 'a').siteTitle, 'hello \ufffd')
+  assert.equal(chats.list(u).chats[0].title, 'hello \ufffd')
+})
+
+test('a log left behind by a deleted library.db does not replace the moved one', () => {
+  const { file, uploads } = writeOldLibrary(dir, { notes: [{ id: 'a', url: 'https://x/1' }] })
+  openLibrary(target())
+  ownerId()
+  const log = readFileSync(`${target()}-wal`)
+  assert.ok(log.length)
+  db().close()
+  rmSync(target())
+  writeFileSync(`${target()}-wal`, log)
+  moveLibrary(file, target(), uploads)
+  openLibrary(target())
+  assert.equal(items.countItems(ownerId()), 1)
+})
+
+test('the new file is whole by itself before it takes its name', () => {
+  const { file, uploads } = writeOldLibrary(dir, { notes: [{ id: 'a', url: 'https://x/1' }] })
+  moveLibrary(file, target(), uploads)
+  assert.deepEqual(readdirSync(dir).sort(), ['kothai.db', 'library.db', 'uploads'])
+  // Read where no log could be found beside it.
+  const alone = path.join(dir, 'alone.db')
+  copyFileSync(target(), alone)
+  const d = new DatabaseSync(alone, { readOnly: true })
+  assert.equal(d.prepare('SELECT count(*) AS n FROM items').get()?.n, 1)
+  assert.equal(d.prepare('PRAGMA journal_mode').get()?.journal_mode, 'delete', 'never written through a log')
+  d.close()
+})
+
+test('a picture missing from an old chat is reported too', () => {
+  const at = '2026-02-02T00:00:00.000Z'
+  const { report } = move({
+    chats: [
+      {
+        id: 'c',
+        title: 'c',
+        createdAt: at,
+        updatedAt: at,
+        messages: [{ role: 'user', text: 'q', image: '/uploads/lost.png' }],
+      },
+    ],
+  })
+  assert.deepEqual([report.missingFiles, report.missingChatFiles], [[], ['lost.png']])
+})
+
+test('a library of thousands moves in seconds, not minutes', () => {
+  const notes = Array.from({ length: 4000 }, (_, i) => ({ id: `n${i}`, url: `https://x/${i}` }))
+  const { file, uploads } = writeOldLibrary(dir, { notes })
+  const started = performance.now()
+  moveLibrary(file, target(), uploads)
+  const ms = performance.now() - started
+  // Four thousand took 7 s when every read looked through every job.
+  assert.ok(ms < 4000, `${Math.round(ms)} ms`)
 })

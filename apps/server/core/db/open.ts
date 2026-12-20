@@ -37,12 +37,15 @@ export function migrate(d: DatabaseSync, steps: string[] = migrations()): void {
 }
 
 // A connection to a library file, brought up to the current schema. Used as is
-// by the move, which builds a library that is not the live one.
-export function connect(file: string): DatabaseSync {
+// by the move, which builds a library that is not the live one, and without a
+// log: SQLite ignores a full disk when it folds a log into its file on closing,
+// and a move that ran out of room right there reported success over a broken
+// library.
+export function connect(file: string, { log = true } = {}): DatabaseSync {
   const d = new DatabaseSync(file)
   try {
-    d.exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = WAL;
-      PRAGMA synchronous = NORMAL; PRAGMA busy_timeout = 5000`)
+    d.exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = ${log ? 'WAL' : 'DELETE'};
+      PRAGMA synchronous = ${log ? 'NORMAL' : 'FULL'}; PRAGMA busy_timeout = 5000`)
     migrate(d)
     return d
   } catch (e) {

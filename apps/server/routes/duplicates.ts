@@ -6,13 +6,14 @@
 // the tags, mind note or spaces), so removal goes through the ordinary
 // per-note delete.
 import type { ServerResponse } from 'node:http'
-import * as store from '../data/notes.ts'
+import { listItems } from '../core/db/items.ts'
+import { ownerId } from '../core/db/open.ts'
 import { canonicalUrl } from '../links/canonical.ts'
 import { json } from '../lib/http.ts'
 
 export function handleDuplicates(res: ServerResponse) {
   const byKey = new Map<string, { id: string; title: string; url: string; createdAt: string }[]>()
-  for (const n of store.allNotes()) {
+  for (const n of listItems(ownerId())) {
     if (!n.url) continue
     const key = canonicalUrl(n.url)
     const group = byKey.get(key) ?? []

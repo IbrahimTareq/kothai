@@ -3,8 +3,8 @@
 // the cases that matter and wall-clock stamps cannot produce them.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as store from '../../../apps/server/data/notes.ts'
-import * as collections from '../../../apps/server/data/collections.ts'
+import * as spaces from '../../../apps/server/core/db/spaces.ts'
+import { fresh, save, u } from '../../helpers/library.ts'
 import { handleNotesPage, handleSpaces } from '../../../apps/server/routes/v1.ts'
 import { decodeCursor, encodeCursor } from '../../../apps/server/routes/v1-cursor.ts'
 import { mockRes, records } from '../../helpers/http.ts'
@@ -12,9 +12,8 @@ import { mockRes, records } from '../../helpers/http.ts'
 const at = (i: number) => new Date(Date.UTC(2026, 0, 1, 0, 0, i)).toISOString()
 
 async function seed(n: number) {
-  store._reset()
-  collections._reset()
-  for (let i = 1; i <= n; i++) await store.addNote({ id: `n${i}`, createdAt: at(i), content: `c${i}` })
+  fresh()
+  for (let i = 1; i <= n; i++) save({ id: `n${i}`, createdAt: at(i) })
 }
 
 function page(qs = '') {
@@ -44,15 +43,15 @@ test('pages walk the library newest-first with no repeats', async () => {
 test('a save between two page fetches neither skips nor repeats', async () => {
   await seed(4)
   const first = page('?limit=2').json()
-  await store.addNote({ id: 'newer', createdAt: at(99) })
+  save({ id: 'newer', createdAt: at(99) })
   const second = page(`?limit=2&cursor=${first.next}`).json()
   assert.deepEqual([...ids(first), ...ids(second)].sort(), ['n1', 'n2', 'n3', 'n4'])
   assert.equal(second.next, null)
 })
 
 test('equal createdAt ties break by id', async () => {
-  store._reset()
-  for (const id of ['a', 'c', 'b']) await store.addNote({ id, createdAt: at(1) })
+  fresh()
+  for (const id of ['a', 'c', 'b']) save({ id, createdAt: at(1) })
   const first = page('?limit=2').json()
   assert.deepEqual(ids(first), ['c', 'b'])
   assert.deepEqual(ids(page(`?limit=2&cursor=${first.next}`).json()), ['a'])
@@ -60,8 +59,8 @@ test('equal createdAt ties break by id', async () => {
 
 test('space=<id> limits the page to that space', async () => {
   await seed(4)
-  const space = await collections.create({ name: 'S' })
-  await collections.addItems(space.id, ['n1', 'n3'])
+  const space = spaces.create(u, { name: 'S' })
+  spaces.addItems(u, space.id, ['n1', 'n3'])
   assert.deepEqual(ids(page(`?space=${space.id}`).json()), ['n3', 'n1'])
 })
 
@@ -104,8 +103,8 @@ test('decodeCursor is total', () => {
 
 test('the spaces list carries each space with how many notes it holds', async () => {
   await seed(2)
-  const s = await collections.create({ name: 'S' })
-  await collections.addItems(s.id, ['n1', 'n2'])
+  const s = spaces.create(u, { name: 'S' })
+  spaces.addItems(u, s.id, ['n1', 'n2'])
   const { res, sent } = mockRes()
   handleSpaces(res)
   const [space] = records(sent.json().spaces)

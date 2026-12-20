@@ -1,0 +1,51 @@
+// A fresh in-memory library and items to put in it, for tests of what sits on
+// top of the stores. Real stores throughout: the stand-ins these replaced had
+// to copy the stores' behaviour by hand, and once hid a bug by copying it wrong.
+import path from 'node:path'
+import { setSlides, setThumb } from '../../apps/server/core/db/files.ts'
+import { addItem, getItem, setContent } from '../../apps/server/core/db/items.ts'
+import type { Item, NewItem } from '../../apps/server/core/db/items.ts'
+import { queue } from '../../apps/server/core/db/jobs.ts'
+import { _useMemoryDb, db, ownerId } from '../../apps/server/core/db/open.ts'
+
+export let u = ''
+export function fresh(): void {
+  _useMemoryDb()
+  u = ownerId()
+}
+
+export interface Saved extends Partial<NewItem> {
+  content?: string // typed text, or an article when there is a link
+  thumb?: string
+  slides?: string[]
+  pending?: boolean
+}
+
+let n = 0
+export function save({ content, thumb, slides, pending, ...item }: Saved = {}): Item {
+  const url = item.url === undefined && content === undefined ? `https://example.com/${++n}` : (item.url ?? null)
+  const { id } = addItem(u, { type: 'link', title: '', ...item, url })
+  if (content) setContent(u, id, url ? 'page' : 'typed', content)
+  if (thumb) setThumb(u, id, { name: path.basename(thumb), ratio: null })
+  if (slides)
+    setSlides(
+      u,
+      id,
+      slides.map(s => path.basename(s)),
+    )
+  if (pending) queue(u, id, 'fetch', { priority: 30, reason: 'save' })
+  const saved = getItem(u, id)
+  if (!saved) throw new Error('the item just saved is gone')
+  return saved
+}
+
+export const jobs = (): { item: string; kind: string; reason: string; priority: number }[] =>
+  db()
+    .prepare('SELECT item_id AS item, kind, reason, priority FROM jobs ORDER BY id')
+    .all()
+    .map(r => ({
+      item: String(r.item),
+      kind: String(r.kind),
+      reason: String(r.reason),
+      priority: Number(r.priority),
+    }))

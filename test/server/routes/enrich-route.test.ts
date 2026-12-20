@@ -1,0 +1,203 @@
+// /api/enrich/*, re-tagging and the slides request: background work as a
+// person asks for it and sees it.
+import { test, beforeEach, after } from 'node:test'
+import assert from 'node:assert/strict'
+import { mockReq, mockRes } from '../../helpers/http.ts'
+import { add, calls, get, model, reset, u, web, work } from '../../helpers/work.ts'
+import { getItem } from '../../../apps/server/core/db/items.ts'
+import * as jobs from '../../../apps/server/core/db/jobs.ts'
+import { progress } from '../../../apps/server/core/db/job-progress.ts'
+import { insertUsage } from '../../../apps/server/core/db/usage.ts'
+import * as settings from '../../../apps/server/core/db/settings.ts'
+import { db } from '../../../apps/server/core/db/open.ts'
+import { stopJobs } from '../../../apps/server/core/jobs.ts'
+import * as ai from '../../../apps/server/ai/index.ts'
+import { provider } from '../../helpers/providers.ts'
+
+const { handleBacklog, handleEnrichBacklog, handlePrioritize, handleRetagAll, handleRetryFailed } = await import(
+  '../../../apps/server/routes/enrich.ts'
+)
+const { handleNoteSlides, handleRetagNote } = await import('../../../apps/server/routes/notes.ts')
+const { startWork } = await import('../../../apps/server/understand/index.ts')
+
+beforeEach(reset)
+after(stopJobs)
+
+function call(handler: (res: import('node:http').ServerResponse) => unknown) {
+  const { res, sent } = mockRes()
+  handler(res)
+  return { code: sent.code, ...sent.json() } as Record<string, unknown>
+}
+const IG = 'https://www.instagram.com/p/AAA/'
+const DONE = { fetchedAt: 'x', labelledAt: 'x' }
+const queued = () =>
+  db()
+    .prepare('SELECT item_id, kind, reason FROM jobs ORDER BY id')
+    .all()
+    .map(r => `${r.item_id} ${r.kind} ${r.reason}`)
+
+test('the backlog counts what a model has not read, and leaves out what is under way', () => {
+  add({ id: 'done', ...DONE })
+  add({ id: 'unread', url: 'https://x/1', fetchedAt: 'x' })
+  add({ id: 'bare', url: IG, fetchedAt: 'x' }) // nothing to read
+  const { id } = add({ id: 'busy', url: 'https://x/2' })
+  jobs.queue(u, id, 'fetch', { priority: 10, reason: 'import' })
+  assert.deepEqual(call(handleBacklog), {
+    code: 200,
+    count: 1,
+    estimate: { costUsd: null, minutes: null },
+    waiting: 1,
+    running: 0,
+    failed: 0,
+  })
+  model.on = { llm: false, embed: true, vision: false }
+  assert.equal(call(handleBacklog).count, 0, 'with no model to read them, nothing is owed')
+})
+
+test('the estimate comes from what this model’s calls have cost here', () => {
+  settings.save(u, { models: { llm: 'm' } })
+  for (let i = 0; i < 100; i++) add({ url: `https://x/${i}`, fetchedAt: 'x' })
+  const row = {
+    at: 1,
+    step: 'classify',
+    trigger: 'save',
+    provider: 'remote' as const,
+    ok: true,
+    status: 200,
+    ms: 6_000,
+  }
+  const none = { inputTokens: null, outputTokens: null, cachedTokens: null, reasoningTokens: null }
+  insertUsage(u, { ...row, ...none, model: 'm', costUsd: 0.01 })
+  insertUsage(u, { ...row, ...none, model: 'other', costUsd: 5 })
+  const { estimate } = call(handleBacklog) as { estimate: { costUsd: number; minutes: number } }
+  assert.equal(Math.round(estimate.costUsd * 100), 100)
+  assert.equal(estimate.minutes, 3, '100 calls of 6 seconds, four at a time')
+})
+
+test('reading the backlog waits for the yes, then labels what was unread', async () => {
+  const { id } = add({ title: 'Saved long ago', fetchedAt: 'x' })
+  await work()
+  assert.equal(calls.classify.length, 0)
+  const answer = call(handleEnrichBacklog)
+  assert.deepEqual([answer.code, answer.ok, answer.queued], [200, true, 1])
+  assert.ok('estimate' in answer)
+  await work()
+  assert.equal(get(id).title, 'Labelled title')
+  assert.equal(call(handleBacklog).count, 0)
+})
+
+test('a provider that cannot be reached is not handed the library', async () => {
+  add({ fetchedAt: 'x' })
+  ai._reset()
+  await ai.initProvider({}, { load: () => provider({ available: () => false, roleEnabled: () => true }) })
+  for (const handler of [handleEnrichBacklog, handleRetagAll]) {
+    const { res, sent } = mockRes()
+    handler(res)
+    assert.deepEqual([sent.code, sent.json().code], [503, 'provider_unavailable'])
+  }
+  assert.deepEqual(queued(), [])
+})
+
+test('re-tag everything needs the language model', () => {
+  model.on.llm = false
+  add()
+  const { res, sent } = mockRes()
+  handleRetagAll(res)
+  assert.equal(sent.code, 409)
+  assert.equal(sent.json().code, 'llm_off')
+  assert.deepEqual(queued(), [])
+})
+
+test('re-tag everything labels again what was labelled, and keeps tags a person chose', async () => {
+  const { id: plain } = add({ url: 'https://x/1', ...DONE, tags: ['old'] })
+  const { id: edited } = add({ url: 'https://x/2', ...DONE, tags: ['mine'], tagsEdited: true })
+  add({ url: IG, ...DONE, tags: ['instagram'] }) // no caption: still nothing to label it from
+  assert.equal(call(handleRetagAll).queued, 2)
+  assert.equal(get(plain).pending, true)
+  await work()
+  assert.deepEqual([get(plain).tags, get(edited).tags], [['topic'], ['mine']])
+  assert.deepEqual([get(plain).title, get(edited).title], ['Labelled title', 'Labelled title'])
+})
+
+test('re-tagging one item replaces its tags, chosen or not', async () => {
+  const { id } = add({ ...DONE, account: 'natgeo', tags: ['mine'], tagsEdited: true })
+  const { res, sent } = mockRes()
+  handleRetagNote(res, id)
+  assert.equal(sent.code, 200)
+  const note = sent.json().note as Record<string, unknown>
+  assert.deepEqual([note.id, note.pending], [id, true])
+  await work()
+  assert.deepEqual(get(id).tags, ['@natgeo', 'topic'])
+})
+
+test('re-tagging an item that does not exist is 404', () => {
+  const { res, sent } = mockRes()
+  handleRetagNote(res, 'nope')
+  assert.equal(sent.code, 404)
+  assert.equal(sent.json().error, 'note not found')
+})
+
+test('what failed is counted, and can be tried again', async () => {
+  web.page = async () => Promise.reject(Object.assign(new Error('HTTP 404'), { status: 404 }))
+  const { id } = add()
+  jobs.queue(u, id, 'fetch', { priority: 30, reason: 'save' })
+  await work()
+  assert.equal(call(handleBacklog).failed, 1)
+  web.page = async () => ({ siteTitle: 'Back', siteDesc: null, siteName: null, thumb: null })
+  assert.deepEqual(call(handleRetryFailed), { code: 200, ok: true, retried: 1 })
+  await work()
+  assert.equal(get(id).siteTitle, 'Back')
+  assert.equal(call(handleBacklog).failed, 0)
+})
+
+test('prioritize promotes the fetches of what is on screen, at most 200 at a time', async () => {
+  const ids = Array.from({ length: 201 }, (_, i) => add({ url: `https://www.instagram.com/p/${i}/` }).id)
+  for (const id of ids) jobs.queue(u, id, 'fetch', { priority: 10, reason: 'import' })
+  const ask = async (body: unknown) => {
+    const { res, sent } = mockRes()
+    await handlePrioritize(mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
+    return sent.json()
+  }
+  assert.deepEqual(await ask({ ids: 'nope' }), { promoted: 0 })
+  assert.deepEqual(await ask({ ids: [ids[200], 7, null, 'unknown'] }), { promoted: 1 })
+  assert.equal(jobs.claim('instagram', Date.now())?.itemId, ids[200])
+  assert.deepEqual(await ask({ ids: ids.slice(0, 201) }), { promoted: 200 })
+})
+
+test('opening an Instagram post fetches its slides once, and waits for them', async () => {
+  let fetches = 0
+  web.slides = async () => {
+    fetches++
+    return ['/uploads/a-0.jpg', '/uploads/a-1.jpg']
+  }
+  startWork()
+  const { id } = add({ url: IG, ...DONE })
+  const open = async (which: string) => {
+    const { res, sent } = mockRes()
+    await handleNoteSlides(res, which)
+    return sent
+  }
+  for (let i = 0; i < 2; i++)
+    assert.deepEqual(((await open(id)).json().note as Record<string, unknown>).slides, [
+      '/uploads/a-0.jpg',
+      '/uploads/a-1.jpg',
+    ])
+  assert.equal(fetches, 1)
+  const { id: page } = add({ url: 'https://example.com/z', ...DONE })
+  assert.equal((await open(page)).code, 200)
+  assert.equal((await open('nope')).code, 404)
+  assert.equal(fetches, 1)
+})
+
+test('a post whose slides cannot be fetched still opens, and asks again next time', async () => {
+  web.slides = async () => Promise.reject(Object.assign(new Error('HTTP 429'), { status: 429 }))
+  startWork()
+  const { id } = add({ url: IG, ...DONE })
+  for (let i = 0; i < 2; i++) {
+    const { res, sent } = mockRes()
+    await handleNoteSlides(res, id)
+    assert.equal(sent.code, 200)
+  }
+  assert.equal(getItem(u, id)?.slidesCheckedAt, null)
+  assert.deepEqual(progress(u), { waiting: 1, running: 0, failed: 0 })
+})
