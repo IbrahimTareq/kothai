@@ -6,6 +6,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { DatabaseSync } from 'node:sqlite'
+import { similarity } from '../../data/embedding.ts'
 
 const MIGRATIONS_DIR = path.join(path.dirname(fileURLToPath(import.meta.url)), 'migrations')
 
@@ -47,6 +48,12 @@ export function connect(file: string, { log = true } = {}): DatabaseSync {
     d.exec(`PRAGMA foreign_keys = ON; PRAGMA journal_mode = ${log ? 'WAL' : 'DELETE'};
       PRAGMA synchronous = ${log ? 'NORMAL' : 'FULL'}; PRAGMA busy_timeout = 5000`)
     migrate(d)
+    // Compared inside the database, so only the closest passages leave it: 25 ms
+    // for 25,000 of them. An extension (sqlite-vec) takes 12, and is a native
+    // file for every platform; not worth it while a model takes seconds.
+    d.function('similarity', { deterministic: true }, (a, b) =>
+      a instanceof Uint8Array && b instanceof Uint8Array ? similarity(a, b) : 0,
+    )
     return d
   } catch (e) {
     d.close()

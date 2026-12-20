@@ -4,6 +4,7 @@
 import { createHash } from 'node:crypto'
 import * as ai from '../ai/index.ts'
 import { getAiConfig } from '../config.ts'
+import { indexingLibrary } from '../core/db/job-progress.ts'
 import * as settings from '../core/db/settings.ts'
 
 // Raise when anything about how text becomes a vector changes: the task
@@ -21,4 +22,12 @@ export function embedKey(userId: string): string | null {
     .update(roles.embed.baseUrl ?? '')
     .digest('hex')
   return `${RECIPE}:${model}:${at.slice(0, 8)}`
+}
+
+// The key to search by meaning with. Null while the library is still being
+// indexed for it: a few items with vectors would push out better ones without.
+// Ask finds by words alone then, and /api/status says so.
+export function searchKey(userId: string): string | null {
+  const key = embedKey(userId)
+  return key && !indexingLibrary(userId) ? key : null
 }

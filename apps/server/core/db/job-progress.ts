@@ -40,3 +40,14 @@ export const jobKinds = (itemId: string): Set<Kind> =>
       .all(itemId)
       .map(r => r.kind as Kind),
   )
+
+// Whether the whole library is still being indexed, for a model that is new to
+// it. Not a single item: a save would otherwise turn search by meaning off for a
+// moment, and one that keeps failing would for a day.
+export const indexingLibrary = (userId: string): boolean =>
+  db()
+    .prepare(
+      `SELECT 1 FROM jobs WHERE user_id = ? AND kind = 'index' AND state <> 'failed' AND attempts = 0
+         AND reason IN ('boot', 'reembed') LIMIT 1`,
+    )
+    .get(userId) !== undefined

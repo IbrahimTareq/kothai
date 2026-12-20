@@ -6,6 +6,7 @@ import { countItems } from '../core/db/items.ts'
 import { ownerId } from '../core/db/open.ts'
 import { isConfigured, wasOnDevice } from '../core/db/settings.ts'
 import { json } from '../lib/http.ts'
+import { searchKey } from '../understand/embed-key.ts'
 import type { ServerResponse } from 'node:http'
 
 export function handleStatus(res: ServerResponse): void {
@@ -23,9 +24,8 @@ export function handleStatus(res: ServerResponse): void {
       // banner this drives, the install just went quiet, with nothing to say AI
       // had gone or where it went.
       upgradeNeeded: isConfigured(u) && wasOnDevice() && !ROLES.some(ai.roleEnabled),
-      // Ask finds by words alone until search moves onto the new index (Phase
-      // 1, piece 3).
-      keywordOnly: true,
+      // As Ask decides it (routes/ask.ts).
+      keywordOnly: !searchKey(u),
     },
   })
 }

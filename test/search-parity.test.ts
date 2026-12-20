@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { matchesWords } from '../apps/web/domain/searchWords.ts'
-import { searchBoard } from '../apps/server/find/search.ts'
+import { searchBoard } from '../apps/server/find/board.ts'
 import { fresh, save, u } from './helpers/library.ts'
 
 const CARDS = [

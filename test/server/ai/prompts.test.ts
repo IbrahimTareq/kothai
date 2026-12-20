@@ -11,7 +11,6 @@ import {
   classifyUserPrompt,
   answerSystemPrompt,
   answerUserPrompt,
-  noteContextBody,
   formatHistory,
   retrievalQuery,
 } from '../../../apps/server/ai/prompts.ts'
@@ -49,109 +48,50 @@ test('classifyUserPrompt says the item is a link and truncates long text', () =>
   assert.ok(long.length < 3200, 'text should be capped at 3000 chars')
 })
 
-test('answerUserPrompt numbers notes for citation and caps each one', () => {
-  const notes = [
-    {
-      createdAt: '2026-01-01T00:00:00Z',
-      type: 'link',
-      category: 'Tech',
-      title: 'A',
-      content: 'body-a',
-      url: 'https://a',
-    },
-    { createdAt: '2026-01-02T00:00:00Z', type: 'video', category: 'Work', title: 'B', content: 'body-b' },
-  ]
-  const p = answerUserPrompt({ question: 'what?', contextNotes: notes })
-  assert.ok(p.includes('[1]'))
-  assert.ok(p.includes('[2]'))
-  assert.ok(p.includes('URL: https://a'))
-  assert.ok(p.includes('QUESTION: what?'))
-})
-
-// ---- answer context symmetry --------------------------------------------
-// The retrieval half of Ask embeds title + summary + content + siteTitle +
-// siteDesc + article + thumbnail description + tags. These tests are what
-// keeps the ANSWER half showing the same fields: without them a note can be
-// retrieved on text the answering model never sees, which is the exact bug
-// this context builder was rewritten to fix.
-
-// A saved reel: the caption and the thumbnail description carry all the
-// signal; `content` is just the URL and `title` is the LLM's short label.
 const REEL = {
   createdAt: '2026-01-01T00:00:00Z',
   type: 'video',
   category: 'Food',
   title: 'Brown butter pasta',
-  summary: 'A 10-minute brown butter pasta recipe.',
-  content: 'https://www.instagram.com/reel/ABC/',
   url: 'https://www.instagram.com/reel/ABC/',
-  siteDesc: 'chefsteps Three ingredients and ten minutes. #pasta #brownbutter',
-  thumbDescription: 'A skillet of buttered pasta on a wooden board, overlay text reads BEST PASTA EVER.',
-  tags: ['pasta', 'brownbutter'],
+  passages: [
+    {
+      kind: 'card' as const,
+      text: 'Brown butter pasta\nA 10-minute recipe.\nhttps://www.instagram.com/reel/ABC/\npasta butter',
+    },
+    { kind: 'note' as const, text: 'make this\nfor mum' },
+    { kind: 'image' as const, text: 'Overlay text reads BEST PASTA EVER.' },
+    { kind: 'body' as const, text: 'Three ingredients and ten minutes.' },
+  ],
 }
 
-test('noteContextBody surfaces every field the embedding was built from', () => {
-  const body = noteContextBody({ ...REEL, siteTitle: 'A site title', article: 'Autolyse is the resting period.' })
-  assert.match(body, /brown butter pasta recipe/i)
-  assert.match(body, /A site title/)
-  assert.match(body, /Caption: chefsteps Three ingredients/)
-  assert.match(body, /Article: Autolyse is the resting period\./)
-  assert.match(body, /Thumbnail: A skillet of buttered pasta/)
-  assert.match(body, /BEST PASTA EVER/)
-  assert.match(body, /Tags: pasta, brownbutter/)
-})
-
-test('noteContextBody drops duplicates rather than spending budget repeating them', () => {
-  const body = noteContextBody({
-    title: 'Same Thing',
-    siteTitle: 'Same Thing', // equals title
-    summary: 'Same Thing', // equals title
-    content: 'https://x.test/a',
-    url: 'https://x.test/a', // content IS the url for a saved link
-    tags: [],
+// The model has to be shown what an item was found by, and to know whose words
+// they are: a person's own note answers "what did I think of it", and a machine's
+// description of a picture does not.
+test('answerUserPrompt numbers the items and says what each passage is', () => {
+  const p = answerUserPrompt({
+    question: 'what?',
+    contextNotes: [REEL, { ...REEL, title: 'B', type: 'link', url: null, passages: [] }],
   })
-  assert.equal(body.match(/Same Thing/g), null, 'text already in the header line is not repeated')
-  assert.equal(
-    body.match(/https:\/\/x\.test\/a/g)?.length ?? 0,
-    0,
-    'the url is printed once, by answerUserPrompt, not twice',
+  assert.match(
+    p,
+    /\[1\] \(video, Food, saved .*\) Brown butter pasta\nURL: https:\/\/www\.instagram\.com\/reel\/ABC\/\n/,
   )
+  assert.match(p, /\[2\] \(link, Food, saved .*\) B\n/)
+  assert.ok(p.includes('About it: A 10-minute recipe. pasta butter'))
+  assert.ok(p.includes("The person's own note: make this for mum"))
+  assert.ok(p.includes('What its picture shows: Overlay text reads BEST PASTA EVER.'))
+  assert.ok(p.includes('From its text: Three ingredients and ten minutes.'))
+  assert.ok(p.includes('QUESTION: what?'))
 })
 
-test('answerUserPrompt shows a reel its caption and thumbnail description, not just title + URL', () => {
-  const p = answerUserPrompt({ question: 'what pasta did I save?', contextNotes: [REEL] })
-  assert.match(p, /Caption: chefsteps Three ingredients/)
-  assert.match(p, /Thumbnail: .*BEST PASTA EVER/)
-  assert.match(p, /URL: https:\/\/www\.instagram\.com\/reel\/ABC\//)
-})
-
-test('answerUserPrompt keeps the whole context inside the LLM ctx budget, trimming every note rather than dropping the tail', () => {
-  const many = Array.from({ length: 30 }, (_, i) => ({
-    createdAt: '2026-01-01T00:00:00Z',
-    type: 'video',
-    category: 'Food',
-    title: `Note ${i}`,
-    siteDesc: 'x'.repeat(5000),
-    content: `https://x.test/${i}`,
-    url: `https://x.test/${i}`,
-    tags: [],
-  }))
-  const p = answerUserPrompt({ question: 'q', contextNotes: many })
-  // 12000 chars of bodies + 30 short header/URL lines, comfortably inside an
-  // 8192-token context once the answer's own room is accounted for.
-  assert.ok(p.length < 16000, `context grew to ${p.length} chars`)
-  for (let i = 0; i < 30; i++) {
-    assert.ok(p.includes(`[${i + 1}] `), `note ${i + 1} must still be present, not dropped`)
-  }
-})
-
-test('answerUserPrompt never lets a long body push the header or URL out of a note block', () => {
+test('answerUserPrompt says the title and the address once, however they are written', () => {
   const p = answerUserPrompt({
     question: 'q',
-    contextNotes: [{ ...REEL, siteDesc: 'y'.repeat(9000) }],
+    contextNotes: [{ ...REEL, title: 'cafe\u0301', passages: [{ kind: 'card', text: `caf\u00e9\n${REEL.url}` }] }],
   })
-  assert.match(p, /\[1\] \(video, Food, saved .*\) Brown butter pasta/)
-  assert.match(p, /URL: https:\/\/www\.instagram\.com\/reel\/ABC\//)
+  assert.equal(p.match(/instagram/g)?.length, 1)
+  assert.ok(!p.includes('About it'), 'and a card with nothing more to say is left out')
 })
 
 test('answerUserPrompt handles an empty note set', () => {

@@ -1,4 +1,4 @@
-// The one search: what the board shows for some words.
+// What the board shows for some words.
 import { isLikelyUrl } from '../ai/normalise.ts'
 import { itemsAtLink, itemsWith } from '../core/db/search.ts'
 import { boardTerms } from './words.ts'

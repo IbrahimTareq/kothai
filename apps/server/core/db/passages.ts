@@ -101,13 +101,3 @@ export const lacksVectors = (userId: string, model: string): boolean =>
        LIMIT 1`,
     )
     .get(userId, model) !== undefined
-
-// Everything searchable about each item, newest added first.
-export const searchTexts = (userId: string): { id: string; text: string }[] =>
-  db()
-    .prepare(
-      `SELECT i.id, group_concat(p.text, ' ') AS text FROM items i JOIN passages p ON p.item_id = i.id
-         WHERE i.user_id = ? AND i.deleted_at IS NULL GROUP BY i.seq ORDER BY i.seq DESC`,
-    )
-    .all(userId)
-    .map(r => ({ id: String(r.id), text: String(r.text) }))

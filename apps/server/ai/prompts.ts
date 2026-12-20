@@ -4,31 +4,17 @@
 // and the remote one both built their requests from these, so a note was asked
 // exactly the same question either way; inlining prompts in a provider would
 // guarantee drift the first time one gets tuned.
+import type { Passage } from '../core/db/passages.ts'
 import { normalizeTags } from '../data/tags.ts'
 
-// The note fields the answer context is built from. Deliberately NOT
-// ServerNote: `article` and `thumbDescription` are enrichment columns with no
-// counterpart in the wire type, and a note arrives here at whatever stage of
-// enrichment it happens to be in, so every field is optional.
-interface ContextNote {
-  title?: string
-  summary?: string
-  content?: string
-  url?: string | null
-  siteTitle?: string | null
-  siteDesc?: string | null
-  article?: string | null
-  thumbDescription?: string | null
-  mindNote?: string
-  tags?: string[]
-}
-
-// A note as answerUserPrompt numbers it: the header line prints these three
-// unconditionally, so they are the only required fields anywhere in here.
-interface AnswerNote extends ContextNote {
-  createdAt: string
+// An item as answerUserPrompt numbers it, with the passages it was found by.
+interface AnswerNote {
+  title: string
   type: string
   category: string
+  createdAt: string
+  url: string | null
+  passages: Passage[]
 }
 
 // One turn of a persisted chat (see apps/server/core/db/chats.ts). `text` is optional
@@ -193,25 +179,18 @@ export function answerSystemPrompt(): string {
 }
 
 // ---- answer context ------------------------------------------------------
-// An item is FOUND by its passages (understand/passages.ts): title, summary,
-// caption, article, what is seen in its picture, the person's own note, tags.
-// This block must show the answer model the same fields, or retrieval and
-// answering disagree: a saved reel is found on the strength of its caption or
-// its picture, and the model that has to describe it then sees only a URL (42
-// chars on average in a real library). Symmetry between what is searched and
-// what is shown is the entire point of this function.
-//
-// Budgets are chars, sized against the LLM's 8192-token ctx (see local.ts's
-// ctx_size): ~4 chars/token puts a full CONTEXT_CHARS block at roughly 3k
-// tokens, leaving the system prompt, history, question and the generated
-// answer comfortable room. Per note the budget shrinks as k grows so a large
-// top-k trims every note rather than silently dropping the tail ones — a
-// dropped note would still be numbered and shown as a card to the user while
-// being invisible to the model.
-const CONTEXT_CHARS = 12000
-const MAX_NOTE_CHARS = 1200
-const MIN_NOTE_CHARS = 400
-const ARTICLE_CHARS = 600 // article bodies run to 8000; an excerpt is enough
+// The model is shown the passages an item was found by (find/ask.ts), and not
+// fields picked separately: a saved reel was once found on the strength of its
+// caption or its picture, and the model that had to describe it saw only a URL.
+
+// Whose words each passage is, so a person's own note, a page and a machine's
+// description of a picture are not given the same weight.
+const LABEL: Record<Passage['kind'], string> = {
+  card: 'About it',
+  note: "The person's own note",
+  image: 'What its picture shows',
+  body: 'From its text',
+}
 
 // Truncate without ever splitting a surrogate pair.
 //
@@ -231,39 +210,17 @@ export function clip(text: string | null | undefined, max: number): string {
   return text.slice(0, end)
 }
 
-// Pure: one note → its labelled context body. Exported for tests.
-//
-// Duplicates are dropped rather than repeated, because these fields overlap
-// heavily in practice: an Instagram note's `summary` is often the LLM's
-// rewrite of its caption, `siteTitle` frequently equals `title`, and a saved
-// link's `content` is character-for-character its `url`. Repeating the same
-// sentence three times spends the note's budget without adding a single new
-// retrieval-relevant fact.
-export function noteContextBody(note: ContextNote): string {
-  const lines: string[] = []
-  const seen = new Set([(note.title || '').trim().toLowerCase()])
-  const add = (label: string, value: string | null | undefined) => {
-    const text = (value || '').toString().replace(/\s+/g, ' ').trim()
-    if (!text) return
-    const key = text.toLowerCase()
-    if (seen.has(key)) return
-    seen.add(key)
-    lines.push(label ? `${label}: ${text}` : text)
-  }
-  add('', note.summary)
-  add('', note.siteTitle)
-  // Labelled, so the model can tell creator-written text from a machine
-  // description of a video frame and weight them accordingly.
-  add('Caption', note.siteDesc)
-  add('Article', clip(note.article, ARTICLE_CHARS))
-  add('Thumbnail', note.thumbDescription)
-  // Search looks at it, so the model has to see why this item was found.
-  add('My own note', note.mindNote)
-  // `content` IS the url for a saved link — adding it would just print the
-  // URL twice, once unlabelled.
-  if (note.content !== note.url) add('', note.content)
-  add('Tags', (note.tags || []).join(', '))
-  return lines.join('\n')
+// One passage, labelled, on one line. Not the title and the address again: the
+// item's header has just said them.
+function passageLine({ kind, text }: Passage, { title, url }: AnswerNote): string[] {
+  const said = [title, url].map(s => s?.normalize('NFC'))
+  const body = text
+    .split('\n')
+    .filter(line => !said.includes(line))
+    .join(' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  return body ? [`${LABEL[kind]}: ${body}`] : []
 }
 
 // Pure: the tail of a chat, as the answer prompt sees it. Exported for tests.
@@ -292,20 +249,15 @@ export function answerUserPrompt({
   contextNotes: AnswerNote[]
   history?: HistoryMessage[]
 }): string {
-  const perNote = contextNotes.length
-    ? Math.min(MAX_NOTE_CHARS, Math.max(MIN_NOTE_CHARS, Math.floor(CONTEXT_CHARS / contextNotes.length)))
-    : MAX_NOTE_CHARS
   const context = contextNotes
     .map((n, i) => {
       const date = new Date(n.createdAt).toLocaleDateString()
-      // Header and URL are outside the budget: both are short, and the URL is
-      // what tells the model whether it is looking at a reel, a repo or an
-      // article. Truncation falls on the descriptive body, which degrades
-      // gracefully — a clipped caption still says what the note is about.
-      const head = `[${i + 1}] (${n.type}, ${n.category}, saved ${date}) ${n.title}`
-      const url = n.url ? `\nURL: ${n.url}` : ''
-      const body = clip(noteContextBody(n), perNote)
-      return `${head}${url}${body ? `\n${body}` : ''}`
+      return [
+        `[${i + 1}] (${n.type}, ${n.category}, saved ${date}) ${n.title}`,
+        // Tells the model whether it is looking at a reel, a repo or an article.
+        ...(n.url ? [`URL: ${n.url}`] : []),
+        ...n.passages.flatMap(p => passageLine(p, n)),
+      ].join('\n')
     })
     .join('\n\n')
   return [

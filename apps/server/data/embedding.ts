@@ -9,7 +9,7 @@
 // Two input shapes, not one: a Float32Array that came back off disk, and a
 // plain number[] straight from a provider's JSON /embeddings response. See the
 // `embedding` field in apps/server/types.ts.
-type Vector = Float32Array | number[]
+type Vector = Float32Array | Int8Array | number[]
 
 export function encodeEmbedding(embedding: Vector | null | undefined): Uint8Array | null {
   if (!embedding?.length) return null
@@ -51,3 +51,8 @@ export function packVector(vector: Vector): Uint8Array | null {
   for (const x of vector) most = Math.max(most, Math.abs(x))
   return most ? new Uint8Array(Int8Array.from(vector, x => Math.round((x / most) * 127)).buffer) : null
 }
+
+// Two packed vectors, compared. SQLite calls this for every passage of a person
+// (core/db/open.ts).
+const bytes = (v: Uint8Array) => new Int8Array(v.buffer, v.byteOffset, v.byteLength)
+export const similarity = (a: Uint8Array, b: Uint8Array): number => cosine(bytes(a), bytes(b))

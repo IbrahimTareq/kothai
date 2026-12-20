@@ -2,7 +2,7 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { boardTerms } from '../../../apps/server/find/words.ts'
-import { searchBoard } from '../../../apps/server/find/search.ts'
+import { searchBoard } from '../../../apps/server/find/board.ts'
 import { addItem, deleteItem } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { writeWords } from '../../../apps/server/understand/words.ts'

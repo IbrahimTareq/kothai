@@ -1,7 +1,13 @@
 // How a vector is stored and compared.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cosine, decodeEmbedding, encodeEmbedding, packVector } from '../../../apps/server/data/embedding.ts'
+import {
+  cosine,
+  similarity,
+  decodeEmbedding,
+  encodeEmbedding,
+  packVector,
+} from '../../../apps/server/data/embedding.ts'
 
 const vec = (n: number) => Array.from({ length: n }, (_, i) => Math.sin(i))
 const closeTo = (a: number, b: number, eps = 1e-6) => Math.abs(a - b) < eps
@@ -75,4 +81,15 @@ test('a packed vector is one byte per number and still points the same way', () 
   assert.ok(closeTo(cosine(unpack(packed), unpack(packVector(b))), cosine(a, b), 0.002))
   assert.equal(packVector([]), null)
   assert.equal(packVector([0, 0]), null, 'a vector that points nowhere matches nothing')
+})
+
+test('packed vectors compare as the originals do, and never across sizes', () => {
+  const a = vec(768)
+  const b = vec(768).map((x, i) => x + Math.cos(i) / 2)
+  const packed = [packVector(a), packVector(b), packVector(vec(384))].map(v => {
+    assert.ok(v)
+    return v
+  })
+  assert.ok(closeTo(similarity(packed[0], packed[1]), cosine(a, b), 0.005))
+  assert.equal(similarity(packed[0], packed[2]), 0)
 })

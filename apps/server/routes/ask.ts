@@ -3,13 +3,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import * as chats from '../core/db/chats.ts'
-import { countItems, getItem } from '../core/db/items.ts'
-import type { Item } from '../core/db/items.ts'
+import { countItems } from '../core/db/items.ts'
 import { ownerId } from '../core/db/open.ts'
-import { searchTexts } from '../core/db/passages.ts'
-import { keywordSearch } from '../data/keywords.ts'
-import { toCard, toNote } from '../note-shape.ts'
+import { searchAsk } from '../find/ask.ts'
+import type { Found } from '../find/ask.ts'
+import { toCard } from '../note-shape.ts'
 import { json, readBody, saveImage } from '../lib/http.ts'
+import { searchKey } from '../understand/embed-key.ts'
 
 // readBody hands back `unknown`: the body is whatever the client posted and
 // nothing has checked it. Narrowed at each use below rather than annotated.
@@ -46,8 +46,23 @@ function openStream(res: ServerResponse) {
   }
 }
 
-type Found = Item & { score: number }
-const cards = (found: Found[]) => found.map(f => ({ ...toCard(f), score: f.score }))
+const cards = (found: Found[]) => found.map(f => ({ ...toCard(f.item), score: f.score }))
+
+// The question as a vector, to find by meaning. Null when there is nothing to
+// compare it with, or no answer: the embedding model is often another service
+// than the one that writes, and words alone still find most things.
+async function meaningOf(userId: string, question: string): Promise<{ model: string; vector: number[] } | null> {
+  const model = searchKey(userId)
+  if (!model) return null
+  try {
+    // A question is embedded as a query, not as a document: see prompts.ts's
+    // embedInput.
+    return { model, vector: await ai.embedText(question, { mode: 'query' }) }
+  } catch (e) {
+    console.error('[ask] finding by words only:', isRecord(e) ? e.message : e)
+    return null
+  }
+}
 
 export async function handleAsk(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const u = ownerId()
@@ -97,7 +112,15 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
   // Persist the exchange so chats survive reloads and can be browsed/resumed.
   const record = async (answer: string, sources: Found[], image: string | null = null) => {
     if (ctl.signal.aborted) return out ? out.end() : undefined
-    const chat = chats.appendExchange(u, chatId, { text: question, image }, { text: answer, sources })
+    const chat = chats.appendExchange(
+      u,
+      chatId,
+      { text: question, image },
+      {
+        text: answer,
+        sources: sources.map(f => ({ ...f.item, score: f.score })),
+      },
+    )
     if (out) {
       out.send('done', { chatId: chat.id })
       out.end()
@@ -145,12 +168,7 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
     // answer a different question than the model is then asked.
     const queryText = prompts.retrievalQuery(question, history)
 
-    // By words alone until search moves onto the new index, which brings back
-    // meaning beside them (Phase 1, piece 3).
-    const sources: Found[] = keywordSearch(queryText, searchTexts(u)).flatMap(({ id, score }) => {
-      const item = getItem(u, id)
-      return item ? [{ ...item, score }] : []
-    })
+    const sources = searchAsk(u, queryText, await meaningOf(u, queryText))
     // The cards can render while the prose is still arriving, so the sources
     // go out as soon as retrieval has them rather than with the answer.
     if (wantsStream) {
@@ -162,7 +180,7 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
     const stream = out
     const answer = await ai.answerStream({
       question,
-      contextNotes: sources.map(toNote),
+      contextNotes: sources.map(f => ({ ...f.item, passages: f.passages })),
       history,
       onToken: stream ? text => stream.send('delta', { text }) : undefined,
       signal: ctl.signal,

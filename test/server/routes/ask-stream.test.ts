@@ -29,6 +29,9 @@ let answerBehaviour: (args: AnswerStreamArgs) => Promise<string>
 let enabled: Record<string, boolean>
 // What the model was given to answer from on the last call.
 let context: AnswerStreamArgs['contextNotes']
+// What the embedding model does with a question, and what it was asked.
+let embed: () => Promise<number[]>
+let embedded: unknown[][]
 
 mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
@@ -37,7 +40,10 @@ mock.module('../../../apps/server/ai/index.ts', {
       roles: { llm: { state: 'ready' }, embed: { state: 'ready' }, vision: { state: 'ready' } },
     }),
     roleEnabled: (role: string) => enabled[role],
-    embedText: async () => assert.fail('a question is not embedded until search uses meaning again'),
+    embedText: (...args: unknown[]) => {
+      embedded.push(args)
+      return embed()
+    },
     answer: async () => ANSWER,
     answerStream: (args: AnswerStreamArgs) => {
       context = args.contextNotes
@@ -51,13 +57,16 @@ mock.module('../../../apps/server/ai/index.ts', {
 // `T | undefined` for the rest of the file.
 const { handleAsk } = await import('../../../apps/server/routes/ask.ts')
 const chats = await import('../../../apps/server/core/db/chats.ts')
-const { replacePassages } = await import('../../../apps/server/core/db/passages.ts')
-const { passagesFor } = await import('../../../apps/server/understand/passages.ts')
+const { saveVector, withoutVector } = await import('../../../apps/server/core/db/passages.ts')
+const { queue } = await import('../../../apps/server/core/db/jobs.ts')
+const { embedKey } = await import('../../../apps/server/understand/embed-key.ts')
 const library = await import('../../helpers/library.ts')
-const put = (item: Parameters<typeof library.save>[0]) => {
-  const saved = library.save(item)
-  replacePassages(library.u, saved.id, passagesFor(saved))
-  return saved
+const put = library.save
+// Gives each of an item's passages this vector, as the index job would.
+function embedAs(id: string, vector: number[]) {
+  const key = embedKey(library.u)
+  assert.ok(key)
+  for (const p of withoutVector(id, key)) saveVector(p.id, key, vector)
 }
 
 const server = createServer((req, res) => {
@@ -76,6 +85,8 @@ beforeEach(() => {
   library.fresh()
   put({ id: 'n1', title: 'A note', summary: 'About coffee.', url: 'https://x/1' })
   enabled = { llm: true, embed: true, vision: true }
+  embed = async () => [0, 1]
+  embedded = []
   answerBehaviour = async ({ onToken }) => {
     for (const chunk of CHUNKS) onToken?.(chunk)
     return ANSWER
@@ -125,6 +136,36 @@ test('with an llm endpoint and no embed model, ask answers from keyword retrieva
   assert.equal(res.status, 200)
   assert.deepEqual(ids(frames[0].data.sources), ['n1'])
   assert.equal(frames[frames.length - 1].event, 'done')
+  assert.deepEqual(embedded, [])
+})
+
+test('a question is compared by meaning too, as a question and not as a document', async () => {
+  embedAs(put({ id: 'dinner', title: 'Brown butter gnocchi', url: 'https://x/9' }).id, [1, 0])
+  embed = async () => [0.9, 0.1]
+  const { frames } = await askStream({ question: 'what should we eat' })
+  assert.deepEqual(ids(frames[0].data.sources), ['dinner'], 'found without a word in common')
+  assert.deepEqual(embedded, [['what should we eat', { mode: 'query' }]])
+})
+
+// The answer model and the embedding model are often two services.
+test('with the embedding service down, or answering nonsense, words still answer', async t => {
+  embedAs('n1', [1, 0])
+  const logged = t.mock.method(console, 'error', () => {})
+  for (const bad of [async () => Promise.reject(new Error('unreachable')), async () => [], async () => [1, 0, 0]]) {
+    embed = bad
+    const { frames } = await askStream({ question: 'what about coffee?' })
+    assert.deepEqual(ids(frames[0].data.sources), ['n1'])
+    assert.equal(frames[frames.length - 1].event, 'done')
+  }
+  assert.equal(logged.mock.callCount(), 1, 'and the failure is not kept quiet')
+})
+
+test('while the library is still being indexed for a new model, only words are used', async () => {
+  embedAs('n1', [1, 0])
+  embed = async () => [1, 0]
+  queue(library.u, 'n1', 'index', { priority: 10, reason: 'reembed' })
+  const { frames } = await askStream({ question: 'something to drink' })
+  assert.deepEqual([frames[0].data.sources, embedded], [[], []])
 })
 
 test('done carries a chat id that the exchange was recorded under', async () => {
@@ -267,9 +308,11 @@ test('the end of a long article, a person’s own note and the picture’s text 
     const { frames } = await askStream({ question })
     assert.deepEqual(ids(frames[0].data.sources), [id], question)
   }
-  assert.equal(context[0].thumbDescription, 'a lighthouse at dusk')
+  assert.deepEqual(context[0].passages, [{ kind: 'image', text: 'a lighthouse at dusk' }])
   await askStream({ question: 'birthday ideas' })
-  assert.equal(context[0].mindNote, 'birthday present for mum')
+  assert.deepEqual(context[0].passages, [{ kind: 'note', text: 'birthday present for mum' }])
+  await askStream({ question: 'where does it end, Ouagadougou?' })
+  assert.match(context[0].passages[0].text, /It ends in Ouagadougou\.$/)
 })
 
 test('a question about nothing that is saved reaches the model with no sources', async () => {
