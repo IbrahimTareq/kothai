@@ -4,13 +4,24 @@ import { randomUUID } from 'node:crypto'
 import { db, transaction } from './open.ts'
 import { touchItem } from './items.ts'
 
-const insert = (userId: string, itemId: string, role: 'thumb' | 'slide', pos: number, name: string, ratio?: number) =>
+const insert = (
+  userId: string,
+  itemId: string,
+  role: 'thumb' | 'slide',
+  pos: number,
+  name: string,
+  ratio: number | null = null,
+) =>
   db()
     .prepare('INSERT INTO files (id, user_id, item_id, role, pos, name, ratio) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(randomUUID(), userId, itemId, role, pos, name, ratio ?? null)
+    .run(randomUUID(), userId, itemId, role, pos, name, ratio)
 
 // The row is kept when the picture is replaced: an old chat refers to it by id.
-export function setThumb(userId: string, itemId: string, { name, ratio }: { name: string; ratio: number }): void {
+export function setThumb(
+  userId: string,
+  itemId: string,
+  { name, ratio }: { name: string; ratio: number | null },
+): void {
   transaction(() => {
     if (!touchItem(userId, itemId)) return
     const kept = db()

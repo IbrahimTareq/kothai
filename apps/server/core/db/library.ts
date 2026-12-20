@@ -1,7 +1,8 @@
-// The library as a whole, emptied at once: a wipe, or the first half of a
+// The library as a whole. Emptied at once: a wipe, or the first half of a
 // restore. Users, settings and the record of AI calls are the install's, not
 // the library's, and stay.
-import { countItems } from './items.ts'
+import { countItems, listItems } from './items.ts'
+import { PRIORITY, queue } from './jobs.ts'
 import { db, newLibraryId, transaction } from './open.ts'
 
 export function clearLibrary(userId: string): { items: number; spaces: number; chats: number; tags: number } {
@@ -22,4 +23,20 @@ export function clearLibrary(userId: string): { items: number; spaces: number; c
     newLibraryId()
     return cleared
   })
+}
+
+const MAX_FETCH_TRIES = 5
+
+// Everything a library that has just arrived still needs, whether moved from
+// the old database or restored from a backup. Part of the same transaction as
+// its arrival, so a server killed right after still knows what is left.
+// Indexing is for all of it; a fetch only for what was never fetched. No model
+// reads any of it: that costs money, and waits for the person to ask.
+export function queueMissing(userId: string): void {
+  const opts = { priority: PRIORITY.bulk, reason: 'boot' as const }
+  for (const item of listItems(userId)) {
+    if (item.url && !item.fetchedAt && item.fetchTries < MAX_FETCH_TRIES) queue(userId, item.id, 'fetch', opts)
+    if (item.imageSource && !item.thumb) queue(userId, item.id, 'image', opts)
+    queue(userId, item.id, 'index', opts)
+  }
 }

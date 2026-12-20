@@ -66,6 +66,19 @@ export function db(): DatabaseSync {
 // test-only: a fresh empty library that touches no disk.
 export const _useMemoryDb = (): DatabaseSync => openLibrary(':memory:')
 
+// Runs `fn` with every store function reading and writing `d` instead. For the
+// move, which fills a library that is not open yet. Synchronous, so nothing
+// else can run meanwhile and write to the wrong one.
+export function withLibrary<T>(d: DatabaseSync, fn: () => T): T {
+  const live = current
+  current = d
+  try {
+    return fn()
+  } finally {
+    current = live
+  }
+}
+
 // A nested call joins the outer one, so a function that writes can be used
 // alone or as part of something larger. An inner failure dooms the whole even
 // if the outer function catches it: half of it was already written.
