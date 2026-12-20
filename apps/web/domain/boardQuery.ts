@@ -13,6 +13,7 @@
 // `knownTypes` is passed in rather than imported so this module stays free of
 // components/icons.tsx, which carries JSX and cannot be loaded by node --test.
 import type { UIItem } from '../types'
+import { matchesWords } from './searchWords.ts'
 import { SOURCE_BY_KEY } from './source.ts'
 
 // Navs that are their own screen rather than a filtered board.
@@ -66,8 +67,8 @@ export function matchesLocal(item: UIItem, query: PagerQuery): boolean {
   const sources = (query.source || '').split(',').filter(Boolean)
   if (sources.length && !sources.some(k => SOURCE_BY_KEY[k]?.test(item))) return false
   if (query.q?.trim()) {
-    const hay = [item.title, item.note, item.host, (item.tags || []).join(' ')].filter(Boolean).join(' ').toLowerCase()
-    if (!hay.includes(query.q.trim().toLowerCase())) return false
+    const text = [item.title, item.summary, item.note, item.mindNote, item.url, ...item.tags].filter(Boolean).join('\n')
+    if (!matchesWords(text, query.q)) return false
   }
   return true
 }

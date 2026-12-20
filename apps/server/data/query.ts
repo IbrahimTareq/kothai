@@ -3,10 +3,8 @@
 // here is unit-testable with plain arrays.
 import type { ServerNote } from '../types.ts'
 
-// Everything a filter or the order looks at. A row carries its text only when
-// there is something to search it for.
-type Row = Pick<ServerNote, 'id' | 'type' | 'url' | 'createdAt'> &
-  Partial<Pick<ServerNote, 'content' | 'title' | 'siteTitle' | 'siteDesc' | 'tags'>>
+// Everything a filter or the order looks at.
+type Row = Pick<ServerNote, 'id' | 'type' | 'url' | 'createdAt'>
 
 function hostOf(url: string): string {
   try {
@@ -36,18 +34,8 @@ export function sourceKey(n: Pick<Row, 'url'>): string | null {
   return host ? 'web' : null
 }
 
-// Case-insensitive substring over the same fields the client filter used:
-// content, titles, descriptions, tags, host.
-export function matchesQ(n: Row, q: string): boolean {
-  const hay = [n.content, n.title, n.siteTitle, n.siteDesc, (n.tags || []).join(' '), hostOf(n.url || '')]
-    .filter(Boolean)
-    .join(' ')
-    .toLowerCase()
-  return hay.includes(q.toLowerCase())
-}
-
 // Narrow `notes` (already in canonical order) by any of: server type, source
-// key, substring query, membership id-set. Absent params skip their filter.
+// key, membership id-set. Absent params skip their filter.
 // `type` and `source` accept a single value or a comma-separated list. The
 // semantics are ordinary faceted search: OR **within** a facet, AND **across**
 // them — picking Instagram and TikTok widens to either, while adding Videos
@@ -66,11 +54,10 @@ function toList(v: string | string[] | undefined): string[] {
 interface QueryFilters {
   type?: string | string[]
   source?: string | string[]
-  q?: string
   collection?: Set<string>
 }
 
-export function applyFilters<T extends Row>(notes: T[], { type, source, q, collection }: QueryFilters = {}): T[] {
+export function applyFilters<T extends Row>(notes: T[], { type, source, collection }: QueryFilters = {}): T[] {
   let out = notes
   if (collection) out = out.filter(n => collection.has(n.id))
   const types = toList(type)
@@ -84,7 +71,6 @@ export function applyFilters<T extends Row>(notes: T[], { type, source, q, colle
       const key = sourceKey(n)
       return key !== null && sources.includes(key)
     })
-  if (q?.trim()) out = out.filter(n => matchesQ(n, q.trim()))
   return out
 }
 

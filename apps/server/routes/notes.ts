@@ -11,6 +11,7 @@ import * as spaces from '../core/db/spaces.ts'
 import { settled } from '../core/jobs.ts'
 import { removeItem } from '../core/remove-item.ts'
 import { saveCapture } from '../capture.ts'
+import { searchBoard } from '../find/search.ts'
 import { json, readBody } from '../lib/http.ts'
 import { isInstagramPost } from '../links/instagram.ts'
 import { toCard, toNote } from '../note-shape.ts'
@@ -59,7 +60,8 @@ export function handleNotes(res: ServerResponse, url: URL): void {
   const exclude = (p.get('exclude') || '').split(',')
   const u = ownerId()
   const q = p.get('q')?.trim()
-  const all = boardRows(u, q ? row => query.matchesQ(row, q) : undefined).filter(i => !exclude.includes(i.id))
+  const found = q ? searchBoard(u, q) : null
+  const all = boardRows(u).filter(i => !exclude.includes(i.id) && (!found || found.has(i.id)))
   const collectionId = p.get('collection')
   const collection = collectionId ? new Set(spaces.get(u, collectionId)?.itemIds || []) : undefined
   // Facets ignore type/source: chips only render on the Everything nav and

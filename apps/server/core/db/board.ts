@@ -12,42 +12,19 @@ export interface BoardRow {
   url: string | null
   createdAt: string
 }
-// What a search looks through, in the board filter's terms (data/query.ts).
-export interface SearchedRow extends BoardRow {
-  content: string
-  title: string
-  siteTitle: string | null
-  siteDesc: string | null
-  tags: string[]
-}
-
-const PLAIN = 'i.id, i.type, i.url, i.created_at AS createdAt'
-const TEXT = `${PLAIN}, i.title, i.site_title AS siteTitle, i.site_text AS siteDesc,
-  coalesce((SELECT text FROM contents WHERE item_id = i.id AND source = 'typed'), i.url, '') AS content,
-  (SELECT json_group_array(tag) FROM item_tags WHERE item_id = i.id) AS tags`
 
 // In the board's order: newest first by the date an item carries, which is when
 // it was first saved, and for an import comes from the export. Before this the
 // board listed things as they were added, so the top of an imported library was
 // its OLDEST items, each captioned "8 months ago". Ties keep the order they were
 // added in (see listItems).
-//
-// With `matches`, only the rows it accepts. They are looked at one at a time and
-// their text let go at once: read all together, the words of 10,000 items stayed
-// in memory long after the search that wanted them.
-export function boardRows(userId: string, matches?: (row: SearchedRow) => boolean): BoardRow[] {
-  const query = db().prepare(
-    `SELECT ${matches ? TEXT : PLAIN} FROM items i WHERE i.user_id = ? AND i.deleted_at IS NULL
-       ORDER BY i.created_at DESC, i.seq DESC`,
-  )
-  if (!matches) return query.all(userId) as unknown as BoardRow[]
-  const found: BoardRow[] = []
-  for (const r of query.iterate(userId)) {
-    const row = { ...r, tags: JSON.parse(String(r.tags)) } as unknown as SearchedRow
-    if (matches(row)) found.push({ id: row.id, type: row.type, url: row.url, createdAt: row.createdAt })
-  }
-  return found
-}
+export const boardRows = (userId: string): BoardRow[] =>
+  db()
+    .prepare(
+      `SELECT id, type, url, created_at AS createdAt FROM items WHERE user_id = ? AND deleted_at IS NULL
+         ORDER BY created_at DESC, seq DESC`,
+    )
+    .all(userId) as unknown as BoardRow[]
 
 // The cards for these ids, in the order given.
 export function cardsFor(userId: string, ids: string[]): ItemCard[] {

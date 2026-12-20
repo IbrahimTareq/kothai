@@ -85,6 +85,20 @@ test('matchesLocal mirrors the server filter for optimistic inserts', () => {
   assert.ok(matchesLocal(item('t', { title: 'hello world' }), { q: 'world' }))
 })
 
+test('matchesLocal looks at everything a card carries', () => {
+  const it = item('t', {
+    title: 'Harbour lights',
+    summary: 'A guide',
+    note: 'At dusk',
+    mindNote: 'for mum',
+    tags: ['wheel throwing'],
+    url: 'https://www.example.org/x',
+  })
+  for (const q of ['lights harbour', 'guide', 'dusk', 'mum', 'wheel', 'example.org'])
+    assert.ok(matchesLocal(it, { q }), q)
+  assert.ok(!matchesLocal(it, { q: 'arbour' }), 'not the middle of a word')
+})
+
 // A collection-scoped query can't be mirrored client-side: an item carries no
 // record of which collections it belongs to (unlike type/source/q, which are
 // derivable from the item itself). Without this, applyDelta would treat any

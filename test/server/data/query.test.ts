@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyFilters, facetsOf, pageOf, sourceKey, matchesQ } from '../../../apps/server/data/query.ts'
+import { applyFilters, facetsOf, pageOf, sourceKey } from '../../../apps/server/data/query.ts'
 import type { ServerNote } from '../../../apps/server/types.ts'
 
 // A complete ServerNote, because a complete one is what the store hands these
@@ -33,15 +33,7 @@ test('sourceKey mirrors the client source predicates', () => {
   assert.equal(sourceKey(LIB[3]), null)
 })
 
-test('matchesQ searches content, titles, descriptions, tags, and host', () => {
-  assert.ok(matchesQ(LIB[0], 'makkah'))
-  assert.ok(matchesQ(LIB[3], 'MAKKAH'))
-  assert.ok(matchesQ(LIB[4], 'travel'))
-  assert.ok(matchesQ(LIB[2], 'github.com'))
-  assert.ok(!matchesQ(LIB[1], 'makkah'))
-})
-
-test('applyFilters narrows by type, source, q, and collection set', () => {
+test('applyFilters narrows by type, source and collection set', () => {
   assert.deepEqual(
     applyFilters(LIB, { type: 'video' }).map(n => n.id),
     ['a', 'b'],
@@ -49,10 +41,6 @@ test('applyFilters narrows by type, source, q, and collection set', () => {
   assert.deepEqual(
     applyFilters(LIB, { source: 'reels' }).map(n => n.id),
     ['a'],
-  )
-  assert.deepEqual(
-    applyFilters(LIB, { q: 'makkah' }).map(n => n.id),
-    ['a', 'd'],
   )
   assert.deepEqual(
     applyFilters(LIB, { collection: new Set(['b', 'e']) }).map(n => n.id),

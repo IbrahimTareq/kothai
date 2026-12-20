@@ -149,6 +149,26 @@ test('sort=oldest turns the board round, ties included; anything unknown is newe
   assert.deepEqual(ids('sideways'), ids('newest'))
 })
 
+test('a search narrows the page, the total and the counts, in the board’s order', async () => {
+  fresh()
+  const at = (d: number) => new Date(Date.UTC(2026, 0, d)).toISOString()
+  save({ id: 'old', title: 'Makkah at night', type: 'video', createdAt: at(1) })
+  save({ id: 'new', title: 'Night trains', createdAt: at(3) })
+  save({ id: 'mid', title: 'A quiet night', createdAt: at(2) })
+  save({ id: 'other', title: 'Elsewhere', createdAt: at(4) })
+  const ask = (qs: string) => {
+    const { res, sent } = mockRes()
+    handleNotes(res, urlOf(qs))
+    const body = sent.json()
+    return [records(body.notes).map(n => n.id), body.total, record(record(body.facets).types)]
+  }
+  assert.deepEqual(ask('?q=night'), [['new', 'mid', 'old'], 3, { link: 2, video: 1 }])
+  assert.deepEqual(ask('?q=night&sort=oldest&limit=1'), [['old'], 3, { link: 2, video: 1 }])
+  assert.deepEqual(ask('?q=night&type=link&exclude=mid'), [['new'], 1, { link: 1, video: 1 }])
+  assert.deepEqual(ask('?q=nowhere'), [[], 0, {}])
+  assert.equal(ask('?q=%20')[1], 4, 'spaces alone are no search')
+})
+
 test('the search looks at typed text, titles, the site’s text, tags and the host', async () => {
   fresh()
   save({ id: 'typed', content: 'my shoe size' })

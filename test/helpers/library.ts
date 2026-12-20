@@ -7,6 +7,7 @@ import { addItem, getItem, setContent } from '../../apps/server/core/db/items.ts
 import type { Item, NewItem } from '../../apps/server/core/db/items.ts'
 import { queue } from '../../apps/server/core/db/jobs.ts'
 import { _useMemoryDb, db, ownerId } from '../../apps/server/core/db/open.ts'
+import { writeWords } from '../../apps/server/understand/words.ts'
 
 export let u = ''
 export function fresh(): void {
@@ -34,6 +35,7 @@ export function save({ content, thumb, slides, pending, ...item }: Saved = {}): 
       slides.map(s => path.basename(s)),
     )
   if (pending) queue(u, id, 'fetch', { priority: 30, reason: 'save' })
+  writeWords(u, id)
   const saved = getItem(u, id)
   if (!saved) throw new Error('the item just saved is gone')
   return saved
