@@ -1,9 +1,9 @@
 // Telegram capture config — the bot token and the chat it is bound to.
 //
-// Deliberately NOT in SQLite, for the reason credentials.ts gives: /api/backup
+// Deliberately NOT in SQLite, for the reason credentials.ts gives: /api/v1/backups/now
 // is a VACUUM INTO over the whole database (apps/server/routes/backup.ts), so a
 // token in a table is copied into every backup the user downloads, and
-// /api/export would carry it out a second way. This token reads every message
+// /api/v1/export would carry it out a second way. This token reads every message
 // sent to the bot, so neither is acceptable.
 import { readFileSync, writeFileSync, chmodSync, unlinkSync } from 'node:fs'
 import path from 'node:path'

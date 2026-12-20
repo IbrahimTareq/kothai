@@ -9,10 +9,9 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _reset, initProvider } from '../../../apps/server/ai/index.ts'
 import {
-  handleSaveEndpoint,
   handleClearEndpoint,
   handleGetSettings,
-  handleSetupEndpoint,
+  handleSaveEndpoint,
   handleSetup,
 } from '../../../apps/server/routes/settings.ts'
 import * as settings from '../../../apps/server/core/db/settings.ts'
@@ -236,7 +235,7 @@ test('with the endpoint set by environment, both routes refuse rather than write
   assert.equal(readCredentials(d)?.baseUrl, A, 'the file is untouched')
 })
 
-test('GET /api/settings reports each role, and which ones borrow the shared endpoint', async t => {
+test('GET /api/v1/settings reports each role, and which ones borrow the shared endpoint', async t => {
   setAiCredentials({ baseUrl: A, apiKey: 'k', roles: { embed: { baseUrl: B, apiKey: 'e', providerId: 'openai' } } })
   process.env.KOTHAI_AI_EMBED_MODEL = 'pinned-embed'
   t.after(() => delete process.env.KOTHAI_AI_EMBED_MODEL)
@@ -397,7 +396,7 @@ test('in env mode first run cannot write an endpoint either, and Settings is tol
   t.after(() => delete process.env.KOTHAI_AI_EMBED_BASE_URL)
 
   const applied = mockRes()
-  await handleSetupEndpoint(fakeReq({ endpoint: { providerId: 'openai', baseUrl: A, apiKey: 'k' } }), applied.res, {
+  await handleSaveEndpoint(fakeReq({ endpoint: { providerId: 'openai', baseUrl: A, apiKey: 'k' } }), applied.res, {
     dir: d,
     load,
   })

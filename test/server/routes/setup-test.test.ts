@@ -1,11 +1,11 @@
-// POST /api/setup/test — probe an endpoint before committing to it, so the
+// POST /api/v1/settings/ai/test — probe an endpoint before committing to it, so the
 // wizard can show a real result rather than a hopeful tick.
 import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer, IncomingMessage, ServerResponse } from 'node:http'
 import type { Server } from 'node:http'
 import { Socket } from 'node:net'
-import { handleSetupTest } from '../../../apps/server/routes/setup-test.ts'
+import { handleSetupTest } from '../../../apps/server/routes/ai-test.ts'
 
 // The probe's JSON answer, as the route writes it.
 interface ProbeResult {

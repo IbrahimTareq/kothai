@@ -13,7 +13,7 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 process.env.KOTHAI_PASSWORD = 'hunter2'
 process.env.KOTHAI_DATA_DIR = mkdtempSync(path.join(tmpdir(), 'kothai-capture-route-'))
-const { createServer } = await import('../../../apps/server/router.ts')
+const { createServer, routes } = await import('../../../apps/server/router.ts')
 
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -26,7 +26,7 @@ after(() => server.close())
 const JSON_TYPE = { 'Content-Type': 'application/json' }
 
 async function session() {
-  const res = await fetch(`${BASE}/api/login`, {
+  const res = await fetch(`${BASE}/api/v1/sessions`, {
     method: 'POST',
     headers: JSON_TYPE,
     body: JSON.stringify({ password: 'hunter2' }),
@@ -35,7 +35,7 @@ async function session() {
 }
 
 const tokenRoute = async (method: string) =>
-  fetch(`${BASE}/api/capture-token`, { method, headers: { ...JSON_TYPE, cookie: await session() } })
+  fetch(`${BASE}/api/v1/capture-token`, { method, headers: { ...JSON_TYPE, cookie: await session() } })
 
 const saveWith = (token: string) =>
   fetch(`${BASE}/api/save`, {
@@ -65,32 +65,28 @@ test('the token opens POST /api/save and nothing else', async () => {
 
   const auth = { Authorization: `Bearer ${token}` }
   assert.equal((await fetch(`${BASE}/api/notes`, { headers: auth })).status, 401)
-  assert.equal((await fetch(`${BASE}/api/export`, { headers: auth })).status, 401)
+  assert.equal((await fetch(`${BASE}/api/v1/export`, { headers: auth })).status, 401)
   // A leaked token must not be able to mint its own replacement or revoke yours.
   for (const method of ['GET', 'POST', 'DELETE']) {
-    const res = await fetch(`${BASE}/api/capture-token`, { method, headers: { ...JSON_TYPE, ...auth } })
+    const res = await fetch(`${BASE}/api/v1/capture-token`, { method, headers: { ...JSON_TYPE, ...auth } })
     assert.equal(res.status, 401, method)
   }
 })
 
-// The share extension saves through /api/v1/save. Two fixed paths, so the gate
-// still cannot grow by someone adding a route to a list.
-test('the token opens POST /api/v1/save, but not the rest of /api/v1', async () => {
+// Read from the table, so a route added later cannot be missed here.
+test('the token opens no other route', async () => {
   const { token } = (await jsonBody(await tokenRoute('POST'))) as { token: string }
-  const auth = { ...JSON_TYPE, Authorization: `Bearer ${token}` }
-  const save = await fetch(`${BASE}/api/v1/save`, {
-    method: 'POST',
-    headers: auth,
-    body: JSON.stringify({ url: 'nope' }),
-  })
-  assert.equal(save.status, 400)
-  assert.equal((await jsonBody(save)).code, 'links_only')
-
-  for (const p of ['notes', 'changes', 'spaces']) {
-    assert.equal((await fetch(`${BASE}/api/v1/${p}`, { headers: auth })).status, 401, p)
+  const headers = { ...JSON_TYPE, Authorization: `Bearer ${token}` }
+  const opened: string[] = []
+  for (const [method, path] of routes) {
+    const res = await fetch(BASE + path.replace(/:\w+/g, 'x'), {
+      method,
+      headers,
+      ...(method === 'GET' ? {} : { body: '{}' }),
+    })
+    if (res.status !== 401) opened.push(`${method} ${path}`)
   }
-  // Method matters: the token is for POSTing a link, not for anything else here.
-  assert.equal((await fetch(`${BASE}/api/v1/save`, { method: 'GET', headers: auth })).status, 401)
+  assert.deepEqual(opened, ['POST /api/save', 'POST /api/v1/save'])
 })
 
 test('a wrong token is refused', async () => {

@@ -1,9 +1,9 @@
 // What Settings says about background work. Pure, so the wording is testable.
-import type { WorkProgress } from '../types.ts'
+import type { Jobs } from '@kothai/api'
 
 const some = (n: number, what: string) => `${n.toLocaleString('en')} ${what}${n === 1 ? '' : 's'}`
 
-export function workStatus({ count, waiting, running, failed, estimate }: WorkProgress): string {
+export function workStatus({ count, waiting, running, failed, estimate }: Jobs): string {
   const left = waiting + running
   const said = [
     left > 0 && `Working: ${left.toLocaleString('en')} left.`,
@@ -16,7 +16,7 @@ export function workStatus({ count, waiting, running, failed, estimate }: WorkPr
 
 // Nothing when it is not known: a model that has not run here yet has no price
 // or speed to go by, and a guess would read as a promise.
-function cost({ costUsd, minutes }: WorkProgress['estimate'], what: string): string {
+function cost({ costUsd, minutes }: Jobs['estimate'], what: string): string {
   if (minutes === null) return ''
   const time = minutes < 90 ? some(minutes, 'minute') : some(Math.round(minutes / 60), 'hour')
   const price =

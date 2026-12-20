@@ -1,7 +1,7 @@
 // The capture token's hash — what lets a Shortcut or a script save a link to a
 // password-protected install without a session.
 //
-// Deliberately NOT in SQLite, for the reason credentials.ts gives: /api/backup
+// Deliberately NOT in SQLite, for the reason credentials.ts gives: /api/v1/backups/now
 // is a VACUUM INTO over the whole database, so anything in a table is copied
 // into every backup the user downloads. Only the SHA-256 digest is kept, so
 // even a copied data/ folder does not carry a working token.

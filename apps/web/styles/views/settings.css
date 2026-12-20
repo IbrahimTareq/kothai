@@ -97,7 +97,7 @@
 .model-name{display:flex;align-items:center;gap:var(--space-8);flex-wrap:wrap}
 
 /* ─────────────────────────── first-run onboarding ─────────────────────────── */
-/* brief splash while the first /api/status poll resolves */
+/* brief splash while the first /api/v1/status poll resolves */
 .app-splash{display:grid;place-items:center;height:100%;font-size:var(--text-xs);color:var(--ink-mute)}
 /* full-screen first-run screen, shown until setup is done */
 .onboarding{height:100%;width:100%;overflow-y:auto;display:flex;align-items:flex-start;

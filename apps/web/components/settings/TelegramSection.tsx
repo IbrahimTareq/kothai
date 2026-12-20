@@ -5,7 +5,7 @@
 import { useEffect, useState } from 'react'
 import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
 import { API, apiError } from '../../data/api'
-import type { TelegramState } from '../../types'
+import type { TelegramState } from '@kothai/api'
 import { writeClipboard } from '../../util/clipboard'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
@@ -54,9 +54,9 @@ export function TelegramSection() {
   }
 
   const connect = () => {
-    if (token.trim()) run(() => API.saveTelegram(token), 'Could not connect — check the token and try again.')
+    if (token.trim()) run(() => API.connectTelegram(token), 'Could not connect — check the token and try again.')
   }
-  const disconnect = () => run(API.clearTelegram, 'Could not disconnect — check the server and try again.')
+  const disconnect = () => run(API.disconnectTelegram, 'Could not disconnect — check the server and try again.')
 
   const copy = async () => {
     if (state?.pairingCode) setCopied(await writeClipboard(state.pairingCode))

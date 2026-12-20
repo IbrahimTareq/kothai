@@ -21,7 +21,7 @@ export function RestoreRow() {
     setRestoring(true)
     setError(null)
     try {
-      await API.restoreBackup(file)
+      await API.restore(file)
       // Every open view holds the library that was just replaced; a reload is
       // the one way to drop all of it at once.
       window.location.reload()

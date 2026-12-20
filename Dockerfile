@@ -74,8 +74,8 @@ RUN chown node:node /app
 ENV PORT=5173
 EXPOSE 5173
 
-# Liveness only. /api/health, not /api/status: the healthcheck carries no
-# credentials, and /api/status sits behind the optional password gate
+# Liveness only. /api/health, not /api/v1/status: the healthcheck carries no
+# credentials, and /api/v1/status sits behind the optional password gate
 # (KOTHAI_PASSWORD), so setting a password would otherwise restart-loop the
 # container. The "no AI configured" install is healthy too.
 # `node -e` because curl/wget are not guaranteed in the slim base.

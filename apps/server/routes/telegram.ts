@@ -1,6 +1,7 @@
 // Connect/disconnect the Telegram capture bot from Settings — see
 // apps/server/data/telegram.ts for the config shape and apps/server/telegram/ingest.ts
 // for the pairing rule this route's pairing code feeds.
+import type { TelegramState } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -23,7 +24,7 @@ function generatePairingCode(): string {
   return code
 }
 
-function stateOf(config: TelegramConfig | null) {
+function stateOf(config: TelegramConfig | null): TelegramState {
   // A 409 (another poller already consuming this bot's updates) stops the
   // loop for the rest of the process's life — see poll.ts. Folding that in
   // here is what keeps Settings from saying "Connected — saving to your

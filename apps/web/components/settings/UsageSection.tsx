@@ -9,7 +9,7 @@
 import { useEffect, useState } from 'react'
 import { SettingsGroup, SettingsRow } from './SettingsRow'
 import { API } from '../../data/api'
-import type { UsageGroup, UsageResponse } from '../../types'
+import type { Usage, UsageGroup } from '@kothai/api'
 import { Segmented } from '../../ui/Segmented'
 
 const STEPS: Record<string, string> = {
@@ -48,7 +48,7 @@ function cost(g: UsageGroup) {
 }
 
 export function UsageSection() {
-  const [data, setData] = useState<UsageResponse | null>(null)
+  const [data, setData] = useState<Usage | null>(null)
   const [by, setBy] = useState<'step' | 'trigger'>('step')
   useEffect(() => {
     API.usage()

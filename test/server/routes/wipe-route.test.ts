@@ -1,4 +1,4 @@
-// POST /api/wipe — the only irreversible route in the app, so what matters is
+// POST /api/v1/wipe — the only irreversible route in the app, so what matters is
 // that nothing but the exact confirmation starts it, and that it leaves the
 // install's settings alone.
 import { test, beforeEach } from 'node:test'
@@ -36,7 +36,7 @@ beforeEach(() => {
 async function wipe(body: unknown) {
   const { res, sent } = mockRes()
   const raw = typeof body === 'string' ? body : JSON.stringify(body)
-  await handleWipe(mockReq({ method: 'POST', url: '/api/wipe', body: raw }), res)
+  await handleWipe(mockReq({ method: 'POST', url: '/api/v1/wipe', body: raw }), res)
   return sent
 }
 
@@ -44,7 +44,7 @@ test('a wipe takes items, spaces, chats and pictures, and says how many', async 
   const before = libraryId()
   const sent = await wipe({ confirm: CONFIRM_TOKEN })
   assert.equal(sent.code, 200)
-  assert.deepEqual(sent.json().cleared, { notes: 2, collections: 1, chats: 1, tags: 2 })
+  assert.deepEqual(sent.json().cleared, { items: 2, spaces: 1, chats: 1, tags: 2 })
   assert.equal(countItems(lib.u), 0)
   assert.ok(!existsSync(picture), 'pictures are only reachable from the items just deleted')
   assert.notEqual(libraryId(), before, 'so every other device starts afresh')

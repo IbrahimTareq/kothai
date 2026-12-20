@@ -1,5 +1,4 @@
-// The /api/v1 wire contract. Server and clients both import these as types
-// only, so a drift between them is a typecheck error rather than a field that
+// What /api/v1 answers. Server and clients both import these as types only, so a drift between them is a typecheck error rather than a field that
 // silently reads undefined on a phone.
 
 export const API_VERSION = 1
@@ -70,4 +69,156 @@ export interface SaveRequest {
 
 export interface SaveResponse {
   note: Note
+}
+
+// ---- settings and work -------------------------------------------------------
+
+export interface RoleStatus {
+  state: 'off' | 'idle' | 'loading' | 'ready' | 'error'
+  progress: number
+  message: string
+  model: string
+}
+
+export interface Status {
+  roles: { llm: RoleStatus; embed: RoleStatus; vision: RoleStatus }
+  aggregate: { state: 'loading' | 'ready' | 'error'; progress: number; message: string }
+  configured: boolean // false until the first-run model picker is completed
+  count: number
+  // upgradeNeeded: a library from when AI ran on the device, first run done, no
+  // role with an endpoint. keywordOnly: Ask finds by words, not by meaning.
+  ai: { upgradeNeeded: boolean; keywordOnly: boolean }
+}
+
+// One entry of an endpoint's model catalogue.
+export interface ModelOption {
+  key: string
+  label: string
+}
+
+export interface EndpointInfo {
+  configured: boolean
+  host: string | null
+  // A vision or embed role with no endpoint of its own, borrowing the shared one.
+  inherited: boolean
+  // The catalogue entry it is, or null for a URL that is none (env, typed).
+  providerId: string | null
+}
+
+// One entry in the server's catalogue of known endpoints (apps/server/ai/endpoints.ts).
+// `defaults` are seeds for the model fields, not a promise that those ids exist.
+export interface EndpointOption {
+  id: string
+  label: string
+  baseUrl: string
+  needsKey: boolean
+  servesEmbeddings: boolean
+  note: string
+  keyUrl?: string
+  defaults: { llm: string; embed: string; vision: string }
+}
+
+export interface Settings {
+  models: { llm: string; embed: string; vision: string }
+  // The endpoint's model catalogue per role.
+  presets: { llm: ModelOption[]; embed: ModelOption[]; vision: ModelOption[] }
+  endpoint: EndpointInfo
+  // Per role; `endpoint` is the llm entry, which is also the shared one.
+  endpoints: { llm: EndpointInfo; embed: EndpointInfo; vision: EndpointInfo }
+  // The model names env vars set. Shown read-only: a saved name would never be used.
+  envModels: Partial<Record<'llm' | 'embed' | 'vision', string>>
+  // 'env' when KOTHAI_AI_*_BASE_URL is set: the endpoint routes all refuse then.
+  source: 'env' | 'file' | 'none'
+  // The known services the wizard and Settings offer as tiles.
+  catalogue: EndpointOption[]
+  // Which provider the installer already asked about — an id from `catalogue`,
+  // or null when the install did not go through the installer.
+  setup: { providerId: string | null }
+}
+
+// Every /settings/telegram route answers with this, never the bot token itself
+// (see apps/server/routes/telegram.ts).
+export interface TelegramState {
+  connected: boolean
+  botUsername: string | null
+  boundChatId: number | null
+  pairingCode: string | null
+}
+
+export interface CaptureTokenState {
+  exists: boolean
+  /** Whether KOTHAI_PASSWORD is set — without it /api/save needs no token. */
+  gated: boolean
+  /** Present only in the response that created it; never sent again. */
+  token?: string
+}
+
+// Items sharing a link, oldest first within each group
+// (apps/server/routes/duplicates.ts).
+export interface DuplicateItem {
+  id: string
+  title: string
+  url: string
+  createdAt: string
+}
+
+export interface Duplicates {
+  groups: DuplicateItem[][]
+}
+
+// Background work left and failed, and what was saved
+// before that no AI model has read (`count`), with what reading it would take.
+// An estimate is null until the model has run here.
+export interface Jobs {
+  count: number
+  waiting: number
+  running: number
+  failed: number
+  estimate: { costUsd: number | null; minutes: number | null }
+}
+
+// Where AI time and money went. A null count means the endpoint did not report
+// it, which is not the same as zero.
+export interface UsageGroup {
+  key: string
+  calls: number
+  failed: number
+  inputTokens: number | null
+  outputTokens: number | null
+  cachedTokens: number | null
+  reasoningTokens: number | null
+  costUsd: number | null
+  costUnknownCalls: number
+  ms: number
+}
+export interface Usage {
+  days: number
+  totals: UsageGroup
+  byStep: UsageGroup[]
+  byTrigger: UsageGroup[]
+}
+
+// What apps/server/backups.ts keeps in data/backups.
+export interface Backups {
+  enabled: boolean
+  files: { name: string; kind: 'daily' | 'before-restore'; at: string; size: number }[]
+  failure: { at: string; error: string } | null
+}
+
+export interface ImportResult {
+  importer: string
+  imported: number
+  skipped: number
+  failed: number
+  spaces: number
+  warnings: string[]
+}
+
+export interface RestoreResult {
+  restored: { items: number; spaces: number; chats: number }
+  savedAs: string
+}
+
+export interface WipeResult {
+  cleared: { items: number; spaces: number; chats: number; tags: number }
 }

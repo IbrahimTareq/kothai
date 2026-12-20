@@ -4,7 +4,7 @@
 // exactly this, and two copies would drift the moment a provider is added or
 // the probe's wording changes.
 import { useId, useState } from 'react'
-import type { EndpointOption } from '../../types'
+import type { EndpointOption } from '@kothai/api'
 import { Input } from '../../ui/Input'
 
 export interface EndpointChoice {

@@ -5,12 +5,12 @@
 // machine; with the on-device provider gone, a provider running beside Kothai
 // is the Ollama tile among the others.
 // It hands the answers up; Onboarding still owns the model picker and the
-// actual POST, so there is exactly one place that talks to /api/setup.
+// actual POST, so there is exactly one place that talks to /api/v1/setup.
 import { useState } from 'react'
 import { Icon } from '../components/icons'
 import { EndpointPicker, type EndpointChoice } from '../components/settings/EndpointPicker'
 import { API } from '../data/api'
-import type { EndpointOption } from '../types'
+import type { EndpointOption } from '@kothai/api'
 import { Button } from '../ui/Button'
 
 export function SetupWizard({
@@ -54,7 +54,7 @@ export function SetupWizard({
     choice &&
     attempt(async () => {
       // Saved at the URL that answered, which for the Ollama tile may be its second.
-      const checked = { ...choice, baseUrl: await API.checkEndpoint(choice.providerId, choice.baseUrl, choice.apiKey) }
+      const checked = { ...choice, baseUrl: await API.checkEndpoint(choice) }
       if (primary) return onConnected(primary, checked)
       if (endpoints.find(e => e.id === choice.providerId)?.servesEmbeddings) return onConnected(checked, null)
       setPrimary(checked)

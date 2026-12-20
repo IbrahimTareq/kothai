@@ -1,7 +1,8 @@
-// /api/backups — the backups apps/server/backups.ts keeps in data/backups, as
+// /api/v1/backups — the backups apps/server/backups.ts keeps in data/backups, as
 // Settings shows them: the list, a download of any one, and the switch for
 // the daily one. The download is how a copy leaves a PaaS volume, which has no
 // other way out.
+import type { Backups } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import { createReadStream } from 'node:fs'
 import { pipeline } from 'node:stream/promises'
@@ -13,7 +14,7 @@ import * as settings from '../core/db/settings.ts'
 import { listBackups } from '../backups.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
 
-async function overview() {
+async function overview(): Promise<Backups> {
   const { files, failure } = await listBackups()
   return { enabled: settings.backupsOn(ownerId()), files, failure }
 }

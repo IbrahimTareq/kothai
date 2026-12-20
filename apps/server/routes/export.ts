@@ -1,4 +1,4 @@
-// GET /api/export — a full backup of your data as one downloadable JSON file:
+// GET /api/v1/export — a full backup of your data as one downloadable JSON file:
 // notes, spaces, chats, and model settings. The mirror image of import.ts,
 // minus the format-detection/ZIP-reading machinery (there's only one shape
 // to write here: our own).

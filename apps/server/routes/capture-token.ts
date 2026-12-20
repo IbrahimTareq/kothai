@@ -1,6 +1,7 @@
 // Create, replace and revoke the capture token from Settings — see
 // apps/server/routes/auth.ts for the one route the token opens, and
 // apps/server/data/capture-token.ts for why only its hash is kept.
+import type { CaptureTokenState } from '@kothai/api'
 import { randomBytes } from 'node:crypto'
 import type { ServerResponse } from 'node:http'
 import { PASSWORD } from '../config.ts'
@@ -11,7 +12,7 @@ import { json } from '../lib/http.ts'
 // `gated` tells Settings whether the token does anything yet: with no
 // KOTHAI_PASSWORD there is no gate, so /api/save is already open to anyone who
 // can reach the port and the token is only waiting for a password to be set.
-const stateOf = () => ({ exists: readCaptureTokenHash() !== null, gated: Boolean(PASSWORD) })
+const stateOf = (): CaptureTokenState => ({ exists: readCaptureTokenHash() !== null, gated: Boolean(PASSWORD) })
 
 export function handleGetCaptureToken(res: ServerResponse): void {
   json(res, 200, stateOf())

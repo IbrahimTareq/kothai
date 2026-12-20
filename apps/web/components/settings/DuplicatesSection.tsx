@@ -5,12 +5,12 @@
 import { useEffect, useState } from 'react'
 import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
 import { API, apiError } from '../../data/api'
-import type { DuplicatesResponse } from '../../types'
+import type { Duplicates } from '@kothai/api'
 import { Button } from '../../ui/Button'
 import { Confirm } from '../../ui/Confirm'
 
 export function DuplicatesSection() {
-  const [data, setData] = useState<DuplicatesResponse | null>(null)
+  const [data, setData] = useState<Duplicates | null>(null)
   const [open, setOpen] = useState(false)
   const [pending, setPending] = useState<string | null>(null) // armed for delete
   const [deleting, setDeleting] = useState<string | null>(null)

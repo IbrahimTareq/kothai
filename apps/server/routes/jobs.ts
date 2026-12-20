@@ -1,6 +1,7 @@
-// The /api/enrich/* routes: background work as a person sees it. What is left,
+// The /api/v1/jobs routes: background work as a person sees it. What is left,
 // what failed, reading what was saved before, the library-wide re-tag, and the
 // scrolling client's priority hint.
+import type { Jobs } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
@@ -12,9 +13,10 @@ import { json, readBodyAs } from '../lib/http.ts'
 
 // How much background work is left and how much failed, and what a model has
 // not read yet: `count` items, with what reading them is likely to take.
-export function handleBacklog(res: ServerResponse): void {
+export function handleJobs(res: ServerResponse): void {
   const u = ownerId()
-  json(res, 200, { ...backlog(u), ...progress(u) })
+  const body: Jobs = { ...backlog(u), ...progress(u) }
+  json(res, 200, body)
 }
 
 // Both bulk-enrichment routes refuse the same way when there is no reachable
@@ -26,7 +28,7 @@ const providerDown = (res: ServerResponse): void =>
     code: 'provider_unavailable',
   })
 
-export function handleEnrichBacklog(res: ServerResponse) {
+export function handleReadSaved(res: ServerResponse) {
   if (!ai.available()) return providerDown(res)
   json(res, 200, { ok: true, ...readBacklog(ownerId()) })
 }
@@ -38,7 +40,7 @@ export function handleRetryFailed(res: ServerResponse) {
 // Re-tag everything: label the whole library again. Unlike the backlog above
 // this deliberately re-does work that already succeeded. Hand-edited tags
 // survive — see relabelAll.
-export function handleRetagAll(res: ServerResponse) {
+export function handleRelabelAll(res: ServerResponse) {
   if (!ai.available()) return providerDown(res)
   if (!ai.roleEnabled('llm')) {
     return json(res, 409, { error: 'Re-tagging needs the language model — enable it above.', code: 'llm_off' })

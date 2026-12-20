@@ -5,7 +5,7 @@
 // Import is one, see components/settings/ImportSection.tsx).
 // Model Cores is a group: each model role (language / embedding / vision) is a
 // row whose header shows the role, its purpose, and the model it is set to,
-// above the field that names it. Naming applies via /api/settings. Everything
+// above the field that names it. Naming applies via /api/v1/settings. Everything
 // below it — export, backup, import,
 // re-tag, erase — is one row list, each row a title + explanation on the left
 // and its control on the right, expanding in place when a step needs confirming.
@@ -22,7 +22,7 @@ import { RestoreRow } from '../components/settings/RestoreRow'
 import { BackupsRow } from '../components/settings/BackupsRow'
 import { EnrichmentRow } from '../components/settings/EnrichmentRow'
 import { API, apiError } from '../data/api'
-import type { SettingsResponse } from '../types'
+import type { Settings as SettingsData, WipeResult } from '@kothai/api'
 import { Button } from '../ui/Button'
 import { PageHeader } from '../ui/PageHeader'
 import { Segmented } from '../ui/Segmented'
@@ -35,12 +35,12 @@ export function SettingsView({
   theme: 'dark' | 'light'
   setTheme: (t: 'dark' | 'light') => void
 }) {
-  const [cfg, setCfg] = useState<SettingsResponse | null>(null)
+  const [cfg, setCfg] = useState<SettingsData | null>(null)
   const [busyRole, setBusyRole] = useState<Role | null>(null)
   // Bumped after anything here queues enrichment, so the Enrichment row
   // re-reads at once rather than waiting for a poll it isn't running.
   const [enrichNudge, setEnrichNudge] = useState(0)
-  // Note count for the re-tag confirmation, from /api/status.
+  // Note count for the re-tag confirmation, from /api/v1/status.
   const [noteCount, setNoteCount] = useState<number | null>(null)
   const [retagArmed, setRetagArmed] = useState(false)
   const [retagging, setRetagging] = useState(false)
@@ -48,7 +48,7 @@ export function SettingsView({
   const [retagError, setRetagError] = useState<string | null>(null)
   const [wipeArmed, setWipeArmed] = useState(false)
   const [wiping, setWiping] = useState(false)
-  const [wipeResult, setWipeResult] = useState<Awaited<ReturnType<typeof API.wipeAll>> | null>(null)
+  const [wipeResult, setWipeResult] = useState<WipeResult | null>(null)
   const [wipeError, setWipeError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -65,13 +65,13 @@ export function SettingsView({
   // Mark the role busy, move the UI before the server answers, and on failure
   // re-read the server rather than trying to undo the optimistic edit by hand.
   const pickRemote = async (role: Role, name: string) => {
-    if (!cfg || busyRole || cfg.remote[role] === name) return
+    if (!cfg || busyRole || cfg.models[role] === name) return
     // A blank name is the role off, so naming one turns it on.
-    const waking = !cfg.remote[role] && Boolean(name)
+    const waking = !cfg.models[role] && Boolean(name)
     setBusyRole(role)
-    setCfg(c => (c ? { ...c, remote: { ...c.remote, [role]: name } } : c))
+    setCfg(c => (c ? { ...c, models: { ...c.models, [role]: name } } : c))
     try {
-      await API.saveSettings({ remote: { [role]: name } })
+      await API.saveSettings({ models: { [role]: name } })
       // Only once the name actually stuck: a role now on may have notes to
       // fill, and the Enrichment row should count them straight away.
       if (waking) setEnrichNudge(n => n + 1)
@@ -95,7 +95,7 @@ export function SettingsView({
     setRetagError(null)
     setRetagQueued(null)
     try {
-      const { queued } = await API.retagAll()
+      const { queued } = await API.relabelAll()
       setRetagQueued(queued)
       setRetagArmed(false)
       // Every note is queued again; the Enrichment row picks up the run.
@@ -118,7 +118,7 @@ export function SettingsView({
     setWiping(true)
     setWipeError(null)
     try {
-      const result = await API.wipeAll(WIPE_TOKEN)
+      const result = await API.wipe(WIPE_TOKEN)
       setWipeResult(result)
       setWipeArmed(false)
       // Everything on screen that came from the store is now gone; re-read so
@@ -132,11 +132,11 @@ export function SettingsView({
     setWiping(false)
   }
 
-  const summarizeWipe = (r: NonNullable<typeof wipeResult>) => {
+  const summarizeWipe = (r: WipeResult) => {
     const c = r.cleared
-    if (!c.notes && !c.collections && !c.chats) return 'There was nothing left to erase.'
-    const parts = [`Erased ${c.notes} note${c.notes === 1 ? '' : 's'}`]
-    if (c.collections > 0) parts.push(`${c.collections} space${c.collections === 1 ? '' : 's'}`)
+    if (!c.items && !c.spaces && !c.chats) return 'There was nothing left to erase.'
+    const parts = [`Erased ${c.items} note${c.items === 1 ? '' : 's'}`]
+    if (c.spaces > 0) parts.push(`${c.spaces} space${c.spaces === 1 ? '' : 's'}`)
     if (c.chats > 0) parts.push(`${c.chats} chat${c.chats === 1 ? '' : 's'}`)
     return `${parts.join(', ')}. Your models and settings are untouched.`
   }
@@ -168,12 +168,12 @@ export function SettingsView({
                       <span className="role-acc-title">{ROLE_META[role].title}</span>
                       <span className="role-acc-sub">{ROLE_META[role].sub}</span>
                     </span>
-                    <span className="role-acc-current">{cfg.envModels[role] || cfg.remote[role] || '—'}</span>
+                    <span className="role-acc-current">{cfg.envModels[role] || cfg.models[role] || '—'}</span>
                   </div>
                   <div className="model-list">
                     <RemoteModelField
                       role={role}
-                      value={cfg.remote[role]}
+                      value={cfg.models[role]}
                       options={cfg.presets[role]}
                       busy={busyRole === role}
                       envSet={cfg.envModels[role]}
@@ -207,7 +207,7 @@ export function SettingsView({
                 }
                 action={
                   <Button asChild>
-                    <a href="/api/export" download>
+                    <a href={API.links.export} download>
                       Download export
                     </a>
                   </Button>
@@ -224,7 +224,7 @@ export function SettingsView({
                 }
                 action={
                   <Button asChild>
-                    <a href="/api/backup" download>
+                    <a href={API.links.backupNow} download>
                       Download backup
                     </a>
                   </Button>

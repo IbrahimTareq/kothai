@@ -34,7 +34,7 @@ after(() => {
 
 const json = (body: unknown) => ({ headers: { 'Content-Type': 'application/json' }, body: JSON.stringify(body) })
 const login = (password: string, extra: RequestInit = {}) =>
-  fetch(`${BASE}/api/login`, { method: 'POST', ...json({ password }), ...extra })
+  fetch(`${BASE}/api/v1/sessions`, { method: 'POST', ...json({ password }), ...extra })
 
 // Grab the session cookie out of a login response.
 async function sessionOf(password = 'hunter2') {
@@ -98,12 +98,12 @@ test('/api/health answers without a session — the container healthcheck has no
   assert.equal((await jsonBody(res)).ok, true)
 })
 
-test('/api/status stays behind the gate — it reports model config and note count', async () => {
-  assert.equal((await fetch(`${BASE}/api/status`)).status, 401)
+test('/api/v1/status stays behind the gate — it reports model config and note count', async () => {
+  assert.equal((await fetch(`${BASE}/api/v1/status`)).status, 401)
 })
 
-test('/api/backup stays behind the gate — it hands over the entire database', async () => {
-  assert.equal((await fetch(`${BASE}/api/backup`)).status, 401)
+test('/api/v1/backups/now stays behind the gate — it hands over the entire database', async () => {
+  assert.equal((await fetch(`${BASE}/api/v1/backups/now`)).status, 401)
 })
 
 // ---- logging in ---------------------------------------------------------
@@ -137,8 +137,8 @@ test('a tampered session cookie is refused', async () => {
 })
 
 test('logging out clears the cookie', async () => {
-  const res = await fetch(`${BASE}/api/logout`, {
-    method: 'POST',
+  const res = await fetch(`${BASE}/api/v1/sessions/current`, {
+    method: 'DELETE',
     ...json({}),
     headers: { 'Content-Type': 'application/json', cookie: await sessionOf() },
   })
@@ -146,6 +146,11 @@ test('logging out clears the cookie', async () => {
   const cleared = res.headers.get('set-cookie')
   assert.ok(cleared, 'logout must send a cookie that expires the session')
   assert.match(cleared, /Max-Age=0/)
+})
+
+test('the login page signs in where the server listens', async () => {
+  const page = await (await fetch(`${BASE}/`)).text()
+  assert.match(page, /fetch\('\/api\/v1\/sessions'/)
 })
 
 // ---- CSRF ---------------------------------------------------------------
@@ -167,7 +172,7 @@ test('a mutation without a JSON content-type is refused even with a valid sessio
 test('a backup upload (application/octet-stream) passes the rule — it forces the same preflight JSON does', async () => {
   // A restore body is an archive, not JSON. What the rule protects is the
   // preflight, and octet-stream is no more CORS-safelisted than JSON is.
-  const res = await fetch(`${BASE}/api/restore`, {
+  const res = await fetch(`${BASE}/api/v1/restore`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/octet-stream', cookie: await sessionOf() },
     body: 'not a backup',

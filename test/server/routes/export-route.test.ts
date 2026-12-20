@@ -1,4 +1,4 @@
-// GET /api/export — everything a person has, as one readable JSON file.
+// GET /api/v1/export — everything a person has, as one readable JSON file.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mockRes, record, records } from '../../helpers/http.ts'

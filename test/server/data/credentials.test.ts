@@ -1,4 +1,4 @@
-// Inference credentials live OUTSIDE the database on purpose — /api/backup is
+// Inference credentials live OUTSIDE the database on purpose — /api/v1/backups/now is
 // a VACUUM INTO over the whole SQLite file, so a key in a table would ride
 // along in every downloaded backup.
 import { test } from 'node:test'

@@ -18,16 +18,16 @@ beforeEach(async () => {
   _reset()
 })
 
-test('GET /api/settings keeps the fields the current client already reads', async () => {
+test('GET /api/v1/settings keeps the fields the current client already reads', async () => {
   await initProvider({})
   const { res, sent } = mockRes()
   await handleGetSettings(res)
   const body = sent.json()
-  for (const k of ['remote', 'presets', 'endpoints', 'catalogue']) assert.ok(k in body, `missing ${k}`)
+  for (const k of ['models', 'presets', 'endpoints', 'catalogue']) assert.ok(k in body, `missing ${k}`)
   for (const k of ['residency', 'localSupported', 'localPresets']) assert.ok(!(k in body), `stale ${k}`)
 })
 
-test('GET /api/settings never returns an API key or a full endpoint URL', async () => {
+test('GET /api/v1/settings never returns an API key or a full endpoint URL', async () => {
   await initProvider({})
   const { res, sent } = mockRes()
   await handleGetSettings(res)
@@ -38,19 +38,19 @@ test('GET /api/settings never returns an API key or a full endpoint URL', async 
   assert.ok(!/^https?:\/\//.test(typeof host === 'string' ? host : ''), 'host must be a hostname, not a URL')
 })
 
-test('GET /api/settings includes the remote model selection', async () => {
+test('GET /api/v1/settings includes the remote model selection', async () => {
   settings.save(u, { models: { llm: 'gpt-4o-mini' } })
   await initProvider({})
   const { res, sent } = mockRes()
   await handleGetSettings(res)
-  assert.equal(record(sent.json().remote).llm, 'gpt-4o-mini')
+  assert.equal(record(sent.json().models).llm, 'gpt-4o-mini')
 })
 
 // An endpoint downloads nothing, so a pure-remote install used to report
 // `configured` unconditionally and skip first-run altogether — landing the user
 // in the app with no endpoint model ids set and every role throwing
 // FeatureDisabledError. The names are the one thing setup still has to collect.
-test('GET /api/status leaves first run open on a fresh install', async () => {
+test('GET /api/v1/status leaves first run open on a fresh install', async () => {
   await initProvider({})
   const { res, sent } = mockRes()
   handleStatus(res)
@@ -74,10 +74,10 @@ test('names written DURING first run leave it open', async () => {
 // the one thing worth collecting — the endpoint's model ids — had nowhere to
 // go. They must land in the remote store, which is the only one the remote
 // provider reads back.
-test('POST /api/setup stores endpoint ids', async () => {
+test('POST /api/v1/setup stores endpoint ids', async () => {
   await initProvider({})
   const req = mockReq({
-    body: JSON.stringify({ remote: { llm: 'gpt-oss:120b', embed: 'nomic-embed-text', vision: 'llava' } }),
+    body: JSON.stringify({ models: { llm: 'gpt-oss:120b', embed: 'nomic-embed-text', vision: 'llava' } }),
   })
   const { res, sent } = mockRes()
   await handleSetup(req, res)
@@ -93,12 +93,12 @@ test('POST /api/setup stores endpoint ids', async () => {
   assert.equal(status.sent.json().configured, true)
 })
 
-test('POST /api/setup refuses once first run is already closed', async () => {
+test('POST /api/v1/setup refuses once first run is already closed', async () => {
   // Closed the way it actually closes: the flag, set by a completed setup or
   // an explicit skip. Names alone no longer mean anything here.
   settings.save(u, { models: { llm: 'gpt-oss:120b' }, configured: true })
   await initProvider({})
-  const req = mockReq({ body: JSON.stringify({ remote: { llm: 'other' } }) })
+  const req = mockReq({ body: JSON.stringify({ models: { llm: 'other' } }) })
   const { res, sent } = mockRes()
   await handleSetup(req, res)
   assert.equal(sent.code, 409)
@@ -138,7 +138,7 @@ test('clearing an endpoint model name in Settings turns that role off', async t 
   assert.equal(roleEnabled('vision'), true)
 
   const { res, sent } = mockRes()
-  await handleSaveSettings(mockReq({ body: JSON.stringify({ remote: { vision: '' } }) }), res)
+  await handleSaveSettings(mockReq({ body: JSON.stringify({ models: { vision: '' } }) }), res)
   assert.equal(sent.code, 200, JSON.stringify(sent.json()))
   assert.equal(settings.get(u).vision, '')
   assert.equal(roleEnabled('vision'), false)

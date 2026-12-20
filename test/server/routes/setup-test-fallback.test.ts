@@ -28,7 +28,7 @@ const real = await import('../../../apps/server/ai/endpoints.ts')
 mock.module('../../../apps/server/ai/endpoints.ts', {
   namedExports: { ...real, findEndpoint: (id: string | null) => (id === 'ollama-local' ? tile() : null) },
 })
-const { handleSetupTest } = await import('../../../apps/server/routes/setup-test.ts')
+const { handleSetupTest } = await import('../../../apps/server/routes/ai-test.ts')
 
 function fakeRes() {
   const raw = new ServerResponse(new IncomingMessage(new Socket()))

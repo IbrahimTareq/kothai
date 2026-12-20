@@ -2,7 +2,7 @@
 // first-run Onboarding flow, and the copy each role is introduced with.
 import { useState, useEffect } from 'react'
 import { Icon } from '../icons'
-import type { ModelOption } from '../../types'
+import type { ModelOption } from '@kothai/api'
 import { relevantModels } from '../../domain/modelRelevance'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'

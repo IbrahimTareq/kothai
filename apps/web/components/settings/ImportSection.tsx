@@ -14,11 +14,10 @@
 import { useState, useRef } from 'react'
 import type { ChangeEvent, DragEvent, ReactNode } from 'react'
 import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
+import type { ImportResult } from '@kothai/api'
 import { API, apiError } from '../../data/api'
 import { IMPORT_SOURCES, validateImportFiles, type ImportSource } from '../../domain/importFile'
 import { Button } from '../../ui/Button'
-
-type ImportResult = Awaited<ReturnType<typeof API.importFile>>
 
 // Keyed by source id. Kept here rather than in the pure descriptor module so
 // that stays free of JSX and unit-testable without a DOM.
@@ -103,7 +102,7 @@ function ImportSourceRow({ source }: { source: ImportSource }) {
           data: await readAsDataUrl(file),
         })),
       )
-      setResult(await API.importFile({ source: source.id, files: payload }))
+      setResult(await API.importFiles({ source: source.id, files: payload }))
     } catch (e) {
       setError(
         apiError(e, 'Import failed — check the server and try again.', {
@@ -227,13 +226,13 @@ function readAsDataUrl(file: File) {
 // bookmark import, where "Imported 2 posts" read wrong.
 function summarizeImport(r: ImportResult) {
   if (r.imported === 0 && r.skipped === 0 && r.failed === 0) {
-    return r.collections > 0
-      ? `No new items, ${r.collections} space${r.collections === 1 ? '' : 's'} updated.`
+    return r.spaces > 0
+      ? `No new items, ${r.spaces} space${r.spaces === 1 ? '' : 's'} updated.`
       : 'That export had nothing to import.'
   }
   const parts: string[] = [`Imported ${r.imported} item${r.imported === 1 ? '' : 's'}`]
   if (r.skipped > 0) parts.push(`skipped ${r.skipped} already saved`)
-  if (r.collections > 0) parts.push(`${r.collections} space${r.collections === 1 ? '' : 's'} updated`)
+  if (r.spaces > 0) parts.push(`${r.spaces} space${r.spaces === 1 ? '' : 's'} updated`)
   let s = parts.join(', ')
   if (r.failed > 0) s += `, ${r.failed} failed`
   return `${s}.`

@@ -180,7 +180,8 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
           ids.forEach(id => {
             sentPriority.current.add(id)
           })
-          API.prioritize(ids)
+          // A dropped hint only means those items keep their place in line.
+          API.prioritizeJobs(ids).catch(() => {})
         }, 500)
       },
       insertLocal: (item: UIItem) => {

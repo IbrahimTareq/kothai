@@ -8,14 +8,14 @@ import { useEffect, useState } from 'react'
 import { SettingsRow, RowStatus } from './SettingsRow'
 import { API, apiError } from '../../data/api'
 import { relTime, fmtSize } from '../../util/format'
-import type { BackupsResponse } from '../../types'
+import type { Backups } from '@kothai/api'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
 
 const KIND = { daily: 'Daily', 'before-restore': 'Before a restore' }
 
 export function BackupsRow() {
-  const [data, setData] = useState<BackupsResponse | null>(null)
+  const [data, setData] = useState<Backups | null>(null)
   const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -101,7 +101,7 @@ export function BackupsRow() {
                   <span className="file-size">{fmtSize(f.size)}</span>
                 </div>
                 <Button asChild>
-                  <a href={`/api/backups/${encodeURIComponent(f.name)}`} download>
+                  <a href={API.links.backup(f.name)} download>
                     Download
                   </a>
                 </Button>

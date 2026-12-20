@@ -69,7 +69,7 @@ test('a library from 1.4 is moved at the first start, served, and not moved agai
       )
       assert.equal((await get('/api/notes?q=butter+brown')).total, 1, 'and found by its words')
       // Its AI ran on the device, which is gone: it says so.
-      assert.deepEqual((await get('/api/status')).ai, { upgradeNeeded: true, keywordOnly: true })
+      assert.deepEqual((await get('/api/v1/status')).ai, { upgradeNeeded: true, keywordOnly: true })
     } finally {
       server.child.kill()
       await server.gone

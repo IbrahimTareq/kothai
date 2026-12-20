@@ -69,7 +69,7 @@ const { handleImport } = await import('../../../apps/server/routes/import.ts')
 // test/helpers/http.ts's header.
 function fakeReq(payload: unknown) {
   const raw = typeof payload === 'string' ? payload : JSON.stringify(payload)
-  return mockReq({ method: 'POST', url: '/api/import', body: raw })
+  return mockReq({ method: 'POST', url: '/api/v1/imports', body: raw })
 }
 
 function b64(obj: unknown) {
@@ -388,7 +388,7 @@ test('a post in multiple IG collections lands in each corresponding Space', asyn
   await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
 
   assert.equal(sent.json().imported, 1)
-  assert.equal(sent.json().collections, 2)
+  assert.equal(sent.json().spaces, 2)
   const names = all()
     .map(s => s.name)
     .sort()
@@ -422,7 +422,7 @@ test('re-import with a NEWLY-added IG collection files the already-existing note
   const { res: res1, sent: sent1 } = mockRes()
   await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(first) }), res1)
   assert.equal(sent1.json().imported, 1)
-  assert.equal(sent1.json().collections, 0)
+  assert.equal(sent1.json().spaces, 0)
   const noteId = notes()[0].id
 
   // Second import: same post (now a dedup-skip) but the export now also
@@ -436,7 +436,7 @@ test('re-import with a NEWLY-added IG collection files the already-existing note
 
   assert.equal(sent2.json().imported, 0, 'the post itself is still a dedup-skip')
   assert.equal(sent2.json().skipped, 1)
-  assert.equal(sent2.json().collections, 1, 'a Space was still created/filed for the already-existing note')
+  assert.equal(sent2.json().spaces, 1, 'a Space was still created/filed for the already-existing note')
   const space = all().find(s => s.name === 'Recipes')
   assert.ok(space, 'the Recipes Space was created')
   assert.ok(space.itemIds.includes(noteId), 'the EXISTING note (not a new one) was filed into it')
@@ -460,12 +460,12 @@ test('re-importing an unchanged export writes nothing to its Spaces', async () =
   await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res1)
   const noteId = notes()[0].id
   const filed = spaces.spacesRev(u)
-  assert.equal(sent1.json().collections, 1)
+  assert.equal(sent1.json().spaces, 1)
 
   const { res: res2, sent: sent2 } = mockRes()
   await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res2)
   assert.equal(spaces.spacesRev(u), filed, 'nothing is written for a membership that already exists')
-  assert.equal(sent2.json().collections, 0, 'nothing actually changed, so this collection is not reported as touched')
+  assert.equal(sent2.json().spaces, 0, 'nothing actually changed, so this collection is not reported as touched')
   const space = all().find(s => s.name === 'Recipes')
   assert.ok(space, 'the Space the import filed into went missing')
   assert.deepEqual(space.itemIds, [noteId])
@@ -494,7 +494,7 @@ test('a re-import does not resurrect an item the user hand-removed from a PLAIN 
   assert.ok(space, 'the seeded plain Space went missing')
   assert.deepEqual(space.itemIds, [], 'hand-removed item must not be re-added')
   assert.deepEqual(space.removedIds, ['existing-1'], 'removal must stick — not cleared by the import')
-  assert.equal(sent.json().collections, 0, 'nothing actually changed for this Space')
+  assert.equal(sent.json().spaces, 0, 'nothing actually changed for this Space')
 })
 
 // MUST FIX 4 (review round): a name collision with a SMART (tag-rule) Space
@@ -519,7 +519,7 @@ test('a name collision with a SMART Space creates a distinct "(Instagram)" Space
   const { res, sent } = mockRes()
   await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
 
-  assert.equal(sent.json().collections, 1)
+  assert.equal(sent.json().spaces, 1)
   const smart = spaceById('smart-1')
   assert.ok(smart, 'the seeded smart Space went missing')
   assert.deepEqual(smart.itemIds, ['note-hand-added'], "the smart Space's membership is untouched")
@@ -724,7 +724,7 @@ test('two imports at once: the second sees everything the first saved', async ()
 
 // --- Multi-file uploads, source tagging, and order-independent collections ---
 // An Instagram export hands you saved_posts.json and saved_collections.json as
-// two separate files. Before this, /api/import took exactly one upload, so the
+// two separate files. Before this, /api/v1/imports took exactly one upload, so the
 // only way to get Spaces was to send the whole ZIP — and a collections file
 // imported on its own was rejected outright as "not a recognized export".
 
@@ -756,7 +756,7 @@ test('multi-file: posts and collections uploaded as two loose JSON files create 
 
   assert.equal(sent.code, 200)
   assert.equal(sent.json().imported, 1)
-  assert.equal(sent.json().collections, 1)
+  assert.equal(sent.json().spaces, 1)
   assert.deepEqual(sent.json().warnings, [])
   const space = all().find(s => s.name === 'Recipes')
   assert.ok(space, 'a Space named after the IG collection was created')
@@ -779,7 +779,7 @@ test('order-independent: a collections file imported AFTER its posts still fills
     first,
   )
   assert.equal(firstSent.json().imported, 1)
-  assert.equal(firstSent.json().collections, 0, 'no collections file yet, so no Spaces')
+  assert.equal(firstSent.json().spaces, 0, 'no collections file yet, so no Spaces')
   const noteId = notes()[0].id
 
   // A separate request, later. The posts are already in the store, so
@@ -802,7 +802,7 @@ test('order-independent: a collections file imported AFTER its posts still fills
 
   assert.equal(secondSent.code, 200)
   assert.equal(secondSent.json().imported, 0)
-  assert.equal(secondSent.json().collections, 1)
+  assert.equal(secondSent.json().spaces, 1)
   const space = all().find(s => s.name === 'Recipes')
   assert.ok(space, 'the Space the import filed into went missing')
   assert.deepEqual(space.itemIds, [noteId])
@@ -836,7 +836,7 @@ test('collections-only: members with no saved post are reported, not silently dr
 
   assert.equal(sent.code, 200)
   assert.equal(sent.json().imported, 0)
-  assert.equal(sent.json().collections, 0, 'nothing resolved, so no Space was touched')
+  assert.equal(sent.json().spaces, 0, 'nothing resolved, so no Space was touched')
   assert.ok(
     texts(sent.json().warnings).includes(
       "2 item(s) in these collections aren't saved yet — import saved_posts.json too.",
@@ -946,7 +946,7 @@ test('multi-file: a ZIP and a loose JSON in one request are merged', async () =>
   )
   assert.equal(sent.code, 200)
   assert.equal(sent.json().imported, 1)
-  assert.equal(sent.json().collections, 1)
+  assert.equal(sent.json().spaces, 1)
 })
 
 test('multi-file: too many files is refused before anything is decoded', async () => {
@@ -1061,7 +1061,7 @@ test('bulk: filing many memberships into one Space files them all', async () => 
   )
 
   assert.equal(sent.json().imported, 50)
-  assert.equal(sent.json().collections, 1)
+  assert.equal(sent.json().spaces, 1)
   const recipes = all().find(s => s.name === 'Recipes')
   assert.ok(recipes, 'the Space the 50 memberships were filed into went missing')
   assert.equal(recipes.itemIds.length, 50)

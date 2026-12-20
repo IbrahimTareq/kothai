@@ -1,4 +1,4 @@
-// Accept/reject rules for the files on their way to /api/import, plus the
+// Accept/reject rules for the files on their way to /api/v1/imports, plus the
 // per-platform source descriptors the Import section renders from. Kept pure
 // and separate from Settings.tsx so both entry points share one set of checks
 // and so they're unit-testable without a DOM.
@@ -9,7 +9,7 @@
 // check, dropping a 4GB video would happily base64 it into memory before the
 // server got the chance to reject it.
 
-// The server's /api/import body limit is 64MB of raw JSON, and base64 inflates
+// The server's /api/v1/imports body limit is 64MB of raw JSON, and base64 inflates
 // a file by ~4/3, so ~45MB of file is the real ceiling. Stopping here rather
 // than at the server matters: readBody's overflow path destroys the socket
 // before it can write a 413, which reaches fetch() as a bare "Failed to

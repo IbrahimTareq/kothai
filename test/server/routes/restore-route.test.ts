@@ -1,4 +1,4 @@
-// POST /api/restore — put a backup back in place of the library, while the
+// POST /api/v1/restore — put a backup back in place of the library, while the
 // server keeps running: one of its own, or any 1.4 made.
 //
 // Driven through a real listening server against a real on-disk database, in
@@ -59,12 +59,12 @@ beforeEach(empty)
 const add = (url: string, more: Partial<import('../../../apps/server/core/db/items.ts').NewItem> = {}) =>
   items.addItem(u, { type: 'link', url, title: url, ...more })
 async function takeBackup(): Promise<Buffer> {
-  const res = await fetch(`${BASE}/api/backup`)
+  const res = await fetch(`${BASE}/api/v1/backups/now`)
   assert.equal(res.status, 200)
   return Buffer.from(await res.arrayBuffer())
 }
 const restore = (body: Buffer, type = 'application/octet-stream') =>
-  fetch(`${BASE}/api/restore`, { method: 'POST', headers: { 'Content-Type': type }, body })
+  fetch(`${BASE}/api/v1/restore`, { method: 'POST', headers: { 'Content-Type': type }, body })
 async function restored(body: Buffer) {
   const res = await restore(body)
   const answer = await jsonBody(res)
@@ -128,7 +128,7 @@ test('items, spaces, chats and pictures come back as they were when the backup w
   writeFileSync(path.join(UPLOADS, 'later.png'), 'later')
 
   const answer = await restored(backup)
-  assert.deepEqual(answer.restored, { notes: 2, collections: 2, chats: 1 })
+  assert.deepEqual(answer.restored, { items: 2, spaces: 2, chats: 1 })
   assert.deepEqual(look(), before)
   assert.deepEqual(readdirSync(UPLOADS), ['kept.png'])
   assert.equal(readFileSync(path.join(UPLOADS, 'kept.png'), 'utf8'), 'kept')
@@ -371,7 +371,7 @@ test('a client from before a restore, or a wipe, is told to start afresh', async
   await restored(backup)
   assert.equal((await feed(cursor)).resync, true)
   cursor = String((await feed()).cursor)
-  const wiped = await fetch(`${BASE}/api/wipe`, {
+  const wiped = await fetch(`${BASE}/api/v1/wipe`, {
     method: 'POST',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify({ confirm: 'DELETE' }),

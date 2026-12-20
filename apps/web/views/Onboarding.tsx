@@ -1,18 +1,18 @@
 // Onboarding.tsx — first run. With no endpoint yet, the SetupWizard connects
 // one; then each role is given a model the endpoint serves, and "Save & start"
-// commits the names via /api/setup and hands control to the main app.
+// commits the names via /api/v1/setup and hands control to the main app.
 import { useState, useEffect } from 'react'
 import { Icon } from '../components/icons'
 import { RemoteModelField, ROLE_META, type Role } from '../components/settings/ModelPicker'
 import { API } from '../data/api'
-import type { SettingsResponse } from '../types'
+import type { Settings } from '@kothai/api'
 import { SetupWizard } from './SetupWizard'
 import { Button } from '../ui/Button'
 
 const ROLES: Role[] = ['llm', 'embed', 'vision']
 
 export function Onboarding({ onComplete }: { onComplete: () => void }) {
-  const [cfg, setCfg] = useState<SettingsResponse | null>(null)
+  const [cfg, setCfg] = useState<Settings | null>(null)
   const [remoteSel, setRemoteSel] = useState<Record<Role, string> | null>(null)
   const [err, setErr] = useState<string | null>(null)
   // The wizard runs only when this install has no endpoint yet, and never when
@@ -23,7 +23,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
     API.settings()
       .then(c => {
         setCfg(c)
-        setRemoteSel({ ...c.remote })
+        setRemoteSel({ ...c.models })
       })
       .catch(() => setErr('Could not reach the server.'))
   }, [])
@@ -38,7 +38,7 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
   const start = async () => {
     setErr(null)
     try {
-      await API.setup({ remote: remotePatch() })
+      await API.setup({ models: remotePatch() })
       onComplete()
     } catch (e) {
       setErr((e as Error).message || 'Setup failed. Please try again.')
@@ -81,18 +81,25 @@ export function Onboarding({ onComplete }: { onComplete: () => void }) {
           // rejects back to the wizard, which shows it beside the key; moving
           // on regardless left the model picker drawn for an endpoint that
           // was never saved.
-          await API.applyEndpoint({ providerId: r.providerId, baseUrl: r.baseUrl, apiKey: r.apiKey }, r.defaults)
+          await API.connectAi({
+            endpoint: { providerId: r.providerId, baseUrl: r.baseUrl, apiKey: r.apiKey },
+            models: r.defaults,
+          })
           // A tile that serves no embeddings came with a second provider for
           // them, or none if the user chose keyword search only.
           if (embed) {
             const { providerId, baseUrl, apiKey } = embed
-            await API.applyEndpoint({ providerId, baseUrl, apiKey }, { embed: embed.defaults.embed }, 'embed')
+            await API.connectAi({
+              endpoint: { providerId, baseUrl, apiKey },
+              models: { embed: embed.defaults.embed },
+              role: 'embed',
+            })
           }
           const fresh = await API.settings()
           setCfg(fresh)
           // Seed the endpoint's model fields from the provider's defaults so
           // the next screen is filled in rather than three empty boxes.
-          setRemoteSel({ ...fresh.remote, ...r.defaults, ...(embed && { embed: embed.defaults.embed }) })
+          setRemoteSel({ ...fresh.models, ...r.defaults, ...(embed && { embed: embed.defaults.embed }) })
           setWizardDone(true)
         }}
       />

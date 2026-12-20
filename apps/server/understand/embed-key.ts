@@ -26,7 +26,7 @@ export function embedKey(userId: string): string | null {
 
 // The key to search by meaning with. Null while the library is still being
 // indexed for it: a few items with vectors would push out better ones without.
-// Ask finds by words alone then, and /api/status says so.
+// Ask finds by words alone then, and /api/v1/status says so.
 export function searchKey(userId: string): string | null {
   const key = embedKey(userId)
   return key && !indexingLibrary(userId) ? key : null

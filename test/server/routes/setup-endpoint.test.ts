@@ -7,9 +7,9 @@ import { mkdtempSync, existsSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { _reset, initProvider, roleEnabled } from '../../../apps/server/ai/index.ts'
-import { handleSetup, handleSetupEndpoint, handleGetSettings } from '../../../apps/server/routes/settings.ts'
+import { handleSetup, handleSaveEndpoint, handleGetSettings } from '../../../apps/server/routes/settings.ts'
 import * as settings from '../../../apps/server/core/db/settings.ts'
-import { fresh, u } from '../../helpers/library.ts'
+import { fresh, jobs, save, u } from '../../helpers/library.ts'
 import { setAiCredentials, getAiConfig } from '../../../apps/server/config.ts'
 import { readCredentials } from '../../../apps/server/data/credentials.ts'
 import { mockReq, mockRes, record, records } from '../../helpers/http.ts'
@@ -40,7 +40,7 @@ test('an endpoint posted at first run is stored and takes effect immediately', a
   await handleSetup(
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-wizard' },
-      remote: { llm: 'gpt-4o-mini' },
+      models: { llm: 'gpt-4o-mini' },
     }),
     res,
     { dir: d },
@@ -62,7 +62,7 @@ test('the credential file is 0600', async () => {
 test('a setup with no endpoint writes no credential file at all', async () => {
   const d = dir()
   await initProvider({}, { load })
-  await handleSetup(fakeReq({ remote: { llm: 'gpt-4o-mini' } }), mockRes().res, { dir: d })
+  await handleSetup(fakeReq({ models: { llm: 'gpt-4o-mini' } }), mockRes().res, { dir: d })
   assert.equal(existsSync(path.join(d, 'credentials.json')), false)
 })
 
@@ -76,7 +76,7 @@ test('an endpoint with no base URL is rejected before anything is written', asyn
   assert.equal(existsSync(path.join(d, 'credentials.json')), false)
 })
 
-test('GET /api/settings offers the catalogue so the wizard can render tiles', async () => {
+test('GET /api/v1/settings offers the catalogue so the wizard can render tiles', async () => {
   await initProvider({}, { load })
   const { res, sent } = mockRes()
   await handleGetSettings(res)
@@ -105,7 +105,7 @@ test('a Railway install is not offered an Ollama on Railway', async () => {
 // Settings offered "Use api.anthropic.com for embeddings" on a Claude install,
 // which turned embeddings off: borrowing a chat-only endpoint is no endpoint.
 // The client can only tell that from the catalogue entry the shared one is.
-test('GET /api/settings names the catalogue entry each endpoint is', async () => {
+test('GET /api/v1/settings names the catalogue entry each endpoint is', async () => {
   setAiCredentials({ baseUrl: 'https://api.anthropic.com/v1', apiKey: 'sk-ant', providerId: 'claude' })
   await initProvider({}, { load })
   const { res, sent } = mockRes()
@@ -114,7 +114,7 @@ test('GET /api/settings names the catalogue entry each endpoint is', async () =>
   assert.equal(record(record(sent.json().endpoints).embed).providerId, null, 'embeddings have no endpoint at all')
 })
 
-test('GET /api/settings still never echoes a credential', async () => {
+test('GET /api/v1/settings still never echoes a credential', async () => {
   setAiCredentials({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-secret' })
   await initProvider({}, { load })
   const { res, sent } = mockRes()
@@ -130,7 +130,7 @@ test('applying an endpoint mid-first-run does not mark the install configured', 
   const d = dir()
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleSetupEndpoint(fakeReq({ endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-mid' } }), res, {
+  await handleSaveEndpoint(fakeReq({ endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-mid' } }), res, {
     dir: d,
   })
   assert.equal(sent.code, 200)
@@ -140,12 +140,12 @@ test('applying an endpoint mid-first-run does not mark the install configured', 
 
 test('a request with no endpoint is rejected rather than silently doing nothing', async () => {
   await initProvider({}, { load })
-  await assert.rejects(handleSetupEndpoint(fakeReq({}), mockRes().res, { dir: dir() }), { code: 'invalid_input' })
+  await assert.rejects(handleSaveEndpoint(fakeReq({}), mockRes().res, { dir: dir() }), { code: 'invalid_input' })
 })
 
 // The installer asks which service in the terminal, because that answer picks
 // the image. Echoing it back is what stops the wizard asking a second time.
-test('GET /api/settings reports what the installer already asked', async () => {
+test('GET /api/v1/settings reports what the installer already asked', async () => {
   await initProvider({}, { load })
   const { res, sent } = mockRes()
   await handleGetSettings(res)
@@ -160,7 +160,7 @@ test('a provider that serves embeddings takes the embedding role too', async () 
   const d = dir()
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleSetupEndpoint(
+  await handleSaveEndpoint(
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-e' },
       models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4o-mini' },
@@ -180,7 +180,7 @@ test('an endpoint with no embedding model named leaves that role off', async () 
   const d = dir()
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleSetupEndpoint(
+  await handleSaveEndpoint(
     fakeReq({
       endpoint: { providerId: null, baseUrl: ENDPOINT, apiKey: 'sk-e' },
       models: { llm: 'some-chat-model', embed: '', vision: '' },
@@ -201,7 +201,7 @@ test('connecting a provider then finishing first run is not "already configured"
   const d = dir()
   await initProvider({}, { load })
   const applied = mockRes()
-  await handleSetupEndpoint(
+  await handleSaveEndpoint(
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-flow' },
       models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4o-mini' },
@@ -213,7 +213,7 @@ test('connecting a provider then finishing first run is not "already configured"
 
   const done = mockRes()
   await handleSetup(
-    fakeReq({ remote: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4o-mini' } }),
+    fakeReq({ models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4o-mini' } }),
     done.res,
     { dir: d },
   )
@@ -227,7 +227,7 @@ test('connecting a provider then finishing first run is not "already configured"
 test('an endpoint applied mid-first-run for one role is written as that role alone', async () => {
   const d = dir()
   await initProvider({}, { load })
-  await handleSetupEndpoint(
+  await handleSaveEndpoint(
     fakeReq({
       endpoint: { providerId: 'claude', baseUrl: ENDPOINT, apiKey: 'sk-ant' },
       models: { llm: 'claude-haiku-5-5' },
@@ -236,7 +236,7 @@ test('an endpoint applied mid-first-run for one role is written as that role alo
     { dir: d },
   )
   const { res, sent } = mockRes()
-  await handleSetupEndpoint(
+  await handleSaveEndpoint(
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: 'http://127.0.0.1:2/v1', apiKey: 'sk-oa' },
       models: { embed: 'text-embedding-3-small', llm: 'not-this-one' },
@@ -263,4 +263,21 @@ test('skipping first run marks it done and clears every model name', async () =>
   assert.equal(sent.code, 200)
   assert.equal(settings.isConfigured(u), true)
   assert.deepEqual(settings.get(u), { llm: '', embed: '', vision: '' })
+})
+
+// First run ends by naming the models. Indexing at the first of its steps would
+// pay to index with the suggested model, and again with the one picked after.
+test('connecting a service during first run starts no work, and finishing it does', async () => {
+  const d = dir()
+  await initProvider({}, { load })
+  save()
+  const endpoint = { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'k' }
+  const models = { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' }
+  await handleSaveEndpoint(fakeReq({ endpoint, models }), mockRes().res, { dir: d })
+  assert.deepEqual(jobs(), [])
+  await handleSetup(fakeReq({ models }), mockRes().res, { dir: d })
+  assert.deepEqual(
+    jobs().map(j => j.kind),
+    ['index'],
+  )
 })

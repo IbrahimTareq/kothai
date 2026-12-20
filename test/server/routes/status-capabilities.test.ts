@@ -1,4 +1,4 @@
-// /api/status against the real handler with a stubbed response: the fields the
+// /api/v1/status against the real handler with a stubbed response: the fields the
 // client reads and the first-run gate.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'

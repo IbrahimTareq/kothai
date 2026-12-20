@@ -1,7 +1,7 @@
 // Inference credentials — the shared endpoint's base URL and API key, and an
 // optional entry per role (embed, vision) that has an endpoint of its own.
 //
-// Deliberately NOT in SQLite. /api/backup is a VACUUM INTO over the whole
+// Deliberately NOT in SQLite. /api/v1/backups/now is a VACUUM INTO over the whole
 // database (apps/server/routes/backup.ts), so anything held in a table is copied
 // into every backup the user downloads. The guarantee this file exists to
 // keep is that a credential never leaves through a backup or an export; the

@@ -67,7 +67,7 @@ export const ENDPOINTS: Endpoint[] = [
     id: 'ollama-local',
     label: 'Ollama on this machine',
     // Two places an Ollama can be, tried in this order by the connection check
-    // (routes/setup-test.ts) and saved as whichever answers, so nobody types a
+    // (routes/ai-test.ts) and saved as whichever answers, so nobody types a
     // URL: the compose profile's `ollama` service, then an Ollama on the host.
     // Hard-wired to the host alone, the tile never reached the profile's
     // Ollama, which publishes no port. host.docker.internal is the host from

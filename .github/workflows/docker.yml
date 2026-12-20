@@ -95,7 +95,7 @@ jobs:
         timeout-minutes: 5
         run: |
           docker run -d --name kothai -p 5173:5173 -e PORT=5173 "$GHCR_IMAGE:smoketest-amd64"
-          # /api/health, not /api/status: no AI endpoint is configured here, and
+          # /api/health, not /api/v1/status: no AI endpoint is configured here, and
           # health is the one route that answers regardless.
           up=0
           for _ in $(seq 1 30); do

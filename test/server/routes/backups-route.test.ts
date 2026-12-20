@@ -1,4 +1,4 @@
-// /api/backups — what Settings shows of the backups kept in data/backups, the
+// /api/v1/backups — what Settings shows of the backups kept in data/backups, the
 // download of any one of them, and the switch that turns the daily one off.
 //
 // The download is the part with teeth: it serves a file named by the URL, so
@@ -35,14 +35,14 @@ writeFileSync(path.join(BACKUPS, BEFORE), 'before bytes')
 writeFileSync(path.join(DATA_DIR, 'secret.txt'), 'not a backup')
 
 const patch = (body: unknown) =>
-  fetch(`${BASE}/api/backups`, {
+  fetch(`${BASE}/api/v1/backups`, {
     method: 'PATCH',
     headers: { 'Content-Type': 'application/json' },
     body: JSON.stringify(body),
   })
 
 test('the listing carries every kept backup, whether the daily one is on, and its last failure', async () => {
-  const body = await jsonBody(await fetch(`${BASE}/api/backups`))
+  const body = await jsonBody(await fetch(`${BASE}/api/v1/backups`))
   assert.equal(body.enabled, true)
   assert.equal(body.failure, null)
   assert.deepEqual(
@@ -54,7 +54,7 @@ test('the listing carries every kept backup, whether the daily one is on, and it
 })
 
 test('a listed backup downloads as a file, byte for byte', async () => {
-  const res = await fetch(`${BASE}/api/backups/${DAILY}`)
+  const res = await fetch(`${BASE}/api/v1/backups/${DAILY}`)
   assert.equal(res.status, 200)
   assert.match(res.headers.get('content-disposition') ?? '', new RegExp(`^attachment; filename="${DAILY}"`))
   assert.equal(await res.text(), 'daily bytes')
@@ -62,7 +62,7 @@ test('a listed backup downloads as a file, byte for byte', async () => {
 
 for (const name of ['secret.txt', '..%2Fsecret.txt', '..%2F..%2Fetc%2Fpasswd', 'library.db', `${DAILY}.partial`]) {
   test(`a name the listing did not produce is not served: ${name}`, async () => {
-    const res = await fetch(`${BASE}/api/backups/${name}`)
+    const res = await fetch(`${BASE}/api/v1/backups/${name}`)
     assert.equal(res.status, 404)
     assert.doesNotMatch(await res.text(), /not a backup/)
   })

@@ -1,5 +1,6 @@
-// GET /api/status: what the AI roles are doing, whether first run is over, and
+// GET /api/v1/status: what the AI roles are doing, whether first run is over, and
 // how much is saved.
+import type { Status } from '@kothai/api'
 import * as ai from '../ai/index.ts'
 import { ROLES } from '../ai/roles.ts'
 import { countItems } from '../core/db/items.ts'
@@ -11,7 +12,7 @@ import type { ServerResponse } from 'node:http'
 
 export function handleStatus(res: ServerResponse): void {
   const u = ownerId()
-  json(res, 200, {
+  const body: Status = {
     ...ai.statusSnapshot(),
     // False shows the first-run screen. An endpoint needs no consent, but no
     // role runs without a model name, and first run is what collects them:
@@ -27,5 +28,6 @@ export function handleStatus(res: ServerResponse): void {
       // As Ask decides it (routes/ask.ts).
       keywordOnly: !searchKey(u),
     },
-  })
+  }
+  json(res, 200, body)
 }

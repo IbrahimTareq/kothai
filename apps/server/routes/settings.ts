@@ -1,3 +1,4 @@
+import type { EndpointInfo, Settings } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import * as ai from '../ai/index.ts'
 import { ownerId } from '../core/db/open.ts'
@@ -35,7 +36,7 @@ interface RouteOptions {
 //
 // `providerId` is a catalogue id, never a credential: it is how Settings knows
 // the shared endpoint is Claude, and so not to offer it for embeddings.
-function endpointInfo(role: Role = 'llm') {
+function endpointInfo(role: Role = 'llm'): EndpointInfo {
   const { roles } = getAiConfig()
   const { baseUrl, providerId } = roles[role]
   const inherited = role !== 'llm' && (roles[role] === roles.llm || !baseUrl)
@@ -53,8 +54,8 @@ const envManaged = (res: ServerResponse) =>
 
 export async function handleGetSettings(res: ServerResponse): Promise<void> {
   const endpoints = { llm: endpointInfo('llm'), embed: endpointInfo('embed'), vision: endpointInfo('vision') }
-  json(res, 200, {
-    remote: settings.get(ownerId()),
+  const body: Settings = {
+    models: settings.get(ownerId()),
     presets: await ai.listModels(),
     endpoint: endpoints.llm,
     endpoints,
@@ -68,7 +69,8 @@ export async function handleGetSettings(res: ServerResponse): Promise<void> {
     catalogue: ENDPOINTS,
     // What the installer already asked. An id only; null when nobody asked.
     setup: { providerId: SETUP_PROVIDER },
-  })
+  }
+  json(res, 200, body)
 }
 
 // The endpoint half of a first-run submission. Validated and written BEFORE
@@ -121,34 +123,6 @@ async function applyEndpointFromSetup(
   return {}
 }
 
-// POST /api/setup/endpoint — apply an endpoint DURING first run, before the
-// model picker is drawn.
-//
-// Separate from handleSetup because of ordering: the picker offers each role
-// the catalogue of the endpoint that serves it, and connecting an endpoint is
-// exactly what fills that catalogue. Folded into handleSetup, the picker was
-// drawn against the OLD state — when an on-device provider still existed it
-// offered a local download to someone who had just connected OpenAI, and
-// never collected the endpoint's model ids at all.
-//
-// Deliberately does NOT set `configured`: first run is still open, and the
-// caller comes straight back with the model names.
-export async function handleSetupEndpoint(
-  req: IncomingMessage,
-  res: ServerResponse,
-  opts: RouteOptions = {},
-): Promise<void> {
-  if (settings.isConfigured(ownerId())) {
-    return fail(res, 409, 'already_configured', 'already configured')
-  }
-  // With only KOTHAI_AI_EMBED_BASE_URL set, the wizard wrote a file env mode ignores and got a 200.
-  if (getAiConfig().source === 'env') return envManaged(res)
-  const fields = await readBodyAs(req, bodies.connectAi)
-  const { error } = await applyEndpointFromSetup(fields.endpoint, opts, fields.models, fields.role)
-  if (error) return fail(res, 400, 'invalid_input', error)
-  json(res, 200, { ok: true, endpoint: endpointInfo() })
-}
-
 // ---- first-run setup ------------------------------------------------------
 // { skip: true } enters AI-free mode: configured, and every role's model name
 // cleared, so no role runs even if an endpoint is connected. Otherwise:
@@ -174,7 +148,7 @@ export async function handleSetup(req: IncomingMessage, res: ServerResponse, opt
     if (endpointError) return fail(res, 400, 'invalid_input', endpointError)
   }
 
-  const { remote, error } = _validateModels(fields.remote)
+  const { remote, error } = _validateModels(fields.models)
   if (error) return fail(res, 400, 'invalid_input', error)
 
   if (Object.keys(remote).length) {
@@ -190,12 +164,15 @@ export async function handleSetup(req: IncomingMessage, res: ServerResponse, opt
   json(res, 200, { ok: true })
 }
 
-// ---- changing the endpoint after first run --------------------------------
-// The setup route above refuses once first run is over, which is right for
-// setup and wrong for everything after it: keys get rotated, trials end, and
-// services get swapped. Without these two, the only way to change any of that
-// was to recreate the container — the exact thing the credential store exists
-// to avoid.
+// ---- connecting a service --------------------------------------------------
+// PUT /settings/ai, during first run and after it: keys get rotated, trials
+// end, and services get swapped.
+//
+// During first run it is called BEFORE the model picker is drawn. The picker
+// offers each role the catalogue of the endpoint that serves it, and connecting
+// one is what fills that catalogue. Folded into handleSetup, the picker was
+// drawn against the OLD state. Deliberately does NOT set `configured`: the
+// caller comes straight back with the model names.
 export async function handleSaveEndpoint(
   req: IncomingMessage,
   res: ServerResponse,
@@ -206,8 +183,10 @@ export async function handleSaveEndpoint(
   const { error } = await applyEndpointFromSetup(fields.endpoint, opts, fields.models, fields.role)
   if (error) return fail(res, 400, 'invalid_input', error)
   // Vectors are named after the model and address that made them, so a move is
-  // noticed here whichever of the two changed.
-  indexIfNeeded(ownerId())
+  // noticed here whichever of the two changed. Not during first run: the models
+  // sent with the endpoint are only suggestions then, and indexing with one
+  // would be paid for twice once another is picked.
+  if (settings.isConfigured(ownerId())) indexIfNeeded(ownerId())
   json(res, 200, { ok: true, endpoint: endpointInfo() })
 }
 
@@ -241,7 +220,7 @@ export async function handleClearEndpoint(
 }
 
 export async function handleSaveSettings(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const models = _validateModels((await readBodyAs(req, bodies.settings)).remote)
+  const models = _validateModels((await readBodyAs(req, bodies.settings)).models)
   if (models.error) return fail(res, 400, 'invalid_input', models.error)
   if (!Object.keys(models.remote).length) return fail(res, 400, 'nothing_to_update', 'nothing to change')
 
@@ -251,5 +230,5 @@ export async function handleSaveSettings(req: IncomingMessage, res: ServerRespon
   // A new embedding model needs the library indexed with it: left on the old
   // model's vectors, search would compare two that have nothing in common.
   indexIfNeeded(ownerId())
-  json(res, 200, { ok: true, remote: settings.get(ownerId()), warnings: models.warnings })
+  json(res, 200, { ok: true, models: settings.get(ownerId()), warnings: models.warnings })
 }

@@ -1,22 +1,20 @@
 // Backend bridge — maps a server note into the UI item shape and exposes
 // the real /api endpoints.
-import type {
-  Chat,
-  ChatMessage,
-  ChatSummary,
-  CaptureTokenState,
-  Collection,
-  CollectionPatch,
-  DuplicatesResponse,
-  UsageResponse,
-  ModelStatus,
-  ServerNote,
-  SettingsResponse,
-  TelegramState,
-  UIItem,
-  BackupsResponse,
-  WorkProgress,
-} from '../types'
+import { createClient } from '@kothai/api'
+import type { Duplicates } from '@kothai/api'
+import type { Chat, ChatMessage, ChatSummary, Collection, CollectionPatch, ServerNote, UIItem } from '../types'
+
+// A session that expired, or a server restarted with a password now set. There
+// is no login screen in the app to go to: reloading lands on the server's own.
+// Navigations are answered with it, so this cannot loop.
+const api = createClient({
+  baseUrl: '',
+  fetch: async (input, init) => {
+    const res = await fetch(input, init)
+    if (res.status === 401) window.location.reload()
+    return res
+  },
+})
 
 function hostOf(url: string): string {
   try {
@@ -121,18 +119,22 @@ interface AskPayload {
   image?: string | null
   chatId?: string | null
 }
-interface EndpointPatch {
+interface Endpoint {
   providerId: string
   baseUrl: string
   apiKey: string
 }
-type ModelIds = Partial<Record<'llm' | 'embed' | 'vision', string>>
-
-interface SettingsPatch {
-  remote?: ModelIds
-}
 
 export const API = {
+  ...api,
+  // Throws if the service refuses the key, and answers the address to save: a
+  // service can have two (see testAi). The id lets the server check a key that
+  // the service's model list would take from anyone.
+  async checkEndpoint({ providerId, baseUrl, apiKey }: Endpoint): Promise<string> {
+    const r = await api.testAi({ providerId, baseUrl, apiKey })
+    if (!r.ok) throw new Error(r.error || 'Could not reach that service.')
+    return r.baseUrl || baseUrl
+  },
   // paged/filtered/faceted fetch for the Everything board — see
   // apps/server/routes/notes.ts's handleNotes for the query contract.
   async page(params: {
@@ -311,119 +313,7 @@ export const API = {
   async delChat(id: string): Promise<void> {
     await apiDel(`/api/chats/${id}`)
   },
-  // model settings
-  async settings(): Promise<SettingsResponse> {
-    return apiGet<SettingsResponse>('/api/settings')
-  },
-  async saveSettings(patch: SettingsPatch): Promise<{ ok: boolean }> {
-    return apiPost('/api/settings', patch)
-  },
-  // telegram capture
-  telegram: (): Promise<TelegramState> => apiGet<TelegramState>('/api/telegram'),
-  saveTelegram: (botToken: string): Promise<TelegramState> => apiPost<TelegramState>('/api/telegram', { botToken }),
-  clearTelegram: (): Promise<TelegramState> => apiDel<TelegramState>('/api/telegram'),
-  // capture token — the response to create is the only one that carries it
-  captureToken: (): Promise<CaptureTokenState> => apiGet<CaptureTokenState>('/api/capture-token'),
-  createCaptureToken: (): Promise<CaptureTokenState> => apiPost<CaptureTokenState>('/api/capture-token'),
-  clearCaptureToken: (): Promise<CaptureTokenState> => apiDel<CaptureTokenState>('/api/capture-token'),
-  // first-run: commit the chosen model names
-  // Throws if the endpoint refuses the key; providerId lets it check one /models would take from anyone.
-  // Resolves to the URL that answered, the one to save (the Ollama tile has two: endpoints.ts).
-  async checkEndpoint(providerId: string, baseUrl: string, apiKey: string): Promise<string> {
-    const body = { providerId, baseUrl, apiKey }
-    const r = await apiPost<{ ok: boolean; error?: string; baseUrl?: string }>('/api/setup/test', body)
-    if (!r.ok) throw new Error(r.error || 'Could not reach that service.')
-    return r.baseUrl || baseUrl
-  },
-  // Apply an endpoint mid-first-run, BEFORE the model picker is drawn: the
-  // picker offers each role the catalogue of the endpoint that serves it.
-  // `models` are the provider's default ids, sent WITH the endpoint so the
-  // provider boots with them.
-  // With `role`, the endpoint is that role's own and the shared one is untouched.
-  async applyEndpoint(endpoint: EndpointPatch, models?: ModelIds, role?: 'embed' | 'vision'): Promise<{ ok: boolean }> {
-    return apiPost('/api/setup/endpoint', { endpoint, models, role })
-  },
-  // Change the endpoint AFTER first run — a rotated key, or a different
-  // service. Distinct from applyEndpoint, which only works while first run is
-  // still open.
-  async saveEndpoint(endpoint: EndpointPatch, models?: ModelIds, role?: 'embed' | 'vision'): Promise<{ ok: boolean }> {
-    return apiPost('/api/settings/endpoint', { endpoint, models, role })
-  },
-  // Forget the credential, which leaves AI off. The endpoint's model names are
-  // kept, so reconnecting the same service is one paste. With `role`, forget
-  // only that role's own endpoint; it goes back to the shared one.
-  async clearEndpoint(body: { role?: 'embed' | 'vision' } = {}): Promise<{ ok: boolean }> {
-    return apiDel('/api/settings/endpoint', body)
-  },
-  async setup(patch: (SettingsPatch & { endpoint?: EndpointPatch }) | { skip: true }): Promise<{ ok: boolean }> {
-    return apiPost('/api/setup', patch)
-  },
-  // The backups Kothai keeps in data/backups, and the switch for the daily one.
-  backups: (): Promise<BackupsResponse> => apiGet<BackupsResponse>('/api/backups'),
-  setBackups: (enabled: boolean): Promise<BackupsResponse> => apiPatch<BackupsResponse>('/api/backups', { enabled }),
-  async status(): Promise<ModelStatus> {
-    return apiGet<ModelStatus>('/api/status')
-  },
-  // Background work: what is left, what failed, what was never read.
-  backlog: (): Promise<WorkProgress> => apiGet('/api/enrich/backlog'),
-  retryFailed: (): Promise<{ ok: boolean; retried: number }> => apiPost('/api/enrich/retry'),
-  async enrichBacklog(): Promise<{ ok: boolean; queued: number }> {
-    return apiPost('/api/enrich/backlog')
-  },
-  // re-run classify + embed across the whole library (Settings → Re-tag
-  // everything). Unlike enrichBacklog this redoes work that already succeeded.
-  async retagAll(): Promise<{ ok: boolean; queued: number }> {
-    return apiPost('/api/enrich/retag-all')
-  },
-  // Viewport-priority hint: bump these (visible, thumbless) note ids to the
-  // front of the server's fetch queue. Fire-and-forget — a dropped
-  // ping just means those notes stay wherever they already were in queue.
-  async prioritize(ids: string[]): Promise<void> {
-    await apiPost('/api/enrich/prioritize', { ids }).catch(() => {})
-  },
-  // bulk import (instagram export today; pocket/bookmarks later)
-  // `source` names the platform (matching a server importer's `name`) so the
-  // route validates against that importer and can say what it expected;
-  // `files` carries every file of one export in a single request — an
-  // Instagram export is saved_posts.json plus saved_collections.json, and
-  // importing them separately used to lose the collections.
-  async importFile(payload: { source: string; files: { name: string; data: string }[] }): Promise<{
-    importer: string
-    imported: number
-    skipped: number
-    failed: number
-    collections: number
-    warnings: string[]
-  }> {
-    return apiPost('/api/import', payload)
-  },
-  duplicates: (): Promise<DuplicatesResponse> => apiGet<DuplicatesResponse>('/api/duplicates'),
-  usage: (): Promise<UsageResponse> => apiGet<UsageResponse>('/api/usage'),
-  // Delete the notes the daily sweep marked. `expected` is the count the user
-  // was shown: the server refuses if it moved between seeing and confirming.
-  async removeUnavailable(expected: number): Promise<{ removed: number; unavailable: number }> {
-    return apiPost('/api/availability/remove', { expected })
-  },
-  // The backup file itself is the body, not JSON: it is the whole library,
-  // which base64 would inflate by a third and the server would have to buffer.
-  // octet-stream still forces the preflight that JSON_HEADERS exists for.
-  async restoreBackup(
-    file: File,
-  ): Promise<{ restored: { notes: number; collections: number; chats: number }; savedAs: string }> {
-    const r = await fetch('/api/restore', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
-      body: file,
-    })
-    return _json(r)
-  },
-  // danger zone: erase all content (notes, spaces, chats, tags, uploads).
-  // Model settings survive — see apps/server/routes/wipe.ts.
-  async wipeAll(
-    confirm: string,
-  ): Promise<{ cleared: { notes: number; collections: number; chats: number; tags: number } }> {
-    return apiPost('/api/wipe', { confirm })
-  },
+  duplicates: (): Promise<Duplicates> => apiGet<Duplicates>('/api/duplicates'),
 }
 
 export const Collections = {

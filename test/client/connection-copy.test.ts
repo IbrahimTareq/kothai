@@ -47,7 +47,7 @@ test('Settings does not say an env endpoint was set during setup', () => {
 
 // The model column showed the stored name while KOTHAI_AI_<ROLE>_MODEL won.
 test('Settings shows the model env pins, not the stored one it overrides', () => {
-  assert.match(src('views/Settings.tsx'), /\{cfg\.envModels\[role\] \|\| cfg\.remote\[role\] \|\| '—'\}/)
+  assert.match(src('views/Settings.tsx'), /\{cfg\.envModels\[role\] \|\| cfg\.models\[role\] \|\| '—'\}/)
 })
 
 // The wizard's endpoint write is refused in env mode, so it is not offered.

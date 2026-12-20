@@ -38,20 +38,13 @@ import {
   handleGetSettings,
   handleSaveSettings,
   handleSetup,
-  handleSetupEndpoint,
   handleSaveEndpoint,
   handleClearEndpoint,
 } from './routes/settings.ts'
-import {
-  handleBacklog,
-  handleEnrichBacklog,
-  handlePrioritize,
-  handleRetagAll,
-  handleRetryFailed,
-} from './routes/enrich.ts'
+import { handleJobs, handlePrioritize, handleReadSaved, handleRelabelAll, handleRetryFailed } from './routes/jobs.ts'
 import { match } from './routes/match.ts'
 import type { Route } from './routes/match.ts'
-import { handleSetupTest } from './routes/setup-test.ts'
+import { handleSetupTest } from './routes/ai-test.ts'
 import { handleGetTelegram, handleSaveTelegram, handleClearTelegram } from './routes/telegram.ts'
 
 // Every route but the two that answer before the password gate (below).
@@ -85,38 +78,39 @@ export const routes: Route[] = [
   ['PATCH', '/api/chats/:id', c => handleRenameChat(c.req, c.res, c.params.id)],
   ['DELETE', '/api/chats/:id', c => handleDeleteChat(c.res, c.params.id)],
 
-  ['GET', '/api/status', c => handleStatus(c.res)],
-  ['GET', '/api/settings', c => handleGetSettings(c.res)],
-  ['POST', '/api/settings', c => handleSaveSettings(c.req, c.res)],
-  ['POST', '/api/settings/endpoint', c => handleSaveEndpoint(c.req, c.res)],
-  ['DELETE', '/api/settings/endpoint', c => handleClearEndpoint(c.req, c.res)],
-  ['POST', '/api/setup', c => handleSetup(c.req, c.res)],
-  ['POST', '/api/setup/test', c => handleSetupTest(c.req, c.res)],
-  ['POST', '/api/setup/endpoint', c => handleSetupEndpoint(c.req, c.res)],
-  ['GET', '/api/telegram', c => handleGetTelegram(c.res)],
-  ['POST', '/api/telegram', c => handleSaveTelegram(c.req, c.res)],
-  ['DELETE', '/api/telegram', c => handleClearTelegram(c.res)],
-  ['GET', '/api/capture-token', c => handleGetCaptureToken(c.res)],
-  ['POST', '/api/capture-token', c => handleCreateCaptureToken(c.res)],
-  ['DELETE', '/api/capture-token', c => handleClearCaptureToken(c.res)],
-  ['GET', '/api/usage', c => handleUsage(c.res, c.url)],
+  ['GET', '/api/v1/status', c => handleStatus(c.res)],
+  ['GET', '/api/v1/settings', c => handleGetSettings(c.res)],
+  ['PATCH', '/api/v1/settings', c => handleSaveSettings(c.req, c.res)],
+  ['PUT', '/api/v1/settings/ai', c => handleSaveEndpoint(c.req, c.res)],
+  ['DELETE', '/api/v1/settings/ai', c => handleClearEndpoint(c.req, c.res)],
+  ['POST', '/api/v1/settings/ai/test', c => handleSetupTest(c.req, c.res)],
+  ['GET', '/api/v1/settings/telegram', c => handleGetTelegram(c.res)],
+  ['PUT', '/api/v1/settings/telegram', c => handleSaveTelegram(c.req, c.res)],
+  ['DELETE', '/api/v1/settings/telegram', c => handleClearTelegram(c.res)],
+  ['POST', '/api/v1/setup', c => handleSetup(c.req, c.res)],
+  ['GET', '/api/v1/capture-token', c => handleGetCaptureToken(c.res)],
+  ['POST', '/api/v1/capture-token', c => handleCreateCaptureToken(c.res)],
+  ['DELETE', '/api/v1/capture-token', c => handleClearCaptureToken(c.res)],
+  ['GET', '/api/v1/usage', c => handleUsage(c.res, c.url)],
 
-  ['GET', '/api/enrich/backlog', c => handleBacklog(c.res)],
-  ['POST', '/api/enrich/backlog', c => handleEnrichBacklog(c.res)],
-  ['POST', '/api/enrich/retry', c => handleRetryFailed(c.res)],
-  ['POST', '/api/enrich/prioritize', c => handlePrioritize(c.req, c.res)],
-  ['POST', '/api/enrich/retag-all', c => handleRetagAll(c.res)],
+  ['GET', '/api/v1/jobs', c => handleJobs(c.res)],
+  ['POST', '/api/v1/jobs/retry', c => handleRetryFailed(c.res)],
+  ['POST', '/api/v1/jobs/prioritize', c => handlePrioritize(c.req, c.res)],
+  ['POST', '/api/v1/jobs/relabel-all', c => handleRelabelAll(c.res)],
+  ['POST', '/api/v1/jobs/read-saved', c => handleReadSaved(c.res)],
 
-  ['POST', '/api/import', c => handleImport(c.req, c.res)],
-  ['GET', '/api/export', c => handleExport(c.res)],
-  ['GET', '/api/backup', c => handleBackup(c.req, c.res)],
-  ['POST', '/api/restore', c => handleRestore(c.req, c.res)],
-  ['GET', '/api/backups', c => handleListBackups(c.res)],
-  ['PATCH', '/api/backups', c => handleSetBackups(c.req, c.res)],
+  ['POST', '/api/v1/imports', c => handleImport(c.req, c.res)],
+  ['GET', '/api/v1/export', c => handleExport(c.res)],
+  ['GET', '/api/v1/backups', c => handleListBackups(c.res)],
+  ['PATCH', '/api/v1/backups', c => handleSetBackups(c.req, c.res)],
+  // GET although it makes something: a browser saves a GET straight to disk,
+  // where a POST would have to hold the whole library in the page first.
+  ['GET', '/api/v1/backups/now', c => handleBackup(c.req, c.res)],
   // A backup's FILENAME; the handler serves it only if it is one the listing
   // produced.
-  ['GET', '/api/backups/:name', c => handleDownloadBackup(c.res, c.params.name)],
-  ['POST', '/api/wipe', c => handleWipe(c.req, c.res)],
+  ['GET', '/api/v1/backups/:name', c => handleDownloadBackup(c.res, c.params.name)],
+  ['POST', '/api/v1/restore', c => handleRestore(c.req, c.res)],
+  ['POST', '/api/v1/wipe', c => handleWipe(c.req, c.res)],
 ]
 
 async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise<unknown> {
@@ -127,7 +121,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     // Liveness, and the ONLY thing in front of the password gate. The container
     // healthcheck carries no credentials, so a 401 here would have every
     // orchestrator mark the container unhealthy and restart-loop it forever.
-    // Deliberately says nothing about the install; /api/status, which reports
+    // Deliberately says nothing about the install; /api/v1/status, which reports
     // model config and note counts, stays behind the gate.
     if (method === 'GET' && p === '/api/health') return json(res, 200, { ok: true })
     // The second thing in front of the gate. A mobile app must learn the sign-in

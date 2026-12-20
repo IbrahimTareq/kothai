@@ -20,9 +20,7 @@ test('a provider that serves no embeddings is followed by the embeddings step', 
 })
 
 test('the embeddings choice is posted for the embedding role alone', () => {
-  assert.match(src('views/Onboarding.tsx'), /API\.applyEndpoint\([^;]*'embed'\)/)
-  const api = src('data/api.ts')
-  assert.match(api, /apiPost\('\/api\/setup\/endpoint', \{ endpoint, models, role \}\)/)
+  assert.match(src('views/Onboarding.tsx'), /API\.connectAi\(\{[^;]*role: 'embed',?\s*\}\)/)
 })
 
 test('Settings can point embeddings and images at an endpoint of their own', () => {
@@ -30,7 +28,6 @@ test('Settings can point embeddings and images at an endpoint of their own', () 
   assert.match(panel, /Use a different endpoint for embeddings/)
   assert.match(panel, /Use a different endpoint for images/)
   assert.match(panel, /<Menu\b/, 'from apps/web/ui/, not a hand-built list')
-  assert.match(src('data/api.ts'), /apiPost\('\/api\/settings\/endpoint', \{ endpoint, models, role \}\)/)
 })
 
 test('a model set by env is shown read-only, naming the variable', () => {
@@ -45,11 +42,11 @@ test('in Settings a chat-only tile chains into the embeddings picker, as first r
   assert.match(panel, /Pick a provider for search by meaning/)
   assert.match(panel, /Skip: keyword search only/)
   assert.match(panel, /!picked\.servesEmbeddings && cfg\.endpoints\.embed\.inherited/)
-  assert.match(panel, /API\.saveEndpoint\(endpointOf\(embed\), \{ embed: embed\.defaults\.embed \}, 'embed'\)/)
+  assert.match(panel, /endpoint: endpointOf\(embed\), models: \{ embed: embed\.defaults\.embed \}, role: 'embed'/)
 })
 
 // The Ollama tile names two URLs and the check reports which one answered
-// (routes/setup-test.ts). Saving the tile's own first URL regardless saved one
+// (routes/ai-test.ts). Saving the tile's own first URL regardless saved one
 // that had just failed, and a compose-profile Ollama was never connected.
 test('both first run and Settings save the URL the check reports', () => {
   assert.match(src('data/api.ts'), /return r\.baseUrl \|\| baseUrl/)

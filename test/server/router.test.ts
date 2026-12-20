@@ -20,7 +20,7 @@ test('an address nothing answers is a JSON 404 for every method, never the web p
 
 test('a known address asked with the wrong method is a 405', async () => {
   fresh()
-  const r = await call('PUT', '/api/status', {})
+  const r = await call('PUT', '/api/v1/status', {})
   assert.deepEqual([r.status, r.body.code], [405, 'method_not_allowed'])
 })
 

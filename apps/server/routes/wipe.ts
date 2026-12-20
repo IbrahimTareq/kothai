@@ -1,4 +1,4 @@
-// POST /api/wipe — the Settings "danger zone" reset. Erases the user's
+// POST /api/v1/wipe — the Settings "danger zone" reset. Erases the user's
 // CONTENT (notes, spaces, chats, the learned tag vocabulary, and the uploaded
 // images those notes referenced) and deliberately leaves model settings
 // untouched: the app comes back configured rather than dumped into first-run
@@ -8,6 +8,7 @@
 // confirmation is enforced HERE and not just in the UI — a mis-fired fetch(),
 // a stale tab, or a page-embedded script must not be able to erase anything
 // without the exact token. The client's type-to-confirm box produces it.
+import type { WipeResult } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import { clearLibrary } from '../core/db/library.ts'
 import { ownerId } from '../core/db/open.ts'
@@ -34,5 +35,6 @@ export async function handleWipe(req: IncomingMessage, res: ServerResponse) {
   // already consistent by this point, so a stubborn file can't undo the wipe.
   await clearUploads()
 
-  json(res, 200, { cleared: { notes: items, collections: spaces, chats, tags } })
+  const body: WipeResult = { cleared: { items, spaces, chats, tags } }
+  json(res, 200, body)
 }

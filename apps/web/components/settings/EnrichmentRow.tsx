@@ -9,7 +9,7 @@ import { useEffect, useState } from 'react'
 import { SettingsRow, RowStatus } from './SettingsRow'
 import { API, apiError } from '../../data/api'
 import { workStatus } from '../../domain/workStatus'
-import type { WorkProgress } from '../../types'
+import type { Jobs } from '@kothai/api'
 import { Button } from '../../ui/Button'
 
 // Polled only while a run is going. An idle queue changes only when something
@@ -17,7 +17,7 @@ import { Button } from '../../ui/Button'
 const POLL_MS = 3000
 
 export function EnrichmentRow({ nudge }: { nudge: number }) {
-  const [p, setP] = useState<WorkProgress | null>(null)
+  const [p, setP] = useState<Jobs | null>(null)
   const [tick, setTick] = useState(0)
   const [starting, setStarting] = useState(false)
   const [error, setError] = useState<string | null>(null)
@@ -26,7 +26,7 @@ export function EnrichmentRow({ nudge }: { nudge: number }) {
     let live = true
     let timer: ReturnType<typeof setTimeout> | undefined
     const read = () =>
-      API.backlog()
+      API.jobs()
         .then(next => {
           if (!live) return
           setP(next)
@@ -73,12 +73,12 @@ export function EnrichmentRow({ nudge }: { nudge: number }) {
         p.failed + p.count > 0 && (
           <>
             {p.failed > 0 && (
-              <Button onClick={() => start(API.retryFailed)} disabled={starting}>
+              <Button onClick={() => start(API.retryJobs)} disabled={starting}>
                 Try failed again
               </Button>
             )}
             {p.count > 0 && (
-              <Button tone="solid" onClick={() => start(API.enrichBacklog)} disabled={starting}>
+              <Button tone="solid" onClick={() => start(API.readSaved)} disabled={starting}>
                 {starting ? 'Starting…' : 'Read them now'}
               </Button>
             )}

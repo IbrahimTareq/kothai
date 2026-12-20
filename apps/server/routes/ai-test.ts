@@ -1,4 +1,4 @@
-// POST /api/setup/test — "can you reach this endpoint with this key?"
+// POST /api/v1/settings/ai/test — "can you reach this endpoint with this key?"
 //
 // Server-side because the browser cannot: hosted providers send no CORS
 // headers, so a fetch from the page fails in a way indistinguishable from a

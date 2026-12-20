@@ -1,4 +1,4 @@
-// /api/enrich/*, re-tagging and the slides request: background work as a
+// /api/v1/jobs, re-tagging and the slides request: background work as a
 // person asks for it and sees it.
 import { test, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,8 +14,8 @@ import { stopJobs } from '../../../apps/server/core/jobs.ts'
 import * as ai from '../../../apps/server/ai/index.ts'
 import { provider } from '../../helpers/providers.ts'
 
-const { handleBacklog, handleEnrichBacklog, handlePrioritize, handleRetagAll, handleRetryFailed } = await import(
-  '../../../apps/server/routes/enrich.ts'
+const { handleJobs, handleReadSaved, handlePrioritize, handleRelabelAll, handleRetryFailed } = await import(
+  '../../../apps/server/routes/jobs.ts'
 )
 const { handleNoteSlides, handleRetagNote } = await import('../../../apps/server/routes/notes.ts')
 const { startWork } = await import('../../../apps/server/understand/index.ts')
@@ -42,7 +42,7 @@ test('the backlog counts what a model has not read, and leaves out what is under
   add({ id: 'bare', url: IG, fetchedAt: 'x' }) // nothing to read
   const { id } = add({ id: 'busy', url: 'https://x/2' })
   jobs.queue(u, id, 'fetch', { priority: 10, reason: 'import' })
-  assert.deepEqual(call(handleBacklog), {
+  assert.deepEqual(call(handleJobs), {
     code: 200,
     count: 1,
     estimate: { costUsd: null, minutes: null },
@@ -51,7 +51,7 @@ test('the backlog counts what a model has not read, and leaves out what is under
     failed: 0,
   })
   model.on = { llm: false, embed: true, vision: false }
-  assert.equal(call(handleBacklog).count, 0, 'with no model to read them, nothing is owed')
+  assert.equal(call(handleJobs).count, 0, 'with no model to read them, nothing is owed')
 })
 
 test('the estimate comes from what this model’s calls have cost here', () => {
@@ -69,7 +69,7 @@ test('the estimate comes from what this model’s calls have cost here', () => {
   const none = { inputTokens: null, outputTokens: null, cachedTokens: null, reasoningTokens: null }
   insertUsage(u, { ...row, ...none, model: 'm', costUsd: 0.01 })
   insertUsage(u, { ...row, ...none, model: 'other', costUsd: 5 })
-  const { estimate } = call(handleBacklog) as { estimate: { costUsd: number; minutes: number } }
+  const { estimate } = call(handleJobs) as { estimate: { costUsd: number; minutes: number } }
   assert.equal(Math.round(estimate.costUsd * 100), 100)
   assert.equal(estimate.minutes, 3, '100 calls of 6 seconds, four at a time')
 })
@@ -78,19 +78,19 @@ test('reading the backlog waits for the yes, then labels what was unread', async
   const { id } = add({ title: 'Saved long ago', fetchedAt: 'x' })
   await work()
   assert.equal(calls.classify.length, 0)
-  const answer = call(handleEnrichBacklog)
+  const answer = call(handleReadSaved)
   assert.deepEqual([answer.code, answer.ok, answer.queued], [200, true, 1])
   assert.ok('estimate' in answer)
   await work()
   assert.equal(get(id).title, 'Labelled title')
-  assert.equal(call(handleBacklog).count, 0)
+  assert.equal(call(handleJobs).count, 0)
 })
 
 test('a provider that cannot be reached is not handed the library', async () => {
   add({ fetchedAt: 'x' })
   ai._reset()
   await ai.initProvider({}, { load: () => provider({ available: () => false, roleEnabled: () => true }) })
-  for (const handler of [handleEnrichBacklog, handleRetagAll]) {
+  for (const handler of [handleReadSaved, handleRelabelAll]) {
     const { res, sent } = mockRes()
     handler(res)
     assert.deepEqual([sent.code, sent.json().code], [503, 'provider_unavailable'])
@@ -102,7 +102,7 @@ test('re-tag everything needs the language model', () => {
   model.on.llm = false
   add()
   const { res, sent } = mockRes()
-  handleRetagAll(res)
+  handleRelabelAll(res)
   assert.equal(sent.code, 409)
   assert.equal(sent.json().code, 'llm_off')
   assert.deepEqual(queued(), [])
@@ -112,7 +112,7 @@ test('re-tag everything labels again what was labelled, and keeps tags a person 
   const { id: plain } = add({ url: 'https://x/1', ...DONE, tags: ['old'] })
   const { id: edited } = add({ url: 'https://x/2', ...DONE, tags: ['mine'], tagsEdited: true })
   add({ url: IG, ...DONE, tags: ['instagram'] }) // no caption: still nothing to label it from
-  assert.equal(call(handleRetagAll).queued, 2)
+  assert.equal(call(handleRelabelAll).queued, 2)
   assert.equal(get(plain).pending, true)
   await work()
   assert.deepEqual([get(plain).tags, get(edited).tags], [['topic'], ['mine']])
@@ -142,12 +142,12 @@ test('what failed is counted, and can be tried again', async () => {
   const { id } = add()
   jobs.queue(u, id, 'fetch', { priority: 30, reason: 'save' })
   await work()
-  assert.equal(call(handleBacklog).failed, 1)
+  assert.equal(call(handleJobs).failed, 1)
   web.page = async () => ({ siteTitle: 'Back', siteDesc: null, siteName: null, thumb: null })
   assert.deepEqual(call(handleRetryFailed), { code: 200, ok: true, retried: 1 })
   await work()
   assert.equal(get(id).siteTitle, 'Back')
-  assert.equal(call(handleBacklog).failed, 0)
+  assert.equal(call(handleJobs).failed, 0)
 })
 
 test('prioritize promotes the fetches of what is on screen, at most 200 at a time', async () => {

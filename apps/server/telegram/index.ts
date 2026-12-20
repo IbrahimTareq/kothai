@@ -7,7 +7,7 @@ import { getUpdates, sendMessage } from './api.ts'
 import { ingestUpdate } from './ingest.ts'
 import { pollOnce, startPolling } from './poll.ts'
 
-// Read by GET /api/telegram (routes/telegram.ts) so Settings can stop
+// Read by GET /api/v1/settings/telegram (routes/telegram.ts) so Settings can stop
 // claiming "Connected — saving to your chat" once a 409 has permanently
 // stopped the loop (see poll.ts's conflict handling) — without this, the only
 // evidence the owner has that capture died is one log line in the container.

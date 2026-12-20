@@ -1,6 +1,7 @@
-// POST /api/import — ties together the ZIP reader, the importer registry, and
+// POST /api/v1/imports — ties together the ZIP reader, the importer registry, and
 // the phase-one save + background-enrich pattern used by handleSave. This is
 // the ONLY consumer of apps/server/import/* today.
+import type { ImportResult } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { addItem, findByCanonicalUrl } from '../core/db/items.ts'
@@ -156,14 +157,15 @@ export async function handleImport(req: IncomingMessage, res: ServerResponse): P
 
   // `warnings` (parser + the one pushed above) always rides along — a
   // partial/degraded parse must never look like a clean, complete import.
-  json(res, 200, {
+  const result: ImportResult = {
     importer: importer.name,
     imported: saved.imported,
     skipped: saved.skipped,
     failed: 0, // an import that cannot save an item saves none
-    collections: saved.touched,
+    spaces: saved.touched,
     warnings,
-  })
+  }
+  json(res, 200, result)
 }
 
 function saveAll(

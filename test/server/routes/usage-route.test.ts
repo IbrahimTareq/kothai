@@ -1,4 +1,4 @@
-// GET /api/usage: where model time and money went, for Settings.
+// GET /api/v1/usage: where model time and money went, for Settings.
 import { test, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { listenOnLoopback, mockRes, record, records } from '../../helpers/http.ts'
@@ -38,7 +38,7 @@ beforeEach(() => {
 test('totals and groups cover only the asked-for window', async () => {
   insertUsage(u, row(Date.now() - 2 * DAY, 'classify'))
   insertUsage(u, row(Date.now() - 10 * DAY, 'vision'))
-  const body = await get('/api/usage?days=7')
+  const body = await get('/api/v1/usage?days=7')
   assert.equal(body.days, 7)
   assert.equal(record(body.totals).calls, 1)
   assert.deepEqual(
@@ -56,14 +56,14 @@ for (const [query, days] of [
   ['?days=12.7', 12],
 ] as const) {
   test(`days${query || ' (absent)'} reads as ${days}`, async () => {
-    assert.equal((await get(`/api/usage${query}`)).days, days)
+    assert.equal((await get(`/api/v1/usage${query}`)).days, days)
   })
 }
 
 test('the route is registered', async () => {
   const server = createServer()
   after(() => server.close())
-  const res = await fetch(`http://127.0.0.1:${await listenOnLoopback(server)}/api/usage`)
+  const res = await fetch(`http://127.0.0.1:${await listenOnLoopback(server)}/api/v1/usage`)
   assert.equal(res.status, 200)
   assert.equal(record(await res.json()).days, 30)
 })

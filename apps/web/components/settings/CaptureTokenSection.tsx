@@ -4,7 +4,7 @@
 import { useEffect, useState } from 'react'
 import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
 import { API, apiError } from '../../data/api'
-import type { CaptureTokenState } from '../../types'
+import type { CaptureTokenState } from '@kothai/api'
 import { writeClipboard } from '../../util/clipboard'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
@@ -40,7 +40,7 @@ export function CaptureTokenSection() {
   }
 
   const create = () => run(API.createCaptureToken, 'Could not create a token — check the server and try again.')
-  const revoke = () => run(API.clearCaptureToken, 'Could not revoke the token — check the server and try again.')
+  const revoke = () => run(API.revokeCaptureToken, 'Could not revoke the token — check the server and try again.')
 
   const copy = async () => {
     if (token) setCopied(await writeClipboard(token))

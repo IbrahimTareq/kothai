@@ -15,7 +15,7 @@ import { useEffect, useState } from 'react'
 import { SettingsGroup } from './SettingsRow'
 import { EndpointPicker, type EndpointChoice } from './EndpointPicker'
 import { API } from '../../data/api'
-import type { SettingsResponse } from '../../types'
+import type { Settings } from '@kothai/api'
 import { Button } from '../../ui/Button'
 import { Confirm } from '../../ui/Confirm'
 import { Menu } from '../../ui/Menu'
@@ -31,10 +31,10 @@ export function ConnectionPanel({
   cfg,
   onChanged,
 }: {
-  cfg: SettingsResponse
+  cfg: Settings
   /** Both paths rewrite roles and models, so the view is handed
    *  the server's whole new answer rather than a patch to merge. */
-  onChanged: (next: SettingsResponse) => void
+  onChanged: (next: Settings) => void
 }) {
   // Collapsed until asked for, because most people set this once and never
   // look at it again. The upgrade banner's link asks for it with #connect,
@@ -84,9 +84,10 @@ export function ConnectionPanel({
     if (!target || busy) return
     if (pending) {
       return commit(async () => {
-        const embed = c && { ...c, baseUrl: await API.checkEndpoint(c.providerId, c.baseUrl, c.apiKey) }
-        await API.saveEndpoint(endpointOf(pending), pending.defaults)
-        if (embed) await API.saveEndpoint(endpointOf(embed), { embed: embed.defaults.embed }, 'embed')
+        const embed = c && { ...c, baseUrl: await API.checkEndpoint(c) }
+        await API.connectAi({ endpoint: endpointOf(pending), models: pending.defaults })
+        if (embed)
+          await API.connectAi({ endpoint: endpointOf(embed), models: { embed: embed.defaults.embed }, role: 'embed' })
       }, 'Could not save that endpoint.')
     }
     if (!c) return
@@ -94,7 +95,7 @@ export function ConnectionPanel({
       setBusy(true)
       setErr(null)
       try {
-        setPending({ ...c, baseUrl: await API.checkEndpoint(c.providerId, c.baseUrl, c.apiKey) })
+        setPending({ ...c, baseUrl: await API.checkEndpoint(c) })
         setChoice(null)
       } catch (e) {
         setErr((e as Error).message || 'Could not reach that service.')
@@ -102,14 +103,15 @@ export function ConnectionPanel({
       return setBusy(false)
     }
     commit(async () => {
-      const checked = { ...c, baseUrl: await API.checkEndpoint(c.providerId, c.baseUrl, c.apiKey) }
+      const checked = { ...c, baseUrl: await API.checkEndpoint(c) }
       // A role's own endpoint names only that role's model.
-      if (target === 'shared') await API.saveEndpoint(endpointOf(checked), c.defaults)
-      else await API.saveEndpoint(endpointOf(checked), { [target]: c.defaults[target] }, target)
+      if (target === 'shared') await API.connectAi({ endpoint: endpointOf(checked), models: c.defaults })
+      else
+        await API.connectAi({ endpoint: endpointOf(checked), models: { [target]: c.defaults[target] }, role: target })
     }, 'Could not save that endpoint.')
   }
 
-  const disconnect = () => commit(() => API.clearEndpoint(), 'Could not disconnect.')
+  const disconnect = () => commit(() => API.disconnectAi(), 'Could not disconnect.')
 
   const host = cfg.endpoint.configured ? cfg.endpoint.host : ''
   // Set by KOTHAI_AI_*_BASE_URL: every endpoint route answers 409 env_managed,
@@ -131,7 +133,7 @@ export function ConnectionPanel({
       {
         key: `${role}-shared`,
         label: `Use ${host || 'the main endpoint'} for ${PER_ROLE[role].what.toLowerCase()}`,
-        onSelect: () => commit(() => API.clearEndpoint({ role }), 'Could not change that.'),
+        onSelect: () => commit(() => API.disconnectAi({ role }), 'Could not change that.'),
       },
     ]
   })

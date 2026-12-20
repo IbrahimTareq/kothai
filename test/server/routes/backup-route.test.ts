@@ -1,4 +1,4 @@
-// GET /api/backup — an online backup of the whole library: the live database
+// GET /api/v1/backups/now — an online backup of the whole library: the live database
 // and every uploaded file, as one .tar.gz.
 //
 // The point of VACUUM INTO rather than copying the file: the database runs in
@@ -74,7 +74,7 @@ async function waitForCleanup(timeoutMs = 2000) {
 // file would otherwise race the guard rather than test anything.
 async function backup() {
   await waitForCleanup()
-  return fetch(`${BASE}/api/backup`)
+  return fetch(`${BASE}/api/v1/backups/now`)
 }
 
 test('the response unpacks into a real SQLite database containing the live items', async () => {
@@ -131,7 +131,7 @@ test('two backups at once are refused rather than both writing a full copy of th
   fresh()
   for (let i = 0; i < 50; i++) save({ summary: 'x'.repeat(200) })
   await waitForCleanup()
-  const [a, b] = await Promise.all([fetch(`${BASE}/api/backup`), fetch(`${BASE}/api/backup`)])
+  const [a, b] = await Promise.all([fetch(`${BASE}/api/v1/backups/now`), fetch(`${BASE}/api/v1/backups/now`)])
   const codes = [a.status, b.status].sort()
   await Promise.all([a.arrayBuffer(), b.arrayBuffer()])
   assert.deepEqual(codes, [200, 409], 'one wins, the other is told to retry')

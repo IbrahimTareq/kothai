@@ -104,7 +104,7 @@ async function handleLogin(req: IncomingMessage, res: ServerResponse, { password
 // Returns true when it has answered the request and the router must stop.
 //
 // Order matters: the content-type check runs before anything else so it also
-// covers /api/login, and login/logout are handled whatever the session state
+// covers signing in, and signing in and out are handled whatever the session state
 // is (logging in while already holding a session is not an error).
 export async function authGate(
   req: GateRequest,
@@ -130,11 +130,11 @@ export async function authGate(
     })
     return true
   }
-  if (req.method === 'POST' && pathname === '/api/login') {
+  if (req.method === 'POST' && pathname === '/api/v1/sessions') {
     await handleLogin(req, res, { password, secure })
     return true
   }
-  if (req.method === 'POST' && pathname === '/api/logout') {
+  if (req.method === 'DELETE' && pathname === '/api/v1/sessions/current') {
     send(res, 200, { 'Set-Cookie': clearedCookie({ secure }) }, { ok: true })
     return true
   }
@@ -143,7 +143,7 @@ export async function authGate(
   // The capture token opens these two routes and no others. A token pasted into
   // a Shortcut or a script can leak, and a leak should cost junk links in the
   // library, not the library itself — so it cannot read, export, wipe, or
-  // reach /api/capture-token to mint its own replacement. Two because the same
+  // reach /api/v1/capture-token to mint its own replacement. Two because the same
   // save exists twice: /api/save for Shortcuts and scripts already in the wild,
   // /api/v1/save for the share extension. A fixed pair, not an allowlist: a list
   // is what goes stale when a route is added, and nothing else under /api/v1
@@ -213,7 +213,7 @@ f.addEventListener('submit', async (e) => {
   btn.disabled = true
   err.textContent = ''
   try {
-    const r = await fetch('/api/login', {
+    const r = await fetch('/api/v1/sessions', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify({ password: f.password.value }),

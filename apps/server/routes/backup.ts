@@ -1,5 +1,5 @@
-// GET /api/backup — the whole library as a .tar.gz download, and POST
-// /api/restore (below), which takes the same file back. The archive itself,
+// GET /api/v1/backups/now — the whole library as a .tar.gz download, and POST
+// /api/v1/restore (below), which takes the same file back. The archive itself,
 // and why it is built the way it is, lives in apps/server/backups.ts.
 import { createWriteStream, existsSync, renameSync } from 'node:fs'
 import { mkdir, rm } from 'node:fs/promises'
@@ -43,7 +43,7 @@ export async function handleBackup(_req: IncomingMessage, res: ServerResponse): 
 }
 
 // ---- restore ----------------------------------------------------------------
-// POST /api/restore — the library replaced by a backup's while the server keeps
+// POST /api/v1/restore — the library replaced by a backup's while the server keeps
 // running, so a restore needs no shell and no container restart (on a PaaS
 // there is neither). Content only: items, spaces, chats and uploads come from
 // the backup; model settings stay this install's, because they describe this
@@ -97,7 +97,7 @@ async function restore(source: AsyncIterable<Buffer>): Promise<[number, unknown]
     const savedAs = await saveBackup('before-restore')
     const { items, spaces, chats } = swapIn(file, uploads, staging)
     writeMissingWords(ownerId())
-    return [200, { restored: { notes: items, collections: spaces, chats }, savedAs }]
+    return [200, { restored: { items, spaces, chats }, savedAs }]
   } catch (err) {
     const code = (err as { code?: string }).code
     if (code === 'backup_in_progress') return [409, { error: (err as Error).message, code }]
@@ -109,7 +109,7 @@ async function restore(source: AsyncIterable<Buffer>): Promise<[number, unknown]
 
 // Unpacks the backup into `staging` and answers where its uploads went, or null
 // for a backup that carries none. The first bytes decide the format: gzip is a
-// backup from GET /api/backup; SQLite's own header is a bare database, which is
+// backup from GET /api/v1/backups/now; SQLite's own header is a bare database, which is
 // what that route returned before it carried uploads — people have those.
 async function stage(source: AsyncIterable<Buffer>, staging: string): Promise<string | null> {
   const chunks = source[Symbol.asyncIterator]()
