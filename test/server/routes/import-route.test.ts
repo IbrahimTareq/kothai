@@ -696,20 +696,19 @@ test('empty/missing data -> 400', async () => {
   assert.equal(sent2.code, 400)
 })
 
-test('a literal JSON `null` body -> 400, not an unhandled throw / 500', async () => {
+// The router answers both of these as what they are (BadBody in lib/http.ts).
+test('a literal JSON `null` body is refused as a bad body, not a server error', async () => {
   reset()
-  const { res, sent } = mockRes()
-  await handleImport(fakeReq('null'), res)
-  assert.equal(sent.code, 400)
+  await assert.rejects(handleImport(fakeReq('null'), mockRes().res), { code: 'invalid_input' })
 })
 
-test('an oversized upload gets a clean 413, not an unhandled throw / 500', async () => {
+test('an oversized upload is refused as too large, not a server error', async () => {
   reset()
   // Body text itself (not just the decoded file) exceeds BODY_LIMIT.
   const huge = 'x'.repeat(65 * 1024 * 1024)
-  const { res, sent } = mockRes()
-  await handleImport(fakeReq(`{"name":"a.json","data":"${huge}"}`), res)
-  assert.equal(sent.code, 413)
+  await assert.rejects(handleImport(fakeReq(`{"name":"a.json","data":"${huge}"}`), mockRes().res), {
+    code: 'too_large',
+  })
 })
 
 test('two imports at once: the second sees everything the first saved', async () => {

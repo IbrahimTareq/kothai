@@ -112,10 +112,10 @@ test('POST /api/setup refuses once first run is already closed', async () => {
 test('a blank endpoint id validates as the role being off', async () => {
   await initProvider({})
 
-  const withBlanks = _validateModels({ remote: { llm: '', embed: '', vision: '' } })
+  const withBlanks = _validateModels({ llm: '', embed: '', vision: '' })
   assert.equal(withBlanks.error, undefined)
 
-  const filled = _validateModels({ remote: { llm: 'gpt-oss:120b', vision: 'llava:7b' } })
+  const filled = _validateModels({ llm: 'gpt-oss:120b', vision: 'llava:7b' })
   assert.equal(filled.error, undefined)
   assert.deepEqual(filled.remote, { llm: 'gpt-oss:120b', vision: 'llava:7b' })
 

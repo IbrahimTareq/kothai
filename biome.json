@@ -78,7 +78,7 @@
                 "patterns": [
                   {
                     "group": ["**/server/**"],
-                    "message": "apps/web/ must not import from apps/server/ — shared meaning crosses the HTTP boundary, or is duplicated deliberately."
+                    "message": "apps/web/ must not import from apps/server/ — shared types live in packages/api."
                   }
                 ]
               }
@@ -97,8 +97,8 @@
               "options": {
                 "patterns": [
                   {
-                    "group": ["**/client/**"],
-                    "message": "apps/server/ must not import from apps/web/ — shared meaning crosses the HTTP boundary, or is duplicated deliberately."
+                    "group": ["**/web/**"],
+                    "message": "apps/server/ must not import from apps/web/ — shared types live in packages/api."
                   }
                 ]
               }

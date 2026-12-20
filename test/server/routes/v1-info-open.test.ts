@@ -16,7 +16,7 @@ test('an unknown /api/v1 path is 404 not_found JSON on any method, never the SPA
   assert.equal(get.status, 404)
   assert.match(get.headers.get('content-type') ?? '', /json/)
   assert.equal(((await get.json()) as { code: string }).code, 'not_found')
-  const post = await fetch(`${BASE}/api/v1/notes`, {
+  const post = await fetch(`${BASE}/api/v1/nope`, {
     method: 'POST',
     headers: { 'content-type': 'application/json' },
     body: '{}',
@@ -26,11 +26,8 @@ test('an unknown /api/v1 path is 404 not_found JSON on any method, never the SPA
 })
 
 test('the router catch-all 500 carries code internal', async () => {
-  const res = await fetch(`${BASE}/api/save`, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json' },
-    body: '{nope',
-  })
+  // This file opens no library, which is a fault no route expects.
+  const res = await fetch(`${BASE}/api/v1/spaces`)
   assert.equal(res.status, 500)
   assert.equal(((await res.json()) as { code: string }).code, 'internal')
 })

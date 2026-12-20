@@ -1,3 +1,4 @@
+import { bodies } from '@kothai/api/requests'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
@@ -8,13 +9,10 @@ import { ownerId } from '../core/db/open.ts'
 import { searchAsk } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
 import { toCard } from '../note-shape.ts'
-import { json, readBody, saveImage } from '../lib/http.ts'
+import { fail, json, readBodyAs, saveImage } from '../lib/http.ts'
 import { searchKey } from '../understand/embed-key.ts'
 
-// readBody hands back `unknown`: the body is whatever the client posted and
-// nothing has checked it. Narrowed at each use below rather than annotated.
-//
-// It guards the caught values too. `e.message` rather than the usual
+// For caught values. `e.message` rather than the usual
 // `e instanceof Error ? e.message : e`: a QVAC rejection reached this file
 // unwrapped (the removed on-device provider's describeImage and answerStream
 // rethrew the SDK's own value), so what these messages have always printed is
@@ -66,17 +64,14 @@ async function meaningOf(userId: string, question: string): Promise<{ model: str
 
 export async function handleAsk(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const u = ownerId()
-  const body: unknown = await readBody(req)
-  const fields: Record<string, unknown> = isRecord(body) ? body : {}
+  const fields = await readBodyAs(req, bodies.ask)
   const wantsStream = /text\/event-stream/.test(req.headers.accept || '')
-  const question = (fields.question || '').toString().trim()
+  const question = (fields.question ?? '').trim()
   const imageData = fields.image
-  // A chat id is a uuid string (see chats.ts). Anything else matched no chat
-  // before this narrowing either, and started a new one — which is what null
-  // does, so the two agree.
-  const asked = typeof fields.chatId === 'string' ? chats.get(u, fields.chatId) : null
+  // An id that names no chat starts a new one.
+  const asked = fields.chatId ? chats.get(u, fields.chatId) : null
   const chatId = asked ? asked.id : null
-  if (!question && !imageData) return json(res, 400, { error: 'Ask a question.' })
+  if (!question && !imageData) return fail(res, 400, 'invalid_input', 'Ask a question.')
 
   // Feature gates: structured codes so the client can render a disabled state.
   if (imageData && !ai.roleEnabled('vision')) {
@@ -129,7 +124,7 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
 
   // Once the stream is open a failure has to travel down it — the status line
   // has already gone out as 200.
-  const fail = (code: number, payload: unknown) => {
+  const failed = (code: number, payload: unknown) => {
     if (out) {
       out.send('error', payload)
       out.end()
@@ -138,10 +133,8 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
 
   // Image attached to the question → answer about it directly with the vision model.
   if (imageData) {
-    // String(), not a typeof guard: saveImage's regex .exec() coerces its
-    // argument exactly this way, so this is the same read it always was.
-    const img = await saveImage(String(imageData))
-    if (!img) return json(res, 400, { error: 'Could not read the attached image.' })
+    const img = await saveImage(imageData)
+    if (!img) return fail(res, 400, 'bad_image', 'Could not read the attached image.')
     try {
       const answer = await ai.describeImage({
         absPath: img.absPath,
@@ -149,8 +142,8 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
       })
       return await record(answer, [], path.basename(img.absPath))
     } catch (e) {
-      if (e instanceof ai.FeatureDisabledError) return fail(409, { error: e.message, code: e.code })
-      return fail(500, { error: `Vision model error: ${isRecord(e) ? e.message : undefined}` })
+      if (e instanceof ai.FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
+      return failed(500, { error: `Vision model error: ${isRecord(e) ? e.message : undefined}`, code: 'model_failed' })
     }
   }
 
@@ -187,9 +180,9 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
     })
     await record(answer, sources)
   } catch (e) {
-    if (e instanceof ai.FeatureDisabledError) return fail(409, { error: e.message, code: e.code })
+    if (e instanceof ai.FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
     if (ctl.signal.aborted) return out ? out.end() : undefined
-    if (out) return fail(500, { error: isRecord(e) ? e.message : undefined })
+    if (out) return failed(500, { error: isRecord(e) ? e.message : undefined, code: 'model_failed' })
     throw e
   }
 }

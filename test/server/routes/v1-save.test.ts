@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 
 import { getItem, listItems } from '../../../apps/server/core/db/items.ts'
 import { handleSaveV1 } from '../../../apps/server/routes/v1.ts'
+import { call } from '../../helpers/call.ts'
 import { mockReq, mockRes } from '../../helpers/http.ts'
 import { fresh, u } from '../../helpers/library.ts'
 
@@ -15,10 +16,8 @@ async function post(body: unknown) {
 }
 
 test('a body that is not JSON is 400 bad_json, not an uncoded 500', async () => {
-  const { res, sent } = mockRes()
-  await handleSaveV1(mockReq({ method: 'POST', body: '{nope' }), res)
-  assert.equal(sent.code, 400)
-  assert.equal(sent.json().code, 'bad_json')
+  const sent = await call('POST', '/api/v1/save', '{nope')
+  assert.deepEqual([sent.status, sent.body.code], [400, 'bad_json'])
 })
 
 test('saves a link and its note', async () => {
@@ -46,7 +45,7 @@ test('a save without a note writes no mindNote', async () => {
 
 test('a non-link is 400 links_only', async () => {
   fresh()
-  for (const body of [{ url: 'not a link' }, {}, { url: 5 }, 'nope']) {
+  for (const body of [{ url: 'not a link' }, { url: '' }]) {
     const sent = await post(body)
     assert.equal(sent.code, 400)
     assert.equal(sent.json().code, 'links_only')

@@ -69,9 +69,10 @@ test('a setup with no endpoint writes no credential file at all', async () => {
 test('an endpoint with no base URL is rejected before anything is written', async () => {
   const d = dir()
   await initProvider({}, { load })
-  const { res, sent } = mockRes()
-  await handleSetup(fakeReq({ endpoint: { providerId: 'openai', apiKey: 'sk-x' } }), res, { dir: d })
-  assert.equal(sent.code, 400)
+  const refused = handleSetup(fakeReq({ endpoint: { providerId: 'openai', apiKey: 'sk-x' } }), mockRes().res, {
+    dir: d,
+  })
+  await assert.rejects(refused, { code: 'invalid_input' })
   assert.equal(existsSync(path.join(d, 'credentials.json')), false)
 })
 
@@ -139,9 +140,7 @@ test('applying an endpoint mid-first-run does not mark the install configured', 
 
 test('a request with no endpoint is rejected rather than silently doing nothing', async () => {
   await initProvider({}, { load })
-  const { res, sent } = mockRes()
-  await handleSetupEndpoint(fakeReq({}), res, { dir: dir() })
-  assert.equal(sent.code, 400)
+  await assert.rejects(handleSetupEndpoint(fakeReq({}), mockRes().res, { dir: dir() }), { code: 'invalid_input' })
 })
 
 // The installer asks which service in the terminal, because that answer picks

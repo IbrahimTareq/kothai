@@ -1,3 +1,4 @@
+import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Changes, Info, NotesPage, SaveResponse, Space, SpacesList } from '@kothai/api'
 import { PASSWORD } from '../config.ts'
@@ -7,7 +8,7 @@ import { boardRows, cardsFor } from '../core/db/board.ts'
 import { currentRev, libraryId, ownerId } from '../core/db/open.ts'
 import * as spaces from '../core/db/spaces.ts'
 import { saveCapture } from '../capture.ts'
-import { json, readBody } from '../lib/http.ts'
+import { json, readBodyAs } from '../lib/http.ts'
 import { toCard } from '../note-shape.ts'
 import { decodeCursor, encodeCursor } from './v1-cursor.ts'
 
@@ -148,16 +149,12 @@ export function handleChanges(res: ServerResponse, url: URL): void {
 // The share extension's save: /api/save with a note alongside the link. Same
 // refusals as /api/save, in the same words, so a client can share one error path.
 export async function handleSaveV1(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  // Only the parse failure is caught: an oversized body destroys the socket
-  // before any answer could be written, so there is nothing to send for it.
-  const body = await readBody(req).catch(() => undefined)
-  if (body === undefined) return json(res, 400, { error: 'invalid JSON body', code: 'bad_json' })
-  const { url, note } = typeof body === 'object' && body !== null ? (body as Record<string, unknown>) : {}
-  const link = typeof url === 'string' ? url.trim() : ''
+  const { url, note } = await readBodyAs(req, bodies.saveV1)
+  const link = url.trim()
   if (!ai.isLikelyUrl(link)) {
     return json(res, 400, { error: 'Kothai saves links: paste one starting with https://', code: 'links_only' })
   }
-  const saved = await saveCapture({ url: link, mindNote: typeof note === 'string' ? note : undefined })
+  const saved = await saveCapture({ url: link, mindNote: note })
   const out: SaveResponse = { note: saved }
   json(res, 200, out)
 }

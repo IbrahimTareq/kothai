@@ -1,12 +1,13 @@
 // Connect/disconnect the Telegram capture bot from Settings — see
 // apps/server/data/telegram.ts for the config shape and apps/server/telegram/ingest.ts
 // for the pairing rule this route's pairing code feeds.
+import { bodies } from '@kothai/api/requests'
 import { randomBytes } from 'node:crypto'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { readTelegram, writeTelegram, clearTelegram, type TelegramConfig } from '../data/telegram.ts'
 import { isCaptureStopped, startTelegramCapture } from '../telegram/index.ts'
 import { getMe } from '../telegram/api.ts'
-import { json, readBody } from '../lib/http.ts'
+import { fail, json, readBodyAs } from '../lib/http.ts'
 
 // No I/O/0/1 — a code shown on a settings screen has to survive being read
 // off the screen and typed into a phone's chat keyboard without ambiguity.
@@ -20,10 +21,6 @@ function generatePairingCode(): string {
   let code = ''
   for (const b of bytes) code += PAIRING_ALPHABET[b % PAIRING_ALPHABET.length]
   return code
-}
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null
 }
 
 function stateOf(config: TelegramConfig | null) {
@@ -47,12 +44,10 @@ export function handleGetTelegram(res: ServerResponse): void {
 }
 
 export async function handleSaveTelegram(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const body = await readBody(req)
-  const fields = isRecord(body) ? body : {}
-  const botToken = typeof fields.botToken === 'string' ? fields.botToken.trim() : ''
-  if (!botToken) return json(res, 400, { error: 'a bot token is required' })
+  const botToken = (await readBodyAs(req, bodies.telegram)).botToken.trim()
+  if (!botToken) return fail(res, 400, 'invalid_input', 'a bot token is required')
   const me = await getMe(botToken)
-  if (!me.ok) return json(res, 400, { error: me.error })
+  if (!me.ok) return fail(res, 400, 'bad_token', me.error)
   // A different bot has never spoken to anyone, so carrying a binding forward
   // would point at a chat that has never messaged it — the binding resets and
   // a fresh pairing code is issued for the owner to claim it with.

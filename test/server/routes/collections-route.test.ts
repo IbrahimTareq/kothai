@@ -67,7 +67,6 @@ test('a parent that is missing, not an id, or inside the space is refused', asyn
     ['itself', travel.id],
     ['its grandchild', japan.id],
     ['a missing space', 'nope'],
-    ['not an id', 42],
     ['empty', ''],
   ]
   for (const [label, parentId] of bad) {
@@ -75,5 +74,6 @@ test('a parent that is missing, not an id, or inside the space is refused', asyn
   }
   assert.equal(spaces.get(u, travel.id)?.name, 'Travel', 'a refused move changes nothing else either')
   assert.equal(spaces.get(u, travel.id)?.parentId, undefined)
+  await assert.rejects(patch(travel.id, { name: 'Renamed', parentId: 42 }), { code: 'invalid_input' })
   assert.equal((await create({ name: 'Kyoto', parentId: 'nope' })).code, 400)
 })

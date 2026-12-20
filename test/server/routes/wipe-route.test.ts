@@ -57,11 +57,13 @@ test('a wipe never touches model settings: the app stays configured', async () =
 })
 
 test('anything but the exact confirmation is refused, and clears nothing', async () => {
-  for (const body of [{}, { confirm: '' }, { confirm: 'delete' }, { confirm: ' DELETE ' }, null, 'not json at all']) {
+  for (const body of [{ confirm: '' }, { confirm: 'delete' }, { confirm: ' DELETE ' }]) {
     const sent = await wipe(body)
     assert.equal(sent.code, 400, JSON.stringify(body))
     assert.ok(sent.json().error)
     assert.equal(countItems(lib.u), 2)
     assert.ok(existsSync(picture))
   }
+  for (const body of [{}, null, 'not json at all']) await assert.rejects(wipe(body))
+  assert.equal(countItems(lib.u), 2)
 })

@@ -1,0 +1,56 @@
+// What every route shares: how a wrong address, a wrong method and a wrong body
+// are answered. Through a real server, so the wiring is what is tested.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { countItems } from '../../apps/server/core/db/items.ts'
+import * as spaces from '../../apps/server/core/db/spaces.ts'
+import { call } from '../helpers/call.ts'
+import { fresh, save, u } from '../helpers/library.ts'
+
+test('an address nothing answers is a JSON 404 for every method, never the web page', async () => {
+  fresh()
+  for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
+    for (const path of ['/api/nothing', '/api/v1/nothing', '/api/notes/%E0%A4%A']) {
+      const r = await call(method, path)
+      assert.equal(r.status, 404, `${method} ${path}`)
+      assert.equal(r.body.code, 'not_found')
+      assert.equal(typeof r.body.error, 'string')
+    }
+})
+
+test('a known address asked with the wrong method is a 405', async () => {
+  fresh()
+  const r = await call('PUT', '/api/status', {})
+  assert.deepEqual([r.status, r.body.code], [405, 'method_not_allowed'])
+})
+
+test('a body that is not JSON is a 400, not a server error', async () => {
+  fresh()
+  const r = await call('POST', '/api/collections', '{')
+  assert.deepEqual([r.status, r.body.code], [400, 'bad_json'])
+})
+
+test('a body of the wrong shape is refused, and nothing is saved', async () => {
+  fresh()
+  const item = save({ tags: ['kept'] })
+  for (const [method, path, body] of [
+    ['POST', '/api/collections', null],
+    ['POST', '/api/collections', []],
+    ['POST', '/api/collections', { name: { a: 1 } }],
+    ['POST', '/api/collections', { name: 'x', tags: 'notalist' }],
+    ['PATCH', `/api/notes/${item.id}`, { tags: [1, null, { a: 1 }] }],
+    ['POST', '/api/save', { text: { a: 1 } }],
+    ['POST', '/api/ask', { question: ['a'] }],
+  ] as const) {
+    const r = await call(method, path, body)
+    assert.deepEqual([r.status, r.body.code], [400, 'invalid_input'], `${path} ${JSON.stringify(body)}`)
+  }
+  assert.deepEqual(spaces.all(u), [])
+  assert.equal(countItems(u), 1)
+})
+
+test('the answer to a wrong body names the field', async () => {
+  fresh()
+  const r = await call('POST', '/api/collections', { name: 'x', tags: ['ok', 7] })
+  assert.match(String(r.body.error), /tags/)
+})

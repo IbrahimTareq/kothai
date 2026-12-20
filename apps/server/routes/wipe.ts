@@ -8,10 +8,11 @@
 // confirmation is enforced HERE and not just in the UI — a mis-fired fetch(),
 // a stale tab, or a page-embedded script must not be able to erase anything
 // without the exact token. The client's type-to-confirm box produces it.
+import { bodies } from '@kothai/api/requests'
 import { clearLibrary } from '../core/db/library.ts'
 import { ownerId } from '../core/db/open.ts'
 import { clearUploads } from '../core/uploads.ts'
-import { json, readBody } from '../lib/http.ts'
+import { json, readBodyAs } from '../lib/http.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 export const CONFIRM_TOKEN = 'DELETE'
@@ -19,23 +20,11 @@ export const CONFIRM_TOKEN = 'DELETE'
 // The body is a single short field; no reason to buffer more than that.
 const BODY_LIMIT = 4 * 1024
 
-// readBody hands back `unknown`, and this route is the one place that must not
-// be talked into a match. Local rather than lifted into apps/server/lib/: that is
-// the security floor, and a guard there needs a test that fails without it.
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null
-}
-
 export async function handleWipe(req: IncomingMessage, res: ServerResponse) {
-  let body: unknown
-  try {
-    body = await readBody(req, BODY_LIMIT)
-  } catch {
-    return json(res, 400, { error: 'Could not read the request.' })
-  }
+  const { confirm } = await readBodyAs(req, bodies.wipe, BODY_LIMIT)
   // Exact match, no trimming or case-folding: "delete" or " DELETE " means
   // the user did not type the confirmation the UI asked for.
-  if (!isRecord(body) || body.confirm !== CONFIRM_TOKEN) {
+  if (confirm !== CONFIRM_TOKEN) {
     return json(res, 400, { error: `Type ${CONFIRM_TOKEN} to confirm.`, code: 'confirm_required' })
   }
   // All of it or none of it. Work in progress is for items that no longer

@@ -7,38 +7,37 @@
 // A refused key is a RESULT, not a server error: it comes back 200 with
 // ok:false, because the wizard needs to render it as a message beside the
 // field rather than as a failure of the request.
+import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { getJson, RemoteError, TIMEOUTS } from '../ai/providers/remote-http.ts'
-import { json, readBody } from '../lib/http.ts'
+import { fail, json, readBodyAs } from '../lib/http.ts'
 import { findEndpoint } from '../ai/endpoints.ts'
 
-// readBody and getJson both hand back `unknown` — the request body is whatever
-// the wizard posted and the response is whatever the endpoint under test
+// getJson hands back `unknown`: the response is whatever the endpoint under test
 // returned, which is the whole point of probing it.
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null
 }
 
 export async function handleSetupTest(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const body = await readBody(req)
-  const fields = isRecord(body) ? body : {}
-  const baseUrl = typeof fields.baseUrl === 'string' ? fields.baseUrl.trim().replace(/\/+$/, '') : ''
-  const apiKey = typeof fields.apiKey === 'string' ? fields.apiKey.trim() : ''
-  if (!baseUrl) return json(res, 400, { error: 'baseUrl is required' })
+  const fields = await readBodyAs(req, bodies.testAi)
+  const baseUrl = fields.baseUrl.trim().replace(/\/+$/, '')
+  const apiKey = fields.apiKey?.trim()
+  if (!baseUrl) return fail(res, 400, 'invalid_input', 'baseUrl is required')
 
   let parsed: URL
   try {
     parsed = new URL(baseUrl)
   } catch {
-    return json(res, 400, { error: 'That does not look like a URL.' })
+    return fail(res, 400, 'invalid_input', 'That does not look like a URL.')
   }
   // An endpoint is an HTTP service. Anything else is a caller poking at a
   // scheme the fetch layer should never be handed.
   if (!['http:', 'https:'].includes(parsed.protocol)) {
-    return json(res, 400, { error: 'An endpoint must be an http:// or https:// URL.' })
+    return fail(res, 400, 'invalid_input', 'An endpoint must be an http:// or https:// URL.')
   }
 
-  const entry = findEndpoint(typeof fields.providerId === 'string' ? fields.providerId : null)
+  const entry = findEndpoint(fields.providerId ?? null)
   // A tile's second URL is tried only for the tile's own first one: a URL
   // someone typed is probed as given. See the Ollama entry in endpoints.ts.
   const candidates = entry?.fallbackUrl && baseUrl === entry.baseUrl ? [baseUrl, entry.fallbackUrl] : [baseUrl]

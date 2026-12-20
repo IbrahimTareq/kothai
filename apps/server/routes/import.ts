@@ -1,6 +1,7 @@
 // POST /api/import — ties together the ZIP reader, the importer registry, and
 // the phase-one save + background-enrich pattern used by handleSave. This is
 // the ONLY consumer of apps/server/import/* today.
+import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { addItem, findByCanonicalUrl } from '../core/db/items.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
@@ -9,12 +10,9 @@ import { fileIntoSpaces } from '../import/spaces.ts'
 import { findImporter, getImporter, importerNames } from '../import/index.ts'
 import type { Importer, ParsedExport } from '../import/index.ts'
 import { readZip, MAX_TOTAL_BYTES } from '../lib/zip.ts'
-import { json, readBody } from '../lib/http.ts'
+import { fail, json, readBodyAs } from '../lib/http.ts'
 import { canonicalUrl } from '../links/canonical.ts'
 import { writeWords } from '../understand/words.ts'
-// The same narrowing the importers use on a parsed export — an HTTP body from
-// this route is the same untrusted JSON, one layer earlier.
-import { isRecord } from '../import/untrusted.ts'
 
 // Uploads arrive as JSON { name, data } with data base64 (raw or data-URL),
 // matching the app's existing pasted-image transport. This bounds the RAW
@@ -32,35 +30,18 @@ const BODY_LIMIT = 64 * 1024 * 1024
 const MAX_UPLOADS = 1000
 
 export async function handleImport(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  let body: unknown
-  try {
-    body = await readBody(req, BODY_LIMIT)
-  } catch (e) {
-    // readBody rejects (never throws a raw RangeError-shaped surprise) on
-    // both "too big" and "not valid JSON" — map both to a clean 4xx instead
-    // of falling through to the router's generic 500 catch-all, since an
-    // oversized/malformed upload is entirely expected user-facing input here.
-    const tooLarge = /payload too large/i.test(e instanceof Error ? e.message : '')
-    return json(res, tooLarge ? 413 : 400, {
-      error: tooLarge ? 'That file is too large to import.' : 'Could not read the upload as JSON.',
-    })
-  }
-  // readBody resolves `null` as-is for a literal `null` body (valid JSON,
-  // not an object) — guard before touching body.data instead of letting
-  // that TypeError fall into the router's generic 500.
-  if (!isRecord(body)) {
-    return json(res, 400, { error: 'Invalid request body.' })
-  }
+  const body = await readBodyAs(req, bodies.import, BODY_LIMIT)
+  const bad = (error: string) => fail(res, 400, 'bad_import', error)
 
   // One import can carry several uploads: an Instagram export hands you
   // saved_posts.json and saved_collections.json as separate files, and
   // making the user import them one at a time is exactly the flow that used
   // to lose their collections. `{ name, data }` stays valid as the one-file
   // shorthand the client used before this.
-  const uploads: unknown[] = Array.isArray(body.files) ? body.files : [{ name: body.name, data: body.data }]
-  if (!uploads.length) return json(res, 400, { error: 'Provide at least one file.' })
+  const uploads = body.files ?? [{ name: body.name, data: body.data }]
+  if (!uploads.length) return bad('Provide at least one file.')
   if (uploads.length > MAX_UPLOADS) {
-    return json(res, 400, { error: `Too many files at once — import up to ${MAX_UPLOADS} at a time.` })
+    return bad(`Too many files at once — import up to ${MAX_UPLOADS} at a time.`)
   }
 
   const files = new Map<string, Buffer>()
@@ -70,9 +51,8 @@ export async function handleImport(req: IncomingMessage, res: ServerResponse): P
   // ten times the budget — see apps/server/lib/zip.ts.
   let zipBudget = MAX_TOTAL_BYTES
   for (const [i, upload] of uploads.entries()) {
-    if (!isRecord(upload)) return json(res, 400, { error: 'Invalid file in upload.' })
-    const b64 = String(upload.data || '').replace(/^data:[^;]*;base64,/, '')
-    if (!b64) return json(res, 400, { error: 'Provide each file as base64 `data`.' })
+    const b64 = (upload.data ?? '').replace(/^data:[^;]*;base64,/, '')
+    if (!b64) return bad('Provide each file as base64 `data`.')
     const buf = Buffer.from(b64, 'base64')
 
     // ZIP magic "PK" → unpack; anything else is treated as a single JSON file
@@ -82,7 +62,7 @@ export async function handleImport(req: IncomingMessage, res: ServerResponse): P
       try {
         entries = readZip(buf, { maxTotalBytes: zipBudget })
       } catch (e) {
-        return json(res, 400, { error: `Could not read that ZIP: ${e instanceof Error ? e.message : e}` })
+        return bad(`Could not read that ZIP: ${e instanceof Error ? e.message : e}`)
       }
       for (const [entryName, entryBuf] of entries) {
         zipBudget -= entryBuf.length
@@ -94,7 +74,7 @@ export async function handleImport(req: IncomingMessage, res: ServerResponse): P
         files.set(`${i}/${entryName}`, entryBuf)
       }
     } else {
-      files.set(`${i}/${String(upload.name || 'upload.json')}`, buf)
+      files.set(`${i}/${upload.name || 'upload.json'}`, buf)
     }
   }
 
@@ -104,9 +84,9 @@ export async function handleImport(req: IncomingMessage, res: ServerResponse): P
   // untagged single-file API.
   let importer: Importer | null
   if (body.source != null) {
-    importer = getImporter(String(body.source))
+    importer = getImporter(body.source)
     if (!importer) {
-      return json(res, 400, { error: `Unknown import source. Expected one of: ${importerNames().join(', ')}.` })
+      return bad(`Unknown import source. Expected one of: ${importerNames().join(', ')}.`)
     }
     let matches = false
     try {
@@ -123,9 +103,7 @@ export async function handleImport(req: IncomingMessage, res: ServerResponse): P
   } else {
     importer = findImporter(files)
     if (!importer) {
-      return json(res, 400, {
-        error: `Not a recognized export. Expected one of: ${importerNames().join(', ')}.`,
-      })
+      return bad(`Not a recognized export. Expected one of: ${importerNames().join(', ')}.`)
     }
   }
 
@@ -136,7 +114,7 @@ export async function handleImport(req: IncomingMessage, res: ServerResponse): P
     // parse() is documented to degrade rather than throw, but the route is
     // the trust boundary for this upload — an unexpected throw here must
     // still land as a clean 400, not the router's generic 500.
-    return json(res, 400, { error: `Could not parse that export: ${e instanceof Error ? e.message : e}` })
+    return bad(`Could not parse that export: ${e instanceof Error ? e.message : e}`)
   }
   // A future importer that omits/mis-shapes any of these must not turn into
   // an unhandled throw further down (the .push()/.length/for-of calls below).

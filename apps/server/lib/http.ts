@@ -7,6 +7,7 @@ import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Stats } from 'node:fs'
+import type { z } from 'zod'
 import { UPLOAD_DIR } from '../config.ts'
 
 const LIB_DIR = path.dirname(fileURLToPath(import.meta.url))
@@ -32,6 +33,11 @@ export function json(res: ServerResponse, code: number, obj: unknown): void {
   res.end(body)
 }
 
+// Every refusal carries a code, which is what a client branches on; the words are
+// for a person and may change.
+export const fail = (res: ServerResponse, status: number, code: string, error: string): void =>
+  json(res, status, { error, code })
+
 // Same as json(), but with a Content-Disposition that makes the browser save
 // it as a file instead of navigating to it.
 export function downloadJson(res: ServerResponse, filename: string, obj: unknown): void {
@@ -50,7 +56,7 @@ export function readBody(req: IncomingMessage, limit = 25 * 1024 * 1024): Promis
     req.on('data', (c: Buffer) => {
       size += c.length
       if (size > limit) {
-        reject(new Error('payload too large'))
+        reject(new BadBody('too_large', 'payload too large'))
         req.destroy()
         return
       }
@@ -61,11 +67,31 @@ export function readBody(req: IncomingMessage, limit = 25 * 1024 * 1024): Promis
       try {
         resolve(raw ? JSON.parse(raw) : {})
       } catch (_e) {
-        reject(new Error('invalid JSON body'))
+        reject(new BadBody('bad_json', 'invalid JSON body'))
       }
     })
     req.on('error', reject)
   })
+}
+
+// A body the router refuses by itself (its catch), so that no handler has to.
+export class BadBody extends Error {
+  code: 'bad_json' | 'invalid_input' | 'too_large'
+  constructor(code: BadBody['code'], message: string) {
+    super(message)
+    this.code = code
+  }
+}
+
+// The body, checked against its schema. Nothing else in the server reads one
+// unchecked: `{"name":{"a":1}}` used to make a space called "[object Object]".
+export async function readBodyAs<T>(req: IncomingMessage, schema: z.ZodType<T>, limit?: number): Promise<T> {
+  const body = await readBody(req, limit)
+  const out = schema.safeParse(body)
+  if (out.success) return out.data
+  const [issue] = out.error.issues
+  const at = issue.path.join('.')
+  throw new BadBody('invalid_input', at ? `${at}: ${issue.message}` : issue.message)
 }
 
 // Persist a pasted (base64 data-URL) image to disk.
@@ -130,7 +156,7 @@ export async function serveStatic(req: IncomingMessage, res: ServerResponse, url
   } else {
     const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '')
     filePath = path.join(PUBLIC_DIR, rel)
-    if (!filePath.startsWith(PUBLIC_DIR)) return json(res, 403, { error: 'forbidden' })
+    if (!filePath.startsWith(PUBLIC_DIR)) return fail(res, 403, 'forbidden', 'forbidden')
     // SPA fallback: extension-less paths (/everything, /settings, …) are
     // client-side routes, so serve the app shell instead of 404ing.
     if (!existsSync(filePath) && !path.extname(rel)) filePath = path.join(PUBLIC_DIR, 'index.html')

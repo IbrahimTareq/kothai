@@ -158,8 +158,8 @@ test('prioritize promotes the fetches of what is on screen, at most 200 at a tim
     await handlePrioritize(mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
     return sent.json()
   }
-  assert.deepEqual(await ask({ ids: 'nope' }), { promoted: 0 })
-  assert.deepEqual(await ask({ ids: [ids[200], 7, null, 'unknown'] }), { promoted: 1 })
+  await assert.rejects(ask({ ids: 'nope' }), { code: 'invalid_input' })
+  assert.deepEqual(await ask({ ids: [ids[200], 'unknown'] }), { promoted: 1 })
   assert.equal(jobs.claim('instagram', Date.now())?.itemId, ids[200])
   assert.deepEqual(await ask({ ids: ids.slice(0, 201) }), { promoted: 200 })
 })

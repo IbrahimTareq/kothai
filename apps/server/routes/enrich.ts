@@ -1,17 +1,14 @@
 // The /api/enrich/* routes: background work as a person sees it. What is left,
 // what failed, reading what was saved before, the library-wide re-tag, and the
 // scrolling client's priority hint.
+import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
 import { prioritize, progress } from '../core/db/job-progress.ts'
 import { retryFailed } from '../core/db/jobs.ts'
 import { ownerId } from '../core/db/open.ts'
 import { backlog, readBacklog, relabelAll } from '../understand/requests.ts'
-import { json, readBody } from '../lib/http.ts'
-
-function isRecord(v: unknown): v is Record<string, unknown> {
-  return typeof v === 'object' && v !== null
-}
+import { json, readBodyAs } from '../lib/http.ts'
 
 // How much background work is left and how much failed, and what a model has
 // not read yet: `count` items, with what reading them is likely to take.
@@ -52,8 +49,6 @@ export function handleRetagAll(res: ServerResponse) {
 // Viewport-priority hint from the scrolling client: the visible items whose
 // page is still to be fetched go to the front of the line.
 export async function handlePrioritize(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const body = await readBody(req)
-  const fields = isRecord(body) ? body : {}
-  const ids: string[] = Array.isArray(fields.ids) ? fields.ids.filter(x => typeof x === 'string').slice(0, 200) : []
-  json(res, 200, { promoted: prioritize(ownerId(), ids) })
+  const { ids } = await readBodyAs(req, bodies.prioritize)
+  json(res, 200, { promoted: prioritize(ownerId(), ids.slice(0, 200)) })
 }

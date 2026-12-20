@@ -30,8 +30,7 @@ COPY packages/api/package.json ./packages/api/package.json
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json vite.config.ts index.html ./
 COPY apps/web ./apps/web
-# @kothai/api is a workspace link whose source Vite bundles; the runtime stage
-# needs only its package.json, since the server imports it as types alone.
+# @kothai/api is a workspace link whose source Vite bundles.
 COPY packages/api/src ./packages/api/src
 COPY public ./public
 # build:client is the bundler alone; `pnpm run build` is the full gate (biome,
@@ -59,6 +58,9 @@ COPY packages/api/package.json ./packages/api/package.json
 RUN pnpm install --prod --frozen-lockfile
 
 COPY apps/server ./apps/server
+# The server checks every request against the schemas in here (requests.ts), so
+# without this folder it fails to start.
+COPY packages/api/src ./packages/api/src
 COPY docker/entrypoint.ts ./docker/entrypoint.ts
 # Built client (Vite already copied public/ — fonts + logos — into dist)
 COPY --from=client /app/dist ./dist

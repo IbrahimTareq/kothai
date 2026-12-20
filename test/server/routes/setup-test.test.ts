@@ -118,9 +118,7 @@ test('an unreachable endpoint reports that rather than hanging', async () => {
 })
 
 test('a missing base URL is rejected before any network call', async () => {
-  const res = fakeRes()
-  await handleSetupTest(fakeReq({ apiKey: 'k' }), res.raw)
-  assert.equal(res.sent.statusCode, 400)
+  await assert.rejects(handleSetupTest(fakeReq({ apiKey: 'k' }), fakeRes().raw), { code: 'invalid_input' })
 })
 
 test('a non-http scheme is refused — file:// and friends are not endpoints', async () => {
