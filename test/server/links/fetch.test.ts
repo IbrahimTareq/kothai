@@ -2,7 +2,7 @@
 // that get() really routes through the SSRF guard in apps/server/lib/ssrf.ts.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isSafeFetchUrl, get } from '../../../apps/server/links/fetch.ts'
+import { isSafeFetchUrl, isTransient, get } from '../../../apps/server/links/fetch.ts'
 
 test('isSafeFetchUrl: allows http(s), rejects data: URLs and malformed input (attacker-controlled thumb/og:image guard)', () => {
   assert.equal(isSafeFetchUrl('https://scontent.cdninstagram.com/x.jpg'), true)
@@ -28,4 +28,14 @@ test('get: rejects internal and loopback addresses — the SSRF guard is wired i
 
 test('get: rejects a non-web port, so a stashed link cannot probe internal services', async () => {
   await assert.rejects(() => get('http://example.com:6379/', '*/*'), /blocked port/)
+})
+
+test('isTransient: what may pass is asked for again, a definite no is not', () => {
+  const http = (status: number) => Object.assign(new Error(`HTTP ${status}`), { status })
+  const dns = (code: string) => Object.assign(new Error('cannot resolve example.com'), { code })
+  // A link saved while this machine has no network is not a dead link.
+  for (const e of [http(429), http(503), new TypeError('fetch failed'), dns('EAI_AGAIN')])
+    assert.equal(isTransient(e), true, e.message)
+  for (const e of [http(404), http(403), dns('ENOTFOUND'), new Error('blocked address')])
+    assert.equal(isTransient(e), false, e.message)
 })

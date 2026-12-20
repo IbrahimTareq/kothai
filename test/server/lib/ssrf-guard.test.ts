@@ -152,6 +152,16 @@ test('assertPublicUrl: a name that does not resolve fails closed', async () => {
   await assert.rejects(() => assertPublicUrl('http://nope.invalid/', { lookup: resolver({}) }), /cannot resolve/)
 })
 
+test('assertPublicUrl: says when the name could not be looked up for now, as with no network', async () => {
+  const lookup = async () => {
+    throw Object.assign(new Error('getaddrinfo EAI_AGAIN'), { code: 'EAI_AGAIN' })
+  }
+  await assert.rejects(
+    () => assertPublicUrl('https://example.com/', { lookup }),
+    (e: Error & { code?: string }) => /cannot resolve/.test(e.message) && e.code === 'EAI_AGAIN',
+  )
+})
+
 test('assertPublicUrl: a non-web port is rejected even on a public host', async () => {
   const lookup = resolver({ 'example.com': ['93.184.216.34'] })
   await assert.rejects(() => assertPublicUrl('http://example.com:6379/', { lookup }), /blocked port/)

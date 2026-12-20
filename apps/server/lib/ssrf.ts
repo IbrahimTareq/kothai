@@ -184,8 +184,11 @@ export async function assertPublicUrl(
   let answers: LookupAddress[]
   try {
     answers = await lookup(host, { all: true, verbatim: true })
-  } catch {
-    throw new Error(`cannot resolve ${host}`)
+  } catch (e) {
+    // The reason stays on it: a name that cannot be looked up for now is asked
+    // for again, one that does not exist is not (isTransient in links/fetch.ts).
+    const code = typeof e === 'object' && e !== null && 'code' in e ? e.code : undefined
+    throw Object.assign(new Error(`cannot resolve ${host}`), { code })
   }
   if (!answers?.length) throw new Error(`cannot resolve ${host}`)
   // Every answer, not just the first: a host can publish a public A record

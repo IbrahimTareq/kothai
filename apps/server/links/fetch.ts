@@ -63,6 +63,8 @@ export async function get(url: string, accept: string): Promise<Response> {
 export function isTransient(e: unknown): boolean {
   const status = typeof e === 'object' && e !== null && 'status' in e ? e.status : undefined
   if (typeof status === 'number') return status === 408 || status === 429 || status >= 500
+  // No answer from the name server, which is what having no network looks like.
+  if (typeof e === 'object' && e !== null && 'code' in e && e.code === 'EAI_AGAIN') return true
   return e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError' || e.message === 'fetch failed')
 }
 
