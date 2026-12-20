@@ -11,6 +11,7 @@ import path from 'node:path'
 import { createServer } from 'node:http'
 import type { AnswerStreamArgs } from '../../../apps/server/ai/providers/types.ts'
 import { jsonBody, listenOnLoopback, record, records } from '../../helpers/http.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 // An attached picture is written to the uploads folder, fixed when config loads.
 process.env.KOTHAI_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-ask-'))
@@ -70,7 +71,7 @@ function embedAs(id: string, vector: number[]) {
 }
 
 const server = createServer((req, res) => {
-  handleAsk(req, res).catch(() => {
+  handleAsk(me(), req, res).catch(() => {
     if (!res.writableEnded) res.end()
   })
 })

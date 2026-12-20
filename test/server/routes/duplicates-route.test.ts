@@ -7,12 +7,13 @@ import assert from 'node:assert/strict'
 import { mockRes, records, text } from '../../helpers/http.ts'
 import { fresh, save } from '../../helpers/library.ts'
 import { handleDuplicates } from '../../../apps/server/routes/duplicates.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 beforeEach(fresh)
 
 function groups() {
   const { res, sent } = mockRes()
-  handleDuplicates(res)
+  handleDuplicates(me(), res)
   assert.equal(sent.code, 200)
   const body = sent.json().groups
   assert.ok(Array.isArray(body))

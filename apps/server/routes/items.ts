@@ -8,7 +8,7 @@ import type { BoardRow } from '../core/db/board.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
-import { libraryId, ownerId, transaction } from '../core/db/open.ts'
+import { libraryId, transaction } from '../core/db/open.ts'
 import * as spaces from '../core/db/spaces.ts'
 import { settled } from '../core/jobs.ts'
 import { removeItem } from '../core/remove-item.ts'
@@ -39,12 +39,12 @@ const isAfter = (c: Partial<After> | null): c is After =>
 const isOlder = (a: After | BoardRow, b: After | BoardRow) =>
   a.createdAt === b.createdAt ? a.seq < b.seq : a.createdAt < b.createdAt
 
-export function handleItems(res: ServerResponse, url: URL) {
+export function handleItems(userId: string, res: ServerResponse, url: URL) {
   const p = url.searchParams
   const raw = p.get('cursor')
   const after = raw === null ? null : decodeCursor<Partial<After>>(raw)
   if (raw !== null && !isAfter(after)) return fail(res, 400, 'bad_cursor', 'bad cursor')
-  const u = ownerId()
+  const u = userId
   // A space that has gone must read as gone, not as an empty page.
   const spaceId = p.get('space')
   const space = spaceId ? spaces.get(u, spaceId) : null
@@ -102,7 +102,7 @@ const answer = (res: ServerResponse, item: Item | null) => {
 // title). The page is fetched, labelled and indexed in the background, and the
 // card updates as each lands (`pending` flags it). A failure anywhere just
 // leaves the heuristic version; the item itself is never lost.
-export async function handleSaveItem(req: IncomingMessage, res: ServerResponse) {
+export async function handleSaveItem(userId: string, req: IncomingMessage, res: ServerResponse) {
   const { url, note } = await readBodyAs(req, bodies.saveItem)
   const link = url.trim()
   // Links only. The client's detect chip applies this same test, so this is
@@ -110,20 +110,20 @@ export async function handleSaveItem(req: IncomingMessage, res: ServerResponse) 
   if (!ai.isLikelyUrl(link)) {
     return fail(res, 400, 'links_only', 'Kothai saves links: paste one starting with https://')
   }
-  answer(res, saveCapture({ url: link, note: note ?? '' }))
+  answer(res, saveCapture(userId, { url: link, note: note ?? '' }))
 }
 
 // The client's deep-linked expanded view (/item/<id>) opens before any page of
 // the board has loaded, so it asks for just that item.
-export const handleItem = (res: ServerResponse, id: string) => answer(res, getItem(ownerId(), id))
+export const handleItem = (userId: string, res: ServerResponse, id: string) => answer(res, getItem(userId, id))
 
 // Fetch (once) the carousel slides of an Instagram post, when the expanded view
 // opens it (see fetchSlides in understand/fetch.ts for why not in bulk). Always
 // answers with the current item, so a single-image post or a failed scrape just
 // comes back deck-less rather than erroring; the view keeps showing its single
 // thumbnail either way.
-export async function handleItemSlides(res: ServerResponse, id: string) {
-  const u = ownerId()
+export async function handleItemSlides(userId: string, res: ServerResponse, id: string) {
+  const u = userId
   const item = getItem(u, id)
   if (item && !item.slidesCheckedAt && item.url && isInstagramPost(item.url)) {
     queue(u, id, 'slides', { priority: PRIORITY.waitedFor, reason: 'save' })
@@ -133,10 +133,10 @@ export async function handleItemSlides(res: ServerResponse, id: string) {
 }
 
 // The two fields a person edits: the tags, and their own note.
-export async function handleUpdateItem(req: IncomingMessage, res: ServerResponse, id: string) {
+export async function handleUpdateItem(userId: string, req: IncomingMessage, res: ServerResponse, id: string) {
   const { tags, note } = await readBodyAs(req, bodies.updateItem)
   if (!tags && note === undefined) return fail(res, 400, 'nothing_to_update', 'nothing to update')
-  const u = ownerId()
+  const u = userId
   const item = transaction(() => {
     if (!getItem(u, id)) return null
     if (tags) setTags(u, id, normalizeTags(tags, { max: 40 }), { edited: true })
@@ -151,9 +151,9 @@ export async function handleUpdateItem(req: IncomingMessage, res: ServerResponse
 
 // Label one item again, discarding its current tags: the "Re-tag" button in
 // the item's detail view.
-export const handleRelabelItem = (res: ServerResponse, id: string) => answer(res, relabel(ownerId(), id))
+export const handleRelabelItem = (userId: string, res: ServerResponse, id: string) => answer(res, relabel(userId, id))
 
-export async function handleDeleteItem(res: ServerResponse, id: string) {
-  const ok = await removeItem(ownerId(), id)
+export async function handleDeleteItem(userId: string, res: ServerResponse, id: string) {
+  const ok = await removeItem(userId, id)
   return ok ? json(res, 200, { ok }) : fail(res, 404, 'not_found', 'item not found')
 }

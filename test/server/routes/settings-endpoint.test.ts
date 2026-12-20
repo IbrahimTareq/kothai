@@ -24,6 +24,7 @@ import { setAiCredentials, getAiConfig } from '../../../apps/server/config.ts'
 import { readCredentials, writeCredentials } from '../../../apps/server/data/credentials.ts'
 import { mockReq, mockRes, record } from '../../helpers/http.ts'
 import { provider } from '../../helpers/providers.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 const fakeReq = (body: unknown) => mockReq({ body: JSON.stringify(body) })
 const dir = () => mkdtempSync(path.join(tmpdir(), 'kothai-chg-'))
@@ -71,7 +72,7 @@ test('the endpoint can be changed once first run is over', async () => {
   await initProvider({}, { load })
 
   const { res, sent } = mockRes()
-  await handleSaveEndpoint(fakeReq({ endpoint: { providerId: 'openai', baseUrl: B, apiKey: 'new-key' } }), res, {
+  await handleSaveEndpoint(me(), fakeReq({ endpoint: { providerId: 'openai', baseUrl: B, apiKey: 'new-key' } }), res, {
     dir: d,
     load,
   })
@@ -88,6 +89,7 @@ test('rotating just the key keeps the endpoint', async () => {
   await initProvider({}, { load })
 
   await handleSaveEndpoint(
+    me(),
     fakeReq({ endpoint: { providerId: 'openai', baseUrl: A, apiKey: 'rotated' } }),
     mockRes().res,
     { dir: d, load },
@@ -104,7 +106,7 @@ test('disconnecting removes the credential and leaves every role with no endpoin
   await initProvider({}, { load })
 
   const { res, sent } = mockRes()
-  await handleClearEndpoint(fakeReq({}), res, { dir: d, load })
+  await handleClearEndpoint(me(), fakeReq({}), res, { dir: d, load })
   assert.equal(sent.code, 200)
   assert.equal(existsSync(path.join(d, 'credentials.json')), false, 'the key is gone from disk')
   assert.equal(getAiConfig().source, 'none')
@@ -119,7 +121,7 @@ test('disconnecting keeps the endpoint model names for next time', async () => {
   setAiCredentials(readCredentials(d))
   settings.save(u, { configured: true, models: { llm: 'gpt-4o-mini' } })
   await initProvider({}, { load })
-  await handleClearEndpoint(fakeReq({}), mockRes().res, { dir: d, load })
+  await handleClearEndpoint(me(), fakeReq({}), mockRes().res, { dir: d, load })
   assert.equal(settings.get(u).llm, 'gpt-4o-mini')
 })
 
@@ -131,7 +133,10 @@ test('a malformed endpoint is refused and the working one survives', async () =>
   await initProvider({}, { load })
 
   const { res, sent } = mockRes()
-  await handleSaveEndpoint(fakeReq({ endpoint: { providerId: null, baseUrl: 'not a url' } }), res, { dir: d, load })
+  await handleSaveEndpoint(me(), fakeReq({ endpoint: { providerId: null, baseUrl: 'not a url' } }), res, {
+    dir: d,
+    load,
+  })
   assert.equal(sent.code, 400)
   assert.deepEqual(readCredentials(d), { baseUrl: A, apiKey: 'good', providerId: null }, 'the old one is untouched')
 })
@@ -146,7 +151,7 @@ test('a provider that needs a key is refused without one, and the working one su
   await initProvider({}, { load })
 
   const { res, sent } = mockRes()
-  await handleSaveEndpoint(fakeReq({ endpoint: { providerId: 'openai', baseUrl: A, apiKey: ' ' } }), res, {
+  await handleSaveEndpoint(me(), fakeReq({ endpoint: { providerId: 'openai', baseUrl: A, apiKey: ' ' } }), res, {
     dir: d,
     load,
   })
@@ -170,6 +175,7 @@ test('an endpoint saved for one role is written beside the shared one, not over 
   await connected(d)
   const { res, sent } = mockRes()
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: B, apiKey: 'embed-key' },
       models: { embed: 'text-embedding-3-small' },
@@ -201,7 +207,7 @@ test('clearing one role removes only that override', async () => {
   setAiCredentials(readCredentials(d))
 
   const { res, sent } = mockRes()
-  await handleClearEndpoint(fakeReq({ role: 'embed' }), res, { dir: d, load })
+  await handleClearEndpoint(me(), fakeReq({ role: 'embed' }), res, { dir: d, load })
   assert.equal(sent.code, 200)
   assert.deepEqual(readCredentials(d), { baseUrl: A, apiKey: 'shared-key', providerId: 'claude' })
   // The shared entry is Claude, so falling back to it is no embeddings at all.
@@ -218,6 +224,7 @@ test('with the endpoint set by environment, both routes refuse rather than write
 
   const saved = mockRes()
   await handleSaveEndpoint(
+    me(),
     fakeReq({ endpoint: { providerId: 'openai', baseUrl: B, apiKey: 'k' }, role: 'embed' }),
     saved.res,
     {
@@ -229,7 +236,7 @@ test('with the endpoint set by environment, both routes refuse rather than write
   assert.equal(saved.sent.json().code, 'env_managed')
 
   const cleared = mockRes()
-  await handleClearEndpoint(fakeReq({}), cleared.res, { dir: d, load })
+  await handleClearEndpoint(me(), fakeReq({}), cleared.res, { dir: d, load })
   assert.equal(cleared.sent.code, 409)
   assert.equal(cleared.sent.json().code, 'env_managed')
   assert.equal(readCredentials(d)?.baseUrl, A, 'the file is untouched')
@@ -241,7 +248,7 @@ test('GET /api/v1/settings reports each role, and which ones borrow the shared e
   t.after(() => delete process.env.KOTHAI_AI_EMBED_MODEL)
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleGetSettings(res)
+  await handleGetSettings(me(), res)
   const body = sent.json()
   const endpoints = record(body.endpoints)
   assert.deepEqual(endpoints.vision, { configured: true, host: '127.0.0.1', inherited: true, providerId: null })
@@ -264,6 +271,7 @@ test('moving the embedding role to another endpoint re-embeds the library, even 
   await indexed()
 
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: B, apiKey: 'e' },
       models: { embed: 'text-embedding-3-small' },
@@ -277,6 +285,7 @@ test('moving the embedding role to another endpoint re-embeds the library, even 
 
   // Saving the same endpoint again moves nothing.
   await handleSaveEndpoint(
+    me(),
     fakeReq({ endpoint: { providerId: 'openai', baseUrl: B, apiKey: 'e2' }, role: 'embed' }),
     mockRes().res,
     { dir: d, load },
@@ -313,6 +322,7 @@ test('saving the shared endpoint leaves the model of a role with its own endpoin
   await withOwnEmbed(d)
   await indexed()
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: 'openrouter', baseUrl: B, apiKey: 'or' },
       models: { llm: 'openai/gpt-4o-mini', embed: 'openai/text-embedding-3-small', vision: 'openai/gpt-4.1-mini' },
@@ -332,7 +342,7 @@ test('saving the shared endpoint leaves the model of a role with its own endpoin
 test('clearing a role override puts that role back on the shared provider’s default model', async () => {
   const d = dir()
   await withOwnEmbed(d)
-  await handleClearEndpoint(fakeReq({ role: 'embed' }), mockRes().res, { dir: d, load })
+  await handleClearEndpoint(me(), fakeReq({ role: 'embed' }), mockRes().res, { dir: d, load })
   assert.equal(settings.get(u).embed, 'text-embedding-3-small', "OpenAI's default, not Ollama's name")
   assert.equal(settings.get(u).llm, 'gpt-4o-mini', 'the other roles are untouched')
 })
@@ -345,6 +355,7 @@ test('swapping the shared endpoint re-embeds when embeddings borrow it', async (
   await initProvider({}, { load })
   await indexed()
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: B, apiKey: 'k' },
       models: { embed: 'text-embedding-3-small' },
@@ -367,6 +378,7 @@ test('switching the shared endpoint to Claude turns embeddings off rather than s
   await initProvider({}, { load })
   await indexed()
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: 'claude', baseUrl: B, apiKey: 'ak' },
       models: { llm: 'claude-haiku-5-5', vision: 'claude-haiku-5-5', embed: '' },
@@ -378,7 +390,7 @@ test('switching the shared endpoint to Claude turns embeddings off rather than s
   assert.equal(calls.remoteEmbeds, 0, 'no re-embed against an endpoint with no embeddings')
   assert.equal(getAiConfig().roles.embed.baseUrl, null)
   const { res, sent } = mockRes()
-  await handleGetSettings(res)
+  await handleGetSettings(me(), res)
   assert.deepEqual(record(sent.json().endpoints).embed, {
     configured: false,
     host: null,
@@ -396,14 +408,19 @@ test('in env mode first run cannot write an endpoint either, and Settings is tol
   t.after(() => delete process.env.KOTHAI_AI_EMBED_BASE_URL)
 
   const applied = mockRes()
-  await handleSaveEndpoint(fakeReq({ endpoint: { providerId: 'openai', baseUrl: A, apiKey: 'k' } }), applied.res, {
-    dir: d,
-    load,
-  })
+  await handleSaveEndpoint(
+    me(),
+    fakeReq({ endpoint: { providerId: 'openai', baseUrl: A, apiKey: 'k' } }),
+    applied.res,
+    {
+      dir: d,
+      load,
+    },
+  )
   assert.equal(applied.sent.code, 409)
   assert.equal(applied.sent.json().code, 'env_managed')
   const setup = mockRes()
-  await handleSetup(fakeReq({ endpoint: { providerId: 'openai', baseUrl: A, apiKey: 'k' } }), setup.res, {
+  await handleSetup(me(), fakeReq({ endpoint: { providerId: 'openai', baseUrl: A, apiKey: 'k' } }), setup.res, {
     dir: d,
     load,
   })
@@ -411,6 +428,6 @@ test('in env mode first run cannot write an endpoint either, and Settings is tol
   assert.equal(existsSync(path.join(d, 'credentials.json')), false)
 
   const got = mockRes()
-  await handleGetSettings(got.res)
+  await handleGetSettings(me(), got.res)
   assert.equal(got.sent.json().source, 'env')
 })

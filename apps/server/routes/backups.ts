@@ -9,24 +9,23 @@ import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { DATA_DIR } from '../config.ts'
-import { ownerId } from '../core/db/open.ts'
 import * as settings from '../core/db/settings.ts'
 import { listBackups } from '../backups.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
 
-async function overview(): Promise<Backups> {
+async function overview(userId: string): Promise<Backups> {
   const { files, failure } = await listBackups()
-  return { enabled: settings.backupsOn(ownerId()), files, failure }
+  return { enabled: settings.backupsOn(userId), files, failure }
 }
 
-export async function handleListBackups(res: ServerResponse): Promise<void> {
-  json(res, 200, await overview())
+export async function handleListBackups(userId: string, res: ServerResponse): Promise<void> {
+  json(res, 200, await overview(userId))
 }
 
-export async function handleSetBackups(req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function handleSetBackups(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { enabled } = await readBodyAs(req, bodies.backups, 1024)
-  settings.save(ownerId(), { backups: enabled })
-  json(res, 200, await overview())
+  settings.save(userId, { backups: enabled })
+  json(res, 200, await overview(userId))
 }
 
 // `name` comes from the URL, so it is served only if the listing itself

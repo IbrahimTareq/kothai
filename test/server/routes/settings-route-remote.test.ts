@@ -12,6 +12,7 @@ import { setAiCredentials } from '../../../apps/server/config.ts'
 import * as settings from '../../../apps/server/core/db/settings.ts'
 import { fresh, u } from '../../helpers/library.ts'
 import { mockReq, mockRes, record } from '../../helpers/http.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 beforeEach(async () => {
   fresh()
@@ -21,7 +22,7 @@ beforeEach(async () => {
 test('GET /api/v1/settings keeps the fields the current client already reads', async () => {
   await initProvider({})
   const { res, sent } = mockRes()
-  await handleGetSettings(res)
+  await handleGetSettings(me(), res)
   const body = sent.json()
   for (const k of ['models', 'presets', 'endpoints', 'catalogue']) assert.ok(k in body, `missing ${k}`)
   for (const k of ['residency', 'localSupported', 'localPresets']) assert.ok(!(k in body), `stale ${k}`)
@@ -30,7 +31,7 @@ test('GET /api/v1/settings keeps the fields the current client already reads', a
 test('GET /api/v1/settings never returns an API key or a full endpoint URL', async () => {
   await initProvider({})
   const { res, sent } = mockRes()
-  await handleGetSettings(res)
+  await handleGetSettings(me(), res)
   const body = sent.json()
   const serialised = JSON.stringify(body)
   assert.ok(!/apiKey|api_key|Bearer/i.test(serialised), 'no credential field may appear')
@@ -42,7 +43,7 @@ test('GET /api/v1/settings includes the remote model selection', async () => {
   settings.save(u, { models: { llm: 'gpt-4o-mini' } })
   await initProvider({})
   const { res, sent } = mockRes()
-  await handleGetSettings(res)
+  await handleGetSettings(me(), res)
   assert.equal(record(sent.json().models).llm, 'gpt-4o-mini')
 })
 
@@ -53,7 +54,7 @@ test('GET /api/v1/settings includes the remote model selection', async () => {
 test('GET /api/v1/status leaves first run open on a fresh install', async () => {
   await initProvider({})
   const { res, sent } = mockRes()
-  handleStatus(res)
+  handleStatus(me(), res)
   assert.equal(sent.json().configured, false)
 })
 
@@ -65,7 +66,7 @@ test('names written DURING first run leave it open', async () => {
   await initProvider({})
   settings.save(u, { models: { llm: 'gpt-oss:120b' } })
   const { res, sent } = mockRes()
-  handleStatus(res)
+  handleStatus(me(), res)
   assert.equal(sent.json().configured, false, 'first run is not over until the user says so')
 })
 
@@ -80,7 +81,7 @@ test('POST /api/v1/setup stores endpoint ids', async () => {
     body: JSON.stringify({ models: { llm: 'gpt-oss:120b', embed: 'nomic-embed-text', vision: 'llava' } }),
   })
   const { res, sent } = mockRes()
-  await handleSetup(req, res)
+  await handleSetup(me(), req, res)
   assert.equal(sent.code, 200)
   assert.deepEqual(settings.get(u), {
     llm: 'gpt-oss:120b',
@@ -89,7 +90,7 @@ test('POST /api/v1/setup stores endpoint ids', async () => {
   })
 
   const status = mockRes()
-  handleStatus(status.res)
+  handleStatus(me(), status.res)
   assert.equal(status.sent.json().configured, true)
 })
 
@@ -100,7 +101,7 @@ test('POST /api/v1/setup refuses once first run is already closed', async () => 
   await initProvider({})
   const req = mockReq({ body: JSON.stringify({ models: { llm: 'other' } }) })
   const { res, sent } = mockRes()
-  await handleSetup(req, res)
+  await handleSetup(me(), req, res)
   assert.equal(sent.code, 409)
   assert.equal(settings.get(u).llm, 'gpt-oss:120b')
 })
@@ -138,7 +139,7 @@ test('clearing an endpoint model name in Settings turns that role off', async t 
   assert.equal(roleEnabled('vision'), true)
 
   const { res, sent } = mockRes()
-  await handleSaveSettings(mockReq({ body: JSON.stringify({ models: { vision: '' } }) }), res)
+  await handleSaveSettings(me(), mockReq({ body: JSON.stringify({ models: { vision: '' } }) }), res)
   assert.equal(sent.code, 200, JSON.stringify(sent.json()))
   assert.equal(settings.get(u).vision, '')
   assert.equal(roleEnabled('vision'), false)

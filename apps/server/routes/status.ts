@@ -5,14 +5,13 @@ import type { Info, Status } from '@kothai/api'
 import * as ai from '../ai/index.ts'
 import { ROLES } from '../ai/roles.ts'
 import { countItems } from '../core/db/items.ts'
-import { ownerId } from '../core/db/open.ts'
 import { isConfigured, wasOnDevice } from '../core/db/settings.ts'
 import { json } from '../lib/http.ts'
 import { searchKey } from '../understand/embed-key.ts'
 import type { ServerResponse } from 'node:http'
 
-export function handleStatus(res: ServerResponse): void {
-  const u = ownerId()
+export function handleStatus(userId: string, res: ServerResponse): void {
+  const u = userId
   const body: Status = {
     ...ai.statusSnapshot(),
     // False shows the first-run screen. An endpoint needs no consent, but no

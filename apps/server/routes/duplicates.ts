@@ -8,12 +8,11 @@
 import type { Duplicates } from '@kothai/api'
 import type { ServerResponse } from 'node:http'
 import { boardRows, cardsFor } from '../core/db/board.ts'
-import { ownerId } from '../core/db/open.ts'
 import { canonicalUrl } from '../links/canonical.ts'
 import { json } from '../lib/http.ts'
 
-export function handleDuplicates(res: ServerResponse) {
-  const u = ownerId()
+export function handleDuplicates(userId: string, res: ServerResponse) {
+  const u = userId
   const byKey = new Map<string, string[]>()
   for (const { id, url } of boardRows(u)) {
     if (!url) continue

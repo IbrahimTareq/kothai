@@ -6,6 +6,7 @@ import { createServer } from '../../../apps/server/router.ts'
 import { insertUsage } from '../../../apps/server/core/db/usage.ts'
 import { fresh, u } from '../../helpers/library.ts'
 import { handleUsage } from '../../../apps/server/routes/usage.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 const DAY = 86_400_000
 const row = (at: number, step: string) => ({
@@ -26,7 +27,7 @@ const row = (at: number, step: string) => ({
 
 async function get(url: string) {
   const { res, sent } = mockRes()
-  await handleUsage(res, new URL(url, 'http://x'))
+  await handleUsage(me(), res, new URL(url, 'http://x'))
   assert.equal(sent.code, 200)
   return sent.json()
 }

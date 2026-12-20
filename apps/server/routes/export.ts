@@ -7,14 +7,13 @@
 // small and human-readable.
 import * as chats from '../core/db/chats.ts'
 import { selectItems } from '../core/db/items.ts'
-import { ownerId } from '../core/db/open.ts'
 import * as settings from '../core/db/settings.ts'
 import * as spaces from '../core/db/spaces.ts'
 import { toChat, toDetail, toSpace } from './wire.ts'
 import type { ServerResponse } from 'node:http'
 
-export function handleExport(res: ServerResponse) {
-  const u = ownerId()
+export function handleExport(userId: string, res: ServerResponse) {
+  const u = userId
   const bundle = {
     version: 2,
     exportedAt: new Date().toISOString(),

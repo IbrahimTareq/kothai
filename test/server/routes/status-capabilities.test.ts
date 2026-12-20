@@ -10,13 +10,14 @@ import { claim, fail, queue } from '../../../apps/server/core/db/jobs.ts'
 import { mockRes, record } from '../../helpers/http.ts'
 import { fresh, save, u } from '../../helpers/library.ts'
 import { provider } from '../../helpers/providers.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 test('handleStatus still carries the fields the client already reads', async () => {
   fresh()
   _reset()
   await initProvider({})
   const { res, sent } = mockRes()
-  handleStatus(res)
+  handleStatus(me(), res)
   const body = sent.json()
   for (const k of ['roles', 'aggregate', 'configured', 'count']) {
     assert.ok(k in body, `missing ${k}`)
@@ -27,7 +28,7 @@ const status = async (on: Partial<Record<'llm' | 'embed' | 'vision', boolean>> =
   _reset()
   await initProvider({}, { load: () => provider({ roleEnabled: role => on[role] ?? false }) })
   const { res, sent } = mockRes()
-  handleStatus(res)
+  handleStatus(me(), res)
   return sent.json()
 }
 

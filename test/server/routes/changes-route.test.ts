@@ -14,11 +14,12 @@ import { fresh, save, u } from '../../helpers/library.ts'
 import { handleChanges } from '../../../apps/server/routes/changes.ts'
 import { decodeCursor, encodeCursor } from '../../../apps/server/routes/cursor.ts'
 import { mockRes, records } from '../../helpers/http.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 function changes(since?: string) {
   const { res, sent } = mockRes()
   const qs = since === undefined ? '' : `?since=${since}`
-  handleChanges(res, new URL(`http://x/api/v1/changes${qs}`))
+  handleChanges(me(), res, new URL(`http://x/api/v1/changes${qs}`))
   return sent
 }
 

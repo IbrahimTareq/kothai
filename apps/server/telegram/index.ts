@@ -3,6 +3,7 @@
 // the owner pairs.
 import { readTelegram, writeTelegram } from '../data/telegram.ts'
 import { saveCapture } from '../capture.ts'
+import { ownerId } from '../core/db/open.ts'
 import { getUpdates, sendMessage } from './api.ts'
 import { ingestUpdate } from './ingest.ts'
 import { pollOnce, startPolling } from './poll.ts'
@@ -52,7 +53,9 @@ export function startTelegramCapture(): boolean {
           update,
           { boundChatId: bound, pairingCode },
           {
-            saveCapture,
+            // The only user: no request says who sent it. With more accounts,
+            // the bot belongs to whoever connected it.
+            saveCapture: c => saveCapture(ownerId(), c),
             sendMessage: (chatId, text) => sendMessage(token, chatId, text),
             bind: chatId => {
               // Write before touching `bound`: if this throws (read-only volume,

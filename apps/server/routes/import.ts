@@ -6,7 +6,7 @@ import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { addItem, findByCanonicalUrl } from '../core/db/items.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
-import { ownerId, transaction } from '../core/db/open.ts'
+import { transaction } from '../core/db/open.ts'
 import { fileIntoSpaces } from '../import/spaces.ts'
 import { findImporter, getImporter, importerNames } from '../import/index.ts'
 import type { Importer, ParsedExport } from '../import/index.ts'
@@ -30,7 +30,7 @@ const BODY_LIMIT = 64 * 1024 * 1024
 // scan before the body limit above would notice.
 const MAX_UPLOADS = 1000
 
-export async function handleImport(req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function handleImport(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const body = await readBodyAs(req, bodies.import, BODY_LIMIT)
   const bad = (error: string) => fail(res, 400, 'bad_import', error)
 
@@ -130,7 +130,7 @@ export async function handleImport(req: IncomingMessage, res: ServerResponse): P
   // need are one change. Nothing here waits on anything, so nothing else can
   // run in between either: a second import sees all of this one, and a server
   // killed midway has imported nothing rather than some of it.
-  const u = ownerId()
+  const u = userId
   let saved: { imported: number; skipped: number; touched: number; unresolved: number }
   try {
     saved = transaction(() => saveAll(u, importer, items, parsedCollections))

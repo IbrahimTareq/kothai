@@ -13,6 +13,7 @@ import { db } from '../../../apps/server/core/db/open.ts'
 import { stopJobs } from '../../../apps/server/core/jobs.ts'
 import * as ai from '../../../apps/server/ai/index.ts'
 import { provider } from '../../helpers/providers.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 const { handleJobs, handleReadSaved, handlePrioritize, handleRelabelAll, handleRetryFailed } = await import(
   '../../../apps/server/routes/jobs.ts'
@@ -23,9 +24,9 @@ const { startWork } = await import('../../../apps/server/understand/index.ts')
 beforeEach(reset)
 after(stopJobs)
 
-function call(handler: (res: import('node:http').ServerResponse) => unknown) {
+function call(handler: (userId: string, res: import('node:http').ServerResponse) => unknown) {
   const { res, sent } = mockRes()
-  handler(res)
+  handler(me(), res)
   return { code: sent.code, ...sent.json() } as Record<string, unknown>
 }
 const IG = 'https://www.instagram.com/p/AAA/'
@@ -92,7 +93,7 @@ test('a provider that cannot be reached is not handed the library', async () => 
   await ai.initProvider({}, { load: () => provider({ available: () => false, roleEnabled: () => true }) })
   for (const handler of [handleReadSaved, handleRelabelAll]) {
     const { res, sent } = mockRes()
-    handler(res)
+    handler(me(), res)
     assert.deepEqual([sent.code, sent.json().code], [503, 'provider_unavailable'])
   }
   assert.deepEqual(queued(), [])
@@ -102,7 +103,7 @@ test('re-tag everything needs the language model', () => {
   model.on.llm = false
   add()
   const { res, sent } = mockRes()
-  handleRelabelAll(res)
+  handleRelabelAll(me(), res)
   assert.equal(sent.code, 409)
   assert.equal(sent.json().code, 'llm_off')
   assert.deepEqual(queued(), [])
@@ -122,7 +123,7 @@ test('re-tag everything labels again what was labelled, and keeps tags a person 
 test('re-tagging one item replaces its tags, chosen or not', async () => {
   const { id } = add({ ...DONE, account: 'natgeo', tags: ['mine'], tagsEdited: true })
   const { res, sent } = mockRes()
-  handleRelabelItem(res, id)
+  handleRelabelItem(me(), res, id)
   assert.equal(sent.code, 200)
   const note = sent.json().item as Record<string, unknown>
   assert.deepEqual([note.id, note.pending], [id, true])
@@ -132,7 +133,7 @@ test('re-tagging one item replaces its tags, chosen or not', async () => {
 
 test('re-tagging an item that does not exist is 404', () => {
   const { res, sent } = mockRes()
-  handleRelabelItem(res, 'nope')
+  handleRelabelItem(me(), res, 'nope')
   assert.equal(sent.code, 404)
   assert.equal(sent.json().error, 'item not found')
 })
@@ -155,7 +156,7 @@ test('prioritize promotes the fetches of what is on screen, at most 200 at a tim
   for (const id of ids) jobs.queue(u, id, 'fetch', { priority: 10, reason: 'import' })
   const ask = async (body: unknown) => {
     const { res, sent } = mockRes()
-    await handlePrioritize(mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
+    await handlePrioritize(me(), mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
     return sent.json()
   }
   await assert.rejects(ask({ ids: 'nope' }), { code: 'invalid_input' })
@@ -174,7 +175,7 @@ test('opening an Instagram post fetches its slides once, and waits for them', as
   const { id } = add({ url: IG, ...DONE })
   const open = async (which: string) => {
     const { res, sent } = mockRes()
-    await handleItemSlides(res, which)
+    await handleItemSlides(me(), res, which)
     return sent
   }
   for (let i = 0; i < 2; i++)
@@ -196,7 +197,7 @@ test('a post whose slides cannot be fetched still opens, and asks again next tim
   const { id } = add({ url: IG, ...DONE })
   for (let i = 0; i < 2; i++) {
     const { res, sent } = mockRes()
-    await handleItemSlides(res, id)
+    await handleItemSlides(me(), res, id)
     assert.equal(sent.code, 200)
   }
   assert.equal(getItem(u, id)?.slidesCheckedAt, null)

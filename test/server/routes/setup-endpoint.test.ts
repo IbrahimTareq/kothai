@@ -14,6 +14,7 @@ import { setAiCredentials, getAiConfig } from '../../../apps/server/config.ts'
 import { readCredentials } from '../../../apps/server/data/credentials.ts'
 import { mockReq, mockRes, record, records } from '../../helpers/http.ts'
 import { provider } from '../../helpers/providers.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 const fakeReq = (body: unknown) => mockReq({ body: JSON.stringify(body) })
 const dir = () => mkdtempSync(path.join(tmpdir(), 'kothai-setup-'))
@@ -38,6 +39,7 @@ test('an endpoint posted at first run is stored and takes effect immediately', a
   await initProvider({}, { load })
   const { res, sent } = mockRes()
   await handleSetup(
+    me(),
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-wizard' },
       models: { llm: 'gpt-4o-mini' },
@@ -53,23 +55,28 @@ test('an endpoint posted at first run is stored and takes effect immediately', a
 test('the credential file is 0600', async () => {
   const d = dir()
   await initProvider({}, { load })
-  await handleSetup(fakeReq({ endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-x' } }), mockRes().res, {
-    dir: d,
-  })
+  await handleSetup(
+    me(),
+    fakeReq({ endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-x' } }),
+    mockRes().res,
+    {
+      dir: d,
+    },
+  )
   assert.equal(statSync(path.join(d, 'credentials.json')).mode & 0o777, 0o600)
 })
 
 test('a setup with no endpoint writes no credential file at all', async () => {
   const d = dir()
   await initProvider({}, { load })
-  await handleSetup(fakeReq({ models: { llm: 'gpt-4o-mini' } }), mockRes().res, { dir: d })
+  await handleSetup(me(), fakeReq({ models: { llm: 'gpt-4o-mini' } }), mockRes().res, { dir: d })
   assert.equal(existsSync(path.join(d, 'credentials.json')), false)
 })
 
 test('an endpoint with no base URL is rejected before anything is written', async () => {
   const d = dir()
   await initProvider({}, { load })
-  const refused = handleSetup(fakeReq({ endpoint: { providerId: 'openai', apiKey: 'sk-x' } }), mockRes().res, {
+  const refused = handleSetup(me(), fakeReq({ endpoint: { providerId: 'openai', apiKey: 'sk-x' } }), mockRes().res, {
     dir: d,
   })
   await assert.rejects(refused, { code: 'invalid_input' })
@@ -79,7 +86,7 @@ test('an endpoint with no base URL is rejected before anything is written', asyn
 test('GET /api/v1/settings offers the catalogue so the wizard can render tiles', async () => {
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleGetSettings(res)
+  await handleGetSettings(me(), res)
   const endpoints = records(sent.json().catalogue)
   assert.ok(endpoints.some(e => e.id === 'openai'))
 })
@@ -94,7 +101,7 @@ test('a Railway install is not offered an Ollama on Railway', async () => {
   process.env.RAILWAY_ENVIRONMENT = 'production'
   try {
     const { res, sent } = mockRes()
-    await handleGetSettings(res)
+    await handleGetSettings(me(), res)
     const ids = records(sent.json().catalogue).map(e => e.id)
     assert.ok(!ids.includes('ollama-railway'), `offered: ${ids.join(', ')}`)
   } finally {
@@ -109,7 +116,7 @@ test('GET /api/v1/settings names the catalogue entry each endpoint is', async ()
   setAiCredentials({ baseUrl: 'https://api.anthropic.com/v1', apiKey: 'sk-ant', providerId: 'claude' })
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleGetSettings(res)
+  await handleGetSettings(me(), res)
   assert.equal(record(record(sent.json().endpoints).llm).providerId, 'claude')
   assert.equal(record(record(sent.json().endpoints).embed).providerId, null, 'embeddings have no endpoint at all')
 })
@@ -118,7 +125,7 @@ test('GET /api/v1/settings still never echoes a credential', async () => {
   setAiCredentials({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-secret' })
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleGetSettings(res)
+  await handleGetSettings(me(), res)
   assert.ok(!JSON.stringify(sent.json()).includes('sk-secret'))
 })
 
@@ -130,9 +137,14 @@ test('applying an endpoint mid-first-run does not mark the install configured', 
   const d = dir()
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleSaveEndpoint(fakeReq({ endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-mid' } }), res, {
-    dir: d,
-  })
+  await handleSaveEndpoint(
+    me(),
+    fakeReq({ endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-mid' } }),
+    res,
+    {
+      dir: d,
+    },
+  )
   assert.equal(sent.code, 200)
   assert.deepEqual(readCredentials(d), { baseUrl: ENDPOINT, apiKey: 'sk-mid', providerId: 'openai' })
   assert.equal(settings.isConfigured(u), false, 'first run must still be open')
@@ -140,7 +152,7 @@ test('applying an endpoint mid-first-run does not mark the install configured', 
 
 test('a request with no endpoint is rejected rather than silently doing nothing', async () => {
   await initProvider({}, { load })
-  await assert.rejects(handleSaveEndpoint(fakeReq({}), mockRes().res, { dir: dir() }), { code: 'invalid_input' })
+  await assert.rejects(handleSaveEndpoint(me(), fakeReq({}), mockRes().res, { dir: dir() }), { code: 'invalid_input' })
 })
 
 // The installer asks which service in the terminal, because that answer picks
@@ -148,7 +160,7 @@ test('a request with no endpoint is rejected rather than silently doing nothing'
 test('GET /api/v1/settings reports what the installer already asked', async () => {
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleGetSettings(res)
+  await handleGetSettings(me(), res)
   const body = sent.json()
   assert.ok('setup' in body, 'the client branches on this')
   assert.ok('providerId' in record(body.setup))
@@ -161,6 +173,7 @@ test('a provider that serves embeddings takes the embedding role too', async () 
   await initProvider({}, { load })
   const { res, sent } = mockRes()
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-e' },
       models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4o-mini' },
@@ -181,6 +194,7 @@ test('an endpoint with no embedding model named leaves that role off', async () 
   await initProvider({}, { load })
   const { res, sent } = mockRes()
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: null, baseUrl: ENDPOINT, apiKey: 'sk-e' },
       models: { llm: 'some-chat-model', embed: '', vision: '' },
@@ -202,6 +216,7 @@ test('connecting a provider then finishing first run is not "already configured"
   await initProvider({}, { load })
   const applied = mockRes()
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'sk-flow' },
       models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4o-mini' },
@@ -213,6 +228,7 @@ test('connecting a provider then finishing first run is not "already configured"
 
   const done = mockRes()
   await handleSetup(
+    me(),
     fakeReq({ models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4o-mini' } }),
     done.res,
     { dir: d },
@@ -228,6 +244,7 @@ test('an endpoint applied mid-first-run for one role is written as that role alo
   const d = dir()
   await initProvider({}, { load })
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: 'claude', baseUrl: ENDPOINT, apiKey: 'sk-ant' },
       models: { llm: 'claude-haiku-5-5' },
@@ -237,6 +254,7 @@ test('an endpoint applied mid-first-run for one role is written as that role alo
   )
   const { res, sent } = mockRes()
   await handleSaveEndpoint(
+    me(),
     fakeReq({
       endpoint: { providerId: 'openai', baseUrl: 'http://127.0.0.1:2/v1', apiKey: 'sk-oa' },
       models: { embed: 'text-embedding-3-small', llm: 'not-this-one' },
@@ -259,7 +277,7 @@ test('skipping first run marks it done and clears every model name', async () =>
   settings.save(u, { models: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4.1-mini' } })
   await initProvider({}, { load })
   const { res, sent } = mockRes()
-  await handleSetup(fakeReq({ skip: true }), res, { dir: dir() })
+  await handleSetup(me(), fakeReq({ skip: true }), res, { dir: dir() })
   assert.equal(sent.code, 200)
   assert.equal(settings.isConfigured(u), true)
   assert.deepEqual(settings.get(u), { llm: '', embed: '', vision: '' })
@@ -273,9 +291,9 @@ test('connecting a service during first run starts no work, and finishing it doe
   save()
   const endpoint = { providerId: 'openai', baseUrl: ENDPOINT, apiKey: 'k' }
   const models = { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small' }
-  await handleSaveEndpoint(fakeReq({ endpoint, models }), mockRes().res, { dir: d })
+  await handleSaveEndpoint(me(), fakeReq({ endpoint, models }), mockRes().res, { dir: d })
   assert.deepEqual(jobs(), [])
-  await handleSetup(fakeReq({ models }), mockRes().res, { dir: d })
+  await handleSetup(me(), fakeReq({ models }), mockRes().res, { dir: d })
   assert.deepEqual(
     jobs().map(j => j.kind),
     ['index'],

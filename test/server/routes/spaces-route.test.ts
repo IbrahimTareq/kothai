@@ -8,17 +8,18 @@ import { mockReq, mockRes, record, records } from '../../helpers/http.ts'
 
 import { fresh, save, u } from '../../helpers/library.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 const { handleCreateSpace, handleUpdateSpace } = await import('../../../apps/server/routes/spaces.ts')
 
 async function create(body: Record<string, unknown>) {
   const { res, sent } = mockRes()
-  await handleCreateSpace(mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
+  await handleCreateSpace(me(), mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
   return sent
 }
 
 async function patch(id: string, body: Record<string, unknown>) {
   const { res, sent } = mockRes()
-  await handleUpdateSpace(mockReq({ method: 'PATCH', body: JSON.stringify(body) }), res, id)
+  await handleUpdateSpace(me(), mockReq({ method: 'PATCH', body: JSON.stringify(body) }), res, id)
   return sent
 }
 

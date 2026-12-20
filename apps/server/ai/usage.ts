@@ -57,6 +57,8 @@ export function recordUsage(call: UsageCall): void {
   if (!recording) return
   const l = labels.getStore()
   try {
+    // The only user: an AI call runs inside a job or a request, and neither
+    // label carries who it is yet.
     store.insertUsage(ownerId(), { at: Date.now(), step: l?.step ?? 'other', trigger: l?.trigger ?? 'other', ...call })
   } catch (e) {
     // The one error swallowed on purpose. Usage is observability, and a lost

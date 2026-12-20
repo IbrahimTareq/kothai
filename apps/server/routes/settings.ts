@@ -1,7 +1,6 @@
 import type { EndpointInfo, Settings } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import * as ai from '../ai/index.ts'
-import { ownerId } from '../core/db/open.ts'
 import * as settings from '../core/db/settings.ts'
 import { indexIfNeeded } from '../understand/requests.ts'
 import { ROLES } from '../ai/roles.ts'
@@ -52,10 +51,10 @@ function endpointInfo(role: Role = 'llm'): EndpointInfo {
 const envManaged = (res: ServerResponse) =>
   fail(res, 409, 'env_managed', 'The endpoint is set by environment variables on this install.')
 
-export async function handleGetSettings(res: ServerResponse): Promise<void> {
+export async function handleGetSettings(userId: string, res: ServerResponse): Promise<void> {
   const endpoints = { llm: endpointInfo('llm'), embed: endpointInfo('embed'), vision: endpointInfo('vision') }
   const body: Settings = {
-    models: settings.get(ownerId()),
+    models: settings.get(userId),
     presets: await ai.listModels(),
     endpoint: endpoints.llm,
     endpoints,
@@ -83,6 +82,7 @@ export async function handleGetSettings(res: ServerResponse): Promise<void> {
 // into two positional arguments at every call site, which is what put a bare
 // `null` in the middle of the list.
 async function applyEndpointFromSetup(
+  userId: string,
   fields: Body<'connectAi'>['endpoint'],
   opts: RouteOptions = {},
   models: Body<'connectAi'>['models'] = undefined,
@@ -116,10 +116,10 @@ async function applyEndpointFromSetup(
       const id = models[r]?.trim()
       if (id) patch[r] = id
     }
-    if (Object.keys(patch).length) settings.save(ownerId(), { models: patch })
+    if (Object.keys(patch).length) settings.save(userId, { models: patch })
   }
 
-  await ai.reconfigure(settings.get(ownerId()), { load: opts.load })
+  await ai.reconfigure(settings.get(userId), { load: opts.load })
   return {}
 }
 
@@ -127,15 +127,20 @@ async function applyEndpointFromSetup(
 // { skip: true } enters AI-free mode: configured, and every role's model name
 // cleared, so no role runs even if an endpoint is connected. Otherwise:
 // persist the model names and seed the tag registry.
-export async function handleSetup(req: IncomingMessage, res: ServerResponse, opts: RouteOptions = {}): Promise<void> {
-  if (settings.isConfigured(ownerId())) {
+export async function handleSetup(
+  userId: string,
+  req: IncomingMessage,
+  res: ServerResponse,
+  opts: RouteOptions = {},
+): Promise<void> {
+  if (settings.isConfigured(userId)) {
     return fail(res, 409, 'already_configured', 'already configured')
   }
   const fields = await readBodyAs(req, bodies.setup)
 
   if (fields.skip) {
     const none = { llm: '', embed: '', vision: '' }
-    settings.save(ownerId(), { configured: true, models: none })
+    settings.save(userId, { configured: true, models: none })
     await ai.applySettings(none)
     return json(res, 200, { ok: true })
   }
@@ -144,7 +149,7 @@ export async function handleSetup(req: IncomingMessage, res: ServerResponse, opt
   // endpoint that serves it, and connecting one is exactly what changes it.
   if (fields.endpoint) {
     if (getAiConfig().source === 'env') return envManaged(res)
-    const { error: endpointError } = await applyEndpointFromSetup(fields.endpoint, opts)
+    const { error: endpointError } = await applyEndpointFromSetup(userId, fields.endpoint, opts)
     if (endpointError) return fail(res, 400, 'invalid_input', endpointError)
   }
 
@@ -152,15 +157,15 @@ export async function handleSetup(req: IncomingMessage, res: ServerResponse, opt
   if (error) return fail(res, 400, 'invalid_input', error)
 
   if (Object.keys(remote).length) {
-    settings.save(ownerId(), { models: remote })
+    settings.save(userId, { models: remote })
     // The validated patch, not the whole remote store: a role this request
     // did not name keeps the model it already had.
     await ai.applySettings(remote)
   }
 
-  settings.save(ownerId(), { configured: true })
+  settings.save(userId, { configured: true })
   // Anything saved before there was a model to index it with.
-  indexIfNeeded(ownerId())
+  indexIfNeeded(userId)
   json(res, 200, { ok: true })
 }
 
@@ -174,19 +179,20 @@ export async function handleSetup(req: IncomingMessage, res: ServerResponse, opt
 // drawn against the OLD state. Deliberately does NOT set `configured`: the
 // caller comes straight back with the model names.
 export async function handleSaveEndpoint(
+  userId: string,
   req: IncomingMessage,
   res: ServerResponse,
   opts: RouteOptions = {},
 ): Promise<void> {
   if (getAiConfig().source === 'env') return envManaged(res)
   const fields = await readBodyAs(req, bodies.connectAi)
-  const { error } = await applyEndpointFromSetup(fields.endpoint, opts, fields.models, fields.role)
+  const { error } = await applyEndpointFromSetup(userId, fields.endpoint, opts, fields.models, fields.role)
   if (error) return fail(res, 400, 'invalid_input', error)
   // Vectors are named after the model and address that made them, so a move is
   // noticed here whichever of the two changed. Not during first run: the models
   // sent with the endpoint are only suggestions then, and indexing with one
   // would be paid for twice once another is picked.
-  if (settings.isConfigured(ownerId())) indexIfNeeded(ownerId())
+  if (settings.isConfigured(userId)) indexIfNeeded(userId)
   json(res, 200, { ok: true, endpoint: endpointInfo() })
 }
 
@@ -198,6 +204,7 @@ export async function handleSaveEndpoint(
 // unused, and keeping them means reconnecting the same service later does not
 // mean typing three ids again. What does NOT survive is the key.
 export async function handleClearEndpoint(
+  userId: string,
   req: IncomingMessage,
   res: ServerResponse,
   opts: RouteOptions = {},
@@ -209,26 +216,26 @@ export async function handleClearEndpoint(
     // Back on the shared provider's model: the override's stayed stored and was
     // sent where it was unknown. A URL outside the catalogue has no default.
     const fallback = findEndpoint(getAiConfig().roles.llm.providerId)?.defaults[role]
-    if (fallback) settings.save(ownerId(), { models: { [role]: fallback } })
+    if (fallback) settings.save(userId, { models: { [role]: fallback } })
   } else {
     clearCredentials(opts.dir)
     setAiCredentials(null)
   }
-  await ai.reconfigure(settings.get(ownerId()), { load: opts.load })
-  indexIfNeeded(ownerId())
+  await ai.reconfigure(settings.get(userId), { load: opts.load })
+  indexIfNeeded(userId)
   json(res, 200, { ok: true, endpoint: endpointInfo() })
 }
 
-export async function handleSaveSettings(req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function handleSaveSettings(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const models = _validateModels((await readBodyAs(req, bodies.settings)).models)
   if (models.error) return fail(res, 400, 'invalid_input', models.error)
   if (!Object.keys(models.remote).length) return fail(res, 400, 'nothing_to_update', 'nothing to change')
 
-  settings.save(ownerId(), { models: models.remote })
+  settings.save(userId, { models: models.remote })
   // Role-keyed { llm, embed, vision }, the shape the provider takes.
-  await ai.applySettings(settings.get(ownerId()))
+  await ai.applySettings(settings.get(userId))
   // A new embedding model needs the library indexed with it: left on the old
   // model's vectors, search would compare two that have nothing in common.
-  indexIfNeeded(ownerId())
-  json(res, 200, { ok: true, models: settings.get(ownerId()), warnings: models.warnings })
+  indexIfNeeded(userId)
+  json(res, 200, { ok: true, models: settings.get(userId), warnings: models.warnings })
 }

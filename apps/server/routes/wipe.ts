@@ -11,7 +11,6 @@
 import type { WipeResult } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import { clearLibrary } from '../core/db/library.ts'
-import { ownerId } from '../core/db/open.ts'
 import { clearUploads } from '../core/uploads.ts'
 import { json, readBodyAs } from '../lib/http.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -21,7 +20,7 @@ const CONFIRM_TOKEN = 'DELETE'
 // The body is a single short field; no reason to buffer more than that.
 const BODY_LIMIT = 4 * 1024
 
-export async function handleWipe(req: IncomingMessage, res: ServerResponse) {
+export async function handleWipe(userId: string, req: IncomingMessage, res: ServerResponse) {
   const { confirm } = await readBodyAs(req, bodies.wipe, BODY_LIMIT)
   // Exact match, no trimming or case-folding: "delete" or " DELETE " means
   // the user did not type the confirmation the UI asked for.
@@ -30,7 +29,7 @@ export async function handleWipe(req: IncomingMessage, res: ServerResponse) {
   }
   // All of it or none of it. Work in progress is for items that no longer
   // exist, so whatever it brings back is thrown away (finish in core/db/jobs.ts).
-  const { items, spaces, chats, tags } = clearLibrary(ownerId())
+  const { items, spaces, chats, tags } = clearLibrary(userId)
   // Last, and non-fatal by construction (see clearUploads): the database is
   // already consistent by this point, so a stubborn file can't undo the wipe.
   await clearUploads()

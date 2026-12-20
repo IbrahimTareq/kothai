@@ -7,14 +7,13 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
 import { prioritize, progress } from '../core/db/job-progress.ts'
 import { retryFailed } from '../core/db/jobs.ts'
-import { ownerId } from '../core/db/open.ts'
 import { backlog, readBacklog, relabelAll } from '../understand/requests.ts'
 import { json, readBodyAs } from '../lib/http.ts'
 
 // How much background work is left and how much failed, and what a model has
 // not read yet: `count` items, with what reading them is likely to take.
-export function handleJobs(res: ServerResponse): void {
-  const u = ownerId()
+export function handleJobs(userId: string, res: ServerResponse): void {
+  const u = userId
   const body: Jobs = { ...backlog(u), ...progress(u) }
   json(res, 200, body)
 }
@@ -28,29 +27,29 @@ const providerDown = (res: ServerResponse): void =>
     code: 'provider_unavailable',
   })
 
-export function handleReadSaved(res: ServerResponse) {
+export function handleReadSaved(userId: string, res: ServerResponse) {
   if (!ai.available()) return providerDown(res)
-  json(res, 200, { ok: true, ...readBacklog(ownerId()) })
+  json(res, 200, { ok: true, ...readBacklog(userId) })
 }
 
-export function handleRetryFailed(res: ServerResponse) {
-  json(res, 200, { ok: true, retried: retryFailed(ownerId()) })
+export function handleRetryFailed(userId: string, res: ServerResponse) {
+  json(res, 200, { ok: true, retried: retryFailed(userId) })
 }
 
 // Re-tag everything: label the whole library again. Unlike the backlog above
 // this deliberately re-does work that already succeeded. Hand-edited tags
 // survive — see relabelAll.
-export function handleRelabelAll(res: ServerResponse) {
+export function handleRelabelAll(userId: string, res: ServerResponse) {
   if (!ai.available()) return providerDown(res)
   if (!ai.roleEnabled('llm')) {
     return json(res, 409, { error: 'Re-tagging needs the language model — enable it above.', code: 'llm_off' })
   }
-  json(res, 200, { ok: true, queued: relabelAll(ownerId()) })
+  json(res, 200, { ok: true, queued: relabelAll(userId) })
 }
 
 // Viewport-priority hint from the scrolling client: the visible items whose
 // page is still to be fetched go to the front of the line.
-export async function handlePrioritize(req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function handlePrioritize(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { ids } = await readBodyAs(req, bodies.prioritize)
-  json(res, 200, { promoted: prioritize(ownerId(), ids.slice(0, 200)) })
+  json(res, 200, { promoted: prioritize(userId, ids.slice(0, 200)) })
 }

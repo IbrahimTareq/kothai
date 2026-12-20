@@ -12,6 +12,7 @@ import { getItem, selectCards } from '../../../apps/server/core/db/items.ts'
 import type { NewItem } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 // The library as it stands, newest added first.
 const notes = () => selectCards(u, 'ORDER BY i.seq DESC')
@@ -199,7 +200,7 @@ test('happy path: imports posts, queues their work, reports counts', async () =>
   reset()
   const payload = savedPostsPayload([post('natgeo', 'AAA111'), post('chefsteps', 'BBB222')])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
 
   assert.equal(sent.code, 200)
   assert.equal(sent.json().importer, 'instagram')
@@ -221,7 +222,7 @@ test('happy path: imports posts, queues their work, reports counts', async () =>
 test('an imported item carries the instagram tag and a createdAt derived from savedAt', async () => {
   reset()
   const payload = savedPostsPayload([post('natgeo', 'AAA111', 1718000000)])
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), mockRes().res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), mockRes().res)
 
   assert.equal(notes().length, 1)
   const [added] = notes()
@@ -235,11 +236,11 @@ test('url dedup: re-importing the same export is idempotent', async () => {
   reset()
   const payload = savedPostsPayload([post('natgeo', 'AAA111')])
   const { res: res1, sent: sent1 } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res1)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res1)
   assert.equal(sent1.json().imported, 1)
 
   const { res: res2, sent: sent2 } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res2)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res2)
   assert.equal(sent2.json().imported, 0, 'nothing new to add the second time')
   assert.equal(sent2.json().skipped, 1)
   assert.equal(notes().length, 1, 'no duplicate note was created')
@@ -249,7 +250,7 @@ test('a duplicate url WITHIN one export is also deduped (not just against pre-ex
   reset()
   const payload = savedPostsPayload([post('natgeo', 'AAA111'), post('natgeo', 'AAA111')])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().imported, 1)
   assert.equal(sent.json().skipped, 1)
 })
@@ -262,7 +263,7 @@ test('canonical url dedup: www / trailing slash / tracking query do not defeat d
   save({ id: 'existing-1', url: 'https://instagram.com/p/AAA111' })
   const payload = savedPostsPayload([post('natgeo', 'AAA111')]) // https://www.instagram.com/p/AAA111/
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().imported, 0)
   assert.equal(sent.json().skipped, 1)
   assert.equal(notes().length, 1, 'still just the one pre-existing note')
@@ -273,7 +274,7 @@ test('canonical url dedup: a tracking query string on the pre-existing note does
   save({ id: 'existing-1', url: 'https://www.instagram.com/p/AAA111/?igsh=abc123' })
   const payload = savedPostsPayload([post('natgeo', 'AAA111')])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().imported, 0)
   assert.equal(sent.json().skipped, 1)
 })
@@ -283,7 +284,7 @@ test('canonical url dedup: /reel/<code>/ and /p/<code>/ for the same shortcode a
   save({ id: 'existing-1', url: 'https://www.instagram.com/reel/AAA111/' })
   const payload = savedPostsPayload([post('natgeo', 'AAA111', 1718000000, { path: 'p' })])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().imported, 0)
   assert.equal(sent.json().skipped, 1, '/p/AAA111/ must be recognized as the same post as the existing /reel/AAA111/')
 })
@@ -297,7 +298,7 @@ test('canonical url dedup is case-insensitive on the IG path keyword only', asyn
   save({ id: 'existing-1', url: 'https://www.instagram.com/P/AAA111/' })
   const payload = savedPostsPayload([post('natgeo', 'AAA111')]) // lowercase /p/
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().skipped, 1, 'uppercase /P/ and lowercase /p/ must be recognized as the same post')
 })
 
@@ -314,7 +315,7 @@ test('two distinct query-differentiated non-Instagram URLs import as two separat
     nonIgPost('yt2', 'https://www.youtube.com/watch?v=BBB'),
   ])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().imported, 2, 'both distinct links must be imported, not merged into one')
   assert.equal(sent.json().skipped, 0)
   assert.equal(notes().length, 2)
@@ -327,7 +328,7 @@ test('two distinct non-Instagram URLs differing only by port are treated as dist
     nonIgPost('b', 'https://example.com:9999/a'),
   ])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().imported, 2)
 })
 
@@ -336,7 +337,7 @@ test('a hand-saved non-Instagram link and a distinct-query import target both su
   save({ id: 'existing-1', url: 'https://news.ycombinator.com/item?id=1' })
   const payload = savedPostsPayload([nonIgPost('hn2', 'https://news.ycombinator.com/item?id=2')])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().imported, 1, 'a distinct thread (different id=) must still be imported')
   assert.equal(notes().length, 2, 'the pre-existing note must not have been treated as a match and dropped')
 })
@@ -346,7 +347,7 @@ test('a tracking query param (utm_) alone does not defeat dedup for a non-Instag
   save({ id: 'existing-1', url: 'https://example.com/article' })
   const payload = savedPostsPayload([nonIgPost('x', 'https://example.com/article?utm_source=ig&utm_medium=share')])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().skipped, 1)
   assert.equal(sent.json().imported, 0)
 })
@@ -360,7 +361,7 @@ test('the "si" tracking param is stripped on YouTube (dedup survives it)', async
   save({ id: 'existing-1', url: 'https://www.youtube.com/watch?v=AAA' })
   const payload = savedPostsPayload([nonIgPost('x', 'https://www.youtube.com/watch?v=AAA&si=abc123')])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().skipped, 1, 'si must be stripped on youtube.com so dedup still matches')
 })
 
@@ -371,7 +372,7 @@ test('the "si" query param is NOT stripped on an arbitrary host — two distinct
     nonIgPost('b', 'https://shop.example.com/list?si=2'),
   ])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.json().imported, 2, 'si is a real (non-tracking) param on this host and must not be stripped')
 })
 
@@ -385,7 +386,7 @@ test('a post in multiple IG collections lands in each corresponding Space', asyn
     ],
   )
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
 
   assert.equal(sent.json().imported, 1)
   assert.equal(sent.json().spaces, 2)
@@ -405,7 +406,7 @@ test('an existing Space is matched case-insensitively rather than duplicated', a
     [{ title: 'Recipes', list: [{ href: 'https://www.instagram.com/p/AAA111/' }] }],
   )
   const { res } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
 
   assert.equal(all().length, 1, 'no duplicate Space was created for a case-different name match')
   assert.equal(all()[0].id, 'space-existing')
@@ -420,7 +421,7 @@ test('re-import with a NEWLY-added IG collection files the already-existing note
   // First import: no collections file at all, just the bare post.
   const first = savedPostsPayload([post('natgeo', 'AAA111')])
   const { res: res1, sent: sent1 } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(first) }), res1)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(first) }), res1)
   assert.equal(sent1.json().imported, 1)
   assert.equal(sent1.json().spaces, 0)
   const itemId = notes()[0].id
@@ -432,7 +433,7 @@ test('re-import with a NEWLY-added IG collection files the already-existing note
     [{ title: 'Recipes', list: [{ href: 'https://www.instagram.com/p/AAA111/' }] }],
   )
   const { res: res2, sent: sent2 } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res2)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res2)
 
   assert.equal(sent2.json().imported, 0, 'the post itself is still a dedup-skip')
   assert.equal(sent2.json().skipped, 1)
@@ -457,13 +458,13 @@ test('re-importing an unchanged export writes nothing to its Spaces', async () =
     [{ title: 'Recipes', list: [{ href: 'https://www.instagram.com/p/AAA111/' }] }],
   )
   const { res: res1, sent: sent1 } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res1)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res1)
   const itemId = notes()[0].id
   const filed = spaces.spacesRev(u)
   assert.equal(sent1.json().spaces, 1)
 
   const { res: res2, sent: sent2 } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res2)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res2)
   assert.equal(spaces.spacesRev(u), filed, 'nothing is written for a membership that already exists')
   assert.equal(sent2.json().spaces, 0, 'nothing actually changed, so this collection is not reported as touched')
   const space = all().find(s => s.name === 'Recipes')
@@ -488,7 +489,7 @@ test('a re-import does not resurrect an item the user hand-removed from a PLAIN 
     [{ title: 'Recipes', list: [{ href: 'https://www.instagram.com/p/AAA111/' }] }],
   )
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
 
   const space = spaceById('plain-1')
   assert.ok(space, 'the seeded plain Space went missing')
@@ -517,7 +518,7 @@ test('a name collision with a SMART Space creates a distinct "(Instagram)" Space
     [{ title: 'Recipes', list: [{ href: 'https://www.instagram.com/p/AAA111/' }] }],
   )
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
 
   assert.equal(sent.json().spaces, 1)
   const smart = spaceById('smart-1')
@@ -547,7 +548,7 @@ test('if the "(Instagram)" fallback name is ALSO a smart Space, a further fresh 
     [{ title: 'Recipes', list: [{ href: 'https://www.instagram.com/p/AAA111/' }] }],
   )
   const { res } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
 
   const smart1 = spaceById('smart-1')
   const smart2 = spaceById('smart-2')
@@ -585,7 +586,7 @@ test('four consecutive re-imports against a same-named smart Space produce exact
     [{ title: 'Recipes', list: [{ href: 'https://www.instagram.com/p/AAA111/' }] }],
   )
   for (let i = 0; i < 4; i++) {
-    await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), mockRes().res)
+    await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), mockRes().res)
   }
 
   assert.equal(all().length, 3, 'exactly one mirror Space total, not one freshly minted per re-import')
@@ -604,7 +605,7 @@ test('four consecutive re-imports against a same-named smart Space produce exact
 test('unrecognized payload -> 400', async () => {
   reset()
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'random.json', data: b64({ hello: 'world' }) }), res)
+  await handleImport(me(), fakeReq({ name: 'random.json', data: b64({ hello: 'world' }) }), res)
   assert.equal(sent.code, 400)
   assert.match(text(sent.json().error), /not a recognized export/i)
 })
@@ -613,7 +614,7 @@ test('corrupt ZIP -> 400, not a 500', async () => {
   reset()
   const fakeZip = Buffer.concat([Buffer.from('PK'), Buffer.from([3, 4]), Buffer.from('garbage, not a real zip')])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: fakeZip.toString('base64') }), res)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: fakeZip.toString('base64') }), res)
   assert.equal(sent.code, 400)
   assert.match(text(sent.json().error), /could not read that zip/i)
 })
@@ -625,7 +626,7 @@ test('a well-formed ZIP containing saved_posts.json imports correctly', async ()
     { name: 'your_instagram_activity/saved/saved_posts.json', data: Buffer.from(JSON.stringify(payload)) },
   ])
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
   assert.equal(sent.code, 200)
   assert.equal(sent.json().imported, 1)
 })
@@ -638,7 +639,7 @@ test('warnings from a partial parse are surfaced, not swallowed into a clean suc
   // with no explanation.
   const payload = { saved_saved_media: [{ title: 'x', string_map_data: {} }] }
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
   assert.equal(sent.code, 200)
   assert.equal(sent.json().imported, 0)
   assert.ok(texts(sent.json().warnings).length > 0, 'a no-recognizable-posts file must produce a warning')
@@ -654,7 +655,7 @@ test('an importer returning non-array warnings is guarded against, not trusted b
     deriveItem: item => ({ type: 'link', title: 'x', url: item.url, tags: [] }),
   }
   const { res, sent } = mockRes()
-  await handleImport(fakeReq({ name: 'whatever.json', data: b64({ anything: true }) }), res)
+  await handleImport(me(), fakeReq({ name: 'whatever.json', data: b64({ anything: true }) }), res)
   assert.equal(sent.code, 200)
   assert.deepEqual(sent.json().warnings, [])
 })
@@ -671,7 +672,7 @@ test('an import of 500 that fails on the last item saves none, and a retry impor
   )
   const payload = { name: 'export.zip', data: zip.toString('base64') }
   const { res, sent } = mockRes()
-  await handleImport(fakeReq(payload), res)
+  await handleImport(me(), fakeReq(payload), res)
   assert.equal(sent.code, 500)
   assert.equal(sent.json().code, 'import_rolled_back')
   assert.match(text(sent.json().error), /disk is full/)
@@ -679,7 +680,7 @@ test('an import of 500 that fails on the last item saves none, and a retry impor
 
   db().exec('DROP TRIGGER full')
   const { res: again, sent: retried } = mockRes()
-  await handleImport(fakeReq(payload), again)
+  await handleImport(me(), fakeReq(payload), again)
   assert.equal(retried.json().imported, 500)
   assert.equal(retried.json().skipped, 0)
   assert.equal(jobs().length, 500)
@@ -688,25 +689,25 @@ test('an import of 500 that fails on the last item saves none, and a retry impor
 test('empty/missing data -> 400', async () => {
   reset()
   const { res: res1, sent: sent1 } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json' }), res1)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json' }), res1)
   assert.equal(sent1.code, 400)
 
   const { res: res2, sent: sent2 } = mockRes()
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: '' }), res2)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: '' }), res2)
   assert.equal(sent2.code, 400)
 })
 
 // The router answers both of these as what they are (BadBody in lib/http.ts).
 test('a literal JSON `null` body is refused as a bad body, not a server error', async () => {
   reset()
-  await assert.rejects(handleImport(fakeReq('null'), mockRes().res), { code: 'invalid_input' })
+  await assert.rejects(handleImport(me(), fakeReq('null'), mockRes().res), { code: 'invalid_input' })
 })
 
 test('an oversized upload is refused as too large, not a server error', async () => {
   reset()
   // Body text itself (not just the decoded file) exceeds BODY_LIMIT.
   const huge = 'x'.repeat(65 * 1024 * 1024)
-  await assert.rejects(handleImport(fakeReq(`{"name":"a.json","data":"${huge}"}`), mockRes().res), {
+  await assert.rejects(handleImport(me(), fakeReq(`{"name":"a.json","data":"${huge}"}`), mockRes().res), {
     code: 'too_large',
   })
 })
@@ -716,7 +717,7 @@ test('two imports at once: the second sees everything the first saved', async ()
   const payload = { name: 'saved_posts.json', data: b64(savedPostsPayload([post('natgeo', 'AAA111')])) }
   const one = mockRes()
   const two = mockRes()
-  await Promise.all([handleImport(fakeReq(payload), one.res), handleImport(fakeReq(payload), two.res)])
+  await Promise.all([handleImport(me(), fakeReq(payload), one.res), handleImport(me(), fakeReq(payload), two.res)])
   assert.deepEqual([one.sent.code, two.sent.code], [200, 200])
   assert.deepEqual([one.sent.json().imported, two.sent.json().skipped], [1, 1])
   assert.equal(notes().length, 1)
@@ -736,6 +737,7 @@ test('multi-file: posts and collections uploaded as two loose JSON files create 
   reset()
   const { res, sent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'instagram',
       files: [
@@ -767,6 +769,7 @@ test('order-independent: a collections file imported AFTER its posts still fills
   reset()
   const { res: first, sent: firstSent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'instagram',
       files: [
@@ -786,6 +789,7 @@ test('order-independent: a collections file imported AFTER its posts still fills
   // membership has to resolve through the existing-notes url index.
   const { res: second, sent: secondSent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'instagram',
       files: [
@@ -812,6 +816,7 @@ test('collections-only: members with no saved post are reported, not silently dr
   reset()
   const { res, sent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'instagram',
       files: [
@@ -849,6 +854,7 @@ test('collections: a post in two collections counts once in the unresolved warni
   reset()
   const { res, sent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'instagram',
       files: [
@@ -875,6 +881,7 @@ test('source tagging: an upload that is not that platform gets a source-specific
   reset()
   const { res, sent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'instagram',
       files: [{ name: 'bookmarks.json', data: b64({ nothing: 'here' }) }],
@@ -891,6 +898,7 @@ test('source tagging: an unknown source names the ones that exist', async () => 
   reset()
   const { res, sent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'myspace',
       files: [{ name: 'saved_posts.json', data: b64(savedPostsPayload([post('natgeo', 'AAA111')])) }],
@@ -907,6 +915,7 @@ test('multi-file: two uploads carrying the same path do not overwrite each other
   const { res, sent } = mockRes()
   // Meta splits large exports into parts, each with its own saved_posts.json.
   await handleImport(
+    me(),
     fakeReq({
       source: 'instagram',
       files: [
@@ -930,6 +939,7 @@ test('multi-file: a ZIP and a loose JSON in one request are merged', async () =>
   ])
   const { res, sent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'instagram',
       files: [
@@ -953,7 +963,7 @@ test('multi-file: too many files is refused before anything is decoded', async (
   reset()
   const { res, sent } = mockRes()
   const files = Array.from({ length: 1001 }, () => ({ name: 'saved_posts.json', data: b64(savedPostsPayload([])) }))
-  await handleImport(fakeReq({ source: 'instagram', files }), res)
+  await handleImport(me(), fakeReq({ source: 'instagram', files }), res)
   assert.equal(sent.code, 400)
   assert.match(text(sent.json().error), /Too many files/)
   assert.equal(notes().length, 0)
@@ -963,7 +973,7 @@ test('an import of 120 loose files is accepted past the old cap of 20', async ()
   reset()
   const { res, sent } = mockRes()
   const files = Array.from({ length: 120 }, (_, i) => ({ name: `f${i}.json`, data: b64({}) }))
-  await handleImport(fakeReq({ files }), res)
+  await handleImport(me(), fakeReq({ files }), res)
   assert.equal(sent.code, 400)
   // Not "Expected an Instagram data export": five other sources sniff too.
   assert.equal(
@@ -990,6 +1000,7 @@ test('tiktok: an export imports as videos, and its three URL forms dedup to one 
   }
   const { res, sent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({ source: 'tiktok', files: [{ name: 'user_data_tiktok.json', data: b64(exportJson) }] }),
     res,
   )
@@ -1004,6 +1015,7 @@ test('tiktok: an export imports as videos, and its three URL forms dedup to one 
   // second import must recognise it as already saved, not store it twice.
   const { res: again, sent: againSent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'tiktok',
       files: [
@@ -1032,6 +1044,7 @@ test('tiktok: an Instagram export dropped on the TikTok source is refused by nam
   reset()
   const { res, sent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'tiktok',
       files: [{ name: 'saved_posts.json', data: b64(savedPostsPayload([post('natgeo', 'AAA111')])) }],
@@ -1050,6 +1063,7 @@ test('bulk: filing many memberships into one Space files them all', async () => 
   const hrefs = rows.map((_, i) => ({ href: `https://www.instagram.com/p/CODE${i}/` }))
   const { res, sent } = mockRes()
   await handleImport(
+    me(),
     fakeReq({
       source: 'instagram',
       files: [
@@ -1078,10 +1092,10 @@ test('bulk: a no-op re-import writes the Space row zero times', async () => {
       { name: 'saved_collections.json', data: b64({ saved_saved_collections: [{ title: 'Recipes', list: hrefs }] }) },
     ],
   }
-  await handleImport(fakeReq(payload), mockRes().res)
+  await handleImport(me(), fakeReq(payload), mockRes().res)
   const before = spaces.spacesRev(u)
   const { res: again, sent: againSent } = mockRes()
-  await handleImport(fakeReq(payload), again)
+  await handleImport(me(), fakeReq(payload), again)
   assert.equal(againSent.json().skipped, 10)
   assert.equal(spaces.spacesRev(u), before)
 })
@@ -1097,7 +1111,7 @@ test('bulk: a no-op re-import writes the Space row zero times', async () => {
 test('an imported note is stamped with no arrival time — nothing reads one', async () => {
   reset()
   const payload = savedPostsPayload([post('natgeo', 'AAA111', 1718000000)])
-  await handleImport(fakeReq({ name: 'saved_posts.json', data: b64(payload) }), mockRes().res)
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), mockRes().res)
 
   assert.equal(notes()[0].importedAt, null)
 })
@@ -1111,7 +1125,7 @@ test('a Raindrop import files its folders into Spaces, and a re-import does not 
   ].join('\n')
   const payload = { name: 'Raindrop.csv', data: Buffer.from(csv).toString('base64') }
   const { res, sent } = mockRes()
-  await handleImport(fakeReq(payload), res)
+  await handleImport(me(), fakeReq(payload), res)
 
   assert.equal(sent.json().importer, 'raindrop')
   assert.equal(sent.json().imported, 2)
@@ -1121,7 +1135,7 @@ test('a Raindrop import files its folders into Spaces, and a re-import does not 
   )
   assert.equal(all()[0].itemIds.length, 1)
 
-  await handleImport(fakeReq(payload), mockRes().res)
+  await handleImport(me(), fakeReq(payload), mockRes().res)
   assert.equal(all().length, 1, 're-import must not mint a second Space')
   assert.equal(all()[0].itemIds.length, 1)
 })

@@ -3,7 +3,6 @@ import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { UPLOAD_DIR } from '../config.ts'
 import { fileFor } from '../core/db/files.ts'
-import { ownerId } from '../core/db/open.ts'
 import { fail, sendFile } from '../lib/http.ts'
 
 // Anything else is sent as bytes to download. A restored backup is a file
@@ -17,8 +16,8 @@ const IMAGES: Record<string, string> = {
   '.webp': 'image/webp',
 }
 
-export async function handleFile(req: IncomingMessage, res: ServerResponse, id: string): Promise<void> {
-  const file = fileFor(ownerId(), id)
+export async function handleFile(userId: string, req: IncomingMessage, res: ServerResponse, id: string): Promise<void> {
+  const file = fileFor(userId, id)
   if (!file) return fail(res, 404, 'not_found', 'file not found')
   await sendFile(req, res, path.join(UPLOAD_DIR, path.basename(file.name)), {
     'Content-Type': IMAGES[path.extname(file.name).toLowerCase()] ?? 'application/octet-stream',

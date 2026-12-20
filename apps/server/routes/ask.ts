@@ -6,7 +6,6 @@ import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import * as chats from '../core/db/chats.ts'
 import { countItems } from '../core/db/items.ts'
-import { ownerId } from '../core/db/open.ts'
 import { searchAsk } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
 import { fail, json, readBodyAs, saveImage } from '../lib/http.ts'
@@ -63,8 +62,8 @@ async function meaningOf(userId: string, question: string): Promise<{ model: str
   }
 }
 
-export async function handleAsk(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const u = ownerId()
+export async function handleAsk(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const u = userId
   const fields = await readBodyAs(req, bodies.ask)
   const wantsStream = /text\/event-stream/.test(req.headers.accept || '')
   const question = (fields.question ?? '').trim()

@@ -13,7 +13,6 @@ import { DATA_DIR, UPLOAD_DIR } from '../config.ts'
 import { saveBackup, writeBackup } from '../backups.ts'
 import { checkLibraryFile, isOldLibrary, replaceLibrary } from '../core/db/backup.ts'
 import { moveLibrary } from '../core/db/move.ts'
-import { ownerId } from '../core/db/open.ts'
 import { extractTar } from '../lib/tar.ts'
 import { json } from '../lib/http.ts'
 import { writeMissingWords } from '../understand/words.ts'
@@ -55,7 +54,7 @@ const SQLITE_MAGIC = Buffer.from('SQLite format 3\0')
 // One at a time: two would each swap the uploads folder under the other.
 let restoring = false
 
-export async function handleRestore(req: IncomingMessage, res: ServerResponse): Promise<void> {
+export async function handleRestore(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   // CSRF, checked here and not only by the password gate: with no password set
   // nothing else stands between another site and this route, and text/plain is
   // a body any page can POST cross-origin with no preflight. octet-stream is
@@ -67,13 +66,13 @@ export async function handleRestore(req: IncomingMessage, res: ServerResponse): 
   restoring = true
   // Answered once it is over, not before: a reply sent first let the client's
   // next request find it still going.
-  const answer = await restore(req).finally(() => {
+  const answer = await restore(userId, req).finally(() => {
     restoring = false
   })
   json(res, ...answer)
 }
 
-async function restore(source: AsyncIterable<Buffer>): Promise<[number, unknown]> {
+async function restore(userId: string, source: AsyncIterable<Buffer>): Promise<[number, unknown]> {
   // Under DATA_DIR so the staged uploads can be renamed into place, which only
   // works within one filesystem.
   const staging = path.join(DATA_DIR, `restore-${randomUUID()}`)
@@ -95,8 +94,8 @@ async function restore(source: AsyncIterable<Buffer>): Promise<[number, unknown]
     // The library being replaced, kept as an ordinary backup: restoring the
     // wrong file is undone by restoring this one.
     const savedAs = await saveBackup('before-restore')
-    const { items, spaces, chats } = swapIn(file, uploads, staging)
-    writeMissingWords(ownerId())
+    const { items, spaces, chats } = swapIn(userId, file, uploads, staging)
+    writeMissingWords(userId)
     return [200, { restored: { items, spaces, chats }, savedAs }]
   } catch (err) {
     const code = (err as { code?: string }).code
@@ -147,14 +146,14 @@ async function stage(source: AsyncIterable<Buffer>, staging: string): Promise<st
 // no job can run between the two and see pictures of one library beside the
 // items of the other. Jobs still running were for the library that has gone;
 // their results are thrown away (finish in core/db/jobs.ts).
-function swapIn(file: string, uploads: string | null, staging: string) {
+function swapIn(userId: string, file: string, uploads: string | null, staging: string) {
   const replaced = path.join(staging, 'replaced')
   if (uploads) {
     renameSync(UPLOAD_DIR, replaced)
     renameSync(uploads, UPLOAD_DIR)
   }
   try {
-    return replaceLibrary(ownerId(), file)
+    return replaceLibrary(userId, file)
   } catch (err) {
     if (uploads) {
       renameSync(UPLOAD_DIR, uploads)

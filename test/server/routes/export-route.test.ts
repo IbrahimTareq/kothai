@@ -8,6 +8,7 @@ import * as chats from '../../../apps/server/core/db/chats.ts'
 import * as settings from '../../../apps/server/core/db/settings.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { handleExport } from '../../../apps/server/routes/export.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 test('the export holds items, spaces, chats and settings, and downloads as a file', () => {
   fresh()
@@ -25,7 +26,7 @@ test('the export holds items, spaces, chats and settings, and downloads as a fil
   chats.appendExchange(u, null, { text: 'hi', image: 'q.png' }, { text: 'hello', sources: [item] })
   settings.save(u, { models: { llm: 'model-a' } })
   const { res, sent } = mockRes()
-  handleExport(res)
+  handleExport(me(), res)
 
   assert.equal(sent.code, 200)
   assert.match(sent.headers['content-disposition'], /^attachment; filename="kothai-export-\d{4}-\d{2}-\d{2}\.json"$/)
@@ -53,7 +54,7 @@ test('what a person once typed is still in the export after its item is deleted'
   chats.appendExchange(u, null, { text: 'q' }, { text: 'a', sources: [typed] })
   deleteItem(u, typed.id)
   const { res, sent } = mockRes()
-  handleExport(res)
+  handleExport(me(), res)
   const [, answer] = records(records(sent.json().chats)[0].messages)
   assert.equal(records(answer.sources)[0].text, 'the door code is under the mat')
 })

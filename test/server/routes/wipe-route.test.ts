@@ -7,6 +7,7 @@ import { existsSync, mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { mockReq, mockRes } from '../../helpers/http.ts'
+import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 const DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-wipe-'))
 process.env.KOTHAI_DATA_DIR = DIR
@@ -36,7 +37,7 @@ beforeEach(() => {
 async function wipe(body: unknown) {
   const { res, sent } = mockRes()
   const raw = typeof body === 'string' ? body : JSON.stringify(body)
-  await handleWipe(mockReq({ method: 'POST', url: '/api/v1/wipe', body: raw }), res)
+  await handleWipe(me(), mockReq({ method: 'POST', url: '/api/v1/wipe', body: raw }), res)
   return sent
 }
 
