@@ -24,4 +24,6 @@ Question answering with retrieval-augmented generation.
 
 Add `Accept: text/event-stream` header for streaming responses.
 
+Sources are the items whose passages the model was given, numbered in the order it cites them.
+
 Returns `409 llm_off` if the language model is disabled.

@@ -17,11 +17,11 @@ A self-hosted library for everything you save, that any AI can use.
 
 ---
 
-You throw links at one box. A model reads each one in the background, gives it a title, picks tags, and turns it into a vector so you can search by meaning instead of exact words. Flip it into Ask and put questions to the pile. Answers are built only from what you saved, and every claim points back at the card it came from.
+You throw links at one box. A model reads each one in the background, gives it a title and picks tags, and everything in it can be searched: the page, the summary, your own note. Flip it into Ask and put questions to the pile. It finds what fits by meaning as well as by words. Answers are built only from what you saved, and every claim points back at the card it came from.
 
 ## Why Kothai?
 
-- **Save links, find them later.** Articles, videos, posts, repos. A model reads and indexes each page so you search by meaning, not keywords.
+- **Save links, find them later.** Articles, videos, posts, repos. Search finds any words, in any order and any language, from the title to the end of the article.
 - **Ask your own stuff.** Answers are built only from what you saved, with every claim citing the card it came from.
 - **Runs on your hardware.** One container, one SQLite file, no cloud account. About 300 MB of RAM; a Raspberry Pi 5 handles it.
 - **AI is optional.** Point it at any OpenAI-compatible endpoint, run Ollama yourself, or turn it off entirely. Run the models yourself and your data stays on your machine, with Telegram capture below as the one opt-in exception.

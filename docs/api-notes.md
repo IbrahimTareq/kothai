@@ -35,7 +35,7 @@ reaches them.
 <TypeTable
   type={{
     q: {
-      description: 'Substring search',
+      description: 'Words to find, all of them, anywhere in the item. The last matches from its start. A link finds the item saved for it',
       type: 'string',
     },
     type: {

@@ -24,6 +24,9 @@ A library from 1.4 or before (`data/kothai.db`) is moved into the new file at th
 
 ## Retrieval
 
-Ask finds items by the words of the question, over the whole text of each. Search by meaning beside it is being rebuilt on the new index.
+Both searches read the same passages: one for an item's title, summary, caption, author, address and tags, one for your own note, one for what its picture shows, and one for every 1,200 characters or so of its text. They are written in the same change as the save, so an item can be found by its words at once.
 
-The retrieved cards are the *only* context the language model gets.
+- **The board** finds by words. Every word has to be somewhere in the item, and the last one matches as it is typed. Chinese, Japanese, Thai, Lao and Khmer are matched as plain text, since they put no spaces between words. Results stay newest first.
+- **Ask** finds passages by any of the question's words, leaving out common ones, and by meaning when there is an embedding model. The two lists are merged by rank.
+
+The language model gets up to 12,000 characters of those passages, at most three from one item, and nothing else.

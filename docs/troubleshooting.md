@@ -26,8 +26,12 @@ curl -s localhost:5173/api/status
 Running Kothai without Docker, neither address exists. Set `KOTHAI_AI_BASE_URL=http://localhost:11434/v1` instead.
 </Accordion>
 
-<Accordion title="Search is keyword-only">
-No embedding endpoint is working. Claude can't embed, so with Claude for chat, add an embeddings provider. After an upgrade from on-device models, connect one in Settings and Kothai re-embeds your library once.
+<Accordion title="Ask says Keyword search only">
+There is no embedding model, or Kothai is still indexing your library for a new one. Claude can't embed, so with Claude for chat, add an embeddings provider. After an upgrade from on-device models, connect one in Settings and Kothai indexes your library once.
+</Accordion>
+
+<Accordion title="Search no longer finds part of a word">
+Search matches whole words, and the last one from its start: "book" finds "bookshelf" but not "Facebook". Symbols are not matched, so "C++" is searched as "c".
 </Accordion>
 
 <Accordion title="Permission denied writing to data">

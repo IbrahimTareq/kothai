@@ -68,7 +68,8 @@ test/
    │  └─ providers/ the remote provider and its contract test
    ├─ core/         the job runner
    │  └─ db/        stores, job list, moving an old library
-   ├─ data/         tags, vectors, board filters, keyword search, settings files
+   ├─ data/         tags, vectors, board filters, settings files
+   ├─ find/         what a search of the board and a question find
    ├─ understand/   what happens to an item after it is saved
    ├─ import/       importers (Instagram, TikTok, Pocket, Raindrop, Omnivore, mymind)
    ├─ lib/          auth, ssrf, zip, tags, http
