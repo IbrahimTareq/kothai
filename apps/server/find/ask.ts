@@ -117,15 +117,13 @@ function byWords(userId: string, question: string): Side {
 
   // Only now their passages. Read for every item a word is in, a question about
   // a common one took 100 MB.
-  const side: Side = new Map(best.map(id => [id, []]))
-  const hits = new Map<number, number>()
+  const hits = new Map<number, { itemId: string; pos: number; n: number }>()
   for (const { term } of terms)
-    for (const { id, itemId } of passagesWith(userId, term, best)) {
-      if (!hits.has(id)) side.get(itemId)?.push(id)
-      hits.set(id, (hits.get(id) ?? 0) + 1)
-    }
-  // Passage ids rise in the order an item is read, which settles a tie.
-  for (const ids of side.values()) ids.sort((a, b) => (hits.get(b) ?? 0) - (hits.get(a) ?? 0) || a - b)
+    for (const { id, ...p } of passagesWith(userId, term, best)) hits.set(id, { ...p, n: (hits.get(id)?.n ?? 0) + 1 })
+  const side: Side = new Map(best.map(id => [id, []]))
+  // On a tie, as an item is read: the card and the person's own note come first.
+  for (const [id, { itemId }] of [...hits].sort(([, a], [, b]) => b.n - a.n || a.pos - b.pos))
+    side.get(itemId)?.push(id)
   return side
 }
 

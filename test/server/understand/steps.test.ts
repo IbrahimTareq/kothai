@@ -24,7 +24,7 @@ import {
   work,
 } from '../../helpers/work.ts'
 import { relabel } from '../../../apps/server/understand/requests.ts'
-import { writeMissingWords } from '../../../apps/server/understand/words.ts'
+import { writeMissingWords, writeWords } from '../../../apps/server/understand/words.ts'
 import { deleteItem, getItem, patchItem, setTags } from '../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../apps/server/core/db/files.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
@@ -377,6 +377,38 @@ test('a word inside text written without spaces is found', async () => {
     '使用React开发',
     'and the text itself is as it was written',
   )
+})
+
+// SQLite gives a deleted passage's number to the next one.
+test('a vector that arrives late is never given to the passage that took the number', async () => {
+  const apple = add({ title: 'APPLE pie', fetchedAt: 'x', labelledAt: 'x' }).id
+  let zebra = ''
+  model.embed = async text => {
+    if (!text.includes('APPLE')) return [0, 1, 0]
+    deleteItem(u, apple)
+    zebra = add({ url: 'https://x/zebra', title: 'zebra', fetchedAt: 'x', labelledAt: 'x' }).id
+    writeWords(u, zebra)
+    return [1, 0, 0]
+  }
+  queue(apple, 'index')
+  await work()
+  assert.equal(vectors(), 0)
+  queue(zebra, 'index')
+  await work()
+  assert.equal(calls.embed.filter(t => t.includes('zebra')).length, 1)
+  assert.equal(vectors(), 1)
+})
+
+test('what the page said is found even when its captions have to be asked for again', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 'Ouagadougou street food' })
+  web.captions = async () => ({ text: null, done: false })
+  let found: unknown[] = []
+  model.classify = async () => {
+    found = words('Ouagadougou')
+    return { type: 'video', category: 'C', title: 'T', summary: 'S', tags: [] }
+  }
+  const { id } = await process1({ url: YT })
+  assert.deepEqual(found, [id])
 })
 
 test('a library that arrived without words is found by them before any job runs', () => {

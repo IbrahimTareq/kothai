@@ -18,10 +18,15 @@ const CARDS = [
   { id: 'ja', title: '東京旅行' },
   { id: 'zh', title: '使用React开发' },
   { id: 'party', title: 'party 🎉' },
+  { id: 'sun', title: '☀️Good morning' },
+  { id: 'heart', title: 'with ❤️' },
+  { id: 'ru', title: 'Ёлка, мой' },
+  { id: 'el', title: 'Καλημέρα' },
 ]
 const SEARCHES = [
   ...['lisbon flights', 'lisb', 'lisb flights', 'fare', 'portug', 'harbour dusk', 'example.org', 'mum', 'book'],
   ...['face', 'কলো', 'কলা', 'সম\u09af\u09bc', 'cafe', 'MÜLLER', 'cafe\u0301', '旅行', '京都', 'react', '使用react'],
+  ...['good', '❤️', '☀️good', 'елка', 'мои', 'καλημερα'],
   ...['🎉', '"', '*', '-lamp', 'https://www.example.org/x', 'https://nowhere.example/', "don't"],
 ]
 

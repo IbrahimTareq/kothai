@@ -9,11 +9,11 @@ const IS_UNSPACED = new RegExp(`^[${UNSPACED}]`, 'u')
 const KEPT = '[\\p{L}\\p{N}\\p{Co}\\p{Mn}\\p{Mc}]'
 const WORD = new RegExp(`(?:(?=[${UNSPACED}])${KEPT})+|(?:(?![${UNSPACED}])${KEPT})+`, 'gu')
 
-// Accents and case do not count, as in the server's index.
+// Accents and case do not count, nor the marks that only ask for a colour emoji.
 const plain = (s: string): string =>
   s
     .normalize('NFD')
-    .replace(/[\u0300-\u036f]/g, '')
+    .replace(/[\u0300-\u036f\uFE00-\uFE0F]/g, '')
     .normalize('NFC')
     .toLowerCase()
 const wordsOf = (s: string): string[] => plain(s).match(WORD) ?? []
@@ -21,7 +21,7 @@ const wordsOf = (s: string): string[] => plain(s).match(WORD) ?? []
 // Every word of `search` is in `text`, the last one as far as it is typed.
 export function matchesWords(text: string, search: string): boolean {
   const words = wordsOf(search)
-  if (!words.length) return text.includes(search.trim())
+  if (!words.length) return plain(text).includes(plain(search).trim())
   const have = new Set(wordsOf(text))
   return words.every((w, i) => {
     if (IS_UNSPACED.test(w)) return plain(text).includes(w)

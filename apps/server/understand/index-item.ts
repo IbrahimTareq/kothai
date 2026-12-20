@@ -30,9 +30,9 @@ export async function indexItem(job: Job): Promise<void> {
 // cost the item the others. The job still fails, so the refusal is seen.
 async function embed(itemId: string, key: string, learn: () => Promise<void>): Promise<void> {
   let refused: unknown = null
-  for (const { id, text } of withoutVector(itemId, key)) {
+  for (const passage of withoutVector(itemId, key)) {
     try {
-      saveVector(id, key, await ai.embedText(text))
+      saveVector(passage, key, await ai.embedText(passage.text))
     } catch (e) {
       if ((e as { code?: string }).code !== 'bad_request') throw e
       refused = e

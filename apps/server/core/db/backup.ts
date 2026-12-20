@@ -4,6 +4,7 @@ import { DatabaseSync } from 'node:sqlite'
 import { checkNesting, MoveError } from './old-format.ts'
 import { connect, db, nextRev, transaction } from './open.ts'
 import { clearLibrary, queueMissing } from './library.ts'
+import { indexWords } from './passages.ts'
 
 // VACUUM INTO takes its target as a string literal only. The name is ours, so
 // the only part anyone else chose is the data directory's, in which a quote
@@ -127,11 +128,8 @@ function copyIndex(userId: string): void {
       'INSERT INTO main.passages (user_id, item_id, kind, pos, text) SELECT ?, item_id, kind, pos, text FROM backup.passages',
     )
     .run(userId)
-  db()
-    .prepare(
-      'INSERT INTO main.passage_words (rowid, owner, text) SELECT id, user_id, text FROM main.passages WHERE user_id = ?',
-    )
-    .run(userId)
+  for (const p of db().prepare('SELECT id, text FROM main.passages WHERE user_id = ?').all(userId))
+    indexWords(Number(p.id), userId, String(p.text))
   db()
     .prepare(
       `INSERT INTO main.vectors (user_id, model, passage_id, v) SELECT m.user_id, v.model, m.id, v.v

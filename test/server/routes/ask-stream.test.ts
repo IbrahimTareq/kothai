@@ -66,7 +66,7 @@ const put = library.save
 function embedAs(id: string, vector: number[]) {
   const key = embedKey(library.u)
   assert.ok(key)
-  for (const p of withoutVector(id, key)) saveVector(p.id, key, vector)
+  for (const p of withoutVector(id, key)) saveVector(p, key, vector)
 }
 
 const server = createServer((req, res) => {

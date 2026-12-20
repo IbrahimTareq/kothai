@@ -7,9 +7,20 @@
 const UNSPACED = '\\p{scx=Han}\\p{scx=Hiragana}\\p{scx=Katakana}\\p{scx=Thai}\\p{scx=Lao}\\p{scx=Khmer}'
 const BORDER = new RegExp(`(?<=[${UNSPACED}])(?=[^${UNSPACED}\\s])|(?<=[^${UNSPACED}\\s])(?=[${UNSPACED}])`, 'gu')
 
-// What goes into the word index. "使用React开发" is one word to it, and a search
-// for "React" found nothing.
-export const spaced = (text: string): string => text.replace(BORDER, ' ')
+// Text as it is kept, and as a search is put before it is compared with it.
+//
+// In one form of Unicode: Bengali's য় is one character from some keyboards and
+// two from others, and neither found the other. And without the marks that only
+// ask for a colour emoji: they count as part of a word, so "☀️Good morning" hid
+// "good", and a search for ❤️ was a search for the mark.
+export const tidy = (text: string): string => text.normalize('NFC').replace(/[\uFE00-\uFE0F]/g, '')
+
+// What goes into the word index, and what is looked up in it. Accents go here
+// because the index takes them off Latin letters only: "ё" typed as "е", the
+// usual way in Russian, found nothing. Then words are set apart: "使用React开发" is
+// one word to the index, and a search for "React" found nothing.
+export const toIndex = (text: string): string =>
+  tidy(text.normalize('NFD').replace(/[\u0300-\u036f]/g, '')).replace(BORDER, ' ')
 
 // `word`: the whole of a word. `start`: how one begins. `anywhere`: plain text,
 // for a script whose words cannot be told apart by looking.
@@ -22,7 +33,7 @@ export interface Term {
 // count: without vowel signs a search for "কলো" found "কলা".
 const WORD = /[\p{L}\p{N}\p{Co}\p{Mn}\p{Mc}]+/gu
 const unspaced = (word: string): boolean => new RegExp(`^[${UNSPACED}]`, 'u').test(word)
-const wordsOf = (text: string): string[] => spaced(text.normalize('NFC')).match(WORD) ?? []
+const wordsOf = (text: string): string[] => toIndex(text).match(WORD) ?? []
 
 // What a search of the board looks for: every word, the last as far as it has
 // been typed. An emoji or a symbol on its own has no words, and is text to find.
@@ -30,12 +41,25 @@ const wordsOf = (text: string): string[] => spaced(text.normalize('NFC')).match(
 // holds the two together.
 export function boardTerms(text: string): Term[] {
   const words = wordsOf(text)
-  if (!words.length) return text.trim() ? [{ text: text.trim(), how: 'anywhere' }] : []
-  return words.map((w, i) => ({
-    text: w,
-    how: unspaced(w) ? 'anywhere' : i === words.length - 1 ? 'start' : 'word',
-  }))
+  if (!words.length) {
+    const symbol = tidy(text).trim()
+    return symbol ? [{ text: symbol, how: 'anywhere' }] : []
+  }
+  const terms = new Map<string, Term>()
+  for (const [i, w] of words.entries()) {
+    const how = unspaced(w) ? 'anywhere' : i === words.length - 1 ? 'start' : 'word'
+    terms.set(`${how} ${w.toLowerCase()}`, { text: w, how })
+  }
+  const all = [...terms.values()]
+  return all.length > MAX_BOARD_TERMS
+    ? all.sort((a, b) => b.text.length - a.text.length).slice(0, MAX_BOARD_TERMS)
+    : all
 }
+
+// Each term is a question to the database, and nothing else is answered
+// meanwhile: a pasted article held the server up for eleven seconds. The longest
+// words of a page are enough to find it by.
+const MAX_BOARD_TERMS = 12
 
 // English function words, left out of a question before it is looked up.
 //
@@ -119,9 +143,10 @@ const STOPWORDS = new Set([
   'your',
 ])
 
-// A whole page pasted as a question would otherwise be looked up word by word,
-// and hold up everyone else meanwhile.
+// For the same reason. Fewer of those that are looked for as plain text, since
+// that reads every passage for each.
 const MAX_TERMS = 32
+const MAX_PLAIN_TERMS = 8
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
 
@@ -139,10 +164,19 @@ export function askTerms(text: string): Term[] {
     // A whole sentence of Japanese is one run, and no item holds all of it.
     const parts = unspaced(word) ? [...segmenter.segment(word)].map(s => s.segment) : [word]
     for (const part of parts) {
-      // One character is a letter or a particle, except where it is a word.
-      if (STOPWORDS.has(part) || (part.length < 2 && !/\p{Script=Han}/u.test(part))) continue
+      // One character is a letter or a particle, except where it is a word, and
+      // one or two of hiragana are nearly always grammar.
+      if (STOPWORDS.has(part) || /^\p{Script=Hiragana}{1,2}$/u.test(part)) continue
+      if (part.length < 2 && !/\p{Script=Han}/u.test(part)) continue
+      // The last time a word is used is the one that counts, for what follows.
+      terms.delete(part)
       terms.set(part, { text: part, how: unspaced(part) ? 'anywhere' : 'start' })
     }
   }
-  return [...terms.values()].slice(0, MAX_TERMS)
+  // The end is kept, because the question is there: the one before it in the
+  // conversation comes first (ai/prompts.ts's retrievalQuery), and a long one
+  // pushed "and Lisbon flights?" out altogether.
+  const all = [...terms.values()]
+  const plain = new Set(all.filter(t => t.how === 'anywhere').slice(-MAX_PLAIN_TERMS))
+  return all.filter(t => t.how !== 'anywhere' || plain.has(t)).slice(-MAX_TERMS)
 }

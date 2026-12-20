@@ -6,7 +6,7 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { reciprocalRankFusion, searchAsk } from '../../../apps/server/find/ask.ts'
 import { askTerms } from '../../../apps/server/find/words.ts'
-import { addItem } from '../../../apps/server/core/db/items.ts'
+import { addItem, patchItem } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { saveVector, withoutVector } from '../../../apps/server/core/db/passages.ts'
 import { writeWords } from '../../../apps/server/understand/words.ts'
@@ -21,7 +21,7 @@ const at = (similarity: number) => [similarity, Math.sqrt(1 - similarity ** 2)]
 // An item whose every passage is this close to the question.
 function near(similarity: number, item: Saved = {}) {
   const saved = save(item)
-  for (const p of withoutVector(saved.id, MODEL)) saveVector(p.id, MODEL, at(similarity))
+  for (const p of withoutVector(saved.id, MODEL)) saveVector(p, MODEL, at(similarity))
   return saved
 }
 const byWords = (q: string) => searchAsk(u, q, null)
@@ -115,6 +115,29 @@ test('askTerms keeps what is being asked about, once each, and not a whole paste
   assert.equal(askTerms(Array.from({ length: 500 }, (_, i) => `word${i}`).join(' ')).length, 32)
 })
 
+// The question before it comes along, so "what else did they make?" has a
+// subject. A long one once used up all the room and pushed the question out.
+test('the words of the question itself are the last to be dropped', () => {
+  save({ id: 'flights', title: 'Cheap flights to Lisbon' })
+  const before = Array.from({ length: 60 }, (_, i) => `holiday${i}`).join(' ')
+  assert.deepEqual(ids(byWords(`${before}\nand Lisbon flights?`)), ['flights'])
+  assert.deepEqual(
+    askTerms(`lisbon ${before} lisbon`)
+      .map(t => t.text)
+      .at(-1),
+    'lisbon',
+  )
+})
+
+// Text has to be read to be searched for these, once for each.
+test('a long question in a script without spaces looks for a few telling words', () => {
+  assert.deepEqual(
+    askTerms('東京から京都まで').map(t => t.text),
+    ['東京', '京都'],
+  )
+  assert.equal(askTerms('東京京都大阪奈良神戸福岡札幌仙台名古屋横浜'.split('').join('の')).length, 8)
+})
+
 // ---- meaning ------------------------------------------------------------------
 // The cut-off is what lets Ask answer "nothing is saved on this". Comparing
 // always returns the closest however far they are, so a question the library has
@@ -149,15 +172,24 @@ test('an item both find rises above those only one does, from deeper than the fi
   assert.equal(found[0], 'n12')
 })
 
+test('one just outside the ten of both sides is still the strongest of all', () => {
+  // Twelve by meaning only, twelve by words only, and one that is both, last
+  // in each: 25th of 25 to neither side's first ten.
+  near(0.5, { id: 'both', title: 'ottolenghi' })
+  for (let i = 0; i < 12; i++) near(0.9, { title: 'by meaning' })
+  for (let i = 0; i < 12; i++) save({ title: `ottolenghi ${i}` })
+  assert.equal(ids(byBoth('ottolenghi'))[0], 'both')
+})
+
 test('vectors of another model, another size or another person are never compared', () => {
   const other = save({ title: 'from another model' })
-  for (const p of withoutVector(other.id, 'old')) saveVector(p.id, 'old', at(0.9))
+  for (const p of withoutVector(other.id, 'old')) saveVector(p, 'old', at(0.9))
   const wide = save({ title: 'made when the model answered with more numbers' })
-  for (const p of withoutVector(wide.id, MODEL)) saveVector(p.id, MODEL, [1, 0, 0])
+  for (const p of withoutVector(wide.id, MODEL)) saveVector(p, MODEL, [1, 0, 0])
   db().exec("INSERT INTO users (id, created_at) VALUES ('other', 'x')")
   addItem('other', { id: 'theirs', type: 'link', url: 'https://x.example', title: 'theirs' })
   writeWords('other', 'theirs')
-  for (const p of withoutVector('theirs', MODEL)) saveVector(p.id, MODEL, at(0.9))
+  for (const p of withoutVector('theirs', MODEL)) saveVector(p, MODEL, at(0.9))
   assert.deepEqual(byBoth('theirs'), [])
 })
 
@@ -179,6 +211,17 @@ test('three passages of one item at most, the best ones, in the order they are r
   const [{ passages }] = byWords('zebra sentence')
   assert.equal(passages.length, 3)
   assert.match(passages[2].text, /zebra/)
+})
+
+// A label or an edit writes the card and the note again, after the article.
+test('on a tie the card and the person’s note come before the article', () => {
+  const { id } = save({ title: 'Baking', content: ARTICLE.replaceAll('dull', 'sourdough') })
+  patchItem(u, id, { title: 'Sourdough', note: 'my sourdough: use the blue jar' })
+  writeWords(u, id)
+  assert.deepEqual(
+    byWords('sourdough')[0].passages.map(p => p.kind),
+    ['card', 'note', 'body'],
+  )
 })
 
 test('12,000 characters at most, and every item that is a source has something to show for it', () => {

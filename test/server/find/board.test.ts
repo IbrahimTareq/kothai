@@ -64,6 +64,11 @@ test('words are told apart in every script, with or without accents', () => {
   finds('cafe muller', 'cafe')
   finds('café', 'cafe')
   finds('الصور', 'arabic')
+  // As Russian is usually typed, and Greek without its accents.
+  save({ id: 'ru', title: 'Ёлка зелёная' })
+  save({ id: 'el', title: 'Καλημέρα' })
+  finds('елка зеленая', 'ru')
+  finds('καλημερα', 'el')
 })
 
 test('a Bengali letter typed as one character finds it written as two', () => {
@@ -111,6 +116,31 @@ test('what is typed is text to look for, never part of the query', () => {
   finds('text:simple')
   finds('🎉', 'party')
   finds('🦄')
+})
+
+// The mark that asks for a colour emoji counts as part of a word to Unicode, so
+// captions that open with one ("☀️Good morning") hid their first word.
+test('an emoji does not hide the word after it, and is told from other emoji', () => {
+  save({ id: 'sun', title: '☀️Good morning Lisbon' })
+  save({ id: 'heart', title: 'with ❤️ from me' })
+  finds('good morning', 'sun')
+  finds('☀️good', 'sun')
+  finds('❤️', 'heart')
+  finds('❤', 'heart')
+})
+
+// Each word is a question to the database, and nothing else is answered
+// meanwhile: a pasted article once held the server up for eleven seconds.
+test('a whole page pasted into the search looks for its longest words', () => {
+  assert.equal(boardTerms(Array.from({ length: 500 }, (_, i) => `word${i}`).join(' ')).length, 12)
+  assert.deepEqual(boardTerms('so so so so'), [
+    { text: 'so', how: 'word' },
+    { text: 'so', how: 'start' },
+  ])
+  const page = 'An old tale about the harbour lights of Ouagadougou, where nobody has ever once seen a ship come in. '
+  save({ id: 'page', title: 'x', content: page.repeat(3) })
+  save({ id: 'other', title: 'harbour lights' })
+  finds(page.repeat(2), 'page')
 })
 
 test('nothing of another person’s, and nothing deleted', () => {

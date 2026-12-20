@@ -33,12 +33,16 @@ export function itemsWith(userId: string, term: Term, among?: Set<string>): Set<
 }
 
 // The passages of these items that hold a term.
-export function passagesWith(userId: string, term: Term, itemIds: string[]): { id: number; itemId: string }[] {
+export function passagesWith(
+  userId: string,
+  term: Term,
+  itemIds: string[],
+): { id: number; itemId: string; pos: number }[] {
   const [from, args] = holding(userId, term)
   return db()
-    .prepare(`SELECT p.id, p.item_id ${from} AND p.item_id IN (SELECT value FROM json_each(?))`)
+    .prepare(`SELECT p.id, p.item_id, p.pos ${from} AND p.item_id IN (SELECT value FROM json_each(?))`)
     .all(...args, JSON.stringify(itemIds))
-    .map(r => ({ id: Number(r.id), itemId: String(r.item_id) }))
+    .map(r => ({ id: Number(r.id), itemId: String(r.item_id), pos: Number(r.pos) }))
 }
 
 // These items, the last added first.

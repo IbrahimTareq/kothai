@@ -12,6 +12,7 @@ import { fetchInstagramSlides } from '../links/instagram.ts'
 import { fetchLinkMeta, fetchYouTubeCaptions, isYouTubeVideo } from '../links/meta.ts'
 import type { LinkMeta } from '../links/meta.ts'
 import { complete } from './next-step.ts'
+import { writeWords } from './words.ts'
 
 // A rate limit on one picture usually clears in minutes.
 const PICTURE_RETRY_MS = 60_000
@@ -29,7 +30,10 @@ export async function fetchPage(job: Job): Promise<void> {
   const captions = isYouTubeVideo(before.url) ? await fetchYouTubeCaptions(before.url) : null
   try {
     if (captions && !captions.done) {
-      transaction(() => apply(job, meta, null))
+      transaction(() => {
+        apply(job, meta, null)
+        writeWords(job.userId, job.itemId)
+      })
       throw Object.assign(new Error('YouTube would not give the captions for now'), { transient: true })
     }
     complete(job, () => {

@@ -1,7 +1,7 @@
 // Passages: the pieces of an item that search looks at, their word index, and
 // their vectors. What the pieces are is decided in understand/passages.ts.
 import { packVector } from '../../data/embedding.ts'
-import { spaced } from '../../find/words.ts'
+import { toIndex } from '../../find/words.ts'
 import { db, transaction } from './open.ts'
 
 export interface Passage {
@@ -21,6 +21,11 @@ function drop(where: string, ...args: (string | number)[]): void {
     .run(...args)
 }
 
+export const indexWords = (passageId: number, userId: string, text: string): void =>
+  void db()
+    .prepare('INSERT INTO passage_words (rowid, owner, text) VALUES (?, ?, ?)')
+    .run(passageId, userId, toIndex(text))
+
 export const dropPassages = (itemId: string): void => drop('item_id = ?', itemId)
 
 // Makes an item's passages these. One whose text has not changed is left
@@ -39,13 +44,12 @@ export function replacePassages(userId: string, itemId: string, passages: Passag
     )
     const move = db().prepare('UPDATE passages SET pos = ? WHERE id = ?')
     const add = db().prepare('INSERT INTO passages (user_id, item_id, kind, pos, text) VALUES (?, ?, ?, ?, ?)')
-    const index = db().prepare('INSERT INTO passage_words (rowid, owner, text) VALUES (?, ?, ?)')
     for (const [pos, p] of passages.entries()) {
       const kept = have.get(key(p.kind, p.text))
       if (kept !== undefined) {
         move.run(pos, kept)
         have.delete(key(p.kind, p.text))
-      } else index.run(add.run(userId, itemId, p.kind, pos, p.text).lastInsertRowid, userId, spaced(p.text))
+      } else indexWords(Number(add.run(userId, itemId, p.kind, pos, p.text).lastInsertRowid), userId, p.text)
     }
     for (const id of have.values()) drop('id = ?', id)
   })
@@ -69,15 +73,17 @@ export const withoutVector = (itemId: string, model: string): { id: number; text
     .all(itemId, model)
     .map(r => ({ id: Number(r.id), text: String(r.text) }))
 
-// The passage may have gone while its vector was being made.
-export function saveVector(passageId: number, model: string, vector: number[]): void {
+// The passage may have gone while its vector was being made, and its number been
+// given to the next one saved, which then kept a vector of something else for
+// good. So it has to say the same still.
+export function saveVector(passage: { id: number; text: string }, model: string, vector: number[]): void {
   const v = packVector(vector)
   if (v)
     db()
       .prepare(
-        'INSERT OR REPLACE INTO vectors (user_id, model, passage_id, v) SELECT user_id, ?, id, ? FROM passages WHERE id = ?',
+        'INSERT OR REPLACE INTO vectors (user_id, model, passage_id, v) SELECT user_id, ?, id, ? FROM passages WHERE id = ? AND text = ?',
       )
-      .run(model, v, passageId)
+      .run(model, v, passage.id, passage.text)
 }
 
 // Once every item has been through the new model, the old one's vectors go.

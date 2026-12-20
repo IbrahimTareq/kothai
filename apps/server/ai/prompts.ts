@@ -6,6 +6,7 @@
 // guarantee drift the first time one gets tuned.
 import type { Passage } from '../core/db/passages.ts'
 import { normalizeTags } from '../data/tags.ts'
+import { tidy } from '../find/words.ts'
 
 // An item as answerUserPrompt numbers it, with the passages it was found by.
 interface AnswerNote {
@@ -213,7 +214,7 @@ export function clip(text: string | null | undefined, max: number): string {
 // One passage, labelled, on one line. Not the title and the address again: the
 // item's header has just said them.
 function passageLine({ kind, text }: Passage, { title, url }: AnswerNote): string[] {
-  const said = [title, url].map(s => s?.normalize('NFC'))
+  const said = [title, url].map(s => s && tidy(s))
   const body = text
     .split('\n')
     .filter(line => !said.includes(line))

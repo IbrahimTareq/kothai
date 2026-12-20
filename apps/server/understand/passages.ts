@@ -3,6 +3,7 @@
 // gained a field the others were forgotten.
 import type { Item } from '../core/db/items.ts'
 import type { Passage } from '../core/db/passages.ts'
+import { tidy } from '../find/words.ts'
 
 const PIECE = 1200
 const OVERLAP = 150
@@ -26,10 +27,7 @@ export function passagesFor(item: Item): Passage[] {
     { kind: 'image' as const, text: item.imageText ?? '' },
     ...split(item.content?.text ?? '').map(text => ({ kind: 'body' as const, text })),
   ].filter(p => p.text.trim())
-  // In one form of Unicode, which every search is put in too. Bengali's য় is
-  // one character from some keyboards and two from others, and neither found
-  // the other.
-  const seen = new Map(passages.map(p => ({ ...p, text: p.text.normalize('NFC') })).map(p => [p.kind + p.text, p]))
+  const seen = new Map(passages.map(p => ({ ...p, text: tidy(p.text) })).map(p => [p.kind + p.text, p]))
   // Each once: a page that repeats itself says nothing new the second time.
   return [...seen.values()]
 }

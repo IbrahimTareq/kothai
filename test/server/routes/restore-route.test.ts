@@ -234,11 +234,11 @@ test('work that was still to do is queued again, and no model reads anything una
 
 test('the index comes back too, vectors and all, so nothing is embedded again for nothing', async () => {
   for (const n of [1, 2]) {
-    const { id } = add(`https://x/${n}`, { title: n === 1 ? 'Ouagadougou' : 'Zanzibar', note: 'mine' })
+    const { id } = add(`https://x/${n}`, { title: n === 1 ? 'Ouagadougou' : 'Zanzibar', note: '使用React开发' })
     const item = items.getItem(u, id)
     assert.ok(item)
     passages.replacePassages(u, id, passagesFor(item))
-    for (const p of passages.withoutVector(id, 'm')) passages.saveVector(p.id, 'm', [n, p.text.length])
+    for (const p of passages.withoutVector(id, 'm')) passages.saveVector(p, 'm', [n, p.text.length])
   }
   const vectors = () =>
     db()
@@ -254,6 +254,7 @@ test('the index comes back too, vectors and all, so nothing is embedded again fo
   add('https://in-the-way.example')
   await restored(backup)
   assert.deepEqual(vectors(), before)
+  assert.equal(indexed('text:react').length, 2, 'a word inside text written without spaces as well')
   const found = db()
     .prepare(
       "SELECT p.text FROM passage_words w JOIN passages p ON p.id = w.rowid WHERE passage_words MATCH 'text:zanzibar'",
