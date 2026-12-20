@@ -18,7 +18,7 @@ try {
 
 const { createServer } = await import('./router.ts')
 const { moveCaptureToken, resetLink } = await import('./accounts/index.ts')
-const { isClaimed } = await import('./core/db/accounts.ts')
+const { endExpired, isClaimed } = await import('./core/db/accounts.ts')
 const ai = await import('./ai/index.ts')
 const { startUsageLog } = await import('./ai/usage.ts')
 const { purgeDeleted } = await import('./core/db/changes.ts')
@@ -42,7 +42,10 @@ const tryTo = (what: string, fn: () => void) => {
     console.error(`[library] could not ${what}:`, e instanceof Error ? e.message : e)
   }
 }
-const purge = () => tryTo('clear out old deletions', purgeDeleted)
+const purge = () => {
+  tryTo('clear out old deletions', purgeDeleted)
+  tryTo('clear out expired sign-ins', () => endExpired(new Date().toISOString()))
+}
 
 purge()
 // Before the first request, so a Shortcut holding the old capture token never

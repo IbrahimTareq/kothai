@@ -15,12 +15,12 @@ const KEY_LEN = 32
 // parameters are stored with each hash, so raising them later still checks
 // every password hashed before.
 const COST = { log2N: 15, r: 8, p: 1 }
-// scrypt needs 128·N·r bytes; Node's default ceiling of 32 MiB is exactly
-// what 2^15 needs, and it refuses at the ceiling.
-const MAX_MEM = 64 * 1024 * 1024
-
+// scrypt needs 128·N·r bytes and refuses at its ceiling, which by default is
+// exactly what 2^15 needs. Sized from the stored cost, not fixed: a fixed 64 MiB
+// made a hash at 2^16 throw, which would have locked out everyone hashed after
+// the cost was raised.
 const run = (pw: string, salt: Buffer, log2N: number, r: number, p: number) =>
-  scryptAsync(pw, salt, KEY_LEN, { N: 2 ** log2N, r, p, maxmem: MAX_MEM })
+  scryptAsync(pw, salt, KEY_LEN, { N: 2 ** log2N, r, p, maxmem: 2 * 128 * 2 ** log2N * r })
 
 export async function hashPassword(password: string): Promise<string> {
   const salt = randomBytes(16)
@@ -35,7 +35,8 @@ export async function checkPassword(password: string, stored: string): Promise<b
   const m = /^scrypt\$(\d{1,2})\$(\d{1,2})\$(\d{1,2})\$([\w-]+)\$([\w-]+)$/.exec(stored)
   if (!m) return false
   const [log2N, r, p] = [Number(m[1]), Number(m[2]), Number(m[3])]
-  if (log2N > 20 || r < 1 || r > 16 || p < 1 || p > 4) return false
+  // At most 2^17 and r 8: 128 MiB, so a tampered row cannot ask for gigabytes.
+  if (log2N < 10 || log2N > 17 || r < 1 || r > 8 || p < 1 || p > 4) return false
   const expected = Buffer.from(m[5], 'base64url')
   if (expected.length !== KEY_LEN) return false
   const actual = await run(password, Buffer.from(m[4], 'base64url'), log2N, r, p)

@@ -434,3 +434,4 @@
 .telegram-waiting > span::before{background:var(--ink-mute);animation:slides-dot 1.4s ease-in-out infinite}
 .telegram-live::before{background:var(--ok)}
 .keys-new{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8)}
+.keys-new .wizard-input{flex:1;width:auto;min-width:12rem}

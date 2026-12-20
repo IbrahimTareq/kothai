@@ -50,7 +50,11 @@ test('a new key is listed and its token shown; removing it forgets the token', a
     keys?.keys?.map(k => k.name),
     ['Capture token'],
   )
-  await act(async () => keys?.create('Phone', 'full'))
+  let made: boolean | undefined
+  await act(async () => {
+    made = await keys?.create('Phone', 'full')
+  })
+  assert.equal(made, true)
   assert.deepEqual(
     keys?.keys?.map(k => [k.name, k.scope]),
     [
@@ -67,4 +71,29 @@ test('a new key is listed and its token shown; removing it forgets the token', a
   )
   assert.deepEqual(asked, ['GET /api/v1/keys', 'POST /api/v1/keys', 'DELETE /api/v1/keys/k2'])
   await act(async () => root.unmount())
+})
+
+// The section cleared the typed name whether or not the key was made, because
+// the error was caught inside: a refused key lost what the person typed.
+test('a key the server refuses says so, so the name can be kept', async () => {
+  const real = globalThis.fetch
+  globalThis.fetch = (async (_: string, init?: RequestInit) =>
+    init?.method === 'POST'
+      ? new Response(JSON.stringify({ error: 'no', code: 'internal' }), { status: 500 })
+      : new Response('[]')) as typeof globalThis.fetch
+  let keys: ReturnType<typeof useKeys> | undefined
+  const Probe = () => {
+    keys = useKeys()
+    return null
+  }
+  const root = createRoot(document.getElementById('root') as unknown as Element)
+  await act(async () => root.render(createElement(Probe)))
+  let made: boolean | undefined
+  await act(async () => {
+    made = await keys?.create('Phone', 'full')
+  })
+  assert.equal(made, false)
+  assert.ok(keys?.error)
+  await act(async () => root.unmount())
+  globalThis.fetch = real
 })

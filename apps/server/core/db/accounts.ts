@@ -96,6 +96,12 @@ export function endBrowserSessions(userId: string): void {
   db().prepare("DELETE FROM sessions WHERE user_id = ? AND kind IN ('browser', 'reset')").run(userId)
 }
 
+// Every sign-in and every start that prints a link adds a row; an expired one
+// opens nothing but would stay forever. Keys have no expiry and are kept.
+export function endExpired(now: string): void {
+  db().prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now)
+}
+
 export const keys = (userId: string): Session[] =>
   db()
     .prepare("SELECT * FROM sessions WHERE user_id = ? AND kind = 'key' ORDER BY created_at, id")

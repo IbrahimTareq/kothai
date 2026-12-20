@@ -1,9 +1,11 @@
-// KEYS — let a Shortcut, a script or the phone reach Kothai without signing in.
+// ACCESS — keys, which let a Shortcut, a script or the phone reach Kothai
+// without signing in, and signing this browser out.
 // A save-only key opens POST /api/v1/items and nothing else (apps/server/router.ts),
 // so this screen can promise that a leaked one costs junk links, not the library.
 import { useState } from 'react'
 import type { KeyScope } from '@kothai/api'
 import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
+import { API, apiError } from '../../data/api'
 import { useKeys } from '../../data/useKeys'
 import { writeClipboard } from '../../util/clipboard'
 import { relTime } from '../../util/format'
@@ -18,17 +20,18 @@ const SCOPES: { value: KeyScope; label: string }[] = [
 ]
 const scopeName = (scope: KeyScope) => SCOPES.find(s => s.value === scope)?.label ?? scope
 
-export function KeysSection() {
+function KeysSection() {
   const { keys, shown, busy, error, create, remove } = useKeys()
   const [name, setName] = useState('')
   const [scope, setScope] = useState<KeyScope>('save')
   const [arming, setArming] = useState<string | null>(null)
   const [copied, setCopied] = useState(false)
 
+  // Busy covers Enter too: pressed twice, it made two keys.
   const make = async () => {
+    if (busy || !name.trim()) return
     setCopied(false)
-    await create(name.trim(), scope)
-    setName('')
+    if (await create(name.trim(), scope)) setName('')
   }
 
   return (
@@ -97,7 +100,7 @@ export function KeysSection() {
               placeholder="iPhone Shortcut"
               aria-label="Key name"
               onChange={e => setName(e.currentTarget.value)}
-              onKeyDown={e => e.key === 'Enter' && name.trim() && make()}
+              onKeyDown={e => e.key === 'Enter' && make()}
             />
             <Segmented label="What the key can do" value={scope} onChange={setScope} options={SCOPES} />
           </div>
@@ -105,5 +108,38 @@ export function KeysSection() {
         </SettingsRow>
       </div>
     </SettingsGroup>
+  )
+}
+
+export function AccessSection() {
+  const [signOutError, setSignOutError] = useState<string | null>(null)
+  return (
+    <>
+      <KeysSection />
+      <SettingsGroup label="This browser">
+        <div className="settings-rows">
+          <SettingsRow
+            title="Sign out"
+            desc="Kothai asks for your email and password here again. Keys keep working."
+            action={
+              // Reloading lands on the server's own sign-in page. Only once
+              // signed out: reloading after a failure looked like it worked.
+              <Button
+                onClick={() =>
+                  API.signOut().then(
+                    () => window.location.reload(),
+                    e => setSignOutError(apiError(e, 'Could not sign out. Check the server and try again.')),
+                  )
+                }
+              >
+                Sign out
+              </Button>
+            }
+          >
+            {signOutError && <RowStatus tone="error">{signOutError}</RowStatus>}
+          </SettingsRow>
+        </div>
+      </SettingsGroup>
+    </>
   )
 }

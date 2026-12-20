@@ -5,8 +5,8 @@ import type { Chat, Item, ItemsQuery, Space as SentSpace } from '@kothai/api'
 import type { Space, UIItem } from '../types'
 import type { ItemsPage } from './pager'
 
-// A session that expired, or a server restarted with a password now set. There
-// is no login screen in the app to go to: reloading lands on the server's own.
+// A session that expired, was signed out, or was ended by a new password. There
+// is no sign-in screen in the app to go to: reloading lands on the server's own.
 // Navigations are answered with it, so this cannot loop.
 const api = createClient({
   baseUrl: '',

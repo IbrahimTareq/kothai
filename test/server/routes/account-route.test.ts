@@ -255,3 +255,13 @@ test('one address is locked after ten failures, whichever accounts they tried', 
   // Knowing the password does not get past it.
   assert.equal((await from('10.0.2.1', EMAIL, PASSWORD)).code, 429)
 })
+
+// The lock was checked before the ~50 ms of scrypt and counted after it, so a
+// batch of guesses sent at once all passed the check: 60 in parallel let the
+// last, right one in.
+test('guesses sent all at once are counted as they arrive, not as they finish', async () => {
+  const tries = Array.from({ length: 30 }, (_, i) => from('10.0.3.1', EMAIL, i === 29 ? PASSWORD : `guess ${i}`))
+  const codes = (await Promise.all(tries)).map(t => t.code)
+  assert.ok(codes.filter(c => c === 401).length <= 10, codes.join(' '))
+  assert.equal(codes.at(-1), 429)
+})

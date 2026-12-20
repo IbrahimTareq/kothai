@@ -35,13 +35,14 @@ export async function handleSignIn(req: IncomingMessage, res: ServerResponse): P
     res.setHeader('Retry-After', String(locked.retryAfterSec))
     return fail(res, 429, 'rate_limited', 'Too many attempts. Try again shortly.')
   }
+  // Counted as a failure before the ~50 ms of scrypt, and forgiven on success.
+  // Counted after it, every guess of a batch sent at once passed the check
+  // above: 60 in parallel let the last, right one in.
+  byAddress.fail(clientKey(req))
+  byAccount.fail(email)
   const userId = await signIn(email, body.password, LEGACY_PASSWORD)
-  if (!userId) {
-    byAddress.fail(clientKey(req))
-    byAccount.fail(email)
-    // One answer for an unknown email and a wrong password alike.
-    return fail(res, 401, 'bad_credentials', 'Wrong email or password.')
-  }
+  // One answer for an unknown email and a wrong password alike.
+  if (!userId) return fail(res, 401, 'bad_credentials', 'Wrong email or password.')
   byAddress.succeed(clientKey(req))
   byAccount.succeed(email)
   res.setHeader('Set-Cookie', sessionCookie(startSession(userId), { secure: isSecureRequest(req) }))

@@ -105,3 +105,17 @@ test('no reset link is ever kept in plain text', () => {
   const rows = JSON.stringify(db().prepare('SELECT * FROM sessions').all())
   assert.ok(!rows.includes(tokenOf(link)))
 })
+
+// Hashing came before the link was looked up, so anyone could make the server
+// run a 32 MiB scrypt per request with a made-up token, on an open route.
+test('a made-up token is refused before any password is hashed', async () => {
+  await claim()
+  const { setPasswordWithLink } = await import('../../../apps/server/accounts/index.ts')
+  const t0 = performance.now()
+  for (let i = 0; i < 10; i++) await setPasswordWithLink(`made-up-${i}`, 'a long password', undefined)
+  const bad = performance.now() - t0
+  const t1 = performance.now()
+  for (let i = 0; i < 3; i++) await hashPassword('a long password')
+  const three = performance.now() - t1
+  assert.ok(bad < three, `ten refusals took ${bad.toFixed(0)} ms, three hashes ${three.toFixed(0)} ms`)
+})

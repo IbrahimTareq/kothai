@@ -17,15 +17,19 @@ export function useKeys() {
       .catch(e => setError(apiError(e, 'Could not load your keys.')))
   }, [])
 
-  const run = useCallback(async (fn: () => Promise<void>, fallback: string) => {
+  // Whether it worked, so the section keeps what was typed when it did not.
+  const run = useCallback(async (fn: () => Promise<void>, fallback: string): Promise<boolean> => {
     setBusy(true)
     setError(null)
     try {
       await fn()
+      return true
     } catch (e) {
       setError(apiError(e, fallback))
+      return false
+    } finally {
+      setBusy(false)
     }
-    setBusy(false)
   }, [])
 
   const create = (name: string, scope: KeyScope) =>

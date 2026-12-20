@@ -15,7 +15,7 @@ import { SettingsGroup, SettingsRow, RowStatus } from '../components/settings/Se
 import { ConnectionPanel } from '../components/settings/ConnectionPanel'
 import { ImportSection } from '../components/settings/ImportSection'
 import { TelegramSection } from '../components/settings/TelegramSection'
-import { KeysSection } from '../components/settings/KeysSection'
+import { AccessSection } from '../components/settings/AccessSection'
 import { DuplicatesSection } from '../components/settings/DuplicatesSection'
 import { UsageSection } from '../components/settings/UsageSection'
 import { RestoreRow } from '../components/settings/RestoreRow'
@@ -189,20 +189,7 @@ export function SettingsView({
 
           <TelegramSection />
 
-          <KeysSection />
-
-          <SettingsGroup label="This browser">
-            <div className="settings-rows">
-              <SettingsRow
-                title="Sign out"
-                desc="Kothai asks for your email and password here again. Keys keep working."
-                action={
-                  // Reloading lands on the server's own sign-in page.
-                  <Button onClick={() => API.signOut().finally(() => window.location.reload())}>Sign out</Button>
-                }
-              />
-            </div>
-          </SettingsGroup>
+          <AccessSection />
 
           <DuplicatesSection />
 

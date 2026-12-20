@@ -46,7 +46,12 @@ test('nothing but whoIs reads the Cookie or Authorization header', async () => {
   const root = path.join(import.meta.dirname, '..', '..', 'apps', 'server')
   const readers = readdirSync(root, { recursive: true, encoding: 'utf8' }).filter(
     f =>
-      f.endsWith('.ts') && /headers\s*(\.|\[')(cookie|authorization)\b/i.test(readFileSync(path.join(root, f), 'utf8')),
+      f.endsWith('.ts') &&
+      // `headers.cookie`, `headers['cookie']`, `headers["cookie"]`, and
+      // `const { cookie } = req.headers`.
+      /headers\s*(\.|\[\s*['"`])(cookie|authorization)\b|\{[^}]*\b(cookie|authorization)\b[^}]*\}\s*=\s*[\w.]*headers\b/i.test(
+        readFileSync(path.join(root, f), 'utf8'),
+      ),
   )
   assert.deepEqual(readers, [path.join('accounts', 'index.ts')])
 })

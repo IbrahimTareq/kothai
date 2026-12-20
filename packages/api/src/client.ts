@@ -65,7 +65,7 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     const file = typeof Blob !== 'undefined' && o.body instanceof Blob
     // On every change, body or not. Neither type is CORS-safelisted, so a browser
     // asks first before sending one from another site, and the server refuses a
-    // change without one (apps/server/routes/auth.ts): that closes the hole
+    // change without one (apps/server/router.ts): that closes the hole
     // SameSite=Lax leaves open between ports on localhost.
     if (method !== 'GET') headers['content-type'] = file ? 'application/octet-stream' : 'application/json'
     // toString(), not qs.size: older React Native URLSearchParams polyfills lack

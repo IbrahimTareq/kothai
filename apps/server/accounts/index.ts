@@ -158,9 +158,10 @@ export function resetLink(userId: string, base: string, now: Date = new Date()):
 const MIN_PASSWORD = 8
 
 // Sets the password a link was made for, and on an unclaimed install the email
-// too: the same link claims it. Everything is checked before the link is used
-// up, so a password too short does not cost the person their link. Every
-// browser is signed out; keys stay.
+// too: the same link claims it. The fields are checked before the link is used
+// up, so a password too short does not cost the person their link; the link
+// before the password is hashed, since this route is open and a made-up token
+// otherwise cost a 32 MiB scrypt each. Every browser is signed out; keys stay.
 export async function setPasswordWithLink(
   token: string,
   password: string,
@@ -174,11 +175,10 @@ export async function setPasswordWithLink(
     return { code: 'invalid_input', error: 'This Kothai has an account already; its email stays as it is.' }
   if (password.length < MIN_PASSWORD)
     return { code: 'invalid_input', error: `Choose a password of at least ${MIN_PASSWORD} characters.` }
-  const hash = await hashPassword(password)
   const link = store.takeResetLink(hashToken(token), new Date().toISOString())
   if (!link)
     return { code: 'bad_link', error: 'This link has been used or is more than an hour old. Ask for a new one.' }
-  if (!store.setPassword(link.userId, hash, claiming ? address : undefined))
+  if (!store.setPassword(link.userId, await hashPassword(password), claiming ? address : undefined))
     return { code: 'bad_link', error: 'This link is for an account that has changed. Ask for a new one.' }
   store.endBrowserSessions(link.userId)
   return { userId: link.userId }

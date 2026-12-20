@@ -106,3 +106,16 @@ test('a wipe and a restore leave the account and its sessions as they were', asy
   assert.equal(accounts.sessionByHash('b', now)?.kind, 'browser')
   assert.equal(accounts.sessionByHash('k', now)?.kind, 'key')
 })
+
+test('expired browser sessions and reset links are deleted; keys never expire', () => {
+  add('browser', 'old', now)
+  add('reset', 'r', now)
+  add('browser', 'live', later)
+  add('key', 'k')
+  accounts.endExpired('2026-12-21T11:00:00.000Z')
+  const left = db().prepare('SELECT token_hash FROM sessions ORDER BY token_hash').all()
+  assert.deepEqual(
+    left.map(r => r.token_hash),
+    ['k', 'live'],
+  )
+})

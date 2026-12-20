@@ -155,3 +155,14 @@ test('createThrottle: keys are independent, so one attacker cannot lock everyone
   assert.equal(t.check('1.2.3.4', T0).allowed, false)
   assert.equal(t.check('5.6.7.8', T0).allowed, true)
 })
+
+// Memory was capped at 64 MiB whatever the stored cost said, so a hash made at
+// 2^16 threw "memory limit exceeded": raising the cost would have locked out
+// every password hashed after it.
+test('a hash made at a higher cost than today still checks', async () => {
+  const { scryptSync, randomBytes } = await import('node:crypto')
+  const salt = randomBytes(16)
+  const hash = scryptSync(PW, salt, 32, { N: 2 ** 16, r: 8, p: 1, maxmem: 256 * 1024 * 1024 })
+  const stored = `scrypt$16$8$1$${salt.toString('base64url')}$${hash.toString('base64url')}`
+  assert.equal(await checkPassword(PW, stored), true)
+})
