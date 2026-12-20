@@ -2,15 +2,15 @@
 
 Manage chat conversation history.
 
-## GET /api/chats
+## GET /api/v1/chats
 
-Returns a paged list of chat conversations.
+Returns `{ chats, next, total }`, most recently used first. Pass `next` back as `cursor` for the following page; it is `null` on the last. `limit` is at most 200.
 
-## GET /api/chats/:id
+## GET /api/v1/chats/:id
 
-Returns a single chat by id.
+Returns `{ chat }` with its `messages`. A question has an `image`, or `null`. An answer has the `sources` it cited, as they were then, so it still reads properly after one is deleted.
 
-## PATCH /api/chats/:id
+## PATCH /api/v1/chats/:id
 
 <TypeTable
   type={{
@@ -21,6 +21,6 @@ Returns a single chat by id.
   }}
 />
 
-## DELETE /api/chats/:id
+## DELETE /api/v1/chats/:id
 
 Deletes the chat and its messages.

@@ -17,65 +17,55 @@ the area is new). The handler takes only what it needs, in this order:
 - `res: ServerResponse` — always
 - `url: URL`, `url.searchParams`, or a path param the router already extracted
 
-Real examples: `handleNotes(res, url)` and
-`handleGetNote(res, id)` in `apps/server/routes/notes.ts`;
-`handleSaveSettings(req, res)` in `apps/server/routes/settings.ts`.
+Real examples: `handleItems(res, url)`, `handleItem(res, id)` and
+`handleUpdateItem(req, res, id)` in `apps/server/routes/items.ts`.
 
-Reply with `json(res, code, obj)` from `apps/server/lib/http.ts` — never call
-`res.end` or `res.writeHead` directly from a handler. Other helpers there:
-`readBody(req)` to parse a JSON body, `downloadJson(res, filename, obj)` for a
-file-download response, `saveImage(dataUrl)` for pasted images.
+- **A body** is read with `readBodyAs(req, bodies.<name>)`, and its shape is a
+  schema in `packages/api/src/requests.ts`. A wrong one never reaches the
+  handler: the router answers 400 and names the field.
+- **An answer** goes out with `json(res, 200, body)`, where `body` has its type
+  from `packages/api/src/types.ts`. Items, spaces and chats are turned into what
+  is sent by `routes/wire.ts`.
+- **A refusal** is `fail(res, status, code, message)`. The code is listed in
+  `docs/api.md`.
 
 ## 2. Registration
 
-`apps/server/router.ts`'s `handleRequest` is the **only** place routes register.
-Never register a route from inside a handler module — there is no route
-table anywhere else to keep in sync.
-
-Two edits:
-
-- Add the import to the group at the top of `router.ts`, alongside the other
-  imports from the same `apps/server/routes/<area>.ts` file.
-- Add one explicit `method + path` line inside `handleRequest`, matching the
-  style already there:
+The `routes` table in `apps/server/router.ts` is the **only** place routes
+register. Import the handler at the top and add one row:
 
 ```js
-if (req.method === 'GET' && p === '/api/status') return handleStatus(res)
-if (req.method === 'POST' && p === '/api/settings') return await handleSaveSettings(req, res)
+['PATCH', '/api/v1/items/:id', c => handleUpdateItem(c.req, c.res, c.params.id)],
 ```
 
-A path segment (like a note id) is read off `p` with `p.split('/').pop()` or
-a regex like `/^\/api\/notes\/[^/]+$/`, matching the neighboring routes for
-the same resource — copy the nearest one rather than inventing a new style.
+`:id` arrives decoded in `c.params`. Then add a method for it to
+`packages/api/src/client.ts`: `test/packages/api-routes.test.ts` fails for a
+route without one, and for a method without a route.
 
 ## 3. Auth
 
 Auth: nothing to do. The gate sits above every route in `router.ts`
-(`if (PASSWORD && (await authGate(...))) return`, before any route line), so
+(`if (PASSWORD && (await authGate(...))) return`, before the table is read), so
 handlers never check auth themselves. If you find yourself writing an auth
 check inside a handler, the gate was misread — remove it and register the
 route normally.
 
-The only route in front of the gate is `GET /api/health`, and it must stay
-silent about the install (no note counts, no config, just `{ ok: true }`). It
-exists there deliberately: the container healthcheck carries no credentials,
+Only `GET /api/health` and `GET /api/v1/info` are in front of the gate. Both stay
+silent about the install (no counts, no config, just `{ ok: true }`). Health
+is there deliberately: the container healthcheck carries no credentials,
 and if it sat behind the gate a healthcheck would get 401'd and the
 orchestrator would restart-loop the container forever.
-Do not add a second route in front of the gate without the same justification.
+Do not add another route in front of the gate without the same justification.
 
 ## 4. The test
 
 Add `test/server/routes/<area>-route.test.ts` (or extend the existing file
-for that area) — `notes-route.test.ts` for `apps/server/routes/notes.ts`,
-`settings-route-remote.test.ts` for a remote-provider slice of
-`apps/server/routes/settings.ts`. Import the handler directly and call it with
-`mockReq` / `mockRes` from `test/helpers/http.ts` — never a hand-rolled object
-(that file's header says why):
+for that area). `call` from `test/helpers/call.ts` sends one request through the
+real router:
 
 ```ts
-const { res, sent } = mockRes()
-handleNotes(res, new URL('http://x/api/notes?limit=3'))
-assert.equal(sent.json().total, 3)
+const r = await call('PATCH', `/api/v1/items/${id}`, { note: 'mine' })
+assert.equal(r.status, 200)
 ```
 
 Write the test first and run it against the unregistered route — it should
@@ -89,9 +79,6 @@ handler function works in isolation.
 pnpm test
 ```
 
-## Worked examples
+## Worked example
 
-- `apps/server/routes/notes.ts` + `test/server/routes/notes-route.test.ts` — sync
-  handlers, URL search params, path-param extraction.
-- `apps/server/routes/settings.ts` + `test/server/routes/settings-route-remote.test.ts`
-  — async handlers, `readBody`, multi-step validation before replying.
+`apps/server/routes/items.ts` + `test/server/routes/items-route.test.ts`.

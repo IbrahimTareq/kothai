@@ -28,15 +28,15 @@ Any directory-based backup tool (restic, Borg, Time Machine, a NAS snapshot) can
 Settings → **YOUR DATA** → *Download backup*, or the endpoint directly:
 
 ```bash
-curl -fO -J http://localhost:5173/api/backup
+curl -fO -J http://localhost:5173/api/v1/backups/now
 ```
 
 With `KOTHAI_PASSWORD` set, that answers 401. Log in first and send the session cookie:
 
 ```bash
 curl -fs -c kothai.cookies -H 'Content-Type: application/json' \
-  -d '{"password":"your-password"}' http://localhost:5173/api/login
-curl -fO -J -b kothai.cookies http://localhost:5173/api/backup
+  -d '{"password":"your-password"}' http://localhost:5173/api/v1/sessions
+curl -fO -J -b kothai.cookies http://localhost:5173/api/v1/backups/now
 ```
 
 You get one `.tar.gz` holding the whole library: the database and every uploaded image. The database part uses SQLite's `VACUUM INTO`, which reads one consistent snapshot and writes a fresh, compacted file. No stopping, no three-file dance. Use it on a PaaS where you can't stop the container, or whenever you just want a copy right now.
@@ -61,12 +61,12 @@ Settings → **YOUR DATA** → *Restore*, and choose the file. Or the endpoint d
 
 ```bash
 curl -f -H 'Content-Type: application/octet-stream' \
-  --data-binary @kothai-backup-2026-09-26.tar.gz http://localhost:5173/api/restore
+  --data-binary @kothai-backup-2026-09-26.tar.gz http://localhost:5173/api/v1/restore
 ```
 
 It happens while Kothai keeps running:
 
-- **Notes, spaces, chats and uploads** come from the backup.
+- **Items, spaces, chats and uploads** come from the backup.
 - **Model settings stay as they are on this install**, since they describe this machine. If the backup was indexed with a different embedding model, it is indexed again in the background.
 - **Your current library is saved first**, to `data/backups/before-restore-<time>.tar.gz`. Restoring the wrong file is undone by downloading that one from *Automatic backups* and restoring it.
 

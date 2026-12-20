@@ -46,7 +46,7 @@ const SECTIONS = [
     icon: 'BookText',
     pages: [
       'reference',
-      { folder: 'api', title: 'HTTP API', pages: ['api-auth', 'api-notes', 'api-ask', 'api-chats', 'api-spaces', 'api-settings', 'api-backup', 'api-import'] },
+      { folder: 'api', title: 'HTTP API', pages: ['api-auth', 'api-items', 'api-ask', 'api-chats', 'api-spaces', 'api-settings', 'api-backup', 'api-import'] },
     ],
   },
 ]

@@ -2,7 +2,7 @@
 
 Question answering with retrieval-augmented generation.
 
-## POST /api/ask
+## POST /api/v1/ask
 
 <TypeTable
   type={{
@@ -12,7 +12,7 @@ Question answering with retrieval-augmented generation.
       required: true,
     },
     image: {
-      description: 'Optional base64-encoded image for visual context',
+      description: 'A picture to ask about, as a base64 data URL',
       type: 'string',
     },
     chatId: {
@@ -22,8 +22,17 @@ Question answering with retrieval-augmented generation.
   }}
 />
 
-Add `Accept: text/event-stream` header for streaming responses.
+Answers `{ answer, sources, chatId }`. With the header `Accept: text/event-stream` the answer arrives as it is written, in these events:
+
+| Event | Data |
+|---|---|
+| `sources` | `{ sources }`, before any text |
+| `delta` | `{ text }`, a piece of the answer |
+| `done` | `{ chatId }` |
+| `error` | `{ error, code }`, if it fails after it has begun |
+
+An answer that needs no model, and one about a picture, come as plain JSON either way. Closing the connection stops the model, and the question is not recorded.
 
 Sources are the items whose passages the model was given, numbered in the order it cites them.
 
-Returns `409 llm_off` if the language model is disabled.
+Returns `409` with `llm_off` if the language model is off, or `vision_off` for a picture when the vision model is.

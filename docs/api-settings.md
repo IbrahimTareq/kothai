@@ -2,18 +2,22 @@
 
 Model selection, status, and first-run configuration.
 
-## GET /api/status
+## GET /api/v1/status
 
 Returns AI state. If `configured: false`, show the first-run model picker.
 
 `ai.keywordOnly` is true when the embedding role is off, or while the whole library is being indexed for a new embedding model. Ask then finds by words only. The board always does. `ai.upgradeNeeded` is true on an install upgraded from on-device models that has no endpoint connected yet.
 
-## GET /api/settings
+## GET /api/v1/settings
 
 Returns the current model selection and endpoints.
 
 <TypeTable
   type={{
+    models: {
+      description: 'The model name each role uses. Empty turns the role off.',
+      type: '{ llm, embed, vision }',
+    },
     endpoints: {
       description: 'Per role (llm, vision, embed): { configured, host, inherited, providerId }. inherited is true when the role uses the shared endpoint, and also when it has no URL at all. providerId is the catalogue entry, or null.',
       type: 'Record<role, object>',
@@ -37,31 +41,39 @@ Returns the current model selection and endpoints.
   }}
 />
 
-## POST /api/settings
+## PATCH /api/v1/settings
 
-Updates model selection.
+Names the models: `{ "models": { "llm": "…" } }`. A role left out keeps its model; an empty name turns it off.
 
-## POST /api/settings/endpoint
+## PUT /api/v1/settings/ai
 
-Connects an endpoint. Pass `role` (`embed` or `vision`) to set that role's own endpoint; omit it for the shared one.
+Connects a service: `{ endpoint: { baseUrl, apiKey?, providerId? }, models?, role? }`. Pass `role` (`embed` or `vision`) to give that role a service of its own; leave it out for the shared one.
 
-## DELETE /api/settings/endpoint
+## DELETE /api/v1/settings/ai
 
-Forgets a stored endpoint. With `role`, forgets only that role's, and it falls back to the shared one.
+Forgets the key. With `role`, forgets only that role's own service, and it goes back to the shared one.
 
-Both endpoint routes return `409` with `{ error, code: 'env_managed' }` when environment variables manage the endpoint. So do `POST /api/setup/endpoint` and an `endpoint` field on `POST /api/setup`.
+Both return `409 env_managed` when environment variables set the service.
 
-## POST /api/setup
+## POST /api/v1/settings/ai/test
 
-First-run only.
+Tries `{ baseUrl, apiKey?, providerId? }` without saving it. Answers `{ ok, models, baseUrl }`, where `baseUrl` is the address that answered, or `{ ok: false, error }`.
 
-<TypeTable
-  type={{
-    skip: {
-      description: 'Set to true for AI-free mode',
-      type: 'boolean',
-    },
-  }}
-/>
+## POST /api/v1/setup
 
-If `skip` is not true, provide the model selection instead. `POST /api/setup/endpoint` connects an endpoint during setup and also accepts `role`.
+Ends first run. Send `{ "skip": true }` to go without AI, or `{ "models": { … } }`. Returns `409 already_configured` afterwards.
+
+## Telegram
+
+`GET`, `PUT` and `DELETE /api/v1/settings/telegram` read, connect (`{ botToken }`) and disconnect the bot. All answer `{ connected, botUsername, boundChatId, pairingCode }`, never the token.
+
+## Background work
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/v1/jobs` | `{ waiting, running, failed, count, estimate }`. `count` is how many items were saved before there was a model to read them |
+| `POST /api/v1/jobs/retry` | Try what failed again |
+| `POST /api/v1/jobs/prioritize` | `{ ids }`: fetch these first |
+| `POST /api/v1/jobs/read-saved` | Have the models read those `count` items |
+| `POST /api/v1/jobs/relabel-all` | Label the whole library again, except tags you edited |
+| `GET /api/v1/usage?days=30` | What the models were used for, and what it cost |

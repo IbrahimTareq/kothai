@@ -1,39 +1,60 @@
 # HTTP API
 
-Kothai exposes a JSON API on the same port as the UI. All endpoints live in `apps/server/router.ts`.
+Kothai exposes a JSON API on the same port as the UI. The web app uses nothing else, so whatever it can do, you can.
 
 ## Base URL
 
 ```
-http://localhost:5173/api
+http://localhost:5173/api/v1
 ```
+
+Everything is under `/api/v1`, except the health check at `/api/health`.
 
 ## Authentication
 
-When `KOTHAI_PASSWORD` is set, most endpoints require a session cookie obtained via `POST /api/login`. The exceptions are `/api/health` and `/api/login` itself.
+With `KOTHAI_PASSWORD` set, every route needs the session cookie from [`POST /sessions`](/docs/reference/api/api-auth), except `/api/health`, `/api/v1/info` and signing in itself. The capture token opens `POST /items` alone. Without a password, every route is open.
 
-## Errors
-
-Errors return a JSON body with a `code` field:
-
-```json
-{ "code": "not_found" }
-```
-
-Common codes: `unauthorized`, `not_found`, `invalid_input`, `llm_off`, `import_in_progress`.
+A native app has no session of its own yet. Until accounts arrive, it can read only from a server with no password.
 
 ## Content types
 
-Requests and responses use `application/json` unless noted otherwise. The one exception is `POST /api/restore`, which takes the backup file itself as `application/octet-stream`.
+Requests and responses are `application/json`. With a password set, any request that changes data must say so in its `Content-Type`, even with no body. [`POST /restore`](/docs/reference/api/api-backup) is the one exception: it takes the backup file itself, as `application/octet-stream`.
+
+## Errors
+
+Every failure is `{ "error": "<message>", "code": "<code>" }`. Branch on `code`; the message is for people and may change.
+
+| Status | `code` | When |
+|---|---|---|
+| 400 | `bad_json` | The body is not valid JSON |
+| 400 | `invalid_input` | A field is missing or of the wrong kind. The message names it |
+| 400 | `nothing_to_update` | A change that changes nothing |
+| 400 | `links_only` | Saving something that is not a link |
+| 400 | `bad_cursor` | `cursor` or `since` is not one this server gave out, or the library has been replaced since |
+| 400 | `bad_image`, `bad_import`, `import_source_mismatch`, `bad_backup`, `bad_token`, `confirm_required` | The route's own refusals |
+| 401 | `auth_required`, `bad_password` | No session, or the wrong password |
+| 404 | `not_found` | No such address, item, space, chat, picture or backup |
+| 405 | `method_not_allowed` | The address exists, but not for this method |
+| 409 | `llm_off`, `vision_off` | The model this needs is off |
+| 409 | `env_managed`, `already_configured` | Set by environment variables, or first run is over |
+| 409 | `backup_in_progress`, `restore_in_progress` | One is already running |
+| 415 | `content_type_required` | See Content types |
+| 429 | `rate_limited` | Too many wrong passwords. `Retry-After` says how long |
+| 500 | `internal`, `model_failed`, `import_rolled_back`, `backup_failed` | Something went wrong here |
+| 503 | `provider_unavailable` | The AI service cannot be reached |
+
+A body over 25 MB (64 MB for an import) gets no answer: the server drops the connection.
+
+Ignore fields, types and codes you don't know. New ones are added without a new version.
 
 ## Endpoints
 
 <Cards>
   <Card title="Auth" href="/docs/reference/api/api-auth">
-    Login, logout, health checks
+    Sign in and out, capture token, health
   </Card>
-  <Card title="Notes" href="/docs/reference/api/api-notes">
-    Save, list, update, delete notes
+  <Card title="Items" href="/docs/reference/api/api-items">
+    Save, list, search, change, delete
   </Card>
   <Card title="Ask" href="/docs/reference/api/api-ask">
     Question answering with retrieval
@@ -42,26 +63,22 @@ Requests and responses use `application/json` unless noted otherwise. The one ex
     Conversation history
   </Card>
   <Card title="Spaces" href="/docs/reference/api/api-spaces">
-    Collections and canvas
+    Groups of items, and their canvas
   </Card>
   <Card title="Settings" href="/docs/reference/api/api-settings">
-    Model selection and status
+    Models, status, background work
   </Card>
   <Card title="Backup" href="/docs/reference/api/api-backup">
-    Export, backup, wipe
+    Export, backup, restore, wipe
   </Card>
   <Card title="Import" href="/docs/reference/api/api-import">
     Data imports
   </Card>
 </Cards>
 
-## v1
+## GET /api/v1/info
 
-The versioned contract for the mobile app, under `/api/v1`. The shared types live in `packages/api`.
-
-### `GET /api/v1/info`
-
-Needs no session, so an app can learn how to sign in before it does. It carries no counts or library data.
+Needs no session, so an app can learn how to sign in before it does. It says nothing about the library.
 
 ```json
 {
@@ -72,65 +89,31 @@ Needs no session, so an app can learn how to sign in before it does. It carries 
 }
 ```
 
-`signIn` is `["password"]` when the server has `KOTHAI_PASSWORD` set, otherwise `["none"]`. There is no build version: the route answers strangers, and the install's exact version is not theirs to learn.
+`signIn` is `["password"]` when the server has a password, otherwise `["none"]`.
 
-Checking compatibility:
+To check compatibility: if `minClientVersion` is above the version your app was built for, the app needs updating. If `apiVersion` is below what it needs, the server does. A server from before 2.0 answers `401`, or `200` with a web page: treat both as "update your server".
 
-- Compare `minClientVersion` with the `API_VERSION` the client was built against. Below `minClientVersion`: tell the user to update the app.
-- If the server's `apiVersion` is below what the client needs: tell the user to update their server.
-- A server from before v1 has no `/api/v1/info`. With a password set it answers `401`; with none it answers `200` with HTML, which the typed client reports as code `network`. Treat both as "update your server".
-- Ignore unknown fields, and unknown values of `signIn`, `Note.type` and error `code`: later versions add them without bumping `apiVersion`.
+## GET /api/v1/changes
 
-### Auth and errors
+What changed since you last asked, for keeping a copy in step.
 
-Every route below `info` needs a session (the cookie from `/api/login`); with no `KOTHAI_PASSWORD` set there is nothing to sign in to, and every route is open. When a password is set, the capture token, sent as `Authorization: Bearer <token>`, opens `POST /api/v1/save` and nothing else. A request without access gets `401`.
+1. Read the [items](/docs/reference/api/api-items) page by page. The first page's `first.since` is your place.
+2. From then on, ask `changes?since=<place>`.
 
-Known gap: native clients have no bearer session yet. Until device sessions land (cloud spec, point 3), a native app reads only from a server with no `KOTHAI_PASSWORD`, and uses the capture token for `save`.
+| Answer | Meaning |
+|---|---|
+| `{ cursor, items, deleted, pending, spacesChanged }` | Items added or changed, ids deleted, how many items are still being worked on, and whether to read `/spaces` again. `cursor` is your new place |
+| `{ resync: true, cursor }` | Your place can't be answered from: the library was restored or wiped, or you were away for more than 90 days. Read everything again |
 
-Every failure is `{ "error": "<message>", "code": "<code>" }` (`ApiError`). Branch on `code`, never on the message.
+Something can arrive both in a page and in a change, so apply changes by id. Your place survives a restart of the server.
 
-| Status | `code` | When |
-|---|---|---|
-| 400 | `bad_cursor` | `cursor` or `since` is not a cursor this server issued |
-| 400 | `links_only` | `save` was given something that is not a link |
-| 400 | `bad_json` | `save` was given a body that is not valid JSON |
-| 401 | `auth_required` | No session, and no capture token on `save` |
-| 404 | `not_found` | A path under `/api/v1` this server has no route for (any method), or a `space` that does not exist |
-| 415 | `content_type_required` | Any mutation (`POST`, `PUT`, `PATCH`, `DELETE`) whose type is not `application/json` or `application/octet-stream` (checked before the session, so it can precede a `401`) |
-| 500 | `internal` | Anything the server did not expect |
+## Client
 
-A body over 25 MB gets no status at all: the server destroys the connection before it can answer, so a client sees a dropped connection, not a `413`. `createClient` reports a dropped connection, or any error body without a `code`, as `code: 'network'`.
-
-### `GET /api/v1/notes`
-
-Auth: session. Returns `NotesPage`: `{ notes: Note[], next: string | null }`, newest first. Pass `next` back as `cursor` for the following page; `next` is `null` on the last. Query: `cursor`, `limit` (default 100, max 200), `space` (a space id; only its notes). An unknown `space`, or one you cannot see, answers `404 not_found`. Notes the board hides as unavailable are left out.
-
-### `GET /api/v1/spaces`
-
-Auth: session. Returns `SpacesList`: `{ spaces: Space[] }`, each `{ id, name, parentId?, count, createdAt }`.
-
-### `GET /api/v1/changes`
-
-Auth: session. Returns `Changes`, the offline cache's sync feed. Build a consistent snapshot in this order:
-
-1. Call `changes` with no `since` first and keep its `cursor`. Then page `notes` and fetch `spaces`. Anything that changes meanwhile arrives on the next `changes` call, possibly twice, so apply changes by id.
-2. Call `changes` with the kept cursor afterwards:
-
-- `{ cursor, notes, deleted, spaces? }` carries the notes changed since, the ids deleted since, and the full space list only when it changed. Keep the new `cursor`.
-- `{ resync: true, cursor }` means the cursor cannot be trusted (the server restarted, or the deletion history no longer reaches back that far). Keep the cursor that came with it, refetch notes and spaces, and replace the cache only once the refetch is done, so the app stays usable offline meanwhile.
-
-### `POST /api/v1/save`
-
-Auth: session, or the capture token. Body `SaveRequest`: `{ url: string, note?: string }`. Returns `SaveResponse`: `{ note: Note }`, the saved note, which may still be `pending` while it is enriched.
-
-`save` is not idempotent: a retry after a timeout creates a second note (duplicates show in Settings → Duplicates). A client id for idempotency would be a later additive field.
-
-### Client
-
-`createClient` in `@kothai/api` wraps the five routes and throws `ApiRequestError` (`status`, `code`) on any non-2xx answer, or with `code: 'network'` when there is no usable body.
+`packages/api` holds the types and a small client with a method for each route. It runs in browsers and React Native.
 
 ```ts
 const api = createClient({ baseUrl: 'https://kothai.example.com', token, fetch })
+const { item } = await api.saveItem({ url: 'https://example.com' })
 ```
 
-`fetch` defaults to the global; the Expo app passes `expo/fetch`. `token` is sent as a bearer token, which today only `save` honours.
+It throws `ApiRequestError` with `status` and `code`. `code` is `network` when there was no usable answer. `fetch` defaults to the global one; the mobile app passes `expo/fetch`, which can stream.

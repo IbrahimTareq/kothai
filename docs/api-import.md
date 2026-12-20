@@ -12,7 +12,7 @@ Import data from other services. Kothai reads exports from:
 - **mymind**: `cards.csv`. Only cards with a link are imported; notes and images
   without one are skipped and counted in a warning.
 
-## POST /api/import
+## POST /api/v1/imports
 
 Imports one or more export files, sent as a JSON body (`Content-Type:
 application/json`) with each file base64-encoded. Multipart form data is not
@@ -36,11 +36,11 @@ accepted: with `KOTHAI_PASSWORD` set, any mutation that is not
 A single file can also be sent as top-level `{ name, data }` in place of
 `files`.
 
-Maximum 1000 files per request, and 64 MB for the whole JSON body (`413`
-beyond that). ZIPs in one request share a 512 MB decompression budget.
+Maximum 1000 files per request, and 64 MB for the whole JSON body (beyond
+that the connection is dropped). ZIPs in one request share a 512 MB decompression budget.
 
 Returns `400 import_source_mismatch` if the files don't match `source`, and
-`409 import_in_progress` if another import is already running.
+`400 bad_import` if they can't be read. An import saves everything or nothing.
 
-On success, returns `{ importer, imported, skipped, failed, collections,
+On success, returns `{ importer, imported, skipped, failed, spaces,
 warnings }`.

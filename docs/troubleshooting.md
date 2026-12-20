@@ -11,7 +11,7 @@ docker inspect -f '{{.State.Health.Status}}' kothai
 It reports **liveness, not model readiness**. The container is `healthy` as soon as the HTTP server answers, whether or not an AI endpoint is reachable. For AI state, use the API:
 
 ```bash
-curl -s localhost:5173/api/status
+curl -s localhost:5173/api/v1/status
 ```
 
 ## Common issues

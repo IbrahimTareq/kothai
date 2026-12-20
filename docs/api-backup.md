@@ -2,35 +2,35 @@
 
 Export data, back up and restore the library, and wipe the instance.
 
-## GET /api/export
+## GET /api/v1/export
 
-Returns a JSON export of all notes, Spaces, and chats.
+Returns `{ version: 2, exportedAt, items, spaces, chats, settings }` as one JSON file. Before 2.0 these were called `notes` and `collections`.
 
-## GET /api/backup
+## GET /api/v1/backups/now
 
 Returns the whole library as a `.tar.gz`: a hot snapshot of the database (`library.db`) and every uploaded file (`uploads/…`). Safe while Kothai is running. Neither your sign-in nor any credential is in it.
 
-## POST /api/restore
+## POST /api/v1/restore
 
-Replaces the library with a backup's. Send the file itself as the body, with `Content-Type: application/octet-stream`. Takes a `.tar.gz` from `GET /api/backup`, or a bare `.db` from older versions (which leaves the uploads on disk alone).
+Replaces the library with a backup's. Send the file itself as the body, with `Content-Type: application/octet-stream`. Takes a `.tar.gz` from `GET /api/v1/backups/now`, or a bare `.db` from older versions (which leaves the uploads on disk alone).
 
-Replaces notes, spaces, chats and uploads. Model settings stay as they are on this install. The library being replaced is first saved to `data/backups/before-restore-<time>.tar.gz`.
+Replaces items, spaces, chats and uploads. Model settings stay as they are on this install. The library being replaced is first saved to `data/backups/before-restore-<time>.tar.gz`.
 
-Returns `{ restored: { notes, collections, chats }, savedAs }`. Answers `400` (`bad_backup`) for a file that is not a backup or holds a damaged database, with nothing replaced; `409` while another restore or backup is running; `415` without the octet-stream content type.
+Returns `{ restored: { items, spaces, chats }, savedAs }`. Answers `400` (`bad_backup`) for a file that is not a backup or holds a damaged database, with nothing replaced; `409` while another restore or backup is running; `415` without the octet-stream content type.
 
-## GET /api/backups
+## GET /api/v1/backups
 
 Lists the backups kept in `data/backups`: `{ enabled, files: [{ name, kind, at, size }], failure }`. `kind` is `daily` or `before-restore`; `failure` is why the last daily backup did not happen (`{ at, error }`), or `null`.
 
-## PATCH /api/backups
+## PATCH /api/v1/backups
 
 Turns the daily backup on or off: `{ "enabled": false }`. Answers the same shape as `GET`.
 
-## GET /api/backups/:name
+## GET /api/v1/backups/:name
 
 Downloads one kept backup. Only a name from the listing is served.
 
-## POST /api/wipe
+## POST /api/v1/wipe
 
 <TypeTable
   type={{

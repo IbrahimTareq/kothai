@@ -32,9 +32,9 @@ Node **24** is pinned in [`.nvmrc`](../.nvmrc) and matched by CI and the Dockerf
 ## The two ports
 
 ```
-:5174  Vite    → HMR, serves apps/web/ from source, proxies /api + /uploads ─┐
-                                                                           │
-:5173  Node    → owns /api, /uploads, and serves ./dist in production ←────┘
+:5174  Vite    → HMR, serves apps/web/ from source, proxies /api ─┐
+                                                                │
+:5173  Node    → owns /api, and serves ./dist in production ←───┘
 ```
 
 Develop against **5174**. Open **5173** to check what a production build actually looks like.
@@ -73,6 +73,6 @@ test/
    ├─ understand/   what happens to an item after it is saved
    ├─ import/       importers (Instagram, TikTok, Pocket, Raindrop, Omnivore, mymind)
    ├─ lib/          auth, ssrf, zip, tags, http
-   └─ routes/       each route's handler
+   └─ routes/       each route's handler, and what is sent
 ```
 

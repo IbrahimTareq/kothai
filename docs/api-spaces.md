@@ -1,12 +1,12 @@
 # Spaces
 
-Manage Spaces (collections) and their contents.
+Manage Spaces and what is in them.
 
-## GET /api/collections
+## GET /api/v1/spaces
 
-Returns all Spaces.
+Returns `{ spaces }`, each with its `itemIds`, `count`, `tags`, `covers` (its newest few items) and `canvas`.
 
-## POST /api/collections
+## POST /api/v1/spaces
 
 <TypeTable
   type={{
@@ -16,7 +16,7 @@ Returns all Spaces.
       required: true,
     },
     tags: {
-      description: 'Optional tags to filter by',
+      description: 'An item with any of these tags is added by itself',
       type: 'string[]',
     },
     parentId: {
@@ -26,7 +26,9 @@ Returns all Spaces.
   }}
 />
 
-## PATCH /api/collections/:id
+## PATCH /api/v1/spaces/:id
+
+Changing a Space, or what is in it, answers with the `{ space }` as it is now.
 
 <TypeTable
   type={{
@@ -39,7 +41,7 @@ Returns all Spaces.
       type: 'string',
     },
     tags: {
-      description: 'Updated tag filters',
+      description: 'Replaces the tags that add items by themselves',
       type: 'string[]',
     },
     canvas: {
@@ -55,22 +57,14 @@ Returns all Spaces.
 
 On create or update, a `parentId` that is not a Space id, is the Space itself, or is a Space inside it answers 400.
 
-## DELETE /api/collections/:id
+## DELETE /api/v1/spaces/:id
 
-Deletes the Space. Notes in it are not deleted, and Spaces inside it move up to its parent (or to the top level).
+Deletes the Space. Items in it are not deleted, and Spaces inside it move up to its parent (or to the top level).
 
-## POST /api/collections/:id/items
+## PUT /api/v1/spaces/:id/items/:itemId
 
-<TypeTable
-  type={{
-    itemId: {
-      description: 'Note id to add to the Space',
-      type: 'string',
-      required: true,
-    },
-  }}
-/>
+Puts an item in the Space.
 
-## DELETE /api/collections/:id/items/:itemId
+## DELETE /api/v1/spaces/:id/items/:itemId
 
-Removes a note from the Space without deleting the note itself.
+Takes an item out of the Space without deleting it. The Space's tags won't add it again.

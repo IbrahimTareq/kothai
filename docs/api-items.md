@@ -1,0 +1,91 @@
+# Items
+
+Everything you save is an item. Its `note` is what you wrote about it yourself.
+
+## GET /api/v1/items
+
+A page of the library, newest first. Every parameter is optional.
+
+<TypeTable
+  type={{
+    q: {
+      description: 'Words to find, all of them, anywhere in the item. The last matches from its start. A link finds the item saved for it',
+      type: 'string',
+    },
+    type: {
+      description: 'One or several, comma separated',
+      type: '"link" | "video"',
+    },
+    source: {
+      description: 'One or several, comma separated',
+      type: '"github" | "reels" | "igposts" | "x" | "tiktok" | "reddit" | "web"',
+    },
+    space: {
+      description: 'Only the items of this Space. An unknown one answers 404',
+      type: 'string',
+    },
+    sort: {
+      description: '`oldest`, or newest first',
+      type: 'string',
+    },
+    exclude: {
+      description: 'Ids to leave out of the page and its counts, comma separated',
+      type: 'string',
+    },
+    limit: {
+      description: 'Items per page, at most 500',
+      type: 'number',
+      default: 120,
+    },
+    cursor: {
+      description: '`next` from the page before. Send the same other parameters with it',
+      type: 'string',
+    },
+  }}
+/>
+
+```json
+{
+  "items": [{ "id": "…", "type": "link", "title": "…", "note": "", "thumb": "/api/v1/files/…" }],
+  "next": "eyJ…",
+  "first": { "total": 1885, "facets": { "types": {}, "sources": {} }, "pending": 0, "since": "eyJ…" }
+}
+```
+
+`next` is `null` on the last page. `first` comes only without a `cursor`: the total, how many of each type and source the search matches (whichever are picked), how many items are still being worked on, and where to start asking for [changes](/docs/reference/api).
+
+A page starts after the last item of the one before it, so saves and deletes in between repeat nothing and skip nothing.
+
+## POST /api/v1/items
+
+Saves a link. This is the route for scripts and Shortcuts, and the only one the [capture token](/docs/reference/api/api-auth#capture-token) opens.
+
+<TypeTable
+  type={{
+    url: {
+      description: 'The http(s) link to save. Anything else is refused with a 400 and `code: "links_only"`',
+      type: 'string',
+      required: true,
+    },
+    note: {
+      description: 'Your own words about it, up to 4,000 characters',
+      type: 'string',
+    },
+  }}
+/>
+
+Answers `{ "item": { … } }` at once. The page is fetched, labelled and indexed in the background, and `pending` stays `true` until that is done. An Instagram post waits its turn on a slower lane, so after a large import they stay pending longest.
+
+Sending the same link twice saves it twice. **Settings → Duplicates** finds those.
+
+## Other endpoints
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/v1/items/:id` | One item in full: also its `text`, where that came from (`textSource`), `imageText`, `tagsEdited` and `importedAt` |
+| `PATCH /api/v1/items/:id` | Change `{ tags?, note? }`. Tags changed here are yours, and never relabelled in bulk |
+| `DELETE /api/v1/items/:id` | Delete it, with its pictures |
+| `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags |
+| `POST /api/v1/items/:id/slides` | Fetch an Instagram post's slides, once. Answers with the item |
+| `GET /api/v1/items/duplicates` | `{ groups }`: items that share a link, oldest first |
+| `GET /api/v1/files/:id` | A picture. `thumb`, `slides` and a chat's `image` are these addresses |
