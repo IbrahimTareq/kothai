@@ -22,7 +22,7 @@ import { SpacesView } from '../views/Spaces'
 import { CollectionView } from '../views/Space'
 import type { UIItem, ViewMode } from '../types'
 import { RailButton } from '../components/RailButton'
-import { TopBanner } from '../components/Demo'
+import { UpgradeBanner } from '../components/UpgradeBanner'
 
 // The type ids the board understands, taken from the icon catalogue so the two
 // cannot drift. boardQuery takes it as an argument rather than importing
@@ -57,8 +57,8 @@ export default function App() {
   // The search query is part of where you are, so it lives in the URL too.
   const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('q') ?? '')
   const [searchFocus, setSearchFocus] = useState(false)
-  // Everything-page filters, multi-select. Chip keys are mixed (types, sources
-  // and the 'unavailable' state) and split apart below; an empty set is "All".
+  // Everything-page filters, multi-select. Chip keys are mixed (types and
+  // sources) and split apart below; an empty set is "All".
   const [galFilter, setGalFilter] = useState<string[]>([])
   // Board order: by the date on the tile, newest or oldest first.
   const [galSort, setGalSort] = useState<'newest' | 'oldest'>('newest')
@@ -91,8 +91,7 @@ export default function App() {
   }, [nav]) // clear filters when switching pages
 
   // nav + chips → the server query for the Everything board. The rules (OR
-  // within a facet, AND across them; "unavailable" as a state rather than a
-  // facet; the note→text rename) live in domain/boardQuery.ts, where they are
+  // within a facet, AND across them; the note→text rename) live in domain/boardQuery.ts, where they are
   // covered by test/client/board-query.test.ts.
   const { query: boardQ, active: galleryActive } = boardQuery(nav, galFilter, search, galSort, KNOWN_TYPES, k =>
     Boolean(SOURCE_BY_KEY[k]),
@@ -335,7 +334,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <TopBanner upgradeNeeded={upgradeNeeded} onConnect={() => navigate('settings')} />
+        <UpgradeBanner upgradeNeeded={upgradeNeeded} onConnect={() => navigate('settings')} />
       </header>
 
       <div className="body">
@@ -459,7 +458,6 @@ export default function App() {
                 galSort,
                 setGalSort,
                 facets: notes.facets,
-                refreshFacets: notes.refreshFacets,
                 onExpand: openExpanded,
                 collections,
                 addToCollection,

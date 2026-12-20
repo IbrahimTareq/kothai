@@ -17,9 +17,9 @@ async function seed(n: number) {
   for (let i = 1; i <= n; i++) await store.addNote({ id: `n${i}`, createdAt: at(i), content: `c${i}` })
 }
 
-function page(qs = '', viewer: string | null = null) {
+function page(qs = '') {
   const { res, sent } = mockRes()
-  handleNotesPage(res, new URL(`http://x/api/v1/notes${qs}`), viewer)
+  handleNotesPage(res, new URL(`http://x/api/v1/notes${qs}`))
   return sent
 }
 const ids = (body: Record<string, unknown>) => records(body.notes).map(n => n.id)
@@ -90,26 +90,6 @@ test('an unknown space is 404 not_found, not an empty page', async () => {
   assert.equal(sent.json().code, 'not_found')
 })
 
-test('another visitor’s space answers like a missing one', async () => {
-  await seed(2)
-  const space = await collections.create({ name: 'S', visitor: 'b' })
-  await collections.addItems(space.id, ['n1'])
-  assert.equal(page(`?space=${space.id}`, 'a').code, 404)
-  assert.deepEqual(ids(page(`?space=${space.id}`, 'b').json()), ['n1'])
-})
-
-test('unavailable notes are not listed', async () => {
-  await seed(3)
-  await store.updateNote('n2', { unavailable: true })
-  assert.deepEqual(ids(page().json()), ['n3', 'n1'])
-})
-
-test('another visitor’s notes are hidden from a demo viewer', async () => {
-  await seed(2)
-  await store.updateNote('n1', { visitor: 'v1' })
-  assert.deepEqual(ids(page('', 'v2').json()), ['n2'])
-})
-
 test('decodeCursor is total', () => {
   assert.deepEqual(decodeCursor(encodeCursor({ a: 1 })), { a: 1 })
   for (const s of [
@@ -122,14 +102,13 @@ test('decodeCursor is total', () => {
     assert.equal(decodeCursor(s), null)
 })
 
-test('spaces list counts only members the viewer can see', async () => {
+test('the spaces list carries each space with how many notes it holds', async () => {
   await seed(2)
-  await store.updateNote('n1', { visitor: 'v1' })
-  const s = await collections.create({ name: 'S', visitor: undefined })
+  const s = await collections.create({ name: 'S' })
   await collections.addItems(s.id, ['n1', 'n2'])
   const { res, sent } = mockRes()
-  handleSpaces(res, 'v2')
+  handleSpaces(res)
   const [space] = records(sent.json().spaces)
-  assert.equal(space.count, 1)
+  assert.equal(space.count, 2)
   assert.deepEqual(Object.keys(space).sort(), ['count', 'createdAt', 'id', 'name'])
 })

@@ -10,7 +10,7 @@ const src = (path: string) => readFileSync(new URL(`../../client/${path}`, impor
 const phone = (css: string) => css.slice(css.indexOf('@media (max-width:640px)'))
 
 test('the desktop line carries the whole notice, and a phone gets the short one', () => {
-  const banner = src('components/Demo.tsx')
+  const banner = src('components/UpgradeBanner.tsx')
   assert.match(
     banner.replace(/\s+/g, ' '),
     /On-device models were removed\. Connect an endpoint to turn AI back on\. Ollama keeps everything on your machine\./,
@@ -23,11 +23,12 @@ test('the desktop line carries the whole notice, and a phone gets the short one'
 })
 
 test('on a phone the notice is one row, so the dismiss button does not stack under the text', () => {
-  assert.match(phone(src('styles/foundation/responsive.css')), /\.upgrade-banner\{flex-direction:row/)
+  assert.match(phone(src('styles/foundation/responsive.css')), /\.upgrade-banner\{gap/)
+  assert.doesNotMatch(phone(src('styles/foundation/responsive.css')), /\.upgrade-banner\{[^}]*flex-direction:column/)
 })
 
 test('the link opens the Connection panel’s picker, not just Settings', () => {
-  assert.match(src('components/Demo.tsx'), /replaceState\(null, '', '\/settings#connect'\)/)
+  assert.match(src('components/UpgradeBanner.tsx'), /replaceState\(null, '', '\/settings#connect'\)/)
   assert.match(
     src('components/settings/ConnectionPanel.tsx'),
     /location\.hash === '#connect' && cfg\.source !== 'env' \? 'shared' : null/,

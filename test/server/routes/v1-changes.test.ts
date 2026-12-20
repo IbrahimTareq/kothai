@@ -9,10 +9,10 @@ import { handleChanges } from '../../../server/routes/v1.ts'
 import { decodeCursor, encodeCursor } from '../../../server/routes/v1-cursor.ts'
 import { mockRes, records } from '../../helpers/http.ts'
 
-function changes(since?: string, viewer: string | null = null) {
+function changes(since?: string) {
   const { res, sent } = mockRes()
   const qs = since === undefined ? '' : `?since=${since}`
-  handleChanges(res, new URL(`http://x/api/v1/changes${qs}`), viewer)
+  handleChanges(res, new URL(`http://x/api/v1/changes${qs}`))
   return sent
 }
 
@@ -100,17 +100,4 @@ test('a malformed since is 400 bad_cursor', async () => {
     assert.equal(sent.code, 400)
     assert.equal(sent.json().code, 'bad_cursor')
   }
-})
-
-test('notes are filtered by viewer; deletions are not', async () => {
-  const cursor = await fresh()
-  const mine = await store.addNote({ type: 'link', content: 'm', visitor: 'v1' })
-  const theirs = await store.addNote({ type: 'link', content: 't', visitor: 'v2' })
-  const body = changes(cursor, 'v1').json()
-  assert.deepEqual(
-    records(body.notes).map(n => n.id),
-    [mine.id],
-  )
-  await store.deleteNote(theirs.id)
-  assert.deepEqual(changes(body.cursor as string, 'v1').json().deleted, [theirs.id])
 })

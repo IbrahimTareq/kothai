@@ -95,10 +95,8 @@ Every failure is `{ "error": "<message>", "code": "<code>" }` (`ApiError`). Bran
 | 400 | `links_only` | `save` was given something that is not a link |
 | 400 | `bad_json` | `save` was given a body that is not valid JSON |
 | 401 | `auth_required` | No session, and no capture token on `save` |
-| 403 | `demo` | A demo install: every `/api/v1` route except `info` is refused, `save` included |
-| 404 | `not_found` | A path under `/api/v1` this server has no route for (any method), or a `space` that does not exist or is not yours to see |
+| 404 | `not_found` | A path under `/api/v1` this server has no route for (any method), or a `space` that does not exist |
 | 415 | `content_type_required` | Any mutation (`POST`, `PUT`, `PATCH`, `DELETE`) whose type is not `application/json` or `application/octet-stream` (checked before the session, so it can precede a `401`) |
-| 429 | `demo_limit` | A demo visitor used the day's saves |
 | 500 | `internal` | Anything the server did not expect |
 
 A body over 25 MB gets no status at all: the server destroys the connection before it can answer, so a client sees a dropped connection, not a `413`. `createClient` reports a dropped connection, or any error body without a `code`, as `code: 'network'`.
@@ -120,8 +118,6 @@ Auth: session. Returns `Changes`, the offline cache's sync feed. Build a consist
 
 - `{ cursor, notes, deleted, spaces? }` carries the notes changed since, the ids deleted since, and the full space list only when it changed. Keep the new `cursor`.
 - `{ resync: true, cursor }` means the cursor cannot be trusted (the server restarted, or the deletion history no longer reaches back that far). Keep the cursor that came with it, refetch notes and spaces, and replace the cache only once the refetch is done, so the app stays usable offline meanwhile.
-
-`changes` includes notes with `unavailable: true`, while `notes` pages leave them out. Hide them the same way.
 
 ### `POST /api/v1/save`
 

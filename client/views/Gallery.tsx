@@ -12,7 +12,6 @@ import { PageHeader } from '../ui/PageHeader'
 import { Chip } from '../ui/Chip'
 import { Segmented } from '../ui/Segmented'
 import { Button } from '../ui/Button'
-import { UnavailableBar } from '../components/UnavailableBar'
 
 // Rounded to what the estimate can honestly claim: a rate over the last few
 // minutes, not a schedule.
@@ -61,7 +60,7 @@ interface GalleryViewProps {
   pendingTotal: number
   pendingEta: number | null
   onWindow: (first: number, last: number) => void
-  /** Selected chip keys — types, sources and 'unavailable' mixed together.
+  /** Selected chip keys — types and sources mixed together.
    *  Empty means "All". */
   galFilter: string[]
   setGalFilter: (v: string[]) => void
@@ -73,8 +72,6 @@ interface GalleryViewProps {
   setGalSort: (v: 'newest' | 'oldest') => void
   /** Server counts over the search-filtered set, whatever chips are on. */
   facets: Facets
-  /** Re-ask the server for `facets` — when a count shown is known stale. */
-  refreshFacets: () => void
   onExpand: (item: UIItem) => void
   collections: Collection[]
   addToCollection: (cid: string, itemId: string) => void
@@ -109,7 +106,6 @@ export function GalleryView({
   galSort,
   setGalSort,
   facets,
-  refreshFacets,
   onExpand,
   collections,
   addToCollection,
@@ -142,7 +138,6 @@ export function GalleryView({
     glyph: s.glyph,
     count: facets.sources[s.key] || 0,
   })).filter(shown)
-  const unavailableCount = facets.unavailable || 0
 
   // The filter strip scrolls sideways (11 chips against ~350px on a phone),
   // and did so with no sign that it could: the only hint was a chip clipped
@@ -150,9 +145,7 @@ export function GalleryView({
   // invitation. Fade whichever edge still has chips beyond it.
   // A change to the chips themselves comes through chipCount, since that
   // leaves the container's own box alone and so fires no ResizeObserver.
-  // Kept while selected even at 0, like the chips above.
-  const showUnavailable = unavailableCount > 0 || on('unavailable')
-  const chipCount = typeChips.length + sourceChips.length + (showUnavailable ? 1 : 0)
+  const chipCount = typeChips.length + sourceChips.length
   const { ref: filtersRef, className: filtersFade } = useScrollEdges('x', [chipCount, nav])
 
   // Sort order and column count are ways of looking at a pile, and below three
@@ -186,7 +179,7 @@ export function GalleryView({
           </div>
         }
         filters={
-          nav === 'all' && (typeChips.length > 0 || sourceChips.length > 0 || showUnavailable) ? (
+          nav === 'all' && (typeChips.length > 0 || sourceChips.length > 0) ? (
             <div className={`gal-filters${filtersFade}`} ref={filtersRef}>
               <Chip on={galFilter.length === 0} onClick={() => setGalFilter([])}>
                 All
@@ -214,24 +207,6 @@ export function GalleryView({
                   <span className="fc-count">{c.count}</span>
                 </Chip>
               ))}
-              {/* Last, and only once a check has found something: this is a
-                  state the library is in, not a kind of thing in it, and an
-                  "Unavailable 0" chip would be a filter for an empty set. */}
-              {showUnavailable && (
-                <>
-                  <span className="filter-sep" />
-                  <Chip
-                    on={on('unavailable')}
-                    title="Saved links whose content is gone — deleted, or no longer public"
-                    onClick={() => toggle('unavailable')}
-                  >
-                    <span className="fc-ico">
-                      <Icon name="trash" size={13} />
-                    </span>
-                    Unavailable<span className="fc-count">{unavailableCount}</span>
-                  </Chip>
-                </>
-              )}
             </div>
           ) : undefined
         }
@@ -270,21 +245,6 @@ export function GalleryView({
           )
         }
       />
-
-      {/* Only when Unavailable is the one chip on, and no search is typed.
-          Removal deletes every marked note, whatever else is on screen. A
-          search narrows the chip's count to matching notes, so the number on
-          the bar would not be the number deleted — the server would refuse
-          it. Another chip beside it (Instagram + Unavailable) narrows the
-          board instead: the count would still match, but Remove would delete
-          marked TikToks the user never saw on it. */}
-      {nav === 'all' && galFilter.length === 1 && on('unavailable') && unavailableCount > 0 && !search && (
-        <UnavailableBar
-          count={unavailableCount}
-          onRemoved={() => setGalFilter(galFilter.filter(k => k !== 'unavailable'))}
-          onStale={refreshFacets}
-        />
-      )}
 
       {pendingTotal > 0 && <TaggingBar count={pendingTotal} eta={pendingEta} />}
 

@@ -6,7 +6,6 @@ import * as collections from '../data/collections.ts'
 import * as ai from '../ai/index.ts'
 import { saveCapture } from '../capture.ts'
 import { json, readBody } from '../lib/http.ts'
-import { demoLimits, visibleTo } from './demo.ts'
 import { card } from './notes.ts'
 import { decodeCursor, encodeCursor } from './v1-cursor.ts'
 
@@ -48,7 +47,7 @@ function isNotesCursor(c: Partial<NotesCursor> | null): c is NotesCursor {
 const newerFirst = (a: NotesCursor, b: NotesCursor) =>
   a.createdAt === b.createdAt ? (a.id === b.id ? 0 : a.id < b.id ? 1 : -1) : a.createdAt < b.createdAt ? 1 : -1
 
-export function handleNotesPage(res: ServerResponse, url: URL, viewer: string | null): void {
+export function handleNotesPage(res: ServerResponse, url: URL): void {
   const p = url.searchParams
   const raw = p.get('cursor')
   const decoded = raw === null ? null : decodeCursor<Partial<NotesCursor>>(raw)
@@ -58,20 +57,17 @@ export function handleNotesPage(res: ServerResponse, url: URL, viewer: string | 
     return
   }
   const limit = Math.min(MAX_LIMIT, Math.max(1, parseInt(p.get('limit') || '', 10) || DEFAULT_LIMIT))
-  // A stale cached space id must read as gone, and on the demo another visitor's
-  // space answers like a missing one, so neither is an empty page.
+  // A stale cached space id must read as gone, not as an empty page.
   const spaceId = p.get('space')
   const space = spaceId ? collections.get(spaceId) : null
-  if (spaceId && (!space || !visibleTo(viewer)(space))) {
+  if (spaceId && !space) {
     json(res, 404, { error: 'space not found', code: 'not_found' })
     return
   }
   const members = space ? new Set(space.itemIds) : null
-  // Unavailable notes are hidden as the board hides them (query.applyFilters).
   const rows = store
     .allNotes()
-    .filter(visibleTo(viewer))
-    .filter(n => !n.unavailable && (!members || members.has(n.id)))
+    .filter(n => !members || members.has(n.id))
     .map(card)
     .sort(newerFirst)
   const rest = after ? rows.filter(n => newerFirst(after, n) < 0) : rows
@@ -84,11 +80,9 @@ export function handleNotesPage(res: ServerResponse, url: URL, viewer: string | 
   json(res, 200, body)
 }
 
-// The visible space list, shared by /api/v1/spaces and the change feed. Counts
-// come from collections.all(visibleTo(viewer)), the same call behind
-// /api/collections, so none of them disagree about what a visitor can see.
-const visibleSpaces = (viewer: string | null): Space[] =>
-  collections.all(visibleTo(viewer)).map(c => ({
+// The space list, shared by /api/v1/spaces and the change feed.
+const allSpaces = (): Space[] =>
+  collections.all().map(c => ({
     id: c.id,
     name: c.name,
     ...(c.parentId ? { parentId: c.parentId } : {}),
@@ -96,8 +90,8 @@ const visibleSpaces = (viewer: string | null): Space[] =>
     createdAt: c.createdAt,
   }))
 
-export function handleSpaces(res: ServerResponse, viewer: string | null): void {
-  const body: SpacesList = { spaces: visibleSpaces(viewer) }
+export function handleSpaces(res: ServerResponse): void {
+  const body: SpacesList = { spaces: allSpaces() }
   json(res, 200, body)
 }
 
@@ -116,7 +110,7 @@ function isChangesCursor(c: Partial<ChangesCursor> | null): c is ChangesCursor {
 // older than the tombstone window (deletions may be missing) answers resync,
 // since the client cannot trust a partial answer. No `since` is also a resync:
 // that is how a client gets its first cursor.
-export function handleChanges(res: ServerResponse, url: URL, viewer: string | null): void {
+export function handleChanges(res: ServerResponse, url: URL): void {
   const raw = url.searchParams.get('since')
   const { rev, bootId } = store.revState()
   const spacesRev = collections.spacesRevState()
@@ -137,20 +131,18 @@ export function handleChanges(res: ServerResponse, url: URL, viewer: string | nu
   }
   const body: Changes = {
     cursor,
-    // Deletions go out unfiltered: a tombstone is only a random id, and a client
-    // drops one it never held.
-    notes: store.changedSince(since.rev).filter(visibleTo(viewer)).map(card),
+    notes: store.changedSince(since.rev).map(card),
     deleted: store.deletedSince(since.rev),
     // The full list, not a diff: counts and covers shift with membership, so a
     // per-space delta would be as large as the list for a typical library.
-    ...(since.spacesRev !== spacesRev ? { spaces: visibleSpaces(viewer) } : {}),
+    ...(since.spacesRev !== spacesRev ? { spaces: allSpaces() } : {}),
   }
   json(res, 200, body)
 }
 
 // The share extension's save: /api/save with a note alongside the link. Same
 // refusals as /api/save, in the same words, so a client can share one error path.
-export async function handleSaveV1(req: IncomingMessage, res: ServerResponse, viewer: string | null): Promise<void> {
+export async function handleSaveV1(req: IncomingMessage, res: ServerResponse): Promise<void> {
   // Only the parse failure is caught: an oversized body destroys the socket
   // before any answer could be written, so there is nothing to send for it.
   const body = await readBody(req).catch(() => undefined)
@@ -160,10 +152,7 @@ export async function handleSaveV1(req: IncomingMessage, res: ServerResponse, vi
   if (!ai.isLikelyUrl(link)) {
     return json(res, 400, { error: 'Kothai saves links: paste one starting with https://', code: 'links_only' })
   }
-  if (viewer && !demoLimits.save.take(viewer)) {
-    return json(res, 429, { error: 'That’s all the demo saves in a day. Try again tomorrow.', code: 'demo_limit' })
-  }
-  const saved = await saveCapture({ url: link, visitor: viewer, mindNote: typeof note === 'string' ? note : undefined })
+  const saved = await saveCapture({ url: link, mindNote: typeof note === 'string' ? note : undefined })
   const out: SaveResponse = { note: card(saved) }
   json(res, 200, out)
 }

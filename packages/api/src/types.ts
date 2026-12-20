@@ -33,8 +33,6 @@ export interface Note {
   mindNote?: string
   pending?: boolean
   metaFetched?: boolean
-  unavailable?: boolean
-  unavailableAt?: string | null
   siteTitle?: string | null
   siteDesc?: string | null
   siteName?: string | null
@@ -42,7 +40,6 @@ export interface Note {
   thumbRatio?: number | null
   slides?: string[]
   score?: number
-  visitor?: string
 }
 
 export interface Space {

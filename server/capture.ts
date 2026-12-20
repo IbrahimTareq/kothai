@@ -12,11 +12,9 @@ import type { PublicNote } from './data/notes.ts'
 // in its own words (a 400 on /api/save, a reply in Telegram).
 export async function saveCapture({
   url,
-  visitor = null,
   mindNote,
 }: {
   url: string
-  visitor?: string | null
   // The share extension's note. Clipped as a mindNote edit is (routes/notes.ts).
   mindNote?: string
 }): Promise<PublicNote> {
@@ -27,7 +25,6 @@ export async function saveCapture({
     url,
     pending: true,
     ...(mindNote ? { mindNote: mindNote.slice(0, 4000) } : {}),
-    ...(visitor ? { visitor } : {}),
   })
   // Both lanes, as the importer does (routes/import.ts). With only the serial
   // chain, a link's thumbnail waited out every earlier note's vision, classify

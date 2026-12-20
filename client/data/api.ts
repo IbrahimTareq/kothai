@@ -15,7 +15,6 @@ import type {
   TelegramState,
   UIItem,
   BackupsResponse,
-  DriveResponse,
 } from '../types'
 
 function hostOf(url: string): string {
@@ -37,7 +36,6 @@ export function mapNote(n: ServerNote): UIItem {
     mindNote: n.mindNote || '',
     pending: !!n.pending,
     metaFetched: !!n.metaFetched,
-    unavailable: !!n.unavailable,
     url: n.url,
     host: hostOf(n.url || '') || (n.type === 'video' ? 'video' : ''),
     title: n.siteTitle || n.title,
@@ -46,7 +44,6 @@ export function mapNote(n: ServerNote): UIItem {
     thumbRatio: n.thumbRatio || null,
     slides: n.slides,
     siteName: n.siteName || null,
-    visitor: n.visitor,
   }
 }
 
@@ -144,14 +141,13 @@ export const API = {
     source?: string
     q?: string
     collection?: string
-    unavailable?: boolean
     sort?: string
     exclude?: string[]
   }): Promise<{
     notes: UIItem[]
     total: number
     offset: number
-    facets: { types: Record<string, number>; sources: Record<string, number>; unavailable?: number }
+    facets: { types: Record<string, number>; sources: Record<string, number> }
     pendingTotal: number
     rev: number
     bootId: string
@@ -163,14 +159,13 @@ export const API = {
     if (params.source) qs.set('source', params.source)
     if (params.q) qs.set('q', params.q)
     if (params.collection) qs.set('collection', params.collection)
-    if (params.unavailable) qs.set('unavailable', '1')
     if (params.sort) qs.set('sort', params.sort)
     if (params.exclude?.length) qs.set('exclude', params.exclude.join(','))
     const d = await apiGet<{
       notes: ServerNote[]
       total: number
       offset: number
-      facets: { types: Record<string, number>; sources: Record<string, number>; unavailable?: number }
+      facets: { types: Record<string, number>; sources: Record<string, number> }
       pendingTotal: number
       rev: number
       bootId: string
@@ -365,11 +360,6 @@ export const API = {
   // The backups Kothai keeps in data/backups, and the switch for the daily one.
   backups: (): Promise<BackupsResponse> => apiGet<BackupsResponse>('/api/backups'),
   setBackups: (enabled: boolean): Promise<BackupsResponse> => apiPatch<BackupsResponse>('/api/backups', { enabled }),
-  // Google Drive (server/drive.ts): connect with a device code, list, restore.
-  drive: (): Promise<DriveResponse> => apiGet<DriveResponse>('/api/drive'),
-  connectDrive: (): Promise<DriveResponse['pending']> => apiPost('/api/drive/connect', {}),
-  disconnectDrive: (): Promise<DriveResponse> => apiDel<DriveResponse>('/api/drive'),
-  restoreFromDrive: (id: string): Promise<{ savedAs: string }> => apiPost('/api/drive/restore', { id }),
   async status(): Promise<ModelStatus> {
     return apiGet<ModelStatus>('/api/status')
   },

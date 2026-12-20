@@ -26,16 +26,6 @@ export interface ServerNote {
   mindNote?: string
   pending?: boolean
   metaFetched?: boolean
-  unavailable?: boolean
-  // Written by the availability sweep alongside `unavailable`; nothing reads
-  // it back yet. Declared rather than dropped because it is already on disk in
-  // every note an earlier scan marked, and a mark whose date has been thrown
-  // away can neither be explained to the user nor aged out later.
-  unavailableAt?: string | null
-  // When the sweep last asked about this link, whatever the answer. The daily
-  // Instagram slice is taken oldest-first from this, and the newest one across
-  // the library is how a restart knows today's sweep already ran.
-  availabilityCheckedAt?: string | null
   siteTitle?: string | null
   siteDesc?: string | null
   siteName?: string | null
@@ -46,11 +36,6 @@ export interface ServerNote {
   // that turned out to be a single image.
   slides?: string[]
   score?: number
-  // Set only on the public demo (server/routes/demo.ts): the visitor who saved
-  // this link, and so the only one shown it. Absent on every note of an
-  // ordinary install and on the demo's shared library, which is what makes
-  // those visible to everyone.
-  visitor?: string
   // Held server-side only — stripped before transport, which is why it has no
   // counterpart in client/types.ts.
   //
@@ -62,7 +47,7 @@ export interface ServerNote {
 
 // A Space (data/collections.ts). Mirrors Collection in client/types.ts, minus
 // what the server adds on the way out (count, covers).
-export type NewCollection = { name: string; tags?: string[]; visitor?: string; parentId?: string } // visitor: see ServerNote.visitor
+export type NewCollection = { name: string; tags?: string[]; parentId?: string }
 
 // The stored document. `canvas` is optional rather than nullable because
 // update() in data/collections.ts DELETES the key to clear a board — the

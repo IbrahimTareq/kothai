@@ -21,7 +21,7 @@ const { mockReq, mockRes } = await import('../../helpers/http.ts')
 
 async function save(body: Record<string, unknown>) {
   const { res, sent } = mockRes()
-  await handleSave(mockReq({ method: 'POST', body: JSON.stringify(body) }), res, null)
+  await handleSave(mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
   return sent
 }
 

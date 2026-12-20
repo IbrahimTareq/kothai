@@ -15,8 +15,6 @@ All settings are optional. The defaults are what the image ships with.
 | `KOTHAI_AI_EMBED_BASE_URL`, `KOTHAI_AI_EMBED_API_KEY` | *(unset)* | A separate endpoint and key for embeddings. |
 | `KOTHAI_AI_LLM_MODEL`, `KOTHAI_AI_VISION_MODEL`, `KOTHAI_AI_EMBED_MODEL` | *(unset)* | Pin a role's model name. Wins over Settings. |
 | `KOTHAI_PASSWORD` | *(unset)* | Require this password before anything is served. Unset means no auth. Set it before exposing Kothai publicly. |
-| `KOTHAI_GOOGLE_CLIENT_ID` | *(unset)* | The Google OAuth client that *Google Drive* backups sign in through. Needs `KOTHAI_GOOGLE_CLIENT_SECRET` too; either alone counts as unset. See [Backups](./backups.md#google-drive). |
-| `KOTHAI_GOOGLE_CLIENT_SECRET` | *(unset)* | That client's secret. |
 | `KOTHAI_ALLOW_PRIVATE_FETCH` | *(unset)* | Set to `1` to let link previews reach private/loopback addresses. Off by default as an SSRF guard. Enable only on a trusted network where you stash intranet links. |
 
 A specific variable wins over `KOTHAI_HOME`, which wins over the default.
@@ -31,4 +29,4 @@ Kothai itself needs about 300 MB. Models run on whatever endpoint you point it a
 
 | Path | Contents | Back up? |
 |---|---|---|
-| `./data` | `kothai.db`, `uploads/`, `backups/`, and `credentials.json` if you entered an API key in the app (plain text), `google-drive.json` if you connected Google Drive | **Yes** |
+| `./data` | `kothai.db`, `uploads/`, `backups/`, and `credentials.json` if you entered an API key in the app (plain text) | **Yes** |

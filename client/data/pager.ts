@@ -20,7 +20,6 @@ export function isPlaceholder(s: Slot): s is Placeholder {
 export interface Facets {
   types: Record<string, number>
   sources: Record<string, number>
-  unavailable?: number
 }
 export interface NotesPage {
   notes: UIItem[]

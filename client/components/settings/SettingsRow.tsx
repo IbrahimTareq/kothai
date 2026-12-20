@@ -77,8 +77,8 @@ export function SettingsRow({
 // that cannot forget them.
 //
 // The classes used to be .import-result / .import-error, named for the first
-// row that needed them and then borrowed by re-tag, erase, availability and
-// model files — four features whose results are not imports. Renamed to
+// row that needed them and then borrowed by re-tag, erase and
+// model files — three features whose results are not imports. Renamed to
 // .row-result / .row-error now that exactly one file refers to them.
 export function RowStatus({ tone = 'ok', children }: { tone?: 'ok' | 'error'; children: ReactNode }) {
   return (

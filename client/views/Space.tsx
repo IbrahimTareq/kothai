@@ -17,7 +17,6 @@ import { Chip } from '../ui/Chip'
 import { Segmented } from '../ui/Segmented'
 import { Popover } from '../ui/Popover'
 import { Input } from '../ui/Input'
-import { useDemo } from '../components/Demo'
 import { Tooltip } from '../ui/Tooltip'
 import { SpaceDescription } from '../components/SpaceDescription'
 import { SpaceActions } from '../components/SpaceActions'
@@ -82,10 +81,6 @@ export function CollectionView({
   // The rule strip scrolls sideways on phones, so it carries the same fade
   // hints the Everything filter bar does — one module, one behaviour.
   const { ref: ruleRef, className: ruleFade } = useScrollEdges('x', [collection?.tags.length])
-  // On the demo a shared space's canvas is the visitor's to arrange but not to
-  // keep: the server refuses its writes (server/routes/demo.ts), so none are
-  // sent. It was hidden outright before, and a visitor never saw a canvas.
-  const keeps = !useDemo() || !!collection?.visitor
   if (!collection) {
     return (
       <div className="collection-view">
@@ -163,7 +158,7 @@ export function CollectionView({
   const { suggestions, canAddNew, poolSize } = suggestTags(collItems, collection.tags, tagDraft)
 
   return (
-    <div className="collection-view" data-mine={collection.visitor ? '' : undefined}>
+    <div className="collection-view">
       {/* The count belongs to the name, so it sits against it. Rename, nest,
           move and delete are what you do to the SPACE, so they sit on its
           identity row — delete used to be on the view toolbar with only a
@@ -320,10 +315,10 @@ export function CollectionView({
             collectionId={collection.id}
             items={collItems}
             doc={collection.canvas}
-            onSave={d => keeps && saveCanvas(collection.id, d)}
+            onSave={d => saveCanvas(collection.id, d)}
             onExpand={onExpand}
-            onRemoveItem={id => keeps && handleRemoveFrom(collection.id, id)}
-            onAddItem={id => keeps && addToCollection(collection.id, id)}
+            onRemoveItem={id => handleRemoveFrom(collection.id, id)}
+            onAddItem={id => addToCollection(collection.id, id)}
             onOffer={offer}
           />
         ) : (

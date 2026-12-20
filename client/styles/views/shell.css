@@ -26,36 +26,12 @@
   background:color-mix(in srgb, var(--bg) 60%, transparent);
   -webkit-backdrop-filter:blur(14px) saturate(140%);
   backdrop-filter:blur(14px) saturate(140%);}
-/* The demo's one line (components/Demo.tsx), or on an ordinary install the
-   upgrade notice in its place. It takes the topbar's otherwise empty band, so
-   it costs the page no height on the desktop. */
-.demo-banner{flex:1;display:flex;align-items:center;justify-content:center;gap:var(--space-12);margin:0;
+/* The upgrade notice (components/UpgradeBanner.tsx). It takes the topbar's
+   otherwise empty band, so it costs the page no height on the desktop. */
+.upgrade-banner{flex:1;display:flex;align-items:center;justify-content:center;gap:var(--space-12);margin:0;
   font-size:var(--text-xs);color:var(--ink-dim);letter-spacing:var(--tracking-tight)}
-.demo-banner a{color:var(--ink);text-underline-offset:3px}
+.upgrade-banner a{color:var(--ink);text-underline-offset:3px}
 .upgrade-short{display:none}
-/* What the demo leaves out rather than locks: controls whose writes the server
-   refuses (server/routes/demo.ts) and that a visitor would meet only to be told
-   no. display:none rather than pointer-events, so they leave the tab order too.
-   On :root because the item view and capture render in portals outside .app.
-   What a visitor made is theirs to change, so their own space ([data-mine])
-   keeps every control; Cards.tsx and Expanded.tsx decide the same per item. */
-:root[data-demo] .attach-btn{display:none}
-/* A shared space loses whatever edits it: rename, describe, new sub-space, move
-   and delete, and its rule tags (the spark still marks a smart space). Its
-   canvas stays, arranged but never saved (views/Space.tsx). Its way to Everything goes as well: nothing there
-   can put a link in a space that is not the visitor's. */
-:root[data-demo] .collection-view:not([data-mine]) :is(.page-actions, .coll-rule, .coll-browse, .coll-desc-add){display:none}
-:root[data-demo] .collection-view:not([data-mine]) :is(.coll-name, .coll-desc){pointer-events:none}
-/* What it locks instead, where the value itself is worth seeing: the tags and
-   note of a link the visitor did not save. A disabled fieldset takes every
-   control inside out of reach, keyboard included; display:contents keeps it
-   from adding a box, so the layout is the one it wraps. It does not stop a
-   Radix menu, which opens on pointerdown and reads only its own disabled prop,
-   so "Add to space" sits outside it and offers only the visitor's own spaces. */
-.demo-lock{display:contents}
-.demo-lock:disabled :is(.chip--add, .chip-x){display:none}
-.demo-lock :disabled{cursor:default}
-.demo-lock .chip:disabled{pointer-events:none}
 .body{display:grid;grid-template-columns:var(--rail) 1fr;height:100%;min-height:0}
 
 /* ─────────────────────────── rail ────────────────────────────────────────── */

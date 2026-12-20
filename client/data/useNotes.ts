@@ -13,7 +13,7 @@ const SEARCH_DEBOUNCE_MS = 150
 export interface NoteSource {
   slots: Slot[]
   total: number
-  facets: { types: Record<string, number>; sources: Record<string, number>; unavailable?: number }
+  facets: { types: Record<string, number>; sources: Record<string, number> }
   ready: boolean
   /** Notes still waiting for their labelling pass, and how long the rate so
    *  far says that will take (null until there is a rate). */

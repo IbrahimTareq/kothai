@@ -10,7 +10,6 @@
 // everything is ready.
 import { useEffect, useState } from 'react'
 import { API } from './api'
-import { setDemo } from '../components/Demo'
 
 const TICK_LOADING_MS = 1300
 const TICK_READY_MS = 4000
@@ -43,7 +42,6 @@ export function useStatusPoll(): StatusPoll {
         // Decided once, from the first successful poll — afterwards Onboarding
         // owns the gate.
         setNeedsSetup(v => (v === null ? !s.configured : v))
-        setDemo(s.demo)
         // Field by field, or a fresh object every poll re-renders the shell.
         setAi(a => (a.upgradeNeeded === s.ai.upgradeNeeded && a.keywordOnly === s.ai.keywordOnly ? a : s.ai))
         setLlmOff(s.roles.llm.state === 'off')

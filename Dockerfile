@@ -27,8 +27,7 @@ WORKDIR /app
 # node_modules.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/api/package.json ./packages/api/package.json
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,sharing=locked \
-    pnpm install --frozen-lockfile --store-dir=/pnpm/store
+RUN pnpm install --frozen-lockfile
 COPY tsconfig.json vite.config.ts index.html ./
 COPY client ./client
 # @kothai/api is a workspace link whose source Vite bundles; the runtime stage
@@ -57,20 +56,16 @@ WORKDIR /app
 # arch-independent: nothing here can SIGILL on a Pi.
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/api/package.json ./packages/api/package.json
-# The store cache mount keeps rebuilds cheap: a lockfile edit invalidates the
-# plain layer cache wholesale, but the downloaded tarballs survive here.
-# sharing=locked serializes the two arches of a multi-platform build so they
-# never write the store concurrently.
-RUN --mount=type=cache,id=pnpm-store,target=/pnpm/store,sharing=locked \
-    pnpm install --prod --frozen-lockfile --store-dir=/pnpm/store
+RUN pnpm install --prod --frozen-lockfile
 
 COPY server ./server
 COPY docker/entrypoint.ts ./docker/entrypoint.ts
 # Built client (Vite already copied public/ — fonts + logos — into dist)
 COPY --from=client /app/dist ./dist
 
-# Notes and uploads — mount as a volume so they survive container upgrades.
-VOLUME ["/app/data"]
+# Notes and uploads live in /app/data: mount it, or they go with the container.
+# No VOLUME line, and no cache mounts above: Railway builds this same file and
+# refuses the first, and needs its own service id in the second.
 
 RUN chown node:node /app
 

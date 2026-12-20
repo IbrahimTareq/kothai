@@ -14,7 +14,6 @@ await import('./ai/recovery.ts')
 const collections = await import('./data/collections.ts')
 const tagvocab = await import('./data/tagvocab.ts')
 const telegram = await import('./telegram/index.ts')
-const demo = await import('./routes/demo.ts')
 const { startUsageLog, withTrigger } = await import('./ai/usage.ts')
 const { shrinkStoredThumbs } = await import('./links/fetch.ts')
 
@@ -24,18 +23,10 @@ await store.load()
 await chats.load()
 await settings.load()
 await collections.load()
-// At boot as well as daily: a restart must not hand yesterday's visitors'
-// links to today's, and the daily timer starts over with every deploy.
-if (demo.DEMO) {
-  await demo.resetDemo()
-  setInterval(() => demo.resetDemo().catch(e => console.error('[demo] reset failed:', e)), 24 * 60 * 60 * 1000).unref()
-}
 const hadTagRegistry = await tagvocab.load()
 // Before the provider starts: it reads each role's endpoint from config at
 // init, so loading the credential later would boot every role with none.
 setAiCredentials(readCredentials())
-// Before the provider starts, which reads the model names once.
-if (demo.DEMO) await demo.configureDemo()
 await ai.initProvider(settings.getRemote())
 // Before the first model call: the boot sweeps below are the first thing to
 // make one. Off until here, so tests and scripts never write usage rows.
@@ -65,33 +56,18 @@ if (settings.isConfigured()) {
     )
   }
 }
-// Last, after the re-embed checks above: they only mark an EMPTY library as
-// current, and seeded notes arriving first would be queued to embed twice.
-if (demo.DEMO) await demo.seedDemo()
-// Daily backups into data/backups (server/backups.ts), then the newest copied
-// to Google Drive when it is connected (server/drive.ts): checked hourly, the
-// first time a minute after boot rather than during the boot sweeps. Not
-// on the demo, whose library resets nightly and whose host keeps no volume.
-if (!demo.DEMO) {
-  const backups = await import('./backups.ts')
-  const drive = await import('./drive.ts')
-  const tick = async () => {
-    await backups.backupIfDue()
-    await drive.syncToDrive()
-  }
-  setTimeout(tick, 60_000).unref()
-  setInterval(tick, 60 * 60 * 1000).unref()
-}
+// Daily backups into data/backups (server/backups.ts): checked hourly, the
+// first time a minute after boot rather than during the boot sweeps.
+const { backupIfDue } = await import('./backups.ts')
+setTimeout(backupIfDue, 60_000).unref()
+setInterval(backupIfDue, 60 * 60 * 1000).unref()
 server.listen(PORT, () => {
   console.log(`\n  📒 Kothai running at  http://localhost:${PORT}\n`)
   // Stated on every boot, both ways round: "no password" is the historical
   // default and safe on a LAN, but it is exactly the thing you want to notice
   // before pointing a public hostname at this.
-  if (demo.DEMO) console.log('  Demo: the library is read-only; visitors’ own links, chats and spaces reset daily\n')
   if (PASSWORD) console.log('  Auth: password required (KOTHAI_PASSWORD is set)\n')
-  // A demo with no password is the point of it, and "full access" would be
-  // false there: the demo gate refuses every write but to a visitor's own things.
-  else if (!demo.DEMO)
+  else
     console.log(
       '  Auth: none — anyone who can reach this port has full access. Set KOTHAI_PASSWORD to require a password.\n',
     )

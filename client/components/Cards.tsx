@@ -7,7 +7,6 @@ import { isMediaFirst, sourceGlyph, sourceLabel } from '../domain/source'
 import { byPath, spaceLabel } from '../domain/spaceTree'
 import type { Collection, UIItem } from '../types'
 import { Menu } from '../ui/Menu'
-import { useDemo } from './Demo'
 import { CardInner } from './CardBody'
 import { routeToPath } from '../app/router'
 
@@ -37,21 +36,17 @@ export function ItemCard({
   // The headline tile draws its own source mark inline, so the floating corner
   // badge would be a second copy of the same glyph.
   const headline = item.type === 'link' && !isMediaFirst(item)
-  // On the demo a visitor may delete only a link they saved, and put links only
-  // in spaces they made (server/routes/demo.ts); see Expanded.tsx.
-  const demo = !!useDemo()
-  const spaces = demo ? collections?.filter(c => c.visitor) : collections
-  const canCollect = !!(spaces && onAddTo && onRemoveFrom)
+  const canCollect = !!(collections && onAddTo && onRemoveFrom)
   // Inside a space the corner never deletes: trash there read as "take it out
   // of here" and took the item out of everything (test/client/space-card-action).
   const corner = space
     ? onRemoveFrom &&
-      spaces?.some(c => c.id === space) && {
+      collections?.some(c => c.id === space) && {
         label: 'Remove from space',
         icon: 'close' as const,
         run: () => onRemoveFrom(space, item.id),
       }
-    : onDelete && (!demo || item.visitor) && { label: 'Delete', icon: 'trash' as const, run: () => onDelete(item) }
+    : onDelete && { label: 'Delete', icon: 'trash' as const, run: () => onDelete(item) }
   const overlay = (
     <Fragment>
       {brand && !headline && (
@@ -69,11 +64,11 @@ export function ItemCard({
                 <Icon name="plus" size={14} />
               </button>
             }
-            items={byPath(spaces!, spaces!).map(c => {
+            items={byPath(collections!, collections!).map(c => {
               const on = c.itemIds.includes(item.id)
               return {
                 key: c.id,
-                label: spaceLabel(spaces!, c.id),
+                label: spaceLabel(collections!, c.id),
                 checked: on,
                 trailing: c.tags.length > 0 && (
                   <span title="Smart space">

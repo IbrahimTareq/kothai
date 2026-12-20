@@ -9,8 +9,7 @@ export function clockTime(ts: number): string {
 }
 
 // Read the clock per call. Taken once at import, it made every link saved
-// after the page loaded read "scheduled" until a reload, which on the demo
-// looked like a save stuck in processing. Nothing is ever dated ahead, so a
+// after the page loaded read "scheduled" until a reload, which looked like a save stuck in processing. Nothing is ever dated ahead, so a
 // negative diff is only the server's clock running ahead of this one, and it
 // falls through to "just now".
 export function relTime(ts: number): string {

@@ -7,9 +7,6 @@
 //   - Chips are multi-select and sorted into facets here. Selecting Instagram
 //     AND TikTok widens to either; adding Videos then narrows that to the
 //     videos among them — OR within a facet, AND across them.
-//   - "unavailable" is a STATE, not a type or a source: a dead link can be any
-//     type from any platform, so it rides as its own parameter and combines
-//     with whatever else is selected rather than replacing it.
 //   - A direct type-nav (/video) filters server-side and OUTRANKS the type
 //     chips, which is why navType is checked first.
 //
@@ -33,12 +30,11 @@ export function boardQuery(
   knownTypes: ReadonlySet<string>,
   isSourceKey: (key: string) => boolean,
 ): { query: PagerQuery; active: boolean } {
-  const unavailable = chips.includes('unavailable') || undefined
   const source = chips.filter(isSourceKey).join(',') || undefined
-  const chipType = chips.filter(k => k !== 'unavailable' && !isSourceKey(k)).join(',') || undefined
+  const chipType = chips.filter(k => !isSourceKey(k)).join(',') || undefined
   const navType = nav !== 'all' && !nav.startsWith('space:') && knownTypes.has(nav) ? nav : undefined
   return {
-    query: { type: navType ?? chipType, source, q: search, unavailable, sort },
+    query: { type: navType ?? chipType, source, q: search, sort },
     active: isBoardNav(nav),
   }
 }
@@ -48,7 +44,6 @@ export interface PagerQuery {
   source?: string
   q?: string
   collection?: string
-  unavailable?: boolean
   sort?: string
 }
 
@@ -68,9 +63,6 @@ export function matchesLocal(item: UIItem, query: PagerQuery): boolean {
   // selected types, and from ANY of the selected sources.
   const types = (query.type || '').split(',').filter(Boolean)
   if (types.length && !types.includes(item.type)) return false
-  // Mirrors applyFilters' default: a dead link stays out of an ordinary view
-  // and only appears when explicitly asked for.
-  if (query.unavailable ? !item.unavailable : item.unavailable) return false
   const sources = (query.source || '').split(',').filter(Boolean)
   if (sources.length && !sources.some(k => SOURCE_BY_KEY[k]?.test(item))) return false
   if (query.q?.trim()) {

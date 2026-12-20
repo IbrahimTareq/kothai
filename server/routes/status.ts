@@ -7,7 +7,6 @@ import { vectorsCurrent } from '../ai/reembed.ts'
 import * as store from '../data/notes.ts'
 import * as settings from '../data/settings.ts'
 import { json } from '../lib/http.ts'
-import { demoLimits, visibleTo } from './demo.ts'
 import type { ServerResponse } from 'node:http'
 
 // An endpoint has nothing to download and so nothing to CONSENT to — but it
@@ -29,12 +28,11 @@ export function firstRunComplete(configured: boolean, preGate: boolean): boolean
   return configured || preGate
 }
 
-// `viewer` is the demo visitor (routes/demo.ts), null on an ordinary install.
-export function handleStatus(res: ServerResponse, viewer: string | null): void {
+export function handleStatus(res: ServerResponse): void {
   json(res, 200, {
     ...ai.statusSnapshot(),
     configured: firstRunComplete(settings.isConfigured(), settings.isPreGate()),
-    count: store.allNotes().filter(visibleTo(viewer)).length,
+    count: store.count(),
     ai: {
       // A library still holding on-device vectors, with first run long done
       // and no role able to run: the upgrade removed what it ran on. Without
@@ -44,7 +42,5 @@ export function handleStatus(res: ServerResponse, viewer: string | null): void {
       // As Ask decides it (routes/ask.ts): no query vector until the library's are the endpoint's.
       keywordOnly: !ai.roleEnabled('embed') || !vectorsCurrent(),
     },
-    // Polled every few seconds, so the demo banner's allowance stays current.
-    demo: viewer ? demoLimits.leftFor(viewer) : null,
   })
 }

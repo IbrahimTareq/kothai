@@ -10,16 +10,6 @@ import { parseMarkdown, type Inline } from '../util/markdown'
 import { writeClipboard } from '../util/clipboard'
 import type { ChatSummary, ThreadMsg, UIItem } from '../types'
 import { Button } from '../ui/Button'
-import { Chip } from '../ui/Chip'
-import { useDemo } from '../components/Demo'
-
-// The demo's, one per shelf of server/demo-library.txt: a visitor meets an
-// empty box over a library they did not build, with no idea what is in it.
-const DEMO_QUESTIONS = [
-  'What should I see in Kyoto?',
-  'How do I get a sourdough starter going?',
-  'What makes an interface easy to use?',
-]
 
 interface CoreViewProps {
   focus: boolean
@@ -28,7 +18,7 @@ interface CoreViewProps {
   onKey: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void
   text: string
   setText: (s: string) => void
-  submit: (question?: string) => void
+  submit: () => void
   taRef: React.RefObject<HTMLTextAreaElement | null>
   coreRef: React.RefObject<HTMLDivElement | null>
   thread: ThreadMsg[]
@@ -174,10 +164,9 @@ export function CoreView({
 
   // Sending always pulls the view back to the bottom, however far up the user
   // had scrolled — their own message is the one thing they always want to see.
-  const demo = useDemo() // its limits (server/routes/ask.ts): text only, under 500 characters, a few a day
-  const send = (question?: string) => {
+  const send = () => {
     setStick(true)
-    submit(question)
+    submit()
   }
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) setStick(true)
@@ -198,15 +187,6 @@ export function CoreView({
         <div className="core-prompt">
           <h1>What do you want to find?</h1>
           <p>Ask a question. Answers are pulled from what you've saved.</p>
-          {demo && (
-            <div className="core-suggest">
-              {DEMO_QUESTIONS.map(q => (
-                <Chip key={q} disabled={llmOff || demo.asksLeft === 0} onClick={() => send(q)}>
-                  {q}
-                </Chip>
-              ))}
-            </div>
-          )}
         </div>
       )}
 
@@ -303,18 +283,12 @@ export function CoreView({
               value={text}
               disabled={llmOff}
               aria-label="Ask a question about your vault"
-              placeholder={
-                demo?.asksLeft === 0
-                  ? 'That’s all the demo answers today'
-                  : `Ask anything…${keywordOnly ? ' Keyword search only' : ''}`
-              }
-              maxLength={demo ? 500 : undefined}
+              placeholder={`Ask anything…${keywordOnly ? ' Keyword search only' : ''}`}
               onChange={e => setText(e.target.value)}
               onFocus={onFocus}
               onBlur={onBlur}
               onKeyDown={onKeyDown}
               onPaste={e => {
-                if (demo) return
                 const it = Array.from(e.clipboardData?.items || []).find(x => x.type.startsWith('image/'))
                 if (it) {
                   e.preventDefault()
@@ -351,8 +325,8 @@ export function CoreView({
               <button
                 className="send-btn"
                 aria-label="Send question"
-                disabled={llmOff || demo?.asksLeft === 0 || (!text.trim() && !pendingImg)}
-                onClick={() => send()}
+                disabled={llmOff || (!text.trim() && !pendingImg)}
+                onClick={send}
               >
                 <Icon name="ask" size={18} />
               </button>

@@ -1,9 +1,12 @@
 [build]
-# Railway-specific Dockerfile: no cache mounts, no VOLUME declarations.
-dockerfilePath = "Dockerfile.railway"
+dockerfilePath = "Dockerfile"
 dockerTarget = "runtime"
 
 [deploy]
+# The volume is mounted at /app/data, and Railway installs keep their library
+# one level down, in /app/data/data: their image used to set KOTHAI_HOME itself.
+# Without this an existing library would look empty after an upgrade.
+startCommand = "env KOTHAI_HOME=/app/data node docker/entrypoint.ts"
 healthcheckPath = "/api/health"
 healthcheckTimeout = 5
 restartPolicyType = "ON_FAILURE"

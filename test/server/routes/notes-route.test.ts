@@ -12,7 +12,7 @@ test('paged /api/notes returns page, total, facets, pendingTotal', async () => {
   for (let i = 0; i < 5; i++) await store.addNote({ type: 'link', content: `n${i}` })
   await store.addNote({ type: 'video', url: 'https://www.instagram.com/reel/Z/', pending: true })
   const { res, sent } = mockRes()
-  handleNotes(res, urlOf('?offset=0&limit=3'), null)
+  handleNotes(res, urlOf('?offset=0&limit=3'))
   const body = sent.json()
   const notes = records(body.notes)
   assert.equal(body.total, 6)
@@ -29,7 +29,7 @@ test('filters compose and facets ignore type/source narrowing', async () => {
   await store.addNote({ type: 'link', content: 'makkah diary' })
   await store.addNote({ type: 'video', url: 'https://www.instagram.com/reel/Y/', siteDesc: 'makkah' })
   const { res, sent } = mockRes()
-  handleNotes(res, urlOf('?q=makkah&type=video&limit=10'), null)
+  handleNotes(res, urlOf('?q=makkah&type=video&limit=10'))
   const body = sent.json()
   assert.equal(body.total, 1, 'total reflects the fully filtered set')
   assert.deepEqual(record(body.facets).types, { link: 1, video: 1 }, 'facets count the q-set only')
@@ -39,7 +39,7 @@ test('no-param request is paged with defaults (offset 0, limit 120)', async () =
   store._reset()
   for (let i = 0; i < 3; i++) await store.addNote({ type: 'link', content: String(i) })
   const { res, sent } = mockRes()
-  handleNotes(res, urlOf(''), null)
+  handleNotes(res, urlOf(''))
   const body = sent.json()
   assert.equal(records(body.notes).length, 3)
   assert.equal(body.total, 3)
@@ -60,7 +60,7 @@ test('?collection=<id> narrows to only the notes added to that collection', asyn
   await collections.addItem(c.id, b.id)
 
   const { res, sent } = mockRes()
-  handleNotes(res, urlOf(`?collection=${c.id}&limit=10`), null)
+  handleNotes(res, urlOf(`?collection=${c.id}&limit=10`))
   const body = sent.json()
   const notes = records(body.notes)
   assert.equal(body.total, 2, 'only the two notes added to the collection are counted')
@@ -69,7 +69,7 @@ test('?collection=<id> narrows to only the notes added to that collection', asyn
   assert.ok(ids.includes(a.id) && ids.includes(b.id))
 
   const missing = mockRes()
-  handleNotes(missing.res, urlOf('?collection=does-not-exist&limit=10'), null)
+  handleNotes(missing.res, urlOf('?collection=does-not-exist&limit=10'))
   const missingBody = missing.sent.json()
   assert.equal(missingBody.total, 0, 'unknown collection id falls back to empty, not the full list')
   assert.equal(records(missingBody.notes).length, 0)
@@ -90,7 +90,7 @@ test('deleting a note that owns uploaded files still removes the note', async ()
     slides: ['/uploads/notes-route-slide-1.png'],
   })
   const { res, sent } = mockRes()
-  await handleDeleteNote(res, note.id, null)
+  await handleDeleteNote(res, note.id)
   assert.equal(sent.code, 200)
   assert.deepEqual(sent.json(), { ok: true })
   assert.equal(store.allNotes().length, 0)
@@ -112,12 +112,11 @@ test('/api/notes sends what a card shows, not the fields only the server reads',
     thumbSrc: 'https://cdn.example.com/og.png',
     ai: { classify: true, embed: true },
     metaTries: 1,
-    availabilityCheckedAt: '2026-01-01T00:00:00.000Z',
   })
   const { res, sent } = mockRes()
-  handleNotes(res, urlOf(''), null)
+  handleNotes(res, urlOf(''))
   const [card] = records(sent.json().notes)
-  for (const k of ['article', 'thumbDescription', 'thumbSrc', 'ai', 'metaTries', 'availabilityCheckedAt'])
+  for (const k of ['article', 'thumbDescription', 'thumbSrc', 'ai', 'metaTries'])
     assert.ok(!(k in card), `${k} is server-only`)
   assert.equal(card.siteTitle, 'A page')
   assert.equal(card.siteDesc, 'What it is about')
@@ -129,7 +128,7 @@ test('exclude leaves out notes deleted on the board but still held for Undo', as
   const ids = []
   for (let i = 0; i < 4; i++) ids.push((await store.addNote({ type: 'link', content: `n${i}` })).id)
   const { res, sent } = mockRes()
-  handleNotes(res, urlOf(`?offset=0&limit=10&exclude=${ids[1]},${ids[2]}`), null)
+  handleNotes(res, urlOf(`?offset=0&limit=10&exclude=${ids[1]},${ids[2]}`))
   const body = sent.json()
   assert.equal(body.total, 2, 'offsets must count what the board shows')
   assert.deepEqual(

@@ -80,52 +80,6 @@ test('pageOf slices with clamped offset/limit', () => {
   assert.equal(pageOf(LIB, 0, 9999).length, 5, 'limit capped is fine when list is short')
 })
 
-// --- the unavailable filter ------------------------------------------------
-// Cuts across type and source rather than being one of them: a dead link can be
-// a video or a post from any platform, so it is a state of the note.
-
-test('applyFilters: unavailable narrows to marked notes only', () => {
-  const notes = [
-    N({ id: 'a', type: 'video', url: 'https://www.tiktok.com/video/1', unavailable: true }),
-    N({ id: 'b', type: 'video', url: 'https://www.tiktok.com/video/2' }),
-    N({ id: 'c', type: 'link', url: 'https://www.instagram.com/p/X/', unavailable: true }),
-  ]
-  assert.deepEqual(
-    applyFilters(notes, { unavailable: true }).map(n => n.id),
-    ['a', 'c'],
-  )
-  // Omitting it is not "no filter" — the default is to hide the dead ones.
-  assert.deepEqual(
-    applyFilters(notes, {}).map(n => n.id),
-    ['b'],
-  )
-  assert.deepEqual(
-    applyFilters(notes, { unavailable: 'all' }).map(n => n.id),
-    ['a', 'b', 'c'],
-  )
-})
-
-test('applyFilters: unavailable composes with type rather than replacing it', () => {
-  const notes = [N({ id: 'a', type: 'video', unavailable: true }), N({ id: 'b', type: 'link', unavailable: true })]
-  assert.deepEqual(
-    applyFilters(notes, { unavailable: true, type: 'video' }).map(n => n.id),
-    ['a'],
-  )
-})
-
-test('facetsOf: counts unavailable alongside types and sources', () => {
-  const f = facetsOf([
-    N({ type: 'video', unavailable: true }),
-    N({ type: 'video' }),
-    N({ type: 'link', unavailable: true }),
-  ])
-  assert.equal(f.unavailable, 2)
-  // The dead video is not counted under its type: the type chips describe the
-  // default view, which does not include it.
-  assert.equal(f.types.video, 1)
-  assert.equal(f.types.link, undefined)
-})
-
 // --- multi-select facets ----------------------------------------------------
 // OR within a facet, AND across them. ANDing within a facet would always be
 // empty (nothing is both a video and a link), which is why lists widen.
@@ -164,64 +118,11 @@ test('applyFilters: facets AND together — type narrows a multi-source selectio
   )
 })
 
-test('applyFilters: unavailable combines with the others instead of replacing them', () => {
-  const notes = [
-    N({ id: 'a', type: 'video', url: 'https://www.tiktok.com/video/1', unavailable: true }),
-    N({ id: 'b', type: 'video', url: 'https://www.tiktok.com/video/2' }),
-    N({ id: 'c', type: 'link', url: 'https://www.tiktok.com/video/3', unavailable: true }),
-  ]
-  assert.deepEqual(
-    applyFilters(notes, { unavailable: true, type: 'video' }).map(n => n.id),
-    ['a'],
-  )
-})
-
 test('applyFilters: an empty list is not a filter', () => {
   const notes = [N({ id: 'a', type: 'video' }), N({ id: 'b', type: 'link' })]
   assert.equal(applyFilters(notes, { type: '' }).length, 2)
   assert.equal(applyFilters(notes, { type: [] }).length, 2)
   assert.equal(applyFilters(notes, { type: ',, ,' }).length, 2, 'a list of blanks is still no filter')
-})
-
-// --- unavailable is hidden by default ----------------------------------------
-
-test('applyFilters: unavailable notes are out of an ordinary view unless asked for', () => {
-  const notes = [N({ id: 'a', type: 'video' }), N({ id: 'b', type: 'video', unavailable: true })]
-  assert.deepEqual(
-    applyFilters(notes, {}).map(n => n.id),
-    ['a'],
-    'hidden by default',
-  )
-  assert.deepEqual(
-    applyFilters(notes, { type: 'video' }).map(n => n.id),
-    ['a'],
-    'and under any other filter',
-  )
-  assert.deepEqual(
-    applyFilters(notes, { unavailable: 'only' }).map(n => n.id),
-    ['b'],
-  )
-  assert.deepEqual(
-    applyFilters(notes, { unavailable: true }).map(n => n.id),
-    ['b'],
-    'true still means only',
-  )
-  assert.deepEqual(
-    applyFilters(notes, { unavailable: 'all' }).map(n => n.id),
-    ['a', 'b'],
-    'all skips the filter entirely',
-  )
-})
-
-test('facetsOf: type/source counts describe the default view, so they exclude the hidden ones', () => {
-  // Otherwise a "TikTok 2" chip opens a board of 1 and the gap reads as a bug.
-  const f = facetsOf([
-    N({ type: 'video', url: 'https://www.tiktok.com/video/1' }),
-    N({ type: 'video', url: 'https://www.tiktok.com/video/2', unavailable: true }),
-  ])
-  assert.equal(f.types.video, 1)
-  assert.equal(f.sources.tiktok, 1)
-  assert.equal(f.unavailable, 1, 'but the hidden ones are still counted, or the chip could never appear')
 })
 
 // --- board ordering ----------------------------------------------------------

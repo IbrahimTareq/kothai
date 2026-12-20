@@ -18,7 +18,6 @@ import { Dialog } from '../ui/Dialog'
 import { Menu } from '../ui/Menu'
 import { Textarea } from '../ui/Input'
 import { Tooltip } from '../ui/Tooltip'
-import { useDemo } from '../components/Demo'
 import { writeClipboard } from '../util/clipboard'
 
 function openUrl(url?: string | null) {
@@ -223,11 +222,6 @@ export function ExpandedView({
   const [copied, setCopied] = useState<boolean | null>(null) // test/client/clipboard
   const copyLabel = copied ? 'Copied' : copied === false ? "Couldn't copy" : 'Copy link'
   const copyLink = async () => item.url && setCopied(await writeClipboard(item.url))
-  // On the demo a visitor may change only a link they saved, and put links
-  // only in spaces they made (server/routes/demo.ts). Anything else carries no
-  // visitor, since the server sends a visitor's things to them alone.
-  const demo = !!useDemo()
-  const locked = demo && !item.visitor
   const [draft, setDraft] = useState('')
   const brand = sourceGlyph(item)
 
@@ -258,8 +252,7 @@ export function ExpandedView({
   const { ref: mainRef, className: mainFade } = useScrollEdges('y', [item.id], { resetScroll: true })
 
   const inSpaces = collections.filter(c => c.itemIds.includes(item.id))
-  const writable = (c: Collection) => !demo || !!c.visitor
-  const openSpaces = collections.filter(c => writable(c) && !c.itemIds.includes(item.id))
+  const openSpaces = collections.filter(c => !c.itemIds.includes(item.id))
 
   // reset local editing state when a different item is opened
   useEffect(() => {
@@ -410,52 +403,50 @@ export function ExpandedView({
             )}
           </div>
 
-          <fieldset className="demo-lock" disabled={locked}>
-            <section className="exp-sec">
-              <div className="exp-sec-h eyebrow">
-                Tags <span className="exp-sec-n">{tags.length}</span>
-                {item.pending && <span>Tagging…</span>}
-              </div>
-              <div className="exp-tags">
-                <Chip compact add onClick={() => setAdding(true)}>
-                  + Add tag
+          <section className="exp-sec">
+            <div className="exp-sec-h eyebrow">
+              Tags <span className="exp-sec-n">{tags.length}</span>
+              {item.pending && <span>Tagging…</span>}
+            </div>
+            <div className="exp-tags">
+              <Chip compact add onClick={() => setAdding(true)}>
+                + Add tag
+              </Chip>
+              {tags.map(t => (
+                <Chip compact key={t} removeLabel={`Remove tag ${t}`} onRemove={() => removeTag(t)}>
+                  {t}
                 </Chip>
-                {tags.map(t => (
-                  <Chip compact key={t} removeLabel={`Remove tag ${t}`} onRemove={() => removeTag(t)}>
-                    {t}
-                  </Chip>
-                ))}
-                {adding && (
-                  <input
-                    className="exp-tag-input"
-                    autoFocus
-                    value={draft}
-                    placeholder="tag…"
-                    onChange={e => setDraft(e.target.value)}
-                    onKeyDown={e => {
-                      if (e.key === 'Enter') addTag()
-                      if (e.key === 'Escape') {
-                        setAdding(false)
-                        setDraft('')
-                      }
-                    }}
-                    onBlur={addTag}
-                  />
-                )}
-              </div>
-            </section>
+              ))}
+              {adding && (
+                <input
+                  className="exp-tag-input"
+                  autoFocus
+                  value={draft}
+                  placeholder="tag…"
+                  onChange={e => setDraft(e.target.value)}
+                  onKeyDown={e => {
+                    if (e.key === 'Enter') addTag()
+                    if (e.key === 'Escape') {
+                      setAdding(false)
+                      setDraft('')
+                    }
+                  }}
+                  onBlur={addTag}
+                />
+              )}
+            </div>
+          </section>
 
-            <section className="exp-sec">
-              <div className="exp-sec-h eyebrow">Notes</div>
-              <Textarea
-                className="exp-note"
-                placeholder={locked ? 'Notes are for links you saved' : 'Type here to add a note…'}
-                value={note}
-                onChange={e => setNote(e.target.value)}
-                onBlur={commitNote}
-              />
-            </section>
-          </fieldset>
+          <section className="exp-sec">
+            <div className="exp-sec-h eyebrow">Notes</div>
+            <Textarea
+              className="exp-note"
+              placeholder="Type here to add a note…"
+              value={note}
+              onChange={e => setNote(e.target.value)}
+              onBlur={commitNote}
+            />
+          </section>
 
           <section className="exp-sec">
             <div className="exp-sec-h eyebrow">
@@ -466,19 +457,17 @@ export function ExpandedView({
                 <div key={c.id} className="exp-coll">
                   {c.tags.length > 0 && <Icon name="spark" size={11} />}
                   <span className="exp-coll-name">{spaceLabel(collections, c.id)}</span>
-                  {writable(c) && (
-                    <button
-                      className="exp-coll-x"
-                      aria-label={`Remove from ${c.name}`}
-                      onClick={() => onRemoveFrom(c.id, item.id)}
-                    >
-                      <Icon name="close" size={11} />
-                    </button>
-                  )}
+                  <button
+                    className="exp-coll-x"
+                    aria-label={`Remove from ${c.name}`}
+                    onClick={() => onRemoveFrom(c.id, item.id)}
+                  >
+                    <Icon name="close" size={11} />
+                  </button>
                 </div>
               ))}
               <Menu
-                empty={collections.some(writable) ? 'In every space' : 'No spaces yet'}
+                empty={collections.length ? 'In every space' : 'No spaces yet'}
                 trigger={
                   <button className="exp-coll-plus">
                     <Icon name="plus" size={12} /> Add to space
@@ -506,16 +495,15 @@ export function ExpandedView({
             { label: copyLabel, icon: 'copy', onClick: copyLink },
             { label: 'Open original', icon: 'external', onClick: () => openUrl(item.url) },
             {
-              label: locked ? 'Re-tag works on links you saved' : item.pending ? 'Retagging…' : 'Re-tag',
+              label: item.pending ? 'Retagging…' : 'Re-tag',
               icon: 'retag',
-              disabled: item.pending || locked,
+              disabled: item.pending,
               onClick: () => onRetag(item.id),
             },
             {
-              label: locked ? 'Delete works on links you saved' : 'Delete',
+              label: 'Delete',
               icon: 'trash',
               className: 'del',
-              disabled: locked,
               onClick: () => {
                 onDelete(item)
                 onClose()

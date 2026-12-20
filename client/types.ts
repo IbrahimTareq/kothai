@@ -24,10 +24,6 @@ export interface ServerNote {
   mindNote?: string
   pending?: boolean
   metaFetched?: boolean
-  unavailable?: boolean
-  // Written by the availability sweep next to `unavailable`; nothing in the UI
-  // reads it — here so both sides keep describing the same wire shape.
-  unavailableAt?: string | null
   siteTitle?: string | null
   siteDesc?: string | null
   siteName?: string | null
@@ -38,7 +34,6 @@ export interface ServerNote {
   // that turned out to be a single image.
   slides?: string[]
   score?: number
-  visitor?: string // on the demo, the visitor who saved it; only ever the viewer's own
 }
 
 // The flattened shape the UI renders (produced by mapNote).
@@ -56,9 +51,6 @@ export interface UIItem {
    *  pending — so this is what separates "content is on its way" from "this
    *  is all the content there will be". See isAwaitingContent in Cards.tsx. */
   metaFetched?: boolean
-  /** The link was checked and its content is gone. A reversible mark, never a
-   *  deletion — see server/routes/availability.ts. */
-  unavailable?: boolean
   url?: string | null
   host?: string
   title?: string
@@ -69,7 +61,6 @@ export interface UIItem {
   siteName?: string | null
   seed?: number
   score?: number
-  visitor?: string // see ServerNote.visitor
 }
 
 export interface Category {
@@ -97,20 +88,10 @@ export interface ModelStatus {
   aggregate: { state: 'loading' | 'ready' | 'error'; progress: number; message: string }
   configured: boolean // false until the first-run model picker is completed
   count: number
-  demo: DemoAllowance | null
   // upgradeNeeded: on-device vectors, first run done, no role with an
   // endpoint. keywordOnly: no embedding model, or the library's vectors not yet
   // rebuilt on it, so Ask retrieves by keyword.
   ai: { upgradeNeeded: boolean; keywordOnly: boolean }
-}
-
-// What this visitor may still do today on the public demo
-// (server/routes/demo.ts). Null on an ordinary install, which is how the whole
-// client tells the two apart.
-export interface DemoAllowance {
-  savesLeft: number
-  asksLeft: number
-  spacesLeft: number
 }
 
 export interface ChatSummary {
@@ -261,18 +242,6 @@ export interface BackupsResponse {
   failure: { at: string; error: string } | null
 }
 
-// GET /api/drive — server/drive.ts's connection, and the backups it holds.
-export interface DriveResponse {
-  configured: boolean
-  connected: boolean
-  email: string | null
-  pending: { userCode: string; verificationUrl: string } | null
-  error: string | null
-  failure: { at: string; error: string } | null
-  backups: { id: string; name: string; size: number; at: string }[]
-  listError: string | null
-}
-
 export interface Collection {
   id: string
   createdAt: string
@@ -285,7 +254,6 @@ export interface Collection {
   count: number // resolved by the server (= itemIds.length)
   covers?: UIItem[] // tile preview — first few members, newest-first; absent on endpoints that don't join it
   canvas?: CanvasDoc // the space's freeform board; absent until first saved
-  visitor?: string // on the demo, the visitor who made it; only ever the viewer's own
 }
 
 // PATCH /api/collections/:id — every field optional. parentId null moves the

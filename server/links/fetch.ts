@@ -46,10 +46,9 @@ export async function get(url: string, accept: string): Promise<Response> {
     headers: { 'User-Agent': UA, Accept: accept },
   })
   if (!res.ok) {
-    // The status rides on the error, not only in the message: availability
-    // checking has to tell a definite "this is gone" (400/404/410) from a
-    // "try later" (429/5xx), and parsing that back out of a string would
-    // break the moment this message is reworded.
+    // The status rides on the error, not only in the message: isTransient below
+    // reads it, and parsing it back out of a string would break the moment this
+    // message is reworded.
     const err: Error & { status?: number } = new Error(`HTTP ${res.status}`)
     err.status = res.status
     throw err

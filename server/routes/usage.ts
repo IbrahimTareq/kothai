@@ -1,8 +1,7 @@
 // GET /api/usage — where AI time and money went over the last `days` days
 // (30 unless asked), grouped by step and by trigger, for Settings' usage
 // panel. Rows are kept 90 days (ai/usage.ts), so that is the furthest back
-// this can see. Not on the demo's allowlist: the demo's spend is its host's
-// business, not a visitor's.
+// this can see.
 import type { ServerResponse } from 'node:http'
 import { summariseUsage } from '../data/usage.ts'
 import { json } from '../lib/http.ts'

@@ -20,7 +20,6 @@ import { DuplicatesSection } from '../components/settings/DuplicatesSection'
 import { UsageSection } from '../components/settings/UsageSection'
 import { RestoreRow } from '../components/settings/RestoreRow'
 import { BackupsRow } from '../components/settings/BackupsRow'
-import { DriveRow } from '../components/settings/DriveRow'
 import { EnrichmentRow } from '../components/settings/EnrichmentRow'
 import { API, apiError } from '../data/api'
 import type { SettingsResponse } from '../types'
@@ -28,7 +27,6 @@ import { Button } from '../ui/Button'
 import { PageHeader } from '../ui/PageHeader'
 import { Segmented } from '../ui/Segmented'
 import { Confirm } from '../ui/Confirm'
-import { DemoSettings, useDemo } from '../components/Demo'
 
 export function SettingsView({
   theme,
@@ -37,7 +35,6 @@ export function SettingsView({
   theme: 'dark' | 'light'
   setTheme: (t: 'dark' | 'light') => void
 }) {
-  const demo = !!useDemo()
   const [cfg, setCfg] = useState<SettingsResponse | null>(null)
   const [busyRole, setBusyRole] = useState<Role | null>(null)
   // Bumped after anything here queues enrichment, so the Enrichment row
@@ -154,12 +151,7 @@ export function SettingsView({
     <div className="settings-view">
       <PageHeader title="Settings" />
 
-      {/* On the demo the server refuses every setting here, and a page of
-          greyed controls leaves gaps a fieldset cannot close: import takes a
-          dropped file, and export and backup are plain links. */}
-      {demo ? (
-        <DemoSettings />
-      ) : !cfg ? (
+      {!cfg ? (
         <div className="settings-loading">Loading…</div>
       ) : (
         <div className="settings-body">
@@ -244,8 +236,6 @@ export function SettingsView({
               />
 
               <BackupsRow />
-
-              <DriveRow />
 
               <RestoreRow />
 
@@ -365,10 +355,7 @@ export function SettingsView({
           exists because the phone tab bar has no room for a theme
           switch and the topbar it used to sit in was given back to
           content. The desktop rail still carries its own button, so
-          showing this there would be two controls for one setting.
-          Outside the demo branch above: inside it, a demo visitor on a
-          phone had no theme switch anywhere, and the theme is this
-          device's alone, so the demo has no reason to refuse it. */}
+          showing this there would be two controls for one setting. */}
       <SettingsGroup label="Appearance" className="settings-appearance">
         <div className="settings-rows">
           <SettingsRow

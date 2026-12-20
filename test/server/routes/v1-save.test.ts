@@ -12,18 +12,17 @@ mock.module('../../../server/ai/enrich.ts', {
 
 const store = await import('../../../server/data/notes.ts')
 const { handleSaveV1 } = await import('../../../server/routes/v1.ts')
-const { demoLimits } = await import('../../../server/routes/demo.ts')
 const { mockReq, mockRes } = await import('../../helpers/http.ts')
 
-async function save(body: unknown, viewer: string | null = null) {
+async function save(body: unknown) {
   const { res, sent } = mockRes()
-  await handleSaveV1(mockReq({ method: 'POST', body: JSON.stringify(body) }), res, viewer)
+  await handleSaveV1(mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
   return sent
 }
 
 test('a body that is not JSON is 400 bad_json, not an uncoded 500', async () => {
   const { res, sent } = mockRes()
-  await handleSaveV1(mockReq({ method: 'POST', body: '{nope' }), res, null)
+  await handleSaveV1(mockReq({ method: 'POST', body: '{nope' }), res)
   assert.equal(sent.code, 400)
   assert.equal(sent.json().code, 'bad_json')
 })
@@ -59,14 +58,4 @@ test('a non-link is 400 links_only', async () => {
     assert.equal(sent.json().code, 'links_only')
   }
   assert.equal(store.allNotes().length, 0)
-})
-
-test('on the demo, a visitor past the daily limit is 429 demo_limit', async () => {
-  store._reset()
-  demoLimits.save.reset()
-  let sent = await save({ url: 'https://example.com/d' }, 'v1')
-  for (let i = 0; i < 10 && sent.code === 200; i++) sent = await save({ url: `https://example.com/d${i}` }, 'v1')
-  assert.equal(sent.code, 429)
-  assert.equal(sent.json().code, 'demo_limit')
-  demoLimits.save.reset()
 })

@@ -10,13 +10,13 @@ const { handleCreateCollection, handleUpdateCollection } = await import('../../.
 
 async function create(body: Record<string, unknown>) {
   const { res, sent } = mockRes()
-  await handleCreateCollection(mockReq({ method: 'POST', body: JSON.stringify(body) }), res, null)
+  await handleCreateCollection(mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
   return sent
 }
 
 async function patch(id: string, body: Record<string, unknown>) {
   const { res, sent } = mockRes()
-  await handleUpdateCollection(mockReq({ method: 'PATCH', body: JSON.stringify(body) }), res, id, null)
+  await handleUpdateCollection(mockReq({ method: 'PATCH', body: JSON.stringify(body) }), res, id)
   return sent
 }
 

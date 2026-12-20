@@ -24,13 +24,6 @@ test('OR within a facet, AND across them — two sources widen, a type then narr
   assert.equal(narrowed.type, 'video', 'and the type rides alongside, not instead')
 })
 
-test('unavailable is a state, so it combines rather than replacing', () => {
-  const both = q('all', ['unavailable', 'instagram'])
-  assert.equal(both.unavailable, true)
-  assert.equal(both.source, 'instagram', 'the source selection survives alongside it')
-  assert.equal(both.type, undefined, 'and it never leaks into the type list')
-})
-
 test('a direct type-nav outranks the type chips', () => {
   assert.equal(q('link', ['video']).type, 'link')
 })
@@ -55,7 +48,6 @@ test('empty selections come through as undefined, not empty strings', () => {
   const out = q('all', [])
   assert.equal(out.type, undefined)
   assert.equal(out.source, undefined)
-  assert.equal(out.unavailable, undefined)
 })
 
 const active = (nav: string) => boardQuery(nav, [], '', 'newest', TYPES, isSource).active
@@ -144,17 +136,6 @@ test('matchesLocal: facets AND together', () => {
   } as UIItem
   assert.equal(matchesLocal(tt, { source: 'tiktok', type: 'video' }), true)
   assert.equal(matchesLocal(tt, { source: 'tiktok', type: 'link' }), false)
-})
-
-test('matchesLocal: unavailable combines with the rest, and is hidden by default', () => {
-  const dead = { id: 'a', type: 'video', unavailable: true, pending: false, ts: 0, tags: [] } as UIItem
-  const live = { id: 'b', type: 'video', pending: false, ts: 0, tags: [] } as UIItem
-  assert.equal(matchesLocal(dead, { unavailable: true, type: 'video' }), true)
-  assert.equal(matchesLocal(live, { unavailable: true, type: 'video' }), false)
-  // The default direction: a dead note stays out of an ordinary view.
-  assert.equal(matchesLocal(dead, { type: 'video' }), false)
-  assert.equal(matchesLocal(dead, {}), false)
-  assert.equal(matchesLocal(live, {}), true)
 })
 
 test('matchesLocal: an empty selection filters nothing', () => {

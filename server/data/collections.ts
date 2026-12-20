@@ -116,11 +116,8 @@ export async function clearAll() {
   return removed
 }
 
-// `keep` hides another demo visitor's spaces (routes/demo.ts), and their links
-// from a space's count and, above all, from its cover previews.
-export function all(keep: (n: { visitor?: string }) => boolean = () => true) {
-  const hidden = new Set(notesStore.allNotes().flatMap(n => (keep(n) ? [] : [n.id])))
-  return collections.filter(keep).map(c => withCovers({ ...c, itemIds: c.itemIds.filter(id => !hidden.has(id)) }))
+export function all() {
+  return collections.map(withCovers)
 }
 
 export function get(id: string) {
@@ -158,7 +155,7 @@ export function backfill(c: Collection, notes: TaggedNote[]) {
 }
 
 // Create a collection. `notes` (optional) backfills a smart rule at creation.
-export async function create({ name, tags = [], visitor, parentId }: NewCollection, notes: TaggedNote[] = []) {
+export async function create({ name, tags = [], parentId }: NewCollection, notes: TaggedNote[] = []) {
   const c: Collection = {
     id: randomUUID(),
     createdAt: new Date().toISOString(),
@@ -166,7 +163,6 @@ export async function create({ name, tags = [], visitor, parentId }: NewCollecti
     tags: norm(tags),
     itemIds: [],
     removedIds: [],
-    visitor,
     parentId,
   }
   collections.unshift(c)

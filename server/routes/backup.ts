@@ -23,9 +23,8 @@ import * as reembed from '../ai/reembed.ts'
 import { withTrigger } from '../ai/usage.ts'
 import { isImportInProgress, IMPORT_BUSY, runExclusiveImport } from '../data/import-lock.ts'
 import { saveBackup, writeBackup } from '../backups.ts'
-import { openDriveBackup } from '../drive.ts'
 import { extractTar } from '../lib/tar.ts'
-import { json, readBody } from '../lib/http.ts'
+import { json } from '../lib/http.ts'
 
 export async function handleBackup(_req: IncomingMessage, res: ServerResponse): Promise<void> {
   // An import holds a batch of notes in memory and writes them at the end (see
@@ -80,36 +79,6 @@ export async function handleRestore(req: IncomingMessage, res: ServerResponse): 
   // import, wipe, backup or checkpoint landing mid-swap would each act on a
   // library that is neither the old one nor the new.
   const ran = await runExclusiveImport(() => restore(req, res))
-  if (!ran) json(res, 409, IMPORT_BUSY)
-}
-
-// POST /api/drive/restore — the same restore, reading a backup straight from
-// Google Drive (server/drive.ts) instead of an upload: on a new machine the
-// backup is on Drive, not on the device in hand.
-export async function handleDriveRestore(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  // JSON required here too, for handleRestore's reason: without a password
-  // nothing else stops another site POSTing text/plain at this route.
-  if (!(req.headers['content-type'] || '').toLowerCase().startsWith('application/json')) {
-    return json(res, 415, { error: 'Send the request as application/json.', code: 'content_type_required' })
-  }
-  let body: unknown
-  try {
-    body = await readBody(req, 1024)
-  } catch {
-    return json(res, 400, { error: 'Could not read the request.' })
-  }
-  const id = typeof body === 'object' && body !== null && 'id' in body ? body.id : undefined
-  if (typeof id !== 'string') return json(res, 400, { error: 'Say which backup: { "id": "…" }.' })
-  const ran = await runExclusiveImport(async () => {
-    let source: Readable
-    try {
-      source = await openDriveBackup(id)
-    } catch (err) {
-      const error = err instanceof Error ? err.message : 'Could not open that backup on Google Drive.'
-      return json(res, 400, { error, code: 'drive_backup_unavailable' })
-    }
-    await restore(source, res)
-  })
   if (!ran) json(res, 409, IMPORT_BUSY)
 }
 

@@ -451,12 +451,10 @@ export function reciprocalRankFusion<T extends { id: string }>(
   return [...fused.values()].sort((a, b) => b.score - a.score).map(({ item, score }) => ({ ...item, score }))
 }
 
-// What Ask calls; keyword-only when there is no query embedding. `keep` narrows
-// the library BEFORE ranking, so a demo visitor's top k is all theirs to see.
-export function hybridSearch(queryEmbedding: Embedding, query: string, keep = (_n: NoteRecord) => true): ScoredNote[] {
+// What Ask calls; keyword-only when there is no query embedding.
+export function hybridSearch(queryEmbedding: Embedding, query: string): ScoredNote[] {
   const depth = TOP_K * CANDIDATE_DEPTH
-  const list = notes.filter(keep)
-  const lists = [queryEmbedding ? search(queryEmbedding, depth, { list }) : [], textSearch(query, depth, list)]
+  const lists = [queryEmbedding ? search(queryEmbedding, depth) : [], textSearch(query, depth)]
   return reciprocalRankFusion(lists).slice(0, TOP_K)
 }
 

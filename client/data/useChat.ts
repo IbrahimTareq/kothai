@@ -90,8 +90,8 @@ export function useChat(nav: string) {
   }, [nav])
 
   // Ask: query the vault; used by the Ask (core) view composer.
-  // `ask` is a question picked rather than typed (the demo's suggestions in
-  // views/Core.tsx); anything else sends what is in the box.
+  // `ask` is a question re-asked rather than typed; anything else sends what is
+  // in the box.
   const sendQuestion = async (ask = text, into = chatId) => {
     const raw = ask.trim()
     const img = pendingImg

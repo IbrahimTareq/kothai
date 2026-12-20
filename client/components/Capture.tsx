@@ -8,7 +8,6 @@ import { Icon, CAT } from './icons'
 import { detectType } from '../domain/detect'
 import type { Detection } from '../types'
 import { Dialog } from '../ui/Dialog'
-import { useDemo } from './Demo'
 
 interface CaptureModalProps {
   onClose: () => void
@@ -27,13 +26,7 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
   // what /api/save will accept — Save is never offered for input it refuses.
   const chip: Detection | null = detectType(text)
 
-  const demo = useDemo()
-  const hint =
-    demo?.savesLeft === 0
-      ? 'That’s all the demo saves today.'
-      : text.trim() && !chip
-        ? 'Kothai saves links: paste one starting with https://'
-        : null
+  const hint = text.trim() && !chip ? 'Kothai saves links: paste one starting with https://' : null
   const canSave = !!chip && !hint
 
   // Play the exit animation, then unmount. Matches the .16s cap-out CSS duration.

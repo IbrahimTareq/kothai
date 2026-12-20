@@ -55,7 +55,7 @@ test('GET /api/settings includes the remote model selection', async () => {
 test('GET /api/status leaves first run open on a fresh install', async () => {
   await initProvider({})
   const { res, sent } = mockRes()
-  handleStatus(res, null)
+  handleStatus(res)
   assert.equal(sent.json().configured, false)
 })
 
@@ -69,7 +69,7 @@ test('GET /api/status leaves an install that predates the gate alone', async () 
   await settings.load()
   await initProvider({})
   const { res, sent } = mockRes()
-  handleStatus(res, null)
+  handleStatus(res)
   assert.equal(sent.json().configured, true)
 })
 
@@ -82,7 +82,7 @@ test('names written DURING first run leave it open', async () => {
   await initProvider({})
   await settings.save({ remote: { llm: 'gpt-oss:120b' } })
   const { res, sent } = mockRes()
-  handleStatus(res, null)
+  handleStatus(res)
   assert.equal(sent.json().configured, false, 'first run is not over until the user says so')
 })
 
@@ -109,7 +109,7 @@ test('POST /api/setup stores endpoint ids', async () => {
   assert.deepEqual(settings.get(), localBefore)
 
   const status = mockRes()
-  handleStatus(status.res, null)
+  handleStatus(status.res)
   assert.equal(status.sent.json().configured, true)
 })
 

@@ -49,14 +49,6 @@ test('saveCapture: a link to a video host is saved as a video', async () => {
   assert.equal(added[0].type, 'video')
 })
 
-test('saveCapture: a demo visitor’s link is stamped as theirs, and an ordinary save is not', async () => {
-  added.length = 0
-  await saveCapture({ url: 'https://example.com/b', visitor: 'v1' })
-  await saveCapture({ url: 'https://example.com/c' })
-  assert.equal(added[0].visitor, 'v1')
-  assert.ok(!('visitor' in added[1]), 'an ordinary install must write notes exactly as before')
-})
-
 // The demo seeded its library through here with only the serial chain behind
 // it, so each card's thumbnail waited out every earlier note's vision,
 // classify and embed calls: over a minute before the demo's grid had images.
