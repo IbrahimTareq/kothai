@@ -23,7 +23,7 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
   const taRef = useRef<HTMLTextAreaElement>(null)
 
   // detectType applies the server's own link test, so a chip here is exactly
-  // what /api/save will accept — Save is never offered for input it refuses.
+  // what the server will accept — Save is never offered for input it refuses.
   const chip: Detection | null = detectType(text)
 
   const hint = text.trim() && !chip ? 'Kothai saves links: paste one starting with https://' : null

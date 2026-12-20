@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import type { SQLInputValue, SQLOutputValue } from 'node:sqlite'
 import { canonicalUrl } from '../../links/canonical.ts'
-import type { NoteType } from '../../types.ts'
+import type { ItemType } from '@kothai/api'
 import { db, nextRev, transaction } from './open.ts'
 import { dropPassages } from './passages.ts'
 
@@ -20,7 +20,7 @@ export type ContentSource = 'page' | 'captions' | 'typed'
 // The plain columns of an item, as code names them. Everything a patch may
 // change; tags, text and files have functions of their own.
 interface Columns {
-  type: NoteType
+  type: ItemType
   url: string | null
   title: string
   summary: string

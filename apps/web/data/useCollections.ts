@@ -2,7 +2,7 @@
 //
 // Lifted out of App.tsx, where its first eight handlers sat among ~30 other pieces
 // of unrelated state. They form a closed set: nothing here reads or writes any
-// other App state, and the only dependency is the Collections API — so this is
+// other App state, and the only dependency is the API's spaces — so this is
 // the whole feature, not a slice of one.
 //
 // Two write postures, deliberately different:
@@ -19,8 +19,9 @@
 // `refetch` is: the same four-line recovery that used to be written out at
 // each of those call sites.
 import { useEffect, useState } from 'react'
-import { Collections } from './api'
-import type { CanvasDoc, Collection } from '../types'
+import type { CanvasDoc } from '@kothai/api'
+import { API } from './api'
+import type { Collection } from '../types'
 
 export interface CollectionSource {
   collections: Collection[]
@@ -39,7 +40,7 @@ export function useCollections(): CollectionSource {
   const [collections, setCollections] = useState<Collection[]>([])
 
   const refetch = () => {
-    Collections.list()
+    API.spaces()
       .then(setCollections)
       .catch(() => {})
   }
@@ -58,35 +59,35 @@ export function useCollections(): CollectionSource {
   return {
     collections,
     createCollection: async (name, tags, parentId) => {
-      const c = await Collections.create(name, tags, parentId)
+      const c = await API.createSpace({ name, tags, parentId })
       setCollections(prev => [c, ...prev])
       return c
     },
     renameCollection: (id, name) => {
       setCollections(prev => prev.map(c => (c.id === id ? { ...c, name } : c)))
-      Collections.update(id, { name }).catch(refetch)
+      API.updateSpace(id, { name }).catch(refetch)
     },
     describeCollection: (id, description) => {
       setCollections(prev => prev.map(c => (c.id === id ? { ...c, description: description || undefined } : c)))
-      Collections.update(id, { description }).catch(refetch)
+      API.updateSpace(id, { description }).catch(refetch)
     },
     // The mounted canvas is the authority for the space it shows; this only
     // keeps the app's copy current so leaving and returning shows the latest
     // board. A failed write refetches, since a stale canvas is a lost layout.
     saveCanvas: (id, canvas) => {
       setCollections(prev => prev.map(c => (c.id === id ? { ...c, canvas } : c)))
-      Collections.update(id, { canvas }).catch(refetch)
+      API.updateSpace(id, { canvas }).catch(refetch)
     },
-    editCollectionTags: (id, tags) => commit(() => Collections.update(id, { tags })),
-    moveCollection: (id, parentId) => commit(() => Collections.update(id, { parentId })),
+    editCollectionTags: (id, tags) => commit(() => API.updateSpace(id, { tags })),
+    moveCollection: (id, parentId) => commit(() => API.updateSpace(id, { parentId })),
     // The server moves a deleted space's sub-spaces up a level
     // (collections.remove), so the list is refetched once it lands rather
     // than guessed at.
     deleteCollection: id => {
       setCollections(prev => prev.filter(c => c.id !== id))
-      Collections.remove(id).then(refetch, refetch)
+      API.deleteSpace(id).then(refetch, refetch)
     },
-    addToCollection: (cid, itemId) => commit(() => Collections.addItem(cid, itemId)),
-    removeFromCollection: (cid, itemId) => commit(() => Collections.removeItem(cid, itemId)),
+    addToCollection: (cid, itemId) => commit(() => API.addToSpace(cid, itemId)),
+    removeFromCollection: (cid, itemId) => commit(() => API.removeFromSpace(cid, itemId)),
   }
 }

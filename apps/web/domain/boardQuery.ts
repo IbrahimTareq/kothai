@@ -44,22 +44,22 @@ export interface PagerQuery {
   type?: string
   source?: string
   q?: string
-  collection?: string
+  space?: string
   sort?: string
 }
 
 // Client mirror of the server-side filter, for deciding whether an
 // optimistically saved note belongs in the current view.
 export function matchesLocal(item: UIItem, query: PagerQuery): boolean {
-  // Collection membership can't be mirrored client-side — an item alone
-  // doesn't say which collections it belongs to, unlike type/source/q which
+  // Membership of a space can't be mirrored client-side — an item alone
+  // doesn't say which spaces it belongs to, unlike type/source/q which
   // are derivable from the item itself. Without this guard, applyDelta's
   // "is this unknown note newer than what's loaded" check would treat any
-  // vault-wide change as belonging to the open collection and leak unrelated
+  // vault-wide change as belonging to the open space and leak unrelated
   // items into its board. Members added while a Space is open show up next
   // full fetch instead (Space.tsx's CollectionView already handles removal
   // locally via removeLocal, so this only affects the addition path).
-  if (query.collection) return false
+  if (query.space) return false
   // Mirrors applyFilters' OR-within-a-facet: a note matches if it is ANY of the
   // selected types, and from ANY of the selected sources.
   const types = (query.type || '').split(',').filter(Boolean)

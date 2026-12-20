@@ -5,7 +5,7 @@
 // normaliseClassification, as the removed on-device provider did, so every
 // note lands in the same shape with the same junk filtering however it was
 // classified.
-import type { NoteType } from '../types.ts'
+import type { ItemType } from '@kothai/api'
 import { normalizeTags } from '../data/tags.ts'
 
 // The model's raw JSON answer, straight off a completion — every field is
@@ -130,7 +130,7 @@ export function isJunkTag(t: string): boolean {
 export function normaliseClassification(p: RawClassification, text: string) {
   // Anything but a type Kothai stores — "text" or "image" despite the schema's
   // enum, a number, nothing at all — falls back to the URL heuristic.
-  const type: NoteType = p.type === 'link' || p.type === 'video' ? p.type : heuristicType(text)
+  const type: ItemType = p.type === 'link' || p.type === 'video' ? p.type : heuristicType(text)
   return {
     type,
     category: (p.category || 'General').toString().slice(0, 40),
@@ -148,7 +148,7 @@ export function normaliseClassification(p: RawClassification, text: string) {
 }
 
 // ---- helpers / fallbacks ----------------------------------------------
-export function heuristicType(text: string): NoteType {
+export function heuristicType(text: string): ItemType {
   return /youtube\.com|youtu\.be|vimeo\.com|tiktok\.com|\.mp4(\?|$)/i.test(text) ? 'video' : 'link'
 }
 

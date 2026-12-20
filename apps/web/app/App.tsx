@@ -140,7 +140,7 @@ export default function App() {
     // waited on is state, not a ref: ExpandedView shows a "Loading slides"
     // affordance over the still-single thumbnail while it is set.
     setSlidesLoading(it.id)
-    API.slides(it.id)
+    API.loadSlides(it.id)
       .then(fresh => {
         if (stop || !fresh.slides?.length) return
         patchItem(fresh.id, { slides: fresh.slides })
@@ -170,9 +170,8 @@ export default function App() {
   // input — the one place the user can actually retry from.
   const saveCapture = async (raw: string): Promise<string | null> => {
     try {
-      const { note } = await API.save({ text: raw })
-      notes.insertLocal(note)
-      notes.refreshFacets()
+      notes.insertLocal(await API.saveItem(raw))
+      notes.refreshCounts()
       flashCaptured()
       return null
     } catch (e) {
@@ -219,7 +218,7 @@ export default function App() {
   // cold deep link both arrive with no card in hand. A deleted id just drops
   // back to the board underneath.
   const showItemById = (id: string, nextNav: string) => {
-    API.note(id)
+    API.item(id)
       .then(setExpanded)
       .catch(() => {
         setExpanded(null)

@@ -15,60 +15,164 @@ export interface Info {
   cloud: boolean
 }
 
-// What card() in apps/server/routes/notes.ts sends: ServerNote (apps/server/types.ts)
-// minus `embedding`, which never leaves the server, and the sweep bookkeeping
-// card() strips. Every field the server may omit is optional.
-export interface Note {
+// Kothai saves links only. A video is a link recognised as one.
+export type ItemType = 'link' | 'video'
+
+// A saved thing, as a list or a card shows it.
+export interface Item {
   id: string
-  createdAt: string
-  type: 'link' | 'video'
-  category: string
+  type: ItemType
+  url: string | null
   title: string
   summary: string
+  category: string
+  note: string // the person's own words about it
   tags: string[]
-  content: string
-  url: string | null
-  account?: string | null
-  mindNote?: string
-  pending?: boolean
-  metaFetched?: boolean
-  siteTitle?: string | null
-  siteDesc?: string | null
-  siteName?: string | null
-  thumb?: string | null
-  thumbRatio?: number | null
-  slides?: string[]
-  score?: number
+  account: string | null
+  // What the page says of itself.
+  siteTitle: string | null
+  siteText: string | null
+  siteName: string | null
+  // Pictures are addresses on this server. They need the same sign-in as
+  // everything else.
+  thumb: string | null
+  thumbRatio: number | null // width over height, so a card holds its shape before it loads
+  slides: string[] // an Instagram carousel, in order; empty until the item is opened once
+  createdAt: string
+  pending: boolean // work a person is waiting to see is still on its way
+  // Whether its page has been ATTEMPTED. `pending` covers the AI steps too, so
+  // this is what separates "a picture is on its way" from "there is none".
+  fetched: boolean
+  score?: number // how well it matched, on the sources of an answer
+}
+
+// One item in full: what its own page shows, and what an export holds.
+export interface ItemDetail extends Item {
+  text: string | null
+  // 'typed' is the person's own, from before Kothai saved links only.
+  textSource: 'page' | 'captions' | 'typed' | null
+  imageText: string | null // what a model saw in the picture
+  tagsEdited: boolean
+  importedAt: string | null
+}
+
+// Counts of everything the search matches, whatever type or source is picked.
+export interface Facets {
+  types: Record<string, number>
+  sources: Record<string, number>
+}
+
+export interface ItemsPage {
+  items: Item[]
+  next: string | null
+  // With the first page only. `since` is where to start asking for changes.
+  first?: { total: number; facets: Facets; pending: number; since: string }
+}
+
+export interface ItemsQuery {
+  q?: string
+  type?: string // one or several, comma separated
+  source?: string
+  space?: string
+  sort?: string // 'oldest', or newest first
+  exclude?: string // ids to leave out of the page and its counts
+  cursor?: string
+  limit?: number
+}
+
+// resync: the place asked about cannot be answered from. Load everything again.
+export type Changes =
+  | { resync: true; cursor: string }
+  | {
+      resync?: false
+      cursor: string
+      items: Item[]
+      deleted: string[]
+      pending: number
+      spacesChanged: boolean
+    }
+
+export interface DuplicateItem {
+  id: string
+  title: string
+  url: string
+  createdAt: string
+}
+
+// Items sharing a link, oldest first within each group.
+export interface Duplicates {
+  groups: DuplicateItem[][]
 }
 
 export interface Space {
   id: string
   name: string
-  parentId?: string
-  count: number
   createdAt: string
+  description?: string // absent until written
+  parentId?: string // absent at the top level
+  tags: string[] // an item with any of these is added by itself; empty for none
+  itemIds: string[] // newest first
+  removedIds: string[] // taken out by hand, so never added by a tag again
+  count: number
+  covers: Item[] // the newest few, for a tile
+  canvas?: CanvasDoc // absent until first saved
 }
 
-export interface NotesPage {
-  notes: Note[]
+export interface ChatSummary {
+  id: string
+  title: string
+  createdAt: string
+  updatedAt: string
+  questions: number
+}
+
+export interface ChatsPage {
+  chats: ChatSummary[]
   next: string | null
+  total: number
 }
 
-export interface SpacesList {
-  spaces: Space[]
+export type ChatMessage = { text: string; createdAt: string | null } & (
+  | { role: 'user'; image: string | null }
+  | { role: 'ai'; sources: Item[] }
+)
+
+export interface Chat extends Omit<ChatSummary, 'questions'> {
+  messages: ChatMessage[]
 }
 
-export type Changes =
-  | { resync: true; cursor: string }
-  | { resync?: false; cursor: string; notes: Note[]; deleted: string[]; spaces?: Space[] }
-
-export interface SaveRequest {
-  url: string
-  note?: string
+export interface Answer {
+  answer: string
+  sources: Item[]
+  chatId: string
 }
 
-export interface SaveResponse {
-  note: Note
+// ── Space canvas ────────────────────────────────────────────────────────────
+// JSON Canvas (jsoncanvas.org) shape with one extension: an `item` node is a
+// member card. Coordinates are absolute canvas pixels; a node sits inside a
+// frame (`group`) when its centre lies inside the frame's rectangle.
+export type CanvasSide = 'top' | 'right' | 'bottom' | 'left'
+interface CanvasNodeBase {
+  id: string
+  x: number
+  y: number
+  width: number
+  height: number
+}
+export type CanvasItemNode = CanvasNodeBase & { type: 'item'; itemId: string }
+export type CanvasTextNode = CanvasNodeBase & { type: 'text'; text: string }
+export type CanvasGroupNode = CanvasNodeBase & { type: 'group'; label?: string }
+export type CanvasNode = CanvasItemNode | CanvasTextNode | CanvasGroupNode
+export interface CanvasEdge {
+  id: string
+  fromNode: string
+  toNode: string
+  fromSide?: CanvasSide
+  toSide?: CanvasSide
+}
+export interface CanvasDoc {
+  nodes: CanvasNode[]
+  edges: CanvasEdge[]
 }
 
 // ---- settings and work -------------------------------------------------------
@@ -147,23 +251,10 @@ export interface TelegramState {
 
 export interface CaptureTokenState {
   exists: boolean
-  /** Whether KOTHAI_PASSWORD is set — without it /api/save needs no token. */
+  /** Whether KOTHAI_PASSWORD is set — without it nothing needs a token. */
   gated: boolean
   /** Present only in the response that created it; never sent again. */
   token?: string
-}
-
-// Items sharing a link, oldest first within each group
-// (apps/server/routes/duplicates.ts).
-export interface DuplicateItem {
-  id: string
-  title: string
-  url: string
-  createdAt: string
-}
-
-export interface Duplicates {
-  groups: DuplicateItem[][]
 }
 
 // Background work left and failed, and what was saved

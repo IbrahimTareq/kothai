@@ -1,4 +1,4 @@
-// The SSE contract for POST /api/ask. The Ask view drives the whole thread off
+// The SSE contract for POST /api/v1/ask. The Ask view drives the whole thread off
 // these frames, so their names, order and payload shapes are load-bearing: the
 // sources arrive before any prose (the cards render while the answer is still
 // being written), the deltas reconstruct the answer exactly, and `done` carries
@@ -74,7 +74,7 @@ const server = createServer((req, res) => {
     if (!res.writableEnded) res.end()
   })
 })
-const base = `http://127.0.0.1:${await listenOnLoopback(server)}/api/ask`
+const base = `http://127.0.0.1:${await listenOnLoopback(server)}/api/v1/ask`
 after(async () => {
   await new Promise<void>(r => {
     server.close(() => r())
@@ -332,8 +332,5 @@ test('a question about an attached picture keeps the picture in the chat', async
   const image = `data:image/png;base64,${Buffer.from('not really a picture').toString('base64')}`
   const r = await fetch(base, { method: 'POST', body: JSON.stringify({ question: 'what is this?', image }) })
   const { chatId } = await jsonBody(r)
-  const { toChat } = await import('../../../apps/server/note-shape.ts')
-  const chat = chats.get(library.u, String(chatId))
-  assert.ok(chat)
-  assert.match(String(record(toChat(chat).messages[0]).image), /^\/uploads\/[\w-]+\.png$/)
+  assert.match(String(chats.get(library.u, String(chatId))?.messages[0].image?.name), /^[\w-]+\.png$/)
 })

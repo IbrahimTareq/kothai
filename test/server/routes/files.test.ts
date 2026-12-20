@@ -1,0 +1,101 @@
+// GET /files/:id: the pictures items and chats own, and nobody else's.
+import { mkdirSync, mkdtempSync, utimesSync, writeFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+
+const DATA = mkdtempSync(path.join(os.tmpdir(), 'kothai-files-'))
+process.env.KOTHAI_DATA_DIR = DATA
+const UPLOADS = path.join(DATA, 'uploads')
+mkdirSync(UPLOADS)
+const { call } = await import('../../helpers/call.ts')
+const { record, records } = await import('../../helpers/http.ts')
+const library = await import('../../helpers/library.ts')
+const { fresh, save } = library
+const { setThumb } = await import('../../../apps/server/core/db/files.ts')
+const { db } = await import('../../../apps/server/core/db/open.ts')
+const chats = await import('../../../apps/server/core/db/chats.ts')
+
+const put = (name: string, bytes = name) => writeFileSync(path.join(UPLOADS, name), bytes)
+const thumbOf = async (id: string) => String(record((await call('GET', `/api/v1/items/${id}`)).body.item).thumb)
+
+test('a picture is served as one, kept for the person alone, and revalidated', async () => {
+  fresh()
+  put('meta-a.jpg')
+  const { id } = save({ thumb: 'meta-a.jpg' })
+  const url = await thumbOf(id)
+  const r = await call('GET', url)
+  assert.deepEqual([r.status, r.text], [200, 'meta-a.jpg'])
+  assert.equal(r.headers.get('content-type'), 'image/jpeg')
+  assert.equal(r.headers.get('x-content-type-options'), 'nosniff')
+  assert.match(r.headers.get('cache-control') ?? '', /^private, max-age=3600/)
+  const again = await call('GET', url, undefined, { 'if-none-match': r.headers.get('etag') ?? '' })
+  assert.deepEqual([again.status, again.text], [304, ''])
+})
+
+// The id outlives the picture: old chats refer to it.
+test('a picture replaced under the same id is sent again', async () => {
+  fresh()
+  put('meta-b.jpg', 'before')
+  const { id } = save({ thumb: 'meta-b.jpg' })
+  const url = await thumbOf(id)
+  const etag = (await call('GET', url)).headers.get('etag') ?? ''
+  put('meta-b.png', 'after!')
+  utimesSync(path.join(UPLOADS, 'meta-b.png'), new Date(), new Date(Date.now() + 5000))
+  setThumb(library.u, id, { name: 'meta-b.png', ratio: null })
+  assert.equal(await thumbOf(id), url)
+  const r = await call('GET', url, undefined, { 'if-none-match': etag })
+  assert.deepEqual([r.status, r.text, r.headers.get('content-type')], [200, 'after!', 'image/png'])
+})
+
+// A restored backup is a file anyone could have made, and names its own pictures.
+test('a file that is not a picture is never opened as a page', async () => {
+  fresh()
+  for (const name of ['x.html', 'x.svg', 'x.js', 'x']) {
+    put(name, '<script>alert(1)</script>')
+    const { id } = save({ thumb: name })
+    const r = await call('GET', await thumbOf(id))
+    assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'application/octet-stream'], name)
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff')
+  }
+})
+
+test('another person’s picture, an unknown one and one lost from the disk are all a 404', async () => {
+  fresh()
+  put('meta-c.jpg')
+  const mine = await thumbOf(save({ thumb: 'meta-c.jpg' }).id)
+  db().exec(`INSERT INTO users (id, created_at) VALUES ('other', '9999')`)
+  db().exec(`UPDATE files SET user_id = 'other'`)
+  assert.equal((await call('GET', mine)).body.code, 'not_found')
+  assert.equal((await call('GET', '/api/v1/files/nope')).status, 404)
+  const lost = await thumbOf(save({ thumb: 'never-written.jpg' }).id)
+  assert.equal((await call('GET', lost)).status, 404)
+})
+
+test('an old chat shows the picture asked about and the cards cited, by id', async () => {
+  fresh()
+  put('asked.png')
+  put('meta-d.jpg')
+  const item = save({ title: 'Cited', thumb: 'meta-d.jpg', note: 'mine' })
+  const { id } = chats.appendExchange(
+    library.u,
+    null,
+    { text: 'q', image: 'asked.png' },
+    { text: 'a', sources: [item] },
+  )
+  const chat = async () => record((await call('GET', `/api/v1/chats/${id}`)).body.chat)
+  const [question, answer] = records((await chat()).messages)
+  assert.equal((await call('GET', String(question.image))).text, 'asked.png')
+  const [card] = records(answer.sources)
+  assert.deepEqual([card.title, card.note, card.thumb], ['Cited', 'mine', await thumbOf(item.id)])
+  await call('DELETE', `/api/v1/items/${item.id}`)
+  const [stillAsked, stillSaid] = records((await chat()).messages)
+  assert.equal((await call('GET', String(stillAsked.image))).text, 'asked.png')
+  assert.deepEqual([records(stillSaid.sources)[0].title, records(stillSaid.sources)[0].thumb], ['Cited', null])
+})
+
+test('the old address of pictures is gone', async () => {
+  put('meta-e.jpg')
+  assert.notEqual((await call('GET', '/uploads/meta-e.jpg')).text, 'meta-e.jpg')
+})

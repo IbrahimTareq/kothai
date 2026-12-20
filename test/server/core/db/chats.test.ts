@@ -109,32 +109,28 @@ test('renaming an unknown chat is a no-op, not a throw', async () => {
 
 test('list pages newest-first and reports the full total', async () => {
   for (const q of ['q1', 'q2', 'q3', 'q4', 'q5']) seed([[q, 'a']])
-  const first = chats.list(u, { offset: 0, limit: 2 })
+  const first = chats.list(u, { limit: 2 })
   assert.equal(first.total, 5, 'total counts every chat, not just the page')
   assert.deepEqual(
     first.chats.map(c => c.title),
     ['q5', 'q4'],
   )
-  const second = chats.list(u, { offset: 2, limit: 2 })
+  const second = chats.list(u, { before: first.next, limit: 2 })
   assert.deepEqual(
     second.chats.map(c => c.title),
     ['q3', 'q2'],
   )
 })
 
-test('paging past the end yields an empty page, not a throw', async () => {
-  seed([['only', 'a']])
-  const page = chats.list(u, { offset: 50, limit: 8 })
-  assert.deepEqual(page.chats, [])
-  assert.equal(page.total, 1)
-})
-
 test('walking every page reproduces the whole list exactly once', async () => {
   for (const q of ['q1', 'q2', 'q3', 'q4', 'q5']) seed([[q, 'a']])
   const seen = []
-  for (let off = 0; off < chats.list(u, { limit: 1 }).total; off += 2) {
-    seen.push(...chats.list(u, { offset: off, limit: 2 }).chats.map(c => c.id))
-  }
+  let before: number | null = null
+  do {
+    const page: ReturnType<typeof chats.list> = chats.list(u, { before, limit: 2 })
+    seen.push(...page.chats.map(c => c.id))
+    before = page.next
+  } while (before !== null)
   assert.equal(seen.length, 5)
   assert.equal(new Set(seen).size, 5, 'no chat appears on two pages')
 })
@@ -168,7 +164,7 @@ test('an answer keeps its sources as they were, after the item has gone', () => 
     { text: 'a', sources: [{ ...card, score: 0.5 }] },
   )
   const read = () => chats.get(u, chat.id)?.messages
-  assert.equal(read()?.[0].image, 'asked.png')
+  assert.equal(read()?.[0].image?.name, 'asked.png')
   assert.deepEqual(read()?.[1].sources[0].thumb?.name, 'meta-a.jpg')
   deleteItem(u, item.id)
   const [kept] = read()?.[1].sources ?? []

@@ -64,10 +64,10 @@ test('a library from 1.4 is moved at the first start, served, and not moved agai
       const get = async (p: string) => record(await (await fetch(base + p)).json())
       assert.equal(server.text().includes('moved 2 items, 0 spaces and 1 chats'), start === 'first')
       assert.deepEqual(
-        records((await get('/api/notes')).notes).map(n => n.title),
+        records((await get('/api/v1/items')).items).map(n => n.title),
         ['Sourdough starter', 'Brown butter pasta'],
       )
-      assert.equal((await get('/api/notes?q=butter+brown')).total, 1, 'and found by its words')
+      assert.equal(record((await get('/api/v1/items?q=butter+brown')).first).total, 1, 'and found by its words')
       // Its AI ran on the device, which is gone: it says so.
       assert.deepEqual((await get('/api/v1/status')).ai, { upgradeNeeded: true, keywordOnly: true })
     } finally {
@@ -98,8 +98,8 @@ test('a database that refuses writes does not stop the server from starting', as
     await server.says('running at')
     await server.says('could not pick up what was running')
     const base = `http://127.0.0.1:${/localhost:(\d+)/.exec(server.text())?.[1]}`
-    const { notes } = record(await (await fetch(`${base}/api/notes`)).json())
-    assert.equal(records(notes)[0].title, 'Still here')
+    const { items } = record(await (await fetch(`${base}/api/v1/items`)).json())
+    assert.equal(records(items)[0].title, 'Still here')
   } finally {
     server.child.kill()
     await server.gone

@@ -1,0 +1,59 @@
+// What the stores hold, turned into what /api/v1 sends. A picture leaves as an
+// address by id, never as the name of a file on this machine.
+import type { Chat as WireChat, Item as WireItem, ItemDetail, Space } from '@kothai/api'
+import type { Chat, Source } from '../core/db/chats.ts'
+import type { Item, ItemCard, StoredFile } from '../core/db/items.ts'
+import type { SpaceWithCovers } from '../core/db/spaces.ts'
+
+const fileAt = (f: StoredFile | null): string | null => f && `/api/v1/files/${f.id}`
+
+// An item as a chat quoted it. Nothing is still on its way to a quotation.
+const quoted = (i: Source): WireItem => ({
+  id: i.id,
+  type: i.type,
+  url: i.url,
+  title: i.title,
+  siteTitle: i.siteTitle,
+  summary: i.summary,
+  category: i.category,
+  note: i.note,
+  tags: i.tags,
+  account: i.account,
+  siteText: i.siteText,
+  siteName: i.siteName,
+  thumb: fileAt(i.thumb),
+  thumbRatio: i.thumb?.ratio ?? null,
+  slides: i.slides.map(s => `/api/v1/files/${s.id}`),
+  createdAt: i.createdAt,
+  pending: false,
+  fetched: true,
+  ...(i.score === undefined ? {} : { score: i.score }),
+})
+
+export const toItem = (i: ItemCard): WireItem => ({
+  ...quoted(i),
+  pending: i.pending,
+  // "Attempted", not "succeeded": it is what tells a card there is nothing
+  // more to wait for.
+  fetched: i.fetchedAt !== null || i.fetchTries > 0,
+})
+
+export const toDetail = (i: Item): ItemDetail => ({
+  ...toItem(i),
+  text: i.content?.text ?? null,
+  textSource: i.content?.source ?? null,
+  imageText: i.imageText,
+  tagsEdited: i.tagsEdited,
+  importedAt: i.importedAt,
+})
+
+export const toSpace = ({ covers, ...space }: SpaceWithCovers): Space => ({ ...space, covers: covers.map(toItem) })
+
+export const toChat = ({ messages, ...chat }: Chat): WireChat => ({
+  ...chat,
+  messages: messages.map(m =>
+    m.role === 'user'
+      ? { role: m.role, text: m.text, createdAt: m.createdAt, image: fileAt(m.image) }
+      : { role: m.role, text: m.text, createdAt: m.createdAt, sources: m.sources.map(quoted) },
+  ),
+})

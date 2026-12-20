@@ -4,15 +4,16 @@ import { BadBody, fail, json, serveStatic } from './lib/http.ts'
 import { PASSWORD } from './config.ts'
 import { authGate } from './routes/auth.ts'
 import {
-  handleSave,
-  handleNotes,
-  handleNotesDelta,
-  handleGetNote,
-  handleNoteSlides,
-  handleUpdateNote,
-  handleDeleteNote,
-  handleRetagNote,
-} from './routes/notes.ts'
+  handleDeleteItem,
+  handleItem,
+  handleItems,
+  handleItemSlides,
+  handleRelabelItem,
+  handleSaveItem,
+  handleUpdateItem,
+} from './routes/items.ts'
+import { handleChanges } from './routes/changes.ts'
+import { handleFile } from './routes/files.ts'
 import { handleImport } from './routes/import.ts'
 import { handleDuplicates } from './routes/duplicates.ts'
 import { handleUsage } from './routes/usage.ts'
@@ -25,15 +26,14 @@ import { withTrigger } from './ai/usage.ts'
 import { handleGetCaptureToken, handleCreateCaptureToken, handleClearCaptureToken } from './routes/capture-token.ts'
 import { handleChats, handleChat, handleRenameChat, handleDeleteChat } from './routes/chats.ts'
 import {
-  handleCollections,
-  handleCreateCollection,
-  handleUpdateCollection,
-  handleAddItem,
-  handleRemoveItem,
-  handleDeleteCollection,
-} from './routes/collections.ts'
-import { handleStatus } from './routes/status.ts'
-import { handleChanges, handleInfo, handleNotesPage, handleSaveV1, handleSpaces } from './routes/v1.ts'
+  handleAddToSpace,
+  handleCreateSpace,
+  handleDeleteSpace,
+  handleRemoveFromSpace,
+  handleSpaces,
+  handleUpdateSpace,
+} from './routes/spaces.ts'
+import { handleInfo, handleStatus } from './routes/status.ts'
 import {
   handleGetSettings,
   handleSaveSettings,
@@ -49,34 +49,31 @@ import { handleGetTelegram, handleSaveTelegram, handleClearTelegram } from './ro
 
 // Every route but the two that answer before the password gate (below).
 export const routes: Route[] = [
-  ['POST', '/api/save', c => handleSave(c.req, c.res)],
-  ['POST', '/api/v1/save', c => handleSaveV1(c.req, c.res)],
-  ['GET', '/api/notes', c => handleNotes(c.res, c.url)],
-  ['GET', '/api/notes/delta', c => handleNotesDelta(c.res, c.url)],
-  ['GET', '/api/notes/:id', c => handleGetNote(c.res, c.params.id)],
-  ['PATCH', '/api/notes/:id', c => handleUpdateNote(c.req, c.res, c.params.id)],
-  ['DELETE', '/api/notes/:id', c => handleDeleteNote(c.res, c.params.id)],
-  ['POST', '/api/notes/:id/retag', c => handleRetagNote(c.res, c.params.id)],
-  ['POST', '/api/notes/:id/slides', c => handleNoteSlides(c.res, c.params.id)],
-  ['GET', '/api/duplicates', c => handleDuplicates(c.res)],
-  ['GET', '/api/v1/notes', c => handleNotesPage(c.res, c.url)],
-  ['GET', '/api/v1/spaces', c => handleSpaces(c.res)],
+  ['GET', '/api/v1/items', c => handleItems(c.res, c.url)],
+  ['POST', '/api/v1/items', c => handleSaveItem(c.req, c.res)],
+  ['GET', '/api/v1/items/duplicates', c => handleDuplicates(c.res)],
+  ['GET', '/api/v1/items/:id', c => handleItem(c.res, c.params.id)],
+  ['PATCH', '/api/v1/items/:id', c => handleUpdateItem(c.req, c.res, c.params.id)],
+  ['DELETE', '/api/v1/items/:id', c => handleDeleteItem(c.res, c.params.id)],
+  ['POST', '/api/v1/items/:id/relabel', c => handleRelabelItem(c.res, c.params.id)],
+  ['POST', '/api/v1/items/:id/slides', c => handleItemSlides(c.res, c.params.id)],
+  ['GET', '/api/v1/files/:id', c => handleFile(c.req, c.res, c.params.id)],
   ['GET', '/api/v1/changes', c => handleChanges(c.res, c.url)],
 
-  ['GET', '/api/collections', c => handleCollections(c.res)],
-  ['POST', '/api/collections', c => handleCreateCollection(c.req, c.res)],
-  ['PATCH', '/api/collections/:id', c => handleUpdateCollection(c.req, c.res, c.params.id)],
-  ['DELETE', '/api/collections/:id', c => handleDeleteCollection(c.res, c.params.id)],
-  ['POST', '/api/collections/:id/items', c => handleAddItem(c.req, c.res, c.params.id)],
-  ['DELETE', '/api/collections/:id/items/:itemId', c => handleRemoveItem(c.res, c.params.id, c.params.itemId)],
+  ['GET', '/api/v1/spaces', c => handleSpaces(c.res)],
+  ['POST', '/api/v1/spaces', c => handleCreateSpace(c.req, c.res)],
+  ['PATCH', '/api/v1/spaces/:id', c => handleUpdateSpace(c.req, c.res, c.params.id)],
+  ['DELETE', '/api/v1/spaces/:id', c => handleDeleteSpace(c.res, c.params.id)],
+  ['PUT', '/api/v1/spaces/:id/items/:itemId', c => handleAddToSpace(c.res, c.params.id, c.params.itemId)],
+  ['DELETE', '/api/v1/spaces/:id/items/:itemId', c => handleRemoveFromSpace(c.res, c.params.id, c.params.itemId)],
 
   // Labelled for the Settings usage panel (ai/usage.ts). Background work
   // carries its own label, on its job.
-  ['POST', '/api/ask', c => withTrigger('ask', () => handleAsk(c.req, c.res))],
-  ['GET', '/api/chats', c => handleChats(c.res, c.url.searchParams)],
-  ['GET', '/api/chats/:id', c => handleChat(c.res, c.params.id)],
-  ['PATCH', '/api/chats/:id', c => handleRenameChat(c.req, c.res, c.params.id)],
-  ['DELETE', '/api/chats/:id', c => handleDeleteChat(c.res, c.params.id)],
+  ['POST', '/api/v1/ask', c => withTrigger('ask', () => handleAsk(c.req, c.res))],
+  ['GET', '/api/v1/chats', c => handleChats(c.res, c.url.searchParams)],
+  ['GET', '/api/v1/chats/:id', c => handleChat(c.res, c.params.id)],
+  ['PATCH', '/api/v1/chats/:id', c => handleRenameChat(c.req, c.res, c.params.id)],
+  ['DELETE', '/api/v1/chats/:id', c => handleDeleteChat(c.res, c.params.id)],
 
   ['GET', '/api/v1/status', c => handleStatus(c.res)],
   ['GET', '/api/v1/settings', c => handleGetSettings(c.res)],
@@ -128,9 +125,9 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     // method (password or none) before it can sign in, so a 401 here would leave
     // it unable to ask how to authenticate at all. Safe to expose because it only
     // carries API-version and sign-in facts — never counts, nor the server build or anything about the
-    // library; /api/v1/notes and the rest stay behind the gate.
+    // library; /api/v1/items and the rest stay behind the gate.
     if (method === 'GET' && p === '/api/v1/info') return handleInfo(res)
-    // Guards every route in the table AND the static/uploads fallthrough, which
+    // Guards every route in the table AND the built app below them, which
     // is why it lives here rather than being repeated per handler. No-op when
     // KOTHAI_PASSWORD is unset.
     if (PASSWORD && (await authGate(req, res, p, { password: PASSWORD }))) return

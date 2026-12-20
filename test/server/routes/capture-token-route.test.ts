@@ -2,7 +2,7 @@
 // reason auth-route.test.ts is: its claim is about what the gate lets past,
 // and calling handlers directly would skip the gate entirely.
 //
-// "Let past" is read off /api/save's own answer to a non-link body: 400
+// "Let past" is read off /api/v1/items's own answer to a non-link body: 400
 // links_only means the request reached the handler, 401 means the gate
 // stopped it. Nothing is ever saved.
 //
@@ -38,10 +38,10 @@ const tokenRoute = async (method: string) =>
   fetch(`${BASE}/api/v1/capture-token`, { method, headers: { ...JSON_TYPE, cookie: await session() } })
 
 const saveWith = (token: string) =>
-  fetch(`${BASE}/api/save`, {
+  fetch(`${BASE}/api/v1/items`, {
     method: 'POST',
     headers: { ...JSON_TYPE, Authorization: `Bearer ${token}` },
-    body: JSON.stringify({ text: 'not a link' }),
+    body: JSON.stringify({ url: 'not a link' }),
   })
 
 test('with no token created, a bearer token is refused at the gate', async () => {
@@ -57,14 +57,14 @@ test('a created token is returned once, and never again', async () => {
   assert.deepEqual(state, { exists: true, gated: true })
 })
 
-test('the token opens POST /api/save and nothing else', async () => {
+test('the token opens POST /api/v1/items and nothing else', async () => {
   const { token } = (await jsonBody(await tokenRoute('POST'))) as { token: string }
   const save = await saveWith(token)
   assert.equal(save.status, 400)
   assert.equal((await jsonBody(save)).code, 'links_only')
 
   const auth = { Authorization: `Bearer ${token}` }
-  assert.equal((await fetch(`${BASE}/api/notes`, { headers: auth })).status, 401)
+  assert.equal((await fetch(`${BASE}/api/v1/items`, { headers: auth })).status, 401)
   assert.equal((await fetch(`${BASE}/api/v1/export`, { headers: auth })).status, 401)
   // A leaked token must not be able to mint its own replacement or revoke yours.
   for (const method of ['GET', 'POST', 'DELETE']) {
@@ -86,7 +86,7 @@ test('the token opens no other route', async () => {
     })
     if (res.status !== 401) opened.push(`${method} ${path}`)
   }
-  assert.deepEqual(opened, ['POST /api/save', 'POST /api/v1/save'])
+  assert.deepEqual(opened, ['POST /api/v1/items'])
 })
 
 test('a wrong token is refused', async () => {
@@ -109,7 +109,7 @@ test('revoking stops the token working', async () => {
 
 test('the token does not lift the JSON rule — it is not a way round the CSRF check', async () => {
   const { token } = (await jsonBody(await tokenRoute('POST'))) as { token: string }
-  const res = await fetch(`${BASE}/api/save`, {
+  const res = await fetch(`${BASE}/api/v1/items`, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain', Authorization: `Bearer ${token}` },
     body: 'text=https://example.com',

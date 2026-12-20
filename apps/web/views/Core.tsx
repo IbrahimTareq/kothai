@@ -8,7 +8,8 @@ import { ChatRow } from '../components/Chats'
 import { CitedCard, PreviewCard } from '../components/Cards'
 import { parseMarkdown, type Inline } from '../util/markdown'
 import { writeClipboard } from '../util/clipboard'
-import type { ChatSummary, ThreadMsg, UIItem } from '../types'
+import type { ChatSummary } from '@kothai/api'
+import type { ThreadMsg, UIItem } from '../types'
 import { Button } from '../ui/Button'
 
 interface CoreViewProps {

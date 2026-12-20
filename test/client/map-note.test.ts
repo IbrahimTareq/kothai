@@ -1,27 +1,50 @@
-// mapNote is the one place a server note becomes what a card renders, so a
-// field the server stores for the card has to survive it.
+// mapNote is the one place a saved item becomes what a card renders, so a field
+// the server sends for the card has to survive it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import type { Item } from '@kothai/api'
 import { mapNote } from '../../apps/web/data/api.ts'
-import type { ServerNote } from '../../apps/web/types.ts'
 
-const base: ServerNote = {
+const base: Item = {
   id: 'a',
   createdAt: '2026-01-01T00:00:00.000Z',
   type: 'link',
   category: '',
-  title: 'A page',
+  title: 'example.com',
   summary: '',
+  note: 'mine',
   tags: [],
-  content: 'https://example.com/',
-  url: 'https://example.com/',
+  url: 'https://www.example.com/',
+  account: null,
+  siteTitle: 'A page',
+  siteText: 'What it says of itself',
+  siteName: null,
+  thumb: null,
+  thumbRatio: null,
+  slides: [],
+  pending: false,
+  fetched: true,
 }
 
 // The server stores a thumbnail's width / height when it saves one (see
 // apps/server/links/fetch.ts's saveThumb). Without it on the card, the image's box
 // is zero-high until the file arrives, and every card grew and repacked the
 // board as its picture loaded.
-test('mapNote: a thumbnail’s stored shape reaches the card', () => {
-  assert.equal(mapNote({ ...base, thumb: '/uploads/meta-a.jpg', thumbRatio: 1.912 }).thumbRatio, 1.912)
-  assert.equal(mapNote({ ...base, thumb: '/uploads/meta-a.jpg' }).thumbRatio, null, 'saved before shapes were')
+test('a thumbnail’s stored shape reaches the card', () => {
+  assert.equal(mapNote({ ...base, thumb: '/api/v1/files/a', thumbRatio: 1.912 }).thumbRatio, 1.912)
+})
+
+test('the page’s words and the person’s own are kept apart', () => {
+  const card = mapNote(base)
+  assert.deepEqual(
+    [card.title, card.note, card.mindNote, card.host],
+    ['A page', 'What it says of itself', 'mine', 'example.com'],
+  )
+})
+
+// Present but empty would tell App the slides had been fetched already, and an
+// Instagram carousel would never open as one.
+test('slides are absent until there are some', () => {
+  assert.equal(mapNote(base).slides, undefined)
+  assert.deepEqual(mapNote({ ...base, slides: ['/api/v1/files/s'] }).slides, ['/api/v1/files/s'])
 })

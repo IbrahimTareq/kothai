@@ -88,7 +88,7 @@ export function decodeEntities(s: string): string {
 // the image arrives, where it used to grow when the image loaded and repack
 // the board around it.
 interface SavedThumb {
-  thumb: string
+  thumb: string // the file's name in data/uploads
   thumbRatio: number
 }
 
@@ -101,7 +101,7 @@ export async function saveThumb(url: string, key: string): Promise<SavedThumb | 
   const { data, ext, width, height } = await shrinkThumb(buf)
   const name = `meta-${key}.${ext}`
   await writeFile(path.join(UPLOAD_DIR, name), data)
-  return { thumb: `/uploads/${name}`, thumbRatio: Math.round((width / height) * 1000) / 1000 }
+  return { thumb: name, thumbRatio: Math.round((width / height) * 1000) / 1000 }
 }
 
 // Thumbnails saved before shrinkThumb existed are still stored as published:

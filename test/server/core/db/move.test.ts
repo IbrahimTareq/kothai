@@ -320,7 +320,7 @@ test('chats keep their order, and old sources read /uploads/x.jpg as a file', ()
     ],
   )
   const [asked, answer] = chats.get(u, 'first')?.messages ?? []
-  assert.deepEqual([asked.text, asked.image, asked.createdAt], ['q', 'asked.png', at])
+  assert.deepEqual([asked.text, asked.image?.name, asked.createdAt], ['q', 'asked.png', at])
   const [source] = answer.sources
   assert.equal(source.thumb?.id, moved(u, 'full').thumb?.id, 'the item’s own file, not a copy')
   assert.deepEqual(

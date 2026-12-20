@@ -105,8 +105,8 @@ test('matchesLocal looks at everything a card carries', () => {
 // vault-wide change as belonging to whatever Space is currently open.
 test('matchesLocal never optimistically matches a collection-scoped query', () => {
   const it = item('x', { type: 'video', tags: ['whatever'] })
-  assert.ok(!matchesLocal(it, { collection: 'c1' }))
-  assert.ok(!matchesLocal(it, { collection: 'c1', type: 'video' })) // even if every other clause matches
+  assert.ok(!matchesLocal(it, { space: 'c1' }))
+  assert.ok(!matchesLocal(it, { space: 'c1', type: 'video' })) // even if every other clause matches
 })
 
 // --- multi-select filters ----------------------------------------------------

@@ -1,9 +1,10 @@
-// React wrapper around NotePager: owns fetching, query resets, delta
+// React wrapper around ItemPager: owns fetching, query resets, delta
 // polling while enrichment lands server-side, and (later) thumbnail
 // prioritization. All list state for note-grid views flows through here.
 import { useEffect, useMemo, useRef, useState } from 'react'
+import { ApiRequestError } from '@kothai/api'
 import { API, mapNote } from './api'
-import { NotePager, PAGE, isPlaceholder } from './pager'
+import { ItemPager, PAGE } from './pager'
 import type { Slot } from './pager'
 import { matchesLocal, type PagerQuery } from '../domain/boardQuery'
 import type { UIItem } from '../types'
@@ -22,16 +23,16 @@ export interface NoteSource {
   ensure: (firstIndex: number, lastIndex: number) => void
   insertLocal: (item: UIItem) => void
   removeLocal: (id: string) => void
-  restoreLocal: (item: UIItem, at: number) => void
+  restoreLocal: (item: UIItem) => void
   patchLocal: (id: string, patch: Partial<UIItem>) => void
-  refreshFacets: () => void
+  refreshCounts: () => void
 }
 
 // `members` is for results that change server-side under an unchanged query —
 // a space's membership. A new count refetches; undefined holds off until the
 // caller can take a refetch again.
 export function useNotes(query: PagerQuery, enabled = true, members?: number): NoteSource {
-  const pager = useRef(new NotePager())
+  const pager = useRef(new ItemPager())
   // Ids already pinged this session — avoids re-sending a priority hint for
   // a note the user has already scrolled past once (server-side promote is
   // a no-op once it's fetched or no longer queued, but there's no reason to
@@ -63,34 +64,50 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
     return () => clearTimeout(id)
   })
 
-  const fetchPage = (offset: number) => {
-    const q = JSON.parse(key) as PagerQuery
+  // The furthest slot the view has asked for. A jump far down is loaded a page
+  // at a time from where the run ends, until it gets there or the view moves.
+  const wanted = useRef(0)
+  const fetchPage = (cursor?: string, limit = PAGE) => {
     const gen = pager.current.generation
-    const req = pager.current.requestFacets()
-    pager.current.markInflight(offset)
-    API.page({ offset, limit: PAGE, ...q, exclude: pager.current.excluded() })
+    const req = pager.current.requestCounts()
+    pager.current.loading = true
+    API.items({
+      ...(JSON.parse(key) as PagerQuery),
+      exclude: pager.current.excluded().join(',') || undefined,
+      cursor,
+      limit,
+    })
       .then(p => {
         if (!pager.current.applyPage(p, gen, req)) return
         setReady(true)
         rerender()
+        fetchMore()
       })
-      .catch(() => {
-        // A superseded query's failure must not clear the current query's
-        // in-flight mark at the same offset.
-        if (gen === pager.current.generation) pager.current.clearInflight(offset) // next scroll tick retries
+      .catch(e => {
+        // A superseded query's failure says nothing about the current one's page.
+        if (gen !== pager.current.generation) return
+        pager.current.loading = false // the next scroll tick retries
+        // The library was replaced since the last page: what is on screen is not
+        // in it. Waiting for the next poll to say so would retry this until then.
+        if (e instanceof ApiRequestError && e.code === 'bad_cursor') restart()
       })
   }
+  const fetchMore = () => {
+    const ask = pager.current.need(wanted.current)
+    if (ask) fetchPage(ask.cursor, ask.limit)
+  }
 
-  // Read at call time: App calls refreshFacets once a delete lands, from a
+  // Read at call time: App calls refreshCounts once a delete lands, from a
   // closure that may predate a search typed meanwhile.
   const liveKey = useRef(key)
   liveKey.current = key
-  // One note is the smallest page the server will send; only its facets are used.
-  const refreshFacets = () => {
-    const req = pager.current.requestFacets()
-    API.page({ offset: 0, limit: 1, ...(JSON.parse(liveKey.current) as PagerQuery) })
+  // One item is the smallest page the server will send; only its counts are used.
+  const refreshCounts = () => {
+    const req = pager.current.requestCounts()
+    const exclude = pager.current.excluded().join(',') || undefined
+    API.items({ ...(JSON.parse(liveKey.current) as PagerQuery), exclude, limit: 1 })
       .then(p => {
-        if (pager.current.applyFacets(p.facets, req)) rerender()
+        if (p.first && pager.current.applyCounts(p.first, req)) rerender()
       })
       .catch(() => {}) // counts stay stale until the next add, remove or page
   }
@@ -101,8 +118,9 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
   // every member has loaded before it reconciles and autosaves.
   const restart = () => {
     pager.current.beginQuery()
+    wanted.current = 0
     setReady(false)
-    fetchPage(0)
+    fetchPage()
   }
   useEffect(() => {
     if (enabled) restart()
@@ -116,7 +134,7 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [members])
 
-  // Poll "what changed since rev X" instead of refetching whole loaded pages
+  // Poll "what changed since" instead of refetching whole loaded pages
   // on a timer. See pollDelay for why it never stops and how fast it runs.
   const [tickCount, setTickCount] = useState(0)
   // Notes the user just captured and is watching enrich on screen. A dep so a
@@ -128,22 +146,21 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
     if (!enabled) return
     const delay = pager.current.pollDelay(Date.now())
     const id = window.setTimeout(async () => {
+      const gen = pager.current.generation
       try {
-        const d = await API.delta(pager.current.rev, pager.current.libraryId)
-        if (d.resync) {
-          const maxLoaded = pager.current.slots().reduce((m, s, i) => (isPlaceholder(s) ? m : i), 0)
-          for (let off = 0; off <= maxLoaded; off += PAGE) fetchPage(off)
-        } else {
-          pager.current.applyDelta(
-            { notes: (d.notes || []).map(mapNote), deleted: d.deleted || [], pendingTotal: d.pendingTotal },
-            JSON.parse(key),
-          )
-          pager.current.rev = d.rev
-          pager.current.libraryId = d.libraryId
-          // Enrichment can turn a fresh link into a video, and another device
-          // can add or delete, so any change can move a chip's count.
-          if (d.notes?.length || d.deleted?.length) refreshFacets()
-          rerender()
+        const d = await API.changes(pager.current.since)
+        // Asked for one query and answered after another began: its first page
+        // carries all of this and starts from later.
+        if (gen === pager.current.generation) {
+          if (d.resync) restart()
+          else {
+            pager.current.applyDelta({ ...d, items: d.items.map(mapNote) }, JSON.parse(key))
+            pager.current.since = d.cursor
+            // Enrichment can turn a fresh link into a video, and another device
+            // can add or delete, so any change can move a chip's count.
+            if (d.items.length || d.deleted.length) refreshCounts()
+            rerender()
+          }
         }
       } catch {
         /* next tick retries */
@@ -168,7 +185,8 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
       pendingEta: pager.current.pendingEta(Date.now()),
       ensure: (first: number, last: number) => {
         // One page of lookahead beyond the visible window.
-        for (const off of pager.current.neededPages(Math.max(0, first - PAGE / 2), last + PAGE)) fetchPage(off)
+        wanted.current = last + PAGE
+        fetchMore()
         // Debounced viewport-priority ping: wait for scrolling to settle
         // before telling the server which thumbless Instagram notes are
         // actually on screen, rather than firing one per scroll tick.
@@ -186,7 +204,7 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
       },
       insertLocal: (item: UIItem) => {
         if (!matchesLocal(item, JSON.parse(key))) return
-        pager.current.insertLocal(item)
+        pager.current.insertLocal(item, JSON.parse(key).sort === 'oldest')
         // A fresh save lands with heuristic metadata only; watch it so the
         // delta poll runs hot until the server's enrichment pass replaces it.
         // The TTL just bounds the fast cadence — an item still pending after
@@ -198,18 +216,18 @@ export function useNotes(query: PagerQuery, enabled = true, members?: number): N
         pager.current.removeLocal(id)
         rerender()
       },
-      restoreLocal: (item: UIItem, at: number) => {
-        pager.current.restoreLocal(item, at)
+      restoreLocal: (item: UIItem) => {
+        pager.current.restoreLocal(item, JSON.parse(key))
         rerender()
       },
       patchLocal: (id: string, patch: Partial<UIItem>) => {
         pager.current.patchLocal(id, patch)
         rerender()
       },
-      refreshFacets,
+      refreshCounts,
       // eslint-disable-next-line react-hooks/exhaustive-deps
     }),
-    // facets too: a refreshFacets answer changes the counts and no slot, and
+    // facets too: a refreshCounts answer changes the counts and no slot, and
     // without it the chips kept the counts from before. pendingTotal too: a
     // poll can change the count and no slot, and the bar would keep the old
     // one. tickCount too: during a stall no count moves, so the ETA froze

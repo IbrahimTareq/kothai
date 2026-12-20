@@ -19,7 +19,7 @@ const BASE = `http://127.0.0.1:${await listenOnLoopback(server)}`
 after(() => server.close())
 
 test('with no password set the API answers directly, with no session anywhere', async () => {
-  const res = await fetch(`${BASE}/api/notes`)
+  const res = await fetch(`${BASE}/api/v1/items`)
   assert.equal(res.status, 200)
   assert.equal(res.headers.get('set-cookie'), null)
 })
@@ -32,7 +32,7 @@ test('with no password set a navigation gets the app, not a login page', async (
 test('with no password set the JSON content-type rule does not apply either', async () => {
   // The rule exists to protect a session cookie. With no session to ride,
   // enforcing it would only break clients for no security gain.
-  const res = await fetch(`${BASE}/api/notes/nonexistent`, { method: 'DELETE' })
+  const res = await fetch(`${BASE}/api/v1/items/nonexistent`, { method: 'DELETE' })
   assert.notEqual(res.status, 415)
 })
 

@@ -13,9 +13,10 @@
 // fresh chat is what drops it. Navigation calls in (showChat, clearChat,
 // newChat) rather than reaching for the URL itself.
 import { useEffect, useRef, useState } from 'react'
-import { API } from './api'
+import type { ChatSummary } from '@kothai/api'
+import { API, mapNote } from './api'
 import { chatPath } from '../app/router'
-import type { ChatSummary, ThreadMsg } from '../types'
+import type { ThreadMsg } from '../types'
 
 // One screenful to start; "Load more" walks the rest.
 const CHAT_PAGE = 8
@@ -35,6 +36,7 @@ export function useChat(nav: string) {
   const [chatId, setChatId] = useState<string | null>(null) // active server-side chat
   const [chatList, setChatList] = useState<ChatSummary[]>([]) // saved chat history (paged)
   const [chatTotal, setChatTotal] = useState(0) // how many exist server-side
+  const chatNext = useRef<string | null>(null) // where the rest of the list starts
   const [text, setText] = useState('')
   const [pendingImg, setPendingImg] = useState<string | null>(null)
   const [focus, setFocus] = useState(false)
@@ -68,17 +70,18 @@ export function useChat(nav: string) {
   // Refreshes reload however much is already on screen, so answering a question
   // doesn't collapse a list the reader had expanded.
   const loadChats = (limit = CHAT_PAGE) =>
-    API.chats(limit, 0).then(({ chats, total }) => {
+    API.chats({ limit }).then(({ chats, total, next }) => {
       setChatList(chats)
       setChatTotal(total)
+      chatNext.current = next
     })
   const refreshChats = () => loadChats(Math.max(CHAT_PAGE, chatList.length)).catch(() => {})
   const loadMoreChats = () =>
-    API.chats(CHAT_PAGE, chatList.length)
-      .then(({ chats, total }) => {
+    API.chats({ limit: CHAT_PAGE, cursor: chatNext.current ?? undefined })
+      .then(({ chats, total, next }) => {
         setChatTotal(total)
-        // Filter by id: a chat answered since the first page shifts everything
-        // down by one, which would otherwise duplicate a row across pages.
+        chatNext.current = next
+        // Two clicks before the first answers ask for the same page.
         setChatList(prev => {
           const seen = new Set(prev.map(c => c.id))
           return [...prev, ...chats.filter(c => !seen.has(c.id))]
@@ -127,10 +130,10 @@ export function useChat(nav: string) {
       timer = undefined
     }
     try {
-      const { chatId: cid } = await API.askStream(
+      const { chatId: cid } = await API.ask(
         { question: raw, image: img, chatId: into },
         {
-          onSources: cited => patch({ cited }),
+          onSources: items => patch({ cited: items.map(mapNote) }),
           onDelta: t => {
             acc += t
             if (timer !== undefined) return
@@ -183,12 +186,12 @@ export function useChat(nav: string) {
       let lastQ = ''
       setThread(
         chat.messages.map((m): ThreadMsg => {
-          const ts = m.ts ? Date.parse(m.ts) : undefined
+          const ts = m.createdAt ? Date.parse(m.createdAt) : undefined
           if (m.role === 'user') {
             lastQ = m.text || ''
-            return { role: 'user', text: m.text || '▣ image', img: m.image || null, ts }
+            return { role: 'user', text: m.text || '▣ image', img: m.image, ts }
           }
-          return { role: 'ai', lead: m.text, cited: m.cited || [], q: lastQ, ts }
+          return { role: 'ai', lead: m.text, cited: m.sources.map(mapNote), q: lastQ, ts }
         }),
       )
       setChatId(chat.id)
@@ -232,7 +235,7 @@ export function useChat(nav: string) {
     setChatTotal(n => Math.max(0, n - 1))
     if (id === chatId) newChat() // also drops /ask/<id> from the URL
     // A failed delete brings the row back rather than leaving it gone here only.
-    API.delChat(id).catch(refreshChats)
+    API.deleteChat(id).catch(refreshChats)
   }
 
   return {

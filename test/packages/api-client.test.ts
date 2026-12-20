@@ -16,29 +16,81 @@ function fake(status: number, body: unknown) {
   return { calls, fetch }
 }
 
-test('each method hits the right path and query', async () => {
+test('a query leaves out what is not set, and an id cannot change the path', async () => {
   const { calls, fetch } = fake(200, {})
   const api = createClient({ baseUrl: 'http://h:1/', fetch })
-  await api.info()
-  await api.notes()
-  await api.notes({ cursor: 'c', limit: 5, space: 's 1' })
-  await api.spaces()
-  await api.changes()
-  await api.changes('abc')
-  await api.save({ url: 'https://x.test', note: 'hi' })
+  await api.items({ cursor: 'c', limit: 5, space: 's 1', q: undefined })
+  await api.item('../wipe?x')
+  await api.saveItem({ url: 'https://x.test', note: 'hi' })
   assert.deepEqual(
-    calls.map(c => `${c.init?.method ?? 'GET'} ${c.url}`),
+    calls.map(c => `${c.init?.method} ${c.url}`),
     [
-      'GET http://h:1/api/v1/info',
-      'GET http://h:1/api/v1/notes',
-      'GET http://h:1/api/v1/notes?cursor=c&limit=5&space=s+1',
-      'GET http://h:1/api/v1/spaces',
-      'GET http://h:1/api/v1/changes',
-      'GET http://h:1/api/v1/changes?since=abc',
-      'POST http://h:1/api/v1/save',
+      'GET http://h:1/api/v1/items?cursor=c&limit=5&space=s+1',
+      'GET http://h:1/api/v1/items/..%2Fwipe%3Fx',
+      'POST http://h:1/api/v1/items',
     ],
   )
-  assert.equal(calls[6].init?.body, JSON.stringify({ url: 'https://x.test', note: 'hi' }))
+  assert.equal(calls[2].init?.body, JSON.stringify({ url: 'https://x.test', note: 'hi' }))
+})
+
+// Every frame cut at every byte: a network splits a stream where it likes,
+// the middle of a Bengali letter included.
+test('an answer is read however its stream is cut', async () => {
+  const frames = [
+    'event: sources\ndata: {"sources":[{"id":"a"}]}\n\n',
+    'event: delta\ndata: {"text":"কলা "}\n\n',
+    'event: delta\ndata: {"text":"and\\n\\nmore"}\n\n',
+    'event: done\ndata: {"chatId":"c1"}\n\n',
+  ]
+  const bytes = new TextEncoder().encode(frames.join(''))
+  for (const size of [1, 2, 3, 7, bytes.length]) {
+    const fetch = (async () =>
+      new Response(
+        new ReadableStream({
+          start(c) {
+            for (let i = 0; i < bytes.length; i += size) c.enqueue(bytes.slice(i, i + size))
+            c.close()
+          },
+        }),
+        { headers: { 'content-type': 'text/event-stream; charset=utf-8' } },
+      )) as typeof globalThis.fetch
+    const heard = { text: '', sources: [] as string[] }
+    const { chatId } = await createClient({ baseUrl: 'http://h', fetch }).ask(
+      { question: 'q' },
+      {
+        onSources: items => heard.sources.push(...items.map(i => i.id)),
+        onDelta: t => {
+          heard.text += t
+        },
+      },
+    )
+    assert.deepEqual([chatId, heard.text, heard.sources], ['c1', 'কলা and\n\nmore', ['a']], `cut every ${size}`)
+  }
+})
+
+test('an answer that fails halfway throws with its code; one sent whole is heard the same way', async () => {
+  const stream = (async () =>
+    new Response(
+      'event: delta\ndata: {"text":"So"}\n\nevent: error\ndata: {"error":"boom","code":"model_failed"}\n\n',
+      {
+        headers: { 'content-type': 'text/event-stream' },
+      },
+    )) as typeof globalThis.fetch
+  const err = await createClient({ baseUrl: 'http://h', fetch: stream })
+    .ask({ question: 'q' }, {})
+    .catch(e => e)
+  assert.deepEqual([err.code, err.message], ['model_failed', 'boom'])
+  const whole = fake(200, { answer: 'Nothing saved yet.', sources: [], chatId: 'c2' })
+  let text = ''
+  const { chatId } = await createClient({ baseUrl: 'http://h', fetch: whole.fetch }).ask(
+    { question: 'q' },
+    {
+      onDelta: t => {
+        text += t
+      },
+    },
+  )
+  assert.deepEqual([text, chatId], ['Nothing saved yet.', 'c2'])
 })
 
 test('the bearer header is sent only when a token is given', async () => {
@@ -85,7 +137,7 @@ test('a fetch that rejects throws with code network', async () => {
 test('an error body without a code keeps the status and reports code network', async () => {
   const { fetch } = fake(500, { error: 'invalid JSON body' })
   const err = await createClient({ baseUrl: 'http://h', fetch })
-    .save({ url: 'x' })
+    .saveItem({ url: 'x' })
     .catch(e => e)
   assert.ok(err instanceof ApiRequestError)
   assert.equal(err.status, 500)

@@ -11,7 +11,7 @@ import { type Chunk, streamAsk } from './stream'
 const URL_KEY = 'serverUrl'
 const TOKEN_KEY = 'captureToken'
 // The scratch SSE script (plan ruling E3): 20 events 100 ms apart, for when the
-// scratch Kothai has AI off and /api/ask answers 409 instead of streaming.
+// scratch Kothai has AI off and /api/v1/ask answers 409 instead of streaming.
 const SCRATCH_SSE = 'http://localhost:5198/'
 
 function describe(s: ServerStatus): string {
@@ -120,7 +120,7 @@ export default function App() {
     askRun.current = run
     setChunks([])
     setAskStatus('Asking…')
-    const target = useScratch ? SCRATCH_SSE : `${url.trim().replace(/\/+$/, '')}/api/ask`
+    const target = useScratch ? SCRATCH_SSE : `${url.trim().replace(/\/+$/, '')}/api/v1/ask`
     try {
       const { status, ok } = await streamAsk(
         target,
@@ -176,7 +176,7 @@ export default function App() {
       <TextInput style={styles.input} value={question} onChangeText={setQuestion} />
       <View style={styles.row}>
         <Switch value={useScratch} onValueChange={setUseScratch} />
-        <Text>{useScratch ? `Scratch SSE ${SCRATCH_SSE}` : 'Server /api/ask'}</Text>
+        <Text>{useScratch ? `Scratch SSE ${SCRATCH_SSE}` : 'Server /api/v1/ask'}</Text>
       </View>
       <Button title="Ask" onPress={ask} />
       <Text testID="ask-status">{askStatus}</Text>

@@ -1,11 +1,13 @@
 // GET /api/v1/status: what the AI roles are doing, whether first run is over, and
 // how much is saved.
-import type { Status } from '@kothai/api'
+import { API_VERSION } from '@kothai/api'
+import type { Info, Status } from '@kothai/api'
 import * as ai from '../ai/index.ts'
 import { ROLES } from '../ai/roles.ts'
 import { countItems } from '../core/db/items.ts'
 import { ownerId } from '../core/db/open.ts'
 import { isConfigured, wasOnDevice } from '../core/db/settings.ts'
+import { PASSWORD } from '../config.ts'
 import { json } from '../lib/http.ts'
 import { searchKey } from '../understand/embed-key.ts'
 import type { ServerResponse } from 'node:http'
@@ -30,4 +32,18 @@ export function handleStatus(res: ServerResponse): void {
     },
   }
   json(res, 200, body)
+}
+
+const MIN_CLIENT_VERSION = 1
+
+// GET /api/v1/info. No build version here: this route answers strangers before
+// the gate, and the install's exact version is fingerprinting they do not need.
+export function handleInfo(res: ServerResponse): void {
+  const info: Info = {
+    apiVersion: API_VERSION,
+    minClientVersion: MIN_CLIENT_VERSION,
+    signIn: PASSWORD ? ['password'] : ['none'],
+    cloud: false,
+  }
+  json(res, 200, info)
 }

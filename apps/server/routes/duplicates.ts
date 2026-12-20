@@ -1,10 +1,11 @@
-// GET /api/duplicates — notes that point at the same link, for Settings to
-// flag. Only the importer refuses a link that is already saved; /api/save and
-// Telegram store whatever arrives, so a link pasted twice is two notes.
+// GET /items/duplicates — items that point at the same link, for Settings to
+// flag. Only the importer refuses a link that is already saved; POST /items and
+// Telegram store whatever arrives, so a link pasted twice is two items.
 //
 // Read-only on purpose: which copy to keep is the user's call (one may carry
-// the tags, mind note or spaces), so removal goes through the ordinary
-// per-note delete.
+// the tags, note or spaces), so removal goes through the ordinary
+// per-item delete.
+import type { Duplicates } from '@kothai/api'
 import type { ServerResponse } from 'node:http'
 import { boardRows, cardsFor } from '../core/db/board.ts'
 import { ownerId } from '../core/db/open.ts'
@@ -23,8 +24,9 @@ export function handleDuplicates(res: ServerResponse) {
     .filter(ids => ids.length > 1)
     .map(ids =>
       cardsFor(u, ids)
-        .map(({ id, title, url, createdAt }) => ({ id, title, url, createdAt }))
+        .map(({ id, title, url, createdAt }) => ({ id, title, url: url ?? '', createdAt }))
         .sort((a, b) => a.createdAt.localeCompare(b.createdAt)),
     )
-  json(res, 200, { groups })
+  const body: Duplicates = { groups }
+  json(res, 200, body)
 }

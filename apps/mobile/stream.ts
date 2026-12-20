@@ -5,7 +5,7 @@
 // buffers it to the end: evenly spaced stamps mean the former.
 export type Chunk = { ms: number; text: string }
 
-// `signal` stops the run: /api/ask cancels generation when the response
+// `signal` stops the run: /api/v1/ask cancels generation when the response
 // closes (apps/server/routes/ask.ts), so a second Ask or leaving the screen must
 // abort the first, or two streams interleave in one log and the server keeps
 // generating an answer nobody reads.
@@ -25,7 +25,7 @@ export async function streamAsk(
   })
   const outcome = { status: res.status, ok: res.ok }
   if (!res.body) return outcome
-  // With the language model off, /api/ask answers 409 llm_off as plain JSON,
+  // With the language model off, /api/v1/ask answers 409 llm_off as plain JSON,
   // not a stream; it still comes through this reader, as one chunk.
   const reader = res.body.getReader()
   const decoder = new TextDecoder()

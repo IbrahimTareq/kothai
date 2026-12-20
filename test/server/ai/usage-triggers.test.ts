@@ -47,7 +47,7 @@ beforeEach(async () => {
 })
 
 test('a question is recorded as ask', async () => {
-  await fetch(`${BASE}/api/ask`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } })
+  await fetch(`${BASE}/api/v1/ask`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } })
   assert.equal(await lastTrigger(), 'ask')
 })
 

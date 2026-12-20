@@ -1,31 +1,27 @@
-// Tests for the caching half of apps/server/lib/http.ts serveStatic. Before this,
+// Tests for the caching half of apps/server/lib/http.ts. Before this,
 // every response carried only Content-Type, so each reload of Everything
 // re-downloaded every thumbnail in full (hundreds of files, ~190KB average).
 // Two different policies are needed, which is why cacheControlFor is pure and
 // tested separately from the 304 plumbing:
-//   - /uploads/* is user content under a STABLE name (meta-<noteId>.jpg is
-//     overwritten in place when a note is re-enriched), so it must revalidate
-//     rather than be pinned — hence ETag/Last-Modified + a short max-age.
+//   - pictures are served under an id that outlives the bytes, so they must
+//     revalidate rather than be pinned — hence ETag/Last-Modified. Who may see
+//     one, and as what, is routes/files.ts (test/server/routes/files.test.ts).
 //   - dist/assets/* is Vite output with a content hash in the filename, so a
 //     changed file is a changed URL and it can be cached immutably forever.
 //     index.html has no hash and gates every deploy, so it must never be.
-import { test, mock } from 'node:test'
+import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, writeFileSync, statSync, utimesSync } from 'node:fs'
+import { mkdtempSync, writeFileSync, utimesSync } from 'node:fs'
 import { IncomingMessage, ServerResponse } from 'node:http'
 import type { IncomingHttpHeaders, OutgoingHttpHeader, OutgoingHttpHeaders } from 'node:http'
 import { Socket } from 'node:net'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 
-const TMP_UPLOADS = mkdtempSync(path.join(tmpdir(), 'stash-uploads-'))
+import { cacheControlFor, sendFile } from '../../../apps/server/lib/http.ts'
 
-const realConfig = await import('../../../apps/server/config.ts')
-mock.module('../../../apps/server/config.ts', {
-  namedExports: { ...realConfig, UPLOAD_DIR: TMP_UPLOADS },
-})
-
-const { serveStatic, cacheControlFor, etagFor } = await import('../../../apps/server/lib/http.ts')
+const TMP = mkdtempSync(path.join(tmpdir(), 'kothai-static-'))
+const AS = { 'Content-Type': 'image/jpeg', 'Cache-Control': 'private' }
 
 function fakeReq(headers: IncomingHttpHeaders = {}): IncomingMessage {
   const req = new IncomingMessage(new Socket())
@@ -42,7 +38,7 @@ interface Sent {
 }
 
 // A real ServerResponse with writeHead/end swapped for recorders. It has to be
-// a real one because serveStatic is typed against node:http, and the recorders
+// a real one because sendFile is typed against node:http, and the recorders
 // are what make it readable: a ServerResponse with no socket keeps nothing —
 // getHeaders() comes back empty for headers handed to writeHead.
 function fakeRes(): { raw: ServerResponse; sent: Sent } {
@@ -54,7 +50,7 @@ function fakeRes(): { raw: ServerResponse; sent: Sent } {
     b?: OutgoingHttpHeaders | OutgoingHttpHeader[],
   ) => {
     // node's writeHead also has a (code, statusMessage, headers) overload; the
-    // recorder has to accept it to be assignable, though serveStatic only ever
+    // recorder has to accept it to be assignable, though sendFile only ever
     // calls the two-argument form.
     const headers = typeof a === 'string' ? b : a
     sent.code = code
@@ -62,7 +58,7 @@ function fakeRes(): { raw: ServerResponse; sent: Sent } {
     return raw
   }
   raw.end = (body?: unknown) => {
-    // node's end() also accepts a callback as its first argument; serveStatic
+    // node's end() also accepts a callback as its first argument; sendFile
     // only ever passes the bytes or nothing, and a callback is not a body.
     sent.body = typeof body === 'string' || Buffer.isBuffer(body) ? body : undefined
     sent.ended = true
@@ -72,7 +68,7 @@ function fakeRes(): { raw: ServerResponse; sent: Sent } {
 }
 
 function writeUpload(name: string, contents: string) {
-  const abs = path.join(TMP_UPLOADS, name)
+  const abs = path.join(TMP, name)
   writeFileSync(abs, contents)
   return abs
 }
@@ -93,20 +89,12 @@ test('index.html is never cached immutably, so a deploy is picked up at once', (
   }
 })
 
-test('uploads revalidate rather than pin — meta-<id>.jpg is overwritten in place', () => {
-  const cc = cacheControlFor('/uploads/meta-abc.jpg')
-  assert.doesNotMatch(cc, /immutable/)
-  assert.match(cc, /max-age=\d+/)
-  // Private: uploads are the user's own content, never for a shared cache.
-  assert.match(cc, /private/)
-})
-
 // ---- validators and 304 ------------------------------------------------
 
 test('a thumbnail is served with the validators a 304 needs', async () => {
   writeUpload('meta-one.jpg', 'imagebytes')
   const { raw, sent } = fakeRes()
-  await serveStatic(fakeReq(), raw, '/uploads/meta-one.jpg')
+  await sendFile(fakeReq(), raw, path.join(TMP, 'meta-one.jpg'), AS)
 
   assert.equal(sent.code, 200)
   assert.equal(sent.headers['content-type'], 'image/jpeg')
@@ -119,10 +107,10 @@ test('a thumbnail is served with the validators a 304 needs', async () => {
 test('a matching If-None-Match gets a bodyless 304 instead of the bytes again', async () => {
   writeUpload('meta-two.jpg', 'imagebytes')
   const first = fakeRes()
-  await serveStatic(fakeReq(), first.raw, '/uploads/meta-two.jpg')
+  await sendFile(fakeReq(), first.raw, path.join(TMP, 'meta-two.jpg'), AS)
 
   const { raw, sent } = fakeRes()
-  await serveStatic(fakeReq({ 'if-none-match': first.sent.headers.etag }), raw, '/uploads/meta-two.jpg')
+  await sendFile(fakeReq({ 'if-none-match': first.sent.headers.etag }), raw, path.join(TMP, 'meta-two.jpg'), AS)
 
   assert.equal(sent.code, 304)
   assert.ok(!sent.body || sent.body.length === 0, '304 must carry no body')
@@ -133,11 +121,11 @@ test('a matching If-None-Match gets a bodyless 304 instead of the bytes again', 
 test('re-enriching a note changes the ETag, so the stale thumbnail is replaced', async () => {
   const abs = writeUpload('meta-three.jpg', 'old-thumbnail')
   const first = fakeRes()
-  await serveStatic(fakeReq(), first.raw, '/uploads/meta-three.jpg')
+  await sendFile(fakeReq(), first.raw, path.join(TMP, 'meta-three.jpg'), AS)
 
   writeFileSync(abs, 'a-completely-new-thumbnail')
   const { raw, sent } = fakeRes()
-  await serveStatic(fakeReq({ 'if-none-match': first.sent.headers.etag }), raw, '/uploads/meta-three.jpg')
+  await sendFile(fakeReq({ 'if-none-match': first.sent.headers.etag }), raw, path.join(TMP, 'meta-three.jpg'), AS)
 
   assert.equal(sent.code, 200)
   assert.equal(sent.body?.toString(), 'a-completely-new-thumbnail')
@@ -146,24 +134,28 @@ test('re-enriching a note changes the ETag, so the stale thumbnail is replaced',
 
 test('a same-size overwrite still changes the ETag — size alone is not enough', async () => {
   const abs = writeUpload('meta-four.jpg', 'aaaaaaaa')
-  const before = etagFor(statSync(abs))
+  const before = fakeRes()
+  await sendFile(fakeReq(), before.raw, abs, AS)
   // Same byte length, later mtime: the exact shape of an in-place re-enrich.
   writeFileSync(abs, 'bbbbbbbb')
   const later = new Date(Date.now() + 5000)
   utimesSync(abs, later, later)
-  assert.notEqual(etagFor(statSync(abs)), before)
+  const after = fakeRes()
+  await sendFile(fakeReq(), after.raw, abs, AS)
+  assert.notEqual(after.sent.headers.etag, before.sent.headers.etag)
 })
 
 test('If-Modified-Since alone also gets a 304', async () => {
   writeUpload('meta-five.jpg', 'imagebytes')
   const first = fakeRes()
-  await serveStatic(fakeReq(), first.raw, '/uploads/meta-five.jpg')
+  await sendFile(fakeReq(), first.raw, path.join(TMP, 'meta-five.jpg'), AS)
 
   const { raw, sent } = fakeRes()
-  await serveStatic(
+  await sendFile(
     fakeReq({ 'if-modified-since': first.sent.headers['last-modified'] }),
     raw,
-    '/uploads/meta-five.jpg',
+    path.join(TMP, 'meta-five.jpg'),
+    AS,
   )
   assert.equal(sent.code, 304)
 })
@@ -171,7 +163,7 @@ test('If-Modified-Since alone also gets a 304', async () => {
 test('a non-matching If-None-Match still gets the full body', async () => {
   writeUpload('meta-six.jpg', 'imagebytes')
   const { raw, sent } = fakeRes()
-  await serveStatic(fakeReq({ 'if-none-match': '"not-the-right-etag"' }), raw, '/uploads/meta-six.jpg')
+  await sendFile(fakeReq({ 'if-none-match': '"not-the-right-etag"' }), raw, path.join(TMP, 'meta-six.jpg'), AS)
 
   assert.equal(sent.code, 200)
   assert.equal(sent.body?.toString(), 'imagebytes')
@@ -179,6 +171,6 @@ test('a non-matching If-None-Match still gets the full body', async () => {
 
 test('a missing upload is still a plain 404, not a cached one', async () => {
   const { raw, sent } = fakeRes()
-  await serveStatic(fakeReq(), raw, '/uploads/nope.jpg')
+  await sendFile(fakeReq(), raw, path.join(TMP, 'nope.jpg'), AS)
   assert.equal(sent.code, 404)
 })

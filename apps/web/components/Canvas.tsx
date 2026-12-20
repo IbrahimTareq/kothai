@@ -32,7 +32,8 @@ import { Icon } from './icons'
 import { sourceGlyph, isMediaFirst } from '../domain/source'
 import { EMPTY_DOC, TEXT_W, FRAME_W, FRAME_H, reconcile, toFlow, fromFlow, frameAround, tidy } from '../layout/canvas'
 import type { FlowNode, FlowEdge, FlowData } from '../layout/canvas'
-import type { CanvasDoc, UIItem } from '../types'
+import type { CanvasDoc } from '@kothai/api'
+import type { UIItem } from '../types'
 import { CanvasBar } from './CanvasBar'
 
 const SAVE_DELAY = 600

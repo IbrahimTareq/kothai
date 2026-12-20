@@ -1,28 +1,15 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyFilters, facetsOf, pageOf, sourceKey } from '../../../apps/server/data/query.ts'
-import type { ServerNote } from '../../../apps/server/types.ts'
+import { applyFilters, facetsOf, sourceKey } from '../../../apps/server/data/query.ts'
+import type { ItemType } from '@kothai/api'
 
-// A complete ServerNote, because a complete one is what the store hands these
-// functions; every fixture below overrides only the fields its case pins.
-const N = (o: Partial<ServerNote> = {}): ServerNote => ({
-  id: 'n',
-  createdAt: '',
-  type: 'link',
-  category: '',
-  title: '',
-  summary: '',
-  tags: [],
-  content: '',
-  url: null,
-  ...o,
-})
+const N = (o: { id: string; type?: ItemType; url?: string }) => ({ type: 'link' as ItemType, url: null, ...o })
 const LIB = [
-  N({ id: 'a', type: 'video', url: 'https://www.instagram.com/reel/AAA/', siteDesc: 'Makkah at night' }),
+  N({ id: 'a', type: 'video', url: 'https://www.instagram.com/reel/AAA/' }),
   N({ id: 'b', type: 'video', url: 'https://www.instagram.com/p/BBB/' }),
-  N({ id: 'c', type: 'link', url: 'https://github.com/foo/bar', title: 'repo' }),
-  N({ id: 'd', type: 'link', content: 'notes about makkah trip' }),
-  N({ id: 'e', type: 'link', url: 'https://example.com/x', tags: ['travel'] }),
+  N({ id: 'c', url: 'https://github.com/foo/bar' }),
+  N({ id: 'd' }),
+  N({ id: 'e', url: 'https://example.com/x' }),
 ]
 
 test('sourceKey mirrors the client source predicates', () => {
@@ -33,7 +20,7 @@ test('sourceKey mirrors the client source predicates', () => {
   assert.equal(sourceKey(LIB[3]), null)
 })
 
-test('applyFilters narrows by type, source and collection set', () => {
+test('applyFilters narrows by type and source', () => {
   assert.deepEqual(
     applyFilters(LIB, { type: 'video' }).map(n => n.id),
     ['a', 'b'],
@@ -42,10 +29,6 @@ test('applyFilters narrows by type, source and collection set', () => {
     applyFilters(LIB, { source: 'reels' }).map(n => n.id),
     ['a'],
   )
-  assert.deepEqual(
-    applyFilters(LIB, { collection: new Set(['b', 'e']) }).map(n => n.id),
-    ['b', 'e'],
-  )
   assert.equal(applyFilters(LIB, {}).length, 5, 'no filters returns everything, same order')
 })
 
@@ -53,19 +36,6 @@ test('facetsOf counts types and sources', () => {
   const f = facetsOf(LIB)
   assert.deepEqual(f.types, { video: 2, link: 3 })
   assert.deepEqual(f.sources, { reels: 1, igposts: 1, github: 1, web: 1 })
-})
-
-test('pageOf slices with clamped offset/limit', () => {
-  assert.deepEqual(
-    pageOf(LIB, 1, 2).map(n => n.id),
-    ['b', 'c'],
-  )
-  assert.deepEqual(
-    pageOf(LIB, 4, 10).map(n => n.id),
-    ['e'],
-  )
-  assert.deepEqual(pageOf(LIB, 99, 10), [])
-  assert.equal(pageOf(LIB, 0, 9999).length, 5, 'limit capped is fine when list is short')
 })
 
 // --- multi-select facets ----------------------------------------------------

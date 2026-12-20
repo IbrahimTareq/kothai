@@ -47,13 +47,13 @@ async function sessionOf(password = 'hunter2') {
 // ---- what is reachable without a session --------------------------------
 
 test('an API request without a session is refused with a machine-readable 401', async () => {
-  const res = await fetch(`${BASE}/api/notes`)
+  const res = await fetch(`${BASE}/api/v1/items`)
   assert.equal(res.status, 401)
   assert.equal((await jsonBody(res)).code, 'auth_required')
 })
 
 test('the gate covers uploads too — user content is not served to strangers', async () => {
-  const res = await fetch(`${BASE}/uploads/meta-anything.jpg`)
+  const res = await fetch(`${BASE}/api/v1/files/anything`)
   assert.notEqual(res.status, 200)
 })
 
@@ -126,13 +126,13 @@ test('the right password returns a hardened session cookie', async () => {
 })
 
 test('a session cookie unlocks the API', async () => {
-  const res = await fetch(`${BASE}/api/notes`, { headers: { cookie: await sessionOf() } })
+  const res = await fetch(`${BASE}/api/v1/items`, { headers: { cookie: await sessionOf() } })
   assert.equal(res.status, 200)
 })
 
 test('a tampered session cookie is refused', async () => {
   const cookie = await sessionOf()
-  const res = await fetch(`${BASE}/api/notes`, { headers: { cookie: `${cookie.slice(0, -3)}AAA` } })
+  const res = await fetch(`${BASE}/api/v1/items`, { headers: { cookie: `${cookie.slice(0, -3)}AAA` } })
   assert.equal(res.status, 401)
 })
 
@@ -161,7 +161,7 @@ test('a mutation without a JSON content-type is refused even with a valid sessio
   // Requiring application/json is what actually stops that: it is not a
   // CORS-safelisted content type, so the browser must preflight, and an HTML
   // form can never produce it at all.
-  const res = await fetch(`${BASE}/api/save`, {
+  const res = await fetch(`${BASE}/api/v1/items`, {
     method: 'POST',
     headers: { 'Content-Type': 'text/plain', cookie: await sessionOf() },
     body: 'text=pwned',
@@ -183,13 +183,13 @@ test('a backup upload (application/octet-stream) passes the rule — it forces t
 test('the same rule covers DELETE and PATCH, which carry no body of their own', async () => {
   const cookie = await sessionOf()
   for (const method of ['DELETE', 'PATCH']) {
-    const res = await fetch(`${BASE}/api/notes/whatever`, { method, headers: { cookie } })
+    const res = await fetch(`${BASE}/api/v1/items/whatever`, { method, headers: { cookie } })
     assert.equal(res.status, 415, method)
   }
 })
 
 test('GET is never blocked by the content-type rule — it changes nothing', async () => {
-  const res = await fetch(`${BASE}/api/notes`, { headers: { cookie: await sessionOf() } })
+  const res = await fetch(`${BASE}/api/v1/items`, { headers: { cookie: await sessionOf() } })
   assert.equal(res.status, 200)
 })
 

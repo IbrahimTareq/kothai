@@ -8,7 +8,8 @@
 // already exactly what `p` below sets, so they drop straight in and take the
 // app's lighter default stroke weight.
 import type { ReactElement, SVGProps } from 'react'
-import type { Category, NoteType } from '../types'
+import type { ItemType } from '@kothai/api'
+import type { Category } from '../types'
 
 interface IconProps {
   name: string
@@ -328,7 +329,7 @@ export const CATEGORIES: Category[] = [
   { id: 'video', label: 'Videos', glyph: 'video' },
 ]
 
-export const CAT: Record<NoteType, Category> = Object.fromEntries(CATEGORIES.map(c => [c.id, c])) as Record<
-  NoteType,
+export const CAT: Record<ItemType, Category> = Object.fromEntries(CATEGORIES.map(c => [c.id, c])) as Record<
+  ItemType,
   Category
 >

@@ -10,12 +10,23 @@ import { fresh, save, u } from '../helpers/library.ts'
 test('an address nothing answers is a JSON 404 for every method, never the web page', async () => {
   fresh()
   for (const method of ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'])
-    for (const path of ['/api/nothing', '/api/v1/nothing', '/api/notes/%E0%A4%A']) {
+    for (const path of ['/api/nothing', '/api/v1/nothing', '/api/v1/items/%E0%A4%A']) {
       const r = await call(method, path)
       assert.equal(r.status, 404, `${method} ${path}`)
       assert.equal(r.body.code, 'not_found')
       assert.equal(typeof r.body.error, 'string')
     }
+})
+
+// Shortcuts and scripts from before 2.0 still call it. A GET used to fall
+// through to the web page, which reads as success.
+test('the old save address fails plainly', async () => {
+  fresh()
+  for (const method of ['GET', 'POST']) {
+    const r = await call(method, '/api/save', method === 'POST' ? { text: 'https://example.com' } : undefined)
+    assert.deepEqual([r.status, r.body.code], [404, 'not_found'], method)
+  }
+  assert.equal(countItems(u), 0)
 })
 
 test('a known address asked with the wrong method is a 405', async () => {
@@ -26,7 +37,7 @@ test('a known address asked with the wrong method is a 405', async () => {
 
 test('a body that is not JSON is a 400, not a server error', async () => {
   fresh()
-  const r = await call('POST', '/api/collections', '{')
+  const r = await call('POST', '/api/v1/spaces', '{')
   assert.deepEqual([r.status, r.body.code], [400, 'bad_json'])
 })
 
@@ -34,13 +45,13 @@ test('a body of the wrong shape is refused, and nothing is saved', async () => {
   fresh()
   const item = save({ tags: ['kept'] })
   for (const [method, path, body] of [
-    ['POST', '/api/collections', null],
-    ['POST', '/api/collections', []],
-    ['POST', '/api/collections', { name: { a: 1 } }],
-    ['POST', '/api/collections', { name: 'x', tags: 'notalist' }],
-    ['PATCH', `/api/notes/${item.id}`, { tags: [1, null, { a: 1 }] }],
-    ['POST', '/api/save', { text: { a: 1 } }],
-    ['POST', '/api/ask', { question: ['a'] }],
+    ['POST', '/api/v1/spaces', null],
+    ['POST', '/api/v1/spaces', []],
+    ['POST', '/api/v1/spaces', { name: { a: 1 } }],
+    ['POST', '/api/v1/spaces', { name: 'x', tags: 'notalist' }],
+    ['PATCH', `/api/v1/items/${item.id}`, { tags: [1, null, { a: 1 }] }],
+    ['POST', '/api/v1/items', { url: { a: 1 } }],
+    ['POST', '/api/v1/ask', { question: ['a'] }],
   ] as const) {
     const r = await call(method, path, body)
     assert.deepEqual([r.status, r.body.code], [400, 'invalid_input'], `${path} ${JSON.stringify(body)}`)
@@ -51,6 +62,6 @@ test('a body of the wrong shape is refused, and nothing is saved', async () => {
 
 test('the answer to a wrong body names the field', async () => {
   fresh()
-  const r = await call('POST', '/api/collections', { name: 'x', tags: ['ok', 7] })
+  const r = await call('POST', '/api/v1/spaces', { name: 'x', tags: ['ok', 7] })
   assert.match(String(r.body.error), /tags/)
 })

@@ -1,16 +1,17 @@
 // What the board asks of the whole library to show one page of it: just enough
 // of every item to filter, count and order by, then the cards of the page.
 // Building all 10,000 cards to show 120 took 90 ms and 300 MB.
-import type { NoteType } from '../../types.ts'
+import type { ItemType } from '@kothai/api'
 import { selectCards } from './items.ts'
 import type { ItemCard } from './items.ts'
 import { db } from './open.ts'
 
 export interface BoardRow {
   id: string
-  type: NoteType
+  type: ItemType
   url: string | null
   createdAt: string
+  seq: number // the order things were added in, which breaks ties
 }
 
 // In the board's order: newest first by the date an item carries, which is when
@@ -21,7 +22,7 @@ export interface BoardRow {
 export const boardRows = (userId: string): BoardRow[] =>
   db()
     .prepare(
-      `SELECT id, type, url, created_at AS createdAt FROM items WHERE user_id = ? AND deleted_at IS NULL
+      `SELECT id, type, url, created_at AS createdAt, seq FROM items WHERE user_id = ? AND deleted_at IS NULL
          ORDER BY created_at DESC, seq DESC`,
     )
     .all(userId) as unknown as BoardRow[]

@@ -4,7 +4,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from './icons'
 import { relTime } from '../util/format'
-import type { ChatSummary } from '../types'
+import type { ChatSummary } from '@kothai/api'
 import { Confirm } from '../ui/Confirm'
 import { chatPath } from '../app/router'
 

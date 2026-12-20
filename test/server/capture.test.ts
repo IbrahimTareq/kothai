@@ -11,29 +11,26 @@ import { fresh, indexed, jobs, u } from '../helpers/library.ts'
 beforeEach(fresh)
 
 test('a link becomes a pending item, and its page is queued ahead of any import', async () => {
-  const note = await saveCapture({ url: 'https://example.com/a' })
-  assert.deepEqual(
-    [note.type, note.url, note.content, note.pending],
-    ['link', 'https://example.com/a', 'https://example.com/a', true],
-  )
+  const note = saveCapture({ url: 'https://example.com/a' })
+  assert.deepEqual([note.type, note.url, note.pending], ['link', 'https://example.com/a', true])
   assert.deepEqual(jobs(), [{ item: note.id, kind: 'fetch', reason: 'save', priority: 30 }])
 })
 
 test('a link to a video host is saved as a video', async () => {
-  assert.equal((await saveCapture({ url: 'https://youtu.be/abc123' })).type, 'video')
+  assert.equal(saveCapture({ url: 'https://youtu.be/abc123' }).type, 'video')
 })
 
 test('the note that came with it is kept', async () => {
-  assert.equal((await saveCapture({ url: 'https://example.com/a', mindNote: 'for later' })).mindNote, 'for later')
+  assert.equal(saveCapture({ url: 'https://example.com/a', note: 'for later' }).note, 'for later')
 })
 
 test('an item is never saved without the job that fetches it', async () => {
   db().exec("CREATE TRIGGER full BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT, 'disk is full'); END")
-  await assert.rejects(saveCapture({ url: 'https://example.com/a' }), /disk is full/)
+  assert.throws(() => saveCapture({ url: 'https://example.com/a' }), /disk is full/)
   assert.equal(countItems(u), 0)
 })
 
 test('it can be found by its address and its note before any work has run', async () => {
-  const { id } = await saveCapture({ url: 'https://ouagadougou.example/a', mindNote: 'for later' })
+  const { id } = saveCapture({ url: 'https://ouagadougou.example/a', note: 'for later' })
   assert.deepEqual([indexed('text:ouagadougou'), indexed('text:later')], [[id], [id]])
 })

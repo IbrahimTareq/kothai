@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { NotePager, PAGE, isPlaceholder } from '../../apps/web/data/pager.ts'
+import { ItemPager, PAGE, isPlaceholder } from '../../apps/web/data/pager.ts'
 import type { UIItem } from '../../apps/web/types.ts'
 
 const item = (id: string, o: Partial<UIItem> = {}): UIItem => ({
@@ -11,300 +11,409 @@ const item = (id: string, o: Partial<UIItem> = {}): UIItem => ({
   pending: false,
   ...o,
 })
-const page = (offset: number, n: number, total: number) => ({
-  offset,
+const counts = (total: number, o: { pending?: number; types?: Record<string, number> } = {}) => ({
   total,
-  facets: { types: {}, sources: {} },
-  pendingTotal: 0,
-  notes: Array.from({ length: n }, (_, i) => item(`n${offset + i}`)),
+  facets: { types: o.types ?? {}, sources: {} },
+  pending: o.pending ?? 0,
+  since: 's',
+})
+// The first page of a list of `total`, holding these items.
+const first = (items: UIItem[], total = items.length, o: Parameters<typeof counts>[1] = {}) => ({
+  items,
+  next: total > items.length ? 'c' : null,
+  first: counts(total, o),
+})
+const run = (n: number, from = 0) => Array.from({ length: n }, (_, i) => item(`n${from + i}`, { ts: 1e6 - from - i }))
+const ids = (p: ItemPager) => p.slots().flatMap(s => (isPlaceholder(s) ? [] : [s.id]))
+const loaded = (items: UIItem[], total?: number) => {
+  const p = new ItemPager()
+  p.applyPage(first(items, total))
+  return p
+}
+
+test('slots cover the total; what is not loaded yet is a placeholder, the same one each time', () => {
+  const p = loaded(run(3), 10)
+  assert.equal(p.slots().length, 10)
+  assert.equal(p.slots()[0].id, 'n0')
+  assert.ok(isPlaceholder(p.slots()[5]))
+  const before = p.slots()
+  assert.equal(p.slots(), before, 'nothing changed')
+  p.patchLocal('n0', { tags: ['x'] })
+  assert.equal(p.slots()[5], before[5])
 })
 
-test('slots covers total; unloaded indices are placeholders', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 3, 10))
-  const s = p.slots()
-  assert.equal(s.length, 10)
-  assert.equal((s[0] as UIItem).id, 'n0')
-  assert.ok(isPlaceholder(s[5]))
+// ---- what to ask for next ------------------------------------------------
+
+test('a page is asked for once what is wanted passes what is loaded, one at a time', () => {
+  const p = loaded(run(PAGE), PAGE * 3)
+  assert.equal(p.need(PAGE - 1), null)
+  assert.deepEqual(p.need(PAGE + 5), { cursor: 'c', limit: PAGE })
+  p.loading = true
+  assert.equal(p.need(PAGE + 5), null, 'one is on its way')
+  p.applyPage({ items: run(PAGE, PAGE), next: null })
+  assert.equal(p.need(PAGE * 9), null, 'there is no more')
 })
 
-test('placeholder objects are stable across calls (render identity)', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 1, 4))
-  assert.equal(p.slots()[3], p.slots()[3])
+// The scrollbar dragged to the far end. Small pages would take 83 requests.
+test('a long jump is loaded in the largest pages there are', () => {
+  const p = loaded(run(PAGE), 10_000)
+  let requests = 0
+  for (let ask = p.need(9_999); ask; ask = p.need(9_999)) {
+    requests++
+    const from = ids(p).length
+    const items = run(Math.min(ask.limit, 10_000 - from), from)
+    p.applyPage({ items, next: from + items.length < 10_000 ? 'c' : null })
+  }
+  assert.equal(requests, 20)
+  assert.equal(ids(p).length, 10_000)
 })
 
-test('slots() returns the same array when nothing changed', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 2, 2))
-  assert.equal(p.slots(), p.slots())
-})
-
-test('applyPage keeps the existing object for JSON-equal notes', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 2, 2))
-  const before = p.slots()[0]
-  p.applyPage(page(0, 2, 2))
-  assert.equal(p.slots()[0], before)
-})
-
-test('neededPages returns page-aligned offsets not loaded or inflight', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, PAGE, PAGE * 3))
-  assert.deepEqual(p.neededPages(PAGE - 5, PAGE + 5), [PAGE])
-  p.markInflight(PAGE)
-  assert.deepEqual(p.neededPages(PAGE - 5, PAGE * 2 + 5), [PAGE * 2])
-  assert.deepEqual(p.neededPages(0, 5), [])
-})
-
-test('neededPages clamps to total', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 10, 10))
-  assert.deepEqual(p.neededPages(50, 900), [])
-})
-
-test('local insert/remove/patch shift and patch slots', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 3, 3))
-  p.insertLocal(item('new'))
-  assert.equal(p.total, 4)
-  assert.equal((p.slots()[0] as UIItem).id, 'new')
-  assert.equal((p.slots()[1] as UIItem).id, 'n0')
-  p.removeLocal('n1')
+test('the last page settles the total, whatever the count said', () => {
+  const p = loaded(run(2), 9)
+  p.applyPage({ items: run(1, 2), next: null })
   assert.equal(p.total, 3)
-  assert.deepEqual(
-    p.slots().map(s => (s as UIItem).id),
-    ['new', 'n0', 'n2'],
-  )
+  assert.equal(p.slots().length, 3, 'no card that never loads')
+  p.applyCounts(counts(4), p.requestCounts())
+  assert.equal(p.slots().length, 3, 'nor one the next count brings')
+})
+
+// ---- the person's own changes ---------------------------------------------
+
+test('a save goes to the front, and edits and deletes keep the rest in place', () => {
+  const p = loaded(run(3))
+  p.insertLocal(item('new', { ts: 2e6 }))
+  assert.deepEqual([ids(p), p.total], [['new', 'n0', 'n1', 'n2'], 4])
+  p.removeLocal('n1')
+  assert.deepEqual([ids(p), p.total], [['new', 'n0', 'n2'], 3])
   p.patchLocal('n2', { tags: ['x'] })
   assert.deepEqual((p.slots()[2] as UIItem).tags, ['x'])
 })
 
-test('a facets refresh replaces the chip counts and leaves the slots alone', () => {
-  const p = new NotePager()
-  p.applyPage({ ...page(0, 2, 2), facets: { types: { link: 2 }, sources: { github: 1 } } })
+test('oldest first, a save goes to the end: shown if the end is loaded, counted if not', () => {
+  const up = [item('a', { ts: 1 }), item('b', { ts: 2 })]
+  const whole = loaded(up)
+  whole.insertLocal(item('new', { ts: 9 }), true)
+  assert.deepEqual(ids(whole), ['a', 'b', 'new'])
+  const part = loaded(up, 5)
+  part.insertLocal(item('new', { ts: 9 }), true)
+  assert.deepEqual([ids(part), part.total], [['a', 'b'], 6])
+})
+
+test('restoreLocal puts an undone delete back in its slot', () => {
+  const p = loaded(run(3))
+  const n1 = p.slots()[1] as UIItem
+  p.removeLocal('n1')
+  assert.deepEqual(p.excluded(), ['n1'])
+  p.restoreLocal(n1)
+  assert.deepEqual([ids(p), p.total, p.excluded()], [['n0', 'n1', 'n2'], 3, []])
+})
+
+// Deleted from its own page, /item/<id>, before the board had loaded that far.
+// Its Undo left it out of the board until a reload.
+test('an undone delete of an item not loaded yet comes with its page', () => {
+  const p = loaded(run(2), 4)
+  p.removeLocal('n3')
+  p.restoreLocal(item('n3'))
+  assert.equal(p.total, 4)
+  p.applyPage({ items: run(2, 2), next: null })
+  assert.deepEqual(ids(p), ['n0', 'n1', 'n2', 'n3'])
+})
+
+test('a page that was on its way when an item was deleted does not bring it back', () => {
+  const p = loaded(run(2), 4)
+  p.removeLocal('n2')
+  p.applyPage({ items: run(2, 2), next: null })
+  assert.deepEqual([ids(p), p.total], [['n0', 'n1', 'n3'], 3])
+})
+
+test('an item also deleted elsewhere meanwhile stays deleted after an Undo', () => {
+  const p = loaded(run(3))
+  const n1 = p.slots()[1] as UIItem
+  p.removeLocal('n1')
+  p.applyDelta({ items: [], deleted: ['n1'], pending: 0 }, {})
+  p.restoreLocal(n1)
+  assert.deepEqual(ids(p), ['n0', 'n2'])
+})
+
+// Every id ever deleted used to go along with every page asked for.
+test('only deletes still held for Undo are sent to be left out', () => {
+  const p = loaded(run(3))
+  p.removeLocal('n1')
+  p.applyDelta({ items: [], deleted: ['n1', 'n2'], pending: 0 }, {})
+  assert.deepEqual([ids(p), p.excluded()], [['n0'], []])
+})
+
+// ---- changes made elsewhere -------------------------------------------------
+
+test('a change updates a known card, places a new one by its date, and drops a deleted one', () => {
+  const p = loaded([item('a', { ts: 300 }), item('b', { ts: 200 }), item('c', { ts: 100 })], 9)
+  p.applyDelta(
+    {
+      items: [
+        item('b', { ts: 200, tags: ['enriched'] }),
+        item('newest', { ts: 999 }),
+        item('imported', { ts: 150 }), // an import keeps its original date
+        item('further-down', { ts: 50 }), // its own page will bring it
+      ],
+      deleted: ['c'],
+      pending: 0,
+    },
+    {},
+  )
+  assert.deepEqual(ids(p), ['newest', 'a', 'b', 'imported'])
+  assert.deepEqual((p.slots()[2] as UIItem).tags, ['enriched'])
+})
+
+test('with everything loaded, an import older than the last card goes at the end', () => {
+  const p = loaded([item('a', { ts: 300 })])
+  p.applyDelta({ items: [item('old', { ts: 5 })], deleted: [], pending: 0 }, {})
+  assert.deepEqual([ids(p), p.total], [['a', 'old'], 2])
+})
+
+test('two new items of the same moment both survive, the later one first', () => {
+  const p = loaded([item('n0', { ts: 100 })])
+  p.applyDelta({ items: [item('a', { ts: 200 }), item('b', { ts: 200 })], deleted: [], pending: 0 }, {})
+  assert.deepEqual(ids(p), ['b', 'a', 'n0'])
+})
+
+test('a page that repeats a card a change has just placed does not show it twice', () => {
+  const p = loaded([item('a', { ts: 300 }), item('b', { ts: 200 })], 4)
+  p.applyPage({ items: [item('b', { ts: 200 }), item('c', { ts: 100 })], next: null })
+  assert.deepEqual(ids(p), ['a', 'b', 'c'])
+})
+
+test('a change that alters nothing keeps the card it has; one outside the filter adds none', () => {
+  const p = loaded([item('a', { ts: 300 })])
+  const held = p.slots()[0]
+  p.applyDelta({ items: [item('a', { ts: 300 })], deleted: [], pending: 0 }, {})
+  assert.equal(p.slots()[0], held)
+  p.applyDelta({ items: [item('v', { ts: 999, type: 'video' })], deleted: [], pending: 0 }, { type: 'link' })
+  assert.equal(p.total, 1)
+})
+
+test('a change heard while a page is on its way is not lost between that page and the next', () => {
+  const p = loaded([item('a', { ts: 300 })], 5)
+  p.loading = true // read on the server before the changes below
+  const changed = [item('new', { ts: 150 }), item('c', { ts: 100, title: 'enriched' })]
+  p.applyDelta({ items: changed, deleted: [], pending: 0 }, {})
+  p.applyPage({ items: [item('b', { ts: 200 }), item('c', { ts: 100 })], next: 'c2' })
+  assert.deepEqual(ids(p), ['a', 'b', 'new', 'c'])
+  assert.equal((p.slots()[3] as UIItem).title, 'enriched')
+})
+
+// Deleting a link straight after capturing it is the common "wrong link" case,
+// and its enrichment lands inside the undo window: the change brought the
+// deleted card back on screen, and an Undo after that showed it twice.
+test('a change does not bring back an item deleted here', () => {
+  const p = loaded([])
+  const fresh = item('fresh', { ts: 100, pending: true })
+  p.insertLocal(fresh)
+  p.removeLocal('fresh')
+  p.applyDelta({ items: [item('fresh', { ts: 100, title: 'enriched' })], deleted: [], pending: 0 }, {})
+  assert.equal(p.total, 0)
+  p.restoreLocal(fresh)
+  p.applyDelta({ items: [item('fresh', { ts: 100, title: 'enriched' })], deleted: [], pending: 0 }, {})
+  assert.deepEqual(
+    p.slots().map(s => (s as UIItem).title),
+    ['enriched'],
+  )
+})
+
+// A library that changes at random while its board is being read, compared with
+// the list itself at the end. Every bug this file records was an order of
+// events nobody had thought of.
+test('whatever happens meanwhile, the board ends up as the library is', () => {
+  let seed = 7
+  const rnd = (n: number) => {
+    seed = (seed * 1103515245 + 12345) % 2147483648
+    return seed % n
+  }
+  for (let round = 0; round < 200; round++) {
+    const oldest = round % 2 === 1
+    const query = oldest ? { sort: 'oldest' } : {}
+    interface Row {
+      id: string
+      ts: number
+      seq: number
+      rev: number
+      gone?: boolean
+    }
+    const rows: Row[] = []
+    let rev = 0
+    const add = (ts: number) => rows.push({ id: `i${rows.length}`, ts, seq: rows.length, rev: ++rev })
+    for (let i = 0; i < 12; i++) add(rnd(8))
+    const before = (a: Row, b: Row) => (oldest ? -1 : 1) * (b.ts - a.ts || b.seq - a.seq)
+    const list = () => rows.filter(r => !r.gone).sort(before)
+    const ui = (r: Row) => item(r.id, { ts: r.ts })
+    const page = (after: Row | null, limit: number, exclude: string[]) => {
+      const left = list().filter(r => !exclude.includes(r.id))
+      const rest = after ? left.filter(r => before(after, r) < 0) : left
+      const taken = rest.slice(0, limit)
+      const next = rest.length > limit ? JSON.stringify(taken[taken.length - 1]) : null
+      return { items: taken.map(ui), next, first: after ? undefined : { ...counts(left.length), since: String(rev) } }
+    }
+    const p = new ItemPager()
+    p.applyPage(page(null, 3, []))
+    const held: UIItem[] = []
+    let undone = false
+    let late: (() => void) | null = null // a page on its way while other things happen
+    const poll = () => {
+      const since = Number(p.since)
+      const moved = rows.filter(r => r.rev > since)
+      const deleted = moved.filter(r => r.gone).map(r => r.id)
+      p.applyDelta({ items: moved.filter(r => !r.gone).map(ui), deleted, pending: 0 }, query)
+      p.since = String(rev)
+      p.applyCounts(counts(list().filter(r => !p.excluded().includes(r.id)).length), p.requestCounts())
+    }
+    const scroll = () => {
+      const ask = p.need(ids(p).length)
+      if (!ask) return
+      p.loading = true
+      const answer = page(ask.cursor ? JSON.parse(ask.cursor) : null, 3, p.excluded())
+      late = () => p.applyPage(answer)
+    }
+    const land = () => {
+      late?.()
+      late = null
+    }
+    const settle = () => {
+      const h = held.pop()
+      if (!h) return
+      if (rnd(2)) {
+        p.restoreLocal(h, query)
+        undone = true
+      } else Object.assign(rows.find(r => r.id === h.id) ?? {}, { gone: true, rev: ++rev })
+    }
+    for (let step = 0; step < 25; step++) {
+      const what = rnd(7)
+      if (what === 0) add(rnd(8))
+      else if (what === 1 && list().length) Object.assign(list()[rnd(list().length)], { gone: true, rev: ++rev })
+      else if (what === 2 && !held.length && ids(p).length) {
+        const at = rnd(ids(p).length)
+        held.push(p.slots()[at] as UIItem)
+        p.removeLocal(held[0].id)
+      } else if (what === 3) settle()
+      else if (what === 4) poll()
+      else if (late) land()
+      else scroll()
+    }
+    settle()
+    land()
+    poll()
+    while (p.need(1e9)) {
+      scroll()
+      land()
+    }
+    const want = list()
+    // After an Undo, two items of the same moment may have changed places.
+    if (undone) {
+      assert.deepEqual(ids(p).sort(), want.map(r => r.id).sort(), `round ${round}`)
+      assert.deepEqual(
+        p.slots().map(s => (s as UIItem).ts),
+        want.map(r => r.ts),
+        `round ${round}`,
+      )
+    } else
+      assert.deepEqual(
+        ids(p),
+        want.map(r => r.id),
+        `round ${round}`,
+      )
+    assert.equal(p.slots().length, ids(p).length)
+  }
+})
+
+// ---- counts --------------------------------------------------------------
+
+test('a count replaces the chips and leaves the cards alone', () => {
+  const p = loaded(run(2))
   const before = p.slots()
-  assert.equal(p.applyFacets({ types: { link: 1 }, sources: {} }, p.requestFacets()), true)
-  assert.deepEqual(p.facets, { types: { link: 1 }, sources: {} })
+  assert.equal(p.applyCounts(counts(2, { types: { link: 1 } }), p.requestCounts()), true)
+  assert.deepEqual(p.facets.types, { link: 1 })
   assert.equal(p.slots(), before)
 })
 
-test('only the newest facets refresh applies, whichever answer lands last', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 2, 2))
-  const first = p.requestFacets()
-  const second = p.requestFacets()
-  assert.equal(p.applyFacets({ types: { link: 1 }, sources: {} }, second), true)
-  assert.equal(p.applyFacets({ types: { link: 2 }, sources: {} }, first), false)
-  assert.deepEqual(p.facets.types, { link: 1 })
+test('only the newest count applies, whichever answer lands last', () => {
+  const p = loaded(run(2), 9)
+  const one = p.requestCounts()
+  const two = p.requestCounts()
+  assert.equal(p.applyCounts(counts(5, { types: { link: 1 } }), two), true)
+  assert.equal(p.applyCounts(counts(6, { types: { link: 2 } }), one), false)
+  assert.deepEqual([p.facets.types, p.total], [{ link: 1 }, 5])
 })
 
-test('a page asked for before a facets refresh cannot put back its older counts', () => {
-  const p = new NotePager()
-  p.applyPage({ ...page(0, 2, 240), facets: { types: { link: 2 }, sources: { github: 1 } } })
-  const pageReq = p.requestFacets() // scrolled to page 2 while the delete was in flight
-  p.applyFacets({ types: { link: 1 }, sources: {} }, p.requestFacets())
-  assert.equal(
-    p.applyPage(
-      { ...page(PAGE, 2, 240), facets: { types: { link: 2 }, sources: { github: 1 } } },
-      p.generation,
-      pageReq,
-    ),
-    true,
-  )
-  assert.deepEqual(p.facets, { types: { link: 1 }, sources: {} })
-  assert.equal((p.slots()[PAGE] as UIItem).id, `n${PAGE}`)
-})
-
-test("a facets refresh sent before a query switch is dropped once the new query's page lands", () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 2, 2))
-  const req = p.requestFacets()
-  const gen = p.beginQuery()
-  p.applyPage({ ...page(0, 1, 1), facets: { types: { video: 1 }, sources: {} } }, gen, p.requestFacets())
-  assert.equal(p.applyFacets({ types: { link: 9 }, sources: {} }, req), false)
-  assert.deepEqual(p.facets.types, { video: 1 })
-})
-
-test("a newer facets refresh survives the new query's first page landing after it", () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 2, 2))
-  const gen = p.beginQuery()
-  const pageReq = p.requestFacets()
-  p.applyFacets({ types: { video: 3 }, sources: {} }, p.requestFacets()) // a capture, mid-switch
-  p.applyPage({ ...page(0, 2, 2), facets: { types: { video: 2 }, sources: {} } }, gen, pageReq)
-  assert.deepEqual(p.facets.types, { video: 3 })
-})
-
-test('reset clears state for a new query', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 3, 3))
-  p.reset()
-  assert.equal(p.total, 0)
-  assert.deepEqual(p.slots(), [])
-  assert.deepEqual(p.neededPages(0, 10), [0])
-})
-
-const pageOf = (ids: string[], types: Record<string, number>) => ({
-  offset: 0,
-  total: ids.length,
-  facets: { types, sources: {} },
-  pendingTotal: 0,
-  notes: ids.map(id => item(id)),
-})
+// ---- changing the query ----------------------------------------------------
 
 test('a new query keeps the old results on screen until its first page lands', () => {
   // Emptying on the click unmounted Everything's chip strip (built from
   // facets) and blanked the board for a whole round-trip: the "blink".
-  const p = new NotePager()
-  p.applyPage(pageOf(['a', 'b', 'c'], { link: 3 }))
+  const p = new ItemPager()
+  p.applyPage(first(run(3), 3, { types: { link: 3 } }))
   p.beginQuery()
-  assert.deepEqual(
-    p.slots().map(s => (s as UIItem).id),
-    ['a', 'b', 'c'],
-  )
-  assert.deepEqual(p.facets.types, { link: 3 })
-  p.applyPage(pageOf(['v'], { video: 1 }))
-  assert.deepEqual(
-    p.slots().map(s => (s as UIItem).id),
-    ['v'],
-  )
-  assert.deepEqual(p.facets.types, { video: 1 })
+  assert.deepEqual([ids(p), p.facets.types], [['n0', 'n1', 'n2'], { link: 3 }])
+  assert.equal(p.need(500), null, 'nothing more is asked for against the old list')
+  p.applyPage(first([item('v')], 1, { types: { video: 1 } }))
+  assert.deepEqual([ids(p), p.facets.types], [['v'], { video: 1 }])
 })
 
-test('a page from a superseded query is dropped, not applied over the current one', () => {
-  // Two quick chip clicks: the first query's page can land after the second
-  // query has started.
-  const p = new NotePager()
-  const first = p.beginQuery()
-  const second = p.beginQuery()
-  p.applyPage(pageOf(['old'], {}), first)
-  p.applyPage(pageOf(['new'], {}), second)
-  p.applyPage(pageOf(['old'], {}), first)
-  assert.deepEqual(
-    p.slots().map(s => (s as UIItem).id),
-    ['new'],
-  )
+test('a page of a query since replaced is dropped', () => {
+  const p = new ItemPager()
+  const one = p.beginQuery()
+  const two = p.beginQuery()
+  assert.equal(p.applyPage(first([item('old')]), one), false)
+  p.applyPage(first([item('new')]), two)
+  p.applyPage(first([item('old')]), one)
+  assert.deepEqual(ids(p), ['new'])
 })
 
-test('while a new query is pending, no further pages are requested against the old window', () => {
-  // The old query's total and loaded indices would otherwise decide which of
-  // the NEW query's pages to fetch.
-  const p = new NotePager()
-  p.applyPage(page(0, PAGE, PAGE * 3))
-  p.beginQuery()
-  assert.deepEqual(p.neededPages(PAGE, PAGE * 2), [])
+test('a count sent before a switch is dropped once the new page lands; one sent after survives it', () => {
+  const p = loaded(run(2))
+  const stale = p.requestCounts()
+  const gen = p.beginQuery()
+  const pageReq = p.requestCounts()
+  const newer = p.requestCounts() // a capture, mid-switch
+  p.applyCounts(counts(3, { types: { video: 3 } }), newer)
+  assert.equal(p.slots().length, 2, 'the old cards are still the ones on screen')
+  p.applyPage({ ...first(run(2), 2, { types: { video: 2 } }), next: 'c' }, gen, pageReq)
+  assert.deepEqual([p.facets.types, p.total], [{ video: 3 }, 3])
+  assert.equal(p.applyCounts(counts(9), stale), false)
 })
 
-test('applyDelta patches known ids, prepends fresh newest, ignores unloaded, removes deleted', () => {
-  const p = new NotePager()
-  p.applyPage({
-    offset: 0,
-    total: 3,
-    facets: { types: {}, sources: {} },
-    pendingTotal: 1,
-    notes: [item('n0', { ts: 300 }), item('n1', { ts: 200 }), item('n2', { ts: 100 })],
-  })
-  p.applyDelta(
-    {
-      notes: [
-        item('n1', { ts: 200, tags: ['enriched'] }), // known → patch in place
-        item('brand-new', { ts: 999 }), // newer than newest → prepend
-        item('deep-unloaded', { ts: 50 }), // older, not held → ignore
-      ],
-      deleted: ['n2'],
-      pendingTotal: 0,
-    },
-    {},
-  )
-  const ids = p.slots().map(s => (s as UIItem).id)
-  assert.deepEqual(ids, ['brand-new', 'n0', 'n1'])
-  assert.deepEqual((p.slots()[2] as UIItem).tags, ['enriched'])
-  assert.equal(p.pendingTotal, 0)
+test('reset clears state for a new query', () => {
+  const p = loaded(run(3))
+  p.reset()
+  assert.deepEqual([p.total, p.slots()], [0, []])
 })
 
-test('applyDelta keeps identity for JSON-equal patches and respects the query filter on prepends', () => {
-  const p = new NotePager()
-  p.applyPage({
-    offset: 0,
-    total: 1,
-    facets: { types: {}, sources: {} },
-    pendingTotal: 0,
-    notes: [item('n0', { ts: 300 })],
-  })
-  const held = p.slots()[0]
-  p.applyDelta({ notes: [item('n0', { ts: 300 })], deleted: [], pendingTotal: 0 }, {})
-  assert.equal(p.slots()[0], held)
-  p.applyDelta({ notes: [item('nomatch', { ts: 999, type: 'video' })], deleted: [], pendingTotal: 0 }, { type: 'link' })
-  assert.equal(p.total, 1, 'prepend must pass matchesLocal for the active query')
-})
-
-test('applyDelta inserts every new note in a batch, even when the batch arrives newest-first', () => {
-  const p = new NotePager()
-  p.applyPage({
-    offset: 0,
-    total: 1,
-    facets: { types: {}, sources: {} },
-    pendingTotal: 0,
-    notes: [item('n0', { ts: 100 })],
-  })
-  // Server's changedSince() returns newly-added notes newest-first (store
-  // does unshift() on add), so a batch of 2+ new notes is NOT necessarily
-  // in ascending-ts order. Both of these are newer than the n0 (ts 100)
-  // that was loaded before the delta and must both survive.
-  p.applyDelta(
-    {
-      notes: [item('newer', { ts: 300 }), item('older-but-still-new', { ts: 200 })],
-      deleted: [],
-      pendingTotal: 0,
-    },
-    {},
-  )
-  const ids = p.slots().map(s => (s as UIItem).id)
-  assert.deepEqual(ids, ['newer', 'older-but-still-new', 'n0'])
-  assert.equal(p.total, 3)
-})
-
-test('applyDelta handles a millisecond ts tie between two new notes in one batch', () => {
-  const p = new NotePager()
-  p.applyPage({
-    offset: 0,
-    total: 1,
-    facets: { types: {}, sources: {} },
-    pendingTotal: 0,
-    notes: [item('n0', { ts: 100 })],
-  })
-  p.applyDelta(
-    {
-      notes: [item('a', { ts: 200 }), item('b', { ts: 200 })],
-      deleted: [],
-      pendingTotal: 0,
-    },
-    {},
-  )
-  const ids = p.slots().map(s => (s as UIItem).id)
-  assert.equal(ids.length, 3)
-  assert.ok(ids.includes('a') && ids.includes('b'))
-})
-
-test('thumbless reports loaded instagram slots without thumbs in range', () => {
-  const p = new NotePager()
-  p.applyPage({
-    offset: 0,
-    total: 4,
-    facets: { types: {}, sources: {} },
-    pendingTotal: 0,
-    notes: [
+test('thumbless reports loaded Instagram cards without a picture', () => {
+  const p = loaded(
+    [
       item('a', { type: 'video', url: 'https://www.instagram.com/reel/1/' }),
-      item('b', { type: 'video', url: 'https://www.instagram.com/reel/2/', thumb: '/uploads/x.jpg' }),
-      item('c', { type: 'link', url: 'https://example.com' }),
+      item('b', { type: 'video', url: 'https://www.instagram.com/reel/2/', thumb: '/api/v1/files/x' }),
+      item('c', { url: 'https://example.com' }),
     ],
-  })
-  assert.deepEqual(p.thumbless(0, 3), ['a'], 'no thumb + instagram only; placeholder at 3 skipped')
+    4,
+  )
+  assert.deepEqual(p.thumbless(0, 3), ['a'])
 })
 
-test('watch keeps a freshly captured note counted while it is still pending', () => {
-  const p = new NotePager()
+// ---- how often to ask what changed -----------------------------------------
+
+test('an idle board still polls, so an item saved from Telegram reaches it', () => {
+  assert.equal(loaded(run(3)).pollDelay(0), 4000)
+})
+
+test('the poll runs hot for an item just captured, and slows for a big backlog', () => {
+  const p = new ItemPager()
+  p.applyPage(first(run(3), 3, { pending: 80 }))
+  assert.equal(p.pollDelay(0), 15000)
+  p.insertLocal(item('fresh', { pending: true }))
+  p.watch(['fresh'], 0, 90_000)
+  assert.equal(p.pollDelay(0), 1200)
+})
+
+test('watch keeps a freshly captured item counted while it is still pending', () => {
+  const p = new ItemPager()
   p.insertLocal(item('fresh', { pending: true }))
   p.watch(['fresh'], 1000, 90000)
   assert.equal(p.watchingCount(1000), 1)
@@ -312,47 +421,16 @@ test('watch keeps a freshly captured note counted while it is still pending', ()
   assert.equal(p.watchingCount(91001), 0, 'expired')
 })
 
-test('watchingCount drops a note as soon as enrichment clears its pending flag', () => {
-  const p = new NotePager()
+test('watchingCount drops an item as soon as enrichment clears its pending flag', () => {
+  const p = new ItemPager()
   p.insertLocal(item('fresh', { pending: true }))
   p.watch(['fresh'], 1000, 90000)
-  p.applyDelta({ notes: [item('fresh', { pending: false, title: 'enriched' })], deleted: [], pendingTotal: 0 }, {})
+  p.applyDelta({ items: [item('fresh', { pending: false, title: 'enriched' })], deleted: [], pending: 0 }, {})
   assert.equal(p.watchingCount(2000), 0)
 })
 
-test('restoreLocal puts an undone delete back in its slot', () => {
-  const p = new NotePager()
-  p.applyPage(page(0, 3, 3))
-  const n1 = p.slots()[1] as UIItem
-  p.removeLocal('n1')
-  p.restoreLocal(n1, 1)
-  assert.equal(p.total, 3)
-  assert.deepEqual(
-    p.slots().map(s => (s as UIItem).id),
-    ['n0', 'n1', 'n2'],
-  )
-})
-
-// Deleting a link straight after capturing it is the common "wrong link"
-// case, and its enrichment lands inside the undo window: the delta brought
-// the deleted card back on screen, and an Undo after that showed it twice.
-test('a delta does not bring back a note deleted locally', () => {
-  const p = new NotePager()
-  const fresh = item('fresh', { ts: 100, pending: true })
-  p.insertLocal(fresh)
-  p.removeLocal('fresh')
-  p.applyDelta({ notes: [item('fresh', { ts: 100, title: 'enriched' })], deleted: [], pendingTotal: 0 }, {})
-  assert.equal(p.total, 0)
-  p.restoreLocal(fresh, 0)
-  p.applyDelta({ notes: [item('fresh', { ts: 100, title: 'enriched' })], deleted: [], pendingTotal: 0 }, {})
-  assert.deepEqual(
-    p.slots().map(s => (s as UIItem).title),
-    ['enriched'],
-  )
-})
-
-test('watchingCount drops a note that left the view', () => {
-  const p = new NotePager()
+test('watchingCount drops an item that left the view', () => {
+  const p = new ItemPager()
   p.insertLocal(item('fresh', { pending: true }))
   p.watch(['fresh'], 1000, 90000)
   p.removeLocal('fresh')
@@ -360,29 +438,29 @@ test('watchingCount drops a note that left the view', () => {
 })
 
 test('reset() clears watched captures from the previous query', () => {
-  const p = new NotePager()
+  const p = new ItemPager()
   p.insertLocal(item('fresh', { pending: true }))
   p.watch(['fresh'], 1000, 90000)
   p.reset()
   assert.equal(p.watchingCount(1000), 0)
 })
 
-const pendingDelta = (pendingTotal: number) => ({ notes: [], deleted: [], pendingTotal })
+const pendingDelta = (pending: number) => ({ items: [], deleted: [], pending })
 
-test('pendingEta: nothing until two minutes and five notes have gone by', () => {
-  const p = new NotePager()
+test('pendingEta: nothing until two minutes and five items have gone by', () => {
+  const p = new ItemPager()
   p.applyDelta(pendingDelta(100), {}, 0)
   p.applyDelta(pendingDelta(80), {}, 60_000)
   assert.equal(p.pendingEta(60_000), null, 'one minute is not a rate')
 
-  const q = new NotePager()
+  const q = new ItemPager()
   q.applyDelta(pendingDelta(100), {}, 0)
   q.applyDelta(pendingDelta(97), {}, 600_000)
-  assert.equal(q.pendingEta(600_000), null, 'three notes is not a rate')
+  assert.equal(q.pendingEta(600_000), null, 'three items is not a rate')
 })
 
 test('pendingEta: the count left at the rate it has fallen', () => {
-  const p = new NotePager()
+  const p = new ItemPager()
   p.applyDelta(pendingDelta(100), {}, 0)
   p.applyDelta(pendingDelta(80), {}, 120_000)
   assert.equal(p.pendingEta(120_000), 480_000, '20 done in 2 min, 80 left → 8 min')
@@ -390,8 +468,8 @@ test('pendingEta: the count left at the rate it has fallen', () => {
   assert.equal(p.pendingEta(180_000), 720_000, 'a stall stays in the rate: 80 left at 20/2min over 3min')
 })
 
-test('pendingEta: notes added mid-run join the drain rather than restart it', () => {
-  const p = new NotePager()
+test('pendingEta: items added mid-run join the drain rather than restart it', () => {
+  const p = new ItemPager()
   p.applyDelta(pendingDelta(100), {}, 0)
   p.applyDelta(pendingDelta(80), {}, 120_000)
   p.applyDelta(pendingDelta(130), {}, 120_000) // a save or second import adds 50
@@ -399,7 +477,7 @@ test('pendingEta: notes added mid-run join the drain rather than restart it', ()
 })
 
 test('pendingEta: a count that drained to zero starts a new window when it rises', () => {
-  const p = new NotePager()
+  const p = new ItemPager()
   p.applyDelta(pendingDelta(10), {}, 0)
   p.applyDelta(pendingDelta(0), {}, 600_000)
   p.applyDelta(pendingDelta(50), {}, 700_000)
@@ -408,7 +486,7 @@ test('pendingEta: a count that drained to zero starts a new window when it rises
 })
 
 test('pendingEta: a query switch does not restart the estimate', () => {
-  const p = new NotePager()
+  const p = new ItemPager()
   p.applyDelta(pendingDelta(100), {}, 0)
   p.reset()
   p.applyDelta(pendingDelta(80), {}, 120_000)
@@ -416,81 +494,8 @@ test('pendingEta: a query switch does not restart the estimate', () => {
 })
 
 test('pendingEta: nothing pending, nothing to estimate', () => {
-  const p = new NotePager()
+  const p = new ItemPager()
   p.applyDelta(pendingDelta(10), {}, 0)
   p.applyDelta(pendingDelta(0), {}, 600_000)
   assert.equal(p.pendingEta(600_000), null)
-})
-
-// Server order, n0 newest, with `extra` spliced in at `at`.
-const serverList = (n: number, extra: string[] = [], at = 0) => {
-  const ids = Array.from({ length: n }, (_, i) => `n${i}`)
-  ids.splice(at, 0, ...extra)
-  return ids
-}
-const serverPage = (ids: string[], offset: number) => ({
-  offset,
-  total: ids.length,
-  facets: { types: {}, sources: {} },
-  pendingTotal: 0,
-  notes: ids.slice(offset, offset + PAGE).map(id => item(id)),
-})
-const loadedIds = (p: NotePager) => p.slots().flatMap(s => (isPlaceholder(s) ? [] : [s.id]))
-
-test('a note saved elsewhere between two pages does not show the page boundary note twice', () => {
-  const p = new NotePager()
-  p.applyPage(serverPage(serverList(PAGE * 2), 0))
-  // Saved from Telegram while no delta poll was running: every note on the
-  // server moves one place down before the second page is asked for.
-  const now = serverList(PAGE * 2, ['tg'])
-  p.applyPage(serverPage(now, PAGE))
-  const ids = loadedIds(p)
-  assert.equal(new Set(ids).size, ids.length)
-  // The stale copy's page is fetched again, which brings the new note in.
-  for (const off of p.neededPages(0, PAGE * 2)) p.applyPage(serverPage(now, off))
-  assert.deepEqual(loadedIds(p), now)
-})
-
-test('an import landing mid-list does not show a loaded note twice', () => {
-  const p = new NotePager()
-  p.applyPage(serverPage(serverList(PAGE * 3), 0))
-  p.applyPage(serverPage(serverList(PAGE * 3), PAGE))
-  // Imported notes carry their original dates, so they land in the middle.
-  p.applyPage(serverPage(serverList(PAGE * 3, ['old1', 'old2'], 50), PAGE * 2))
-  const ids = loadedIds(p)
-  assert.equal(new Set(ids).size, ids.length)
-})
-
-test('pages refetched while a delete waits out its Undo show neither a duplicate nor the deleted note', () => {
-  const p = new NotePager()
-  const server = serverList(PAGE * 3)
-  p.applyPage(serverPage(server, 0))
-  p.applyPage(serverPage(server, PAGE))
-  p.removeLocal('n5') // the server keeps n5 until the Undo lapses
-  // Every note after n5 moved up one, leaving the last loaded slot empty, so
-  // scrolling there refetches its page — asking the server to leave out what
-  // was deleted here.
-  for (let pass = 0; pass < 5; pass++) {
-    const shown = server.filter(id => !p.excluded().includes(id))
-    for (const off of p.neededPages(0, PAGE * 2 - 1)) p.applyPage(serverPage(shown, off))
-  }
-  const ids = loadedIds(p)
-  assert.equal(new Set(ids).size, ids.length)
-  assert.equal(ids.includes('n5'), false)
-  assert.equal(ids.length, PAGE * 2)
-})
-
-test('an idle board still polls, so a note saved from Telegram reaches it', () => {
-  const p = new NotePager()
-  p.applyPage(serverPage(serverList(3), 0))
-  assert.equal(p.pollDelay(0), 4000)
-})
-
-test('the poll runs hot for a note just captured, and slows for a big backlog', () => {
-  const p = new NotePager()
-  p.applyPage({ ...serverPage(serverList(3), 0), pendingTotal: 80 })
-  assert.equal(p.pollDelay(0), 15000)
-  p.insertLocal(item('fresh', { pending: true }))
-  p.watch(['fresh'], 0, 90_000)
-  assert.equal(p.pollDelay(0), 1200)
 })

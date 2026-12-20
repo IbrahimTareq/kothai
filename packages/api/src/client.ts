@@ -1,18 +1,25 @@
+import { readAnswer } from './ask.ts'
+import type { AskListener } from './ask.ts'
 import type { Body } from './requests.ts'
 import type {
+  Answer,
   ApiError,
   Backups,
   CaptureTokenState,
   Changes,
+  Chat,
+  ChatsPage,
+  ChatSummary,
+  Duplicates,
   ImportResult,
   Info,
+  ItemDetail,
+  ItemsPage,
+  ItemsQuery,
   Jobs,
-  NotesPage,
   RestoreResult,
-  SaveRequest,
-  SaveResponse,
   Settings,
-  SpacesList,
+  Space,
   Status,
   TelegramState,
   Usage,
@@ -30,9 +37,16 @@ export class ApiRequestError extends Error {
   }
 }
 
+type OneItem = { item: ItemDetail }
+type OneSpace = { space: Space }
+const at = encodeURIComponent
+
 interface CallOptions {
   query?: Record<string, string | number | undefined>
   body?: unknown // a Blob goes as it is, anything else as JSON
+  accept?: string
+  signal?: AbortSignal
+  keepalive?: boolean
 }
 
 // Only global fetch, URL and URLSearchParams: this runs in the browser and in
@@ -41,12 +55,13 @@ interface CallOptions {
 export function createClient(opts: { baseUrl: string; token?: string; fetch?: typeof globalThis.fetch }) {
   const base = `${opts.baseUrl.replace(/\/+$/, '')}/api/v1`
 
-  async function call<T>(method: string, path: string, { query = {}, body }: CallOptions = {}): Promise<T> {
+  async function send(method: string, path: string, o: CallOptions): Promise<Response> {
     const qs = new URLSearchParams()
-    for (const [k, v] of Object.entries(query)) if (v !== undefined) qs.set(k, String(v))
+    for (const [k, v] of Object.entries(o.query ?? {})) if (v !== undefined) qs.set(k, String(v))
     const headers: Record<string, string> = {}
     if (opts.token) headers.authorization = `Bearer ${opts.token}`
-    const file = typeof Blob !== 'undefined' && body instanceof Blob
+    if (o.accept) headers.accept = o.accept
+    const file = typeof Blob !== 'undefined' && o.body instanceof Blob
     // On every change, body or not. Neither type is CORS-safelisted, so a browser
     // asks first before sending one from another site, and the server refuses a
     // change without one (apps/server/routes/auth.ts): that closes the hole
@@ -55,16 +70,20 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // toString(), not qs.size: older React Native URLSearchParams polyfills lack
     // size, and `undefined` would silently drop every query string.
     const q = qs.toString()
-    let res: Response
     try {
-      res = await (opts.fetch ?? fetch)(`${base}${path}${q ? `?${q}` : ''}`, {
+      return await (opts.fetch ?? fetch)(`${base}${path}${q ? `?${q}` : ''}`, {
         method,
         headers,
-        ...(body === undefined ? {} : { body: file ? body : JSON.stringify(body) }),
+        ...(o.body === undefined ? {} : { body: file ? (o.body as Blob) : JSON.stringify(o.body) }),
+        ...(o.signal ? { signal: o.signal } : {}),
+        ...(o.keepalive ? { keepalive: true } : {}),
       })
     } catch (e) {
       throw new ApiRequestError(0, 'network', e instanceof Error ? e.message : 'network error')
     }
+  }
+
+  async function read<T>(res: Response): Promise<T> {
     // A proxy's HTML error page is not the contract's { error, code }; report it
     // as a network failure rather than letting JSON.parse's SyntaxError escape.
     let parsed: unknown
@@ -79,16 +98,59 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     }
     return parsed as T
   }
+  const call = async <T>(method: string, path: string, o: CallOptions = {}) => read<T>(await send(method, path, o))
   const get = <T>(path: string, query?: CallOptions['query']) => call<T>('GET', path, { query })
   const post = <T>(path: string, body?: unknown) => call<T>('POST', path, { body })
   const del = <T>(path: string, body?: unknown) => call<T>('DELETE', path, { body })
 
   return {
     info: () => get<Info>('/info'),
-    notes: (o: { cursor?: string; limit?: number; space?: string } = {}) => get<NotesPage>('/notes', o),
-    spaces: () => get<SpacesList>('/spaces'),
+
+    items: (query: ItemsQuery = {}) => get<ItemsPage>('/items', { ...query }),
+    item: (id: string) => get<OneItem>(`/items/${at(id)}`),
+    // Not idempotent: sent again after a timeout, it saves a second item.
+    saveItem: (req: Body<'saveItem'>) => post<OneItem>('/items', req),
+    updateItem: (id: string, patch: Body<'updateItem'>) => call<OneItem>('PATCH', `/items/${at(id)}`, { body: patch }),
+    // keepalive: a delete held for Undo is sent as the page closes.
+    deleteItem: (id: string) => call<{ ok: true }>('DELETE', `/items/${at(id)}`, { keepalive: true }),
+    // Labels it again, discarding its current tags.
+    relabelItem: (id: string) => post<OneItem>(`/items/${at(id)}/relabel`),
+    // Fetches an Instagram post's slides, once. Answers with the item either
+    // way: without slides if it was a single picture.
+    loadSlides: (id: string) => post<OneItem>(`/items/${at(id)}/slides`),
+    duplicates: () => get<Duplicates>('/items/duplicates'),
     changes: (since?: string) => get<Changes>('/changes', { since }),
-    save: (req: SaveRequest) => post<SaveResponse>('/save', req),
+
+    spaces: () => get<{ spaces: Space[] }>('/spaces'),
+    createSpace: (req: Body<'createSpace'>) => post<OneSpace>('/spaces', req),
+    updateSpace: (id: string, patch: Body<'updateSpace'>) =>
+      call<OneSpace>('PATCH', `/spaces/${at(id)}`, { body: patch }),
+    deleteSpace: (id: string) => del<{ ok: true }>(`/spaces/${at(id)}`),
+    addToSpace: (id: string, itemId: string) => call<OneSpace>('PUT', `/spaces/${at(id)}/items/${at(itemId)}`),
+    removeFromSpace: (id: string, itemId: string) => del<OneSpace>(`/spaces/${at(id)}/items/${at(itemId)}`),
+
+    // The answer arrives through `on` as it is written. A server that answers in
+    // one piece (an empty library, a question about a picture) is heard the same
+    // way. Aborting `signal` stops the model.
+    ask: async (req: Body<'ask'>, on: AskListener, signal?: AbortSignal): Promise<{ chatId: string }> => {
+      const res = await send('POST', '/ask', { body: req, accept: 'text/event-stream', signal })
+      if (!res.ok || !res.body || !/text\/event-stream/.test(res.headers.get('content-type') ?? '')) {
+        const whole = await read<Answer>(res)
+        on.onSources?.(whole.sources)
+        on.onDelta?.(whole.answer)
+        return { chatId: whole.chatId }
+      }
+      const { chatId, failure } = await readAnswer(res.body, on)
+      if (failure) throw new ApiRequestError(res.status, failure.code ?? 'network', failure.error ?? 'Ask failed')
+      return { chatId }
+    },
+    chats: (o: { cursor?: string; limit?: number } = {}) => get<ChatsPage>('/chats', o),
+    chat: (id: string) => get<{ chat: Chat }>(`/chats/${at(id)}`),
+    renameChat: (id: string, title: string) =>
+      call<{ chat: Pick<ChatSummary, 'id' | 'title' | 'updatedAt'> }>('PATCH', `/chats/${at(id)}`, {
+        body: { title } satisfies Body<'renameChat'>,
+      }),
+    deleteChat: (id: string) => del<{ ok: true }>(`/chats/${at(id)}`),
 
     status: () => get<Status>('/status'),
     settings: () => get<Settings>('/settings'),
@@ -142,7 +204,7 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     links: {
       export: `${base}/export`,
       backupNow: `${base}/backups/now`,
-      backup: (name: string) => `${base}/backups/${encodeURIComponent(name)}`,
+      backup: (name: string) => `${base}/backups/${at(name)}`,
     },
   }
 }

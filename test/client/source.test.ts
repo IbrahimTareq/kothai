@@ -2,13 +2,13 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { SOURCES, isAwaitingContent } from '../../apps/web/domain/source.ts'
 import { sourceKey } from '../../apps/server/data/query.ts'
-import type { NoteType, UIItem } from '../../apps/web/types.ts'
-import type { ServerNote } from '../../apps/server/types.ts'
+import type { ItemType } from '@kothai/api'
+import type { UIItem } from '../../apps/web/types.ts'
 
 test('server sourceKey agrees with client SOURCES on every predicate', () => {
   // Annotated, not inferred: `type` would otherwise widen to `string` and stop
-  // being the NoteType both sides of this parity check are typed against.
-  const fixtures: { url: string | null; type: NoteType }[] = [
+  // being the ItemType both sides of this parity check are typed against.
+  const fixtures: { url: string | null; type: ItemType }[] = [
     { url: 'https://www.instagram.com/reel/A/', type: 'video' },
     { url: 'https://www.instagram.com/p/B/', type: 'video' },
     { url: 'https://github.com/o/r', type: 'link' },
@@ -27,22 +27,8 @@ test('server sourceKey agrees with client SOURCES on every predicate', () => {
       url: f.url,
       host: f.url ? new URL(f.url).hostname.replace(/^www\./, '') : undefined,
     }
-    // sourceKey reads only `type` and `url`, but it is typed against the whole
-    // record; the rest are filled with empty values rather than narrowing the
-    // server's signature to suit a test.
-    const note: ServerNote = {
-      id: 'x',
-      createdAt: '',
-      type: f.type,
-      category: '',
-      title: '',
-      summary: '',
-      tags: [],
-      content: '',
-      url: f.url,
-    }
     const clientKey = SOURCES.find(s => s.test(item))?.key ?? null
-    assert.equal(sourceKey(note), clientKey, String(f.url))
+    assert.equal(sourceKey(f), clientKey, String(f.url))
   }
 })
 
@@ -63,7 +49,7 @@ test('metadata already attempted means this IS the final content, however bare',
 })
 
 test('a note that already has a picture is never a skeleton, even while pending', () => {
-  assert.equal(isAwaitingContent({ pending: true, metaFetched: false, thumb: '/uploads/a.jpg' }), false)
+  assert.equal(isAwaitingContent({ pending: true, metaFetched: false, thumb: '/api/v1/files/a' }), false)
 })
 
 test('a settled note is never a skeleton', () => {

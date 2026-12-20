@@ -4,9 +4,10 @@
 //
 // Off unless KOTHAI_PASSWORD is set. Every LAN and Tailscale install keeps
 // working exactly as before an upgrade.
+import { bodies } from '@kothai/api/requests'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { json, readBody } from '../lib/http.ts'
+import { json, readBodyAs } from '../lib/http.ts'
 import { readCaptureTokenHash } from '../data/capture-token.ts'
 import {
   COOKIE_NAME,
@@ -83,17 +84,9 @@ async function handleLogin(req: IncomingMessage, res: ServerResponse, { password
       { error: 'Too many attempts. Try again shortly.', code: 'rate_limited' },
     )
   }
-  let body: unknown = {}
-  try {
-    body = await readBody(req, LOGIN_BODY_LIMIT)
-  } catch {
-    /* an unparseable body is just a failed attempt */
-  }
-  // readBody hands back `unknown`: this body came from an unauthenticated
-  // caller, so it is not obliged to be an object at all. Reading the field off
-  // a non-object yields undefined here exactly as it did untyped.
-  const supplied = typeof body === 'object' && body !== null && 'password' in body ? body.password : undefined
-  if (!passwordMatches(supplied ?? '', password)) {
+  // A body that is not a password at all is just a failed attempt.
+  const { password: supplied } = await readBodyAs(req, bodies.signIn, LOGIN_BODY_LIMIT).catch(() => ({ password: '' }))
+  if (!passwordMatches(supplied, password)) {
     loginThrottle.fail(key)
     return json(res, 401, { error: 'Incorrect password.', code: 'bad_password' })
   }
@@ -140,19 +133,16 @@ export async function authGate(
   }
 
   if (hasSession(req, password)) return false
-  // The capture token opens these two routes and no others. A token pasted into
-  // a Shortcut or a script can leak, and a leak should cost junk links in the
-  // library, not the library itself — so it cannot read, export, wipe, or
-  // reach /api/v1/capture-token to mint its own replacement. Two because the same
-  // save exists twice: /api/save for Shortcuts and scripts already in the wild,
-  // /api/v1/save for the share extension. A fixed pair, not an allowlist: a list
-  // is what goes stale when a route is added, and nothing else under /api/v1
-  // may join it. No throttle either: 256 random bits cannot be guessed, and a
-  // throttle keyed on the shared proxy address would only let a stranger lock
-  // the owner out.
+  // The capture token opens this one route and no other. A token pasted into a
+  // Shortcut or a script can leak, and a leak should cost junk links in the
+  // library, not the library itself — so it cannot read, export, wipe, or reach
+  // /api/v1/capture-token to mint its own replacement. One fixed route, not an
+  // allowlist: a list is what goes stale when a route is added. No throttle
+  // either: 256 random bits cannot be guessed, and a throttle keyed on the
+  // shared proxy address would only let a stranger lock the owner out.
   if (
     req.method === 'POST' &&
-    (pathname === '/api/save' || pathname === '/api/v1/save') &&
+    pathname === '/api/v1/items' &&
     bearerMatches(req.headers.authorization, readCaptureTokenHash())
   )
     return false

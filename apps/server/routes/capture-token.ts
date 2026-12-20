@@ -10,7 +10,7 @@ import { hashToken } from '../lib/auth.ts'
 import { json } from '../lib/http.ts'
 
 // `gated` tells Settings whether the token does anything yet: with no
-// KOTHAI_PASSWORD there is no gate, so /api/save is already open to anyone who
+// KOTHAI_PASSWORD there is no gate, so saving is already open to anyone who
 // can reach the port and the token is only waiting for a password to be set.
 const stateOf = (): CaptureTokenState => ({ exists: readCaptureTokenHash() !== null, gated: Boolean(PASSWORD) })
 

@@ -38,18 +38,7 @@ export function json(res: ServerResponse, code: number, obj: unknown): void {
 export const fail = (res: ServerResponse, status: number, code: string, error: string): void =>
   json(res, status, { error, code })
 
-// Same as json(), but with a Content-Disposition that makes the browser save
-// it as a file instead of navigating to it.
-export function downloadJson(res: ServerResponse, filename: string, obj: unknown): void {
-  const body = JSON.stringify(obj, null, 2)
-  res.writeHead(200, {
-    'Content-Type': 'application/json; charset=utf-8',
-    'Content-Disposition': `attachment; filename="${filename}"`,
-  })
-  res.end(body)
-}
-
-export function readBody(req: IncomingMessage, limit = 25 * 1024 * 1024): Promise<unknown> {
+function readBody(req: IncomingMessage, limit = 25 * 1024 * 1024): Promise<unknown> {
   return new Promise((resolve, reject) => {
     let size = 0
     const chunks: Buffer[] = []
@@ -94,18 +83,15 @@ export async function readBodyAs<T>(req: IncomingMessage, schema: z.ZodType<T>, 
   throw new BadBody('invalid_input', at ? `${at}: ${issue.message}` : issue.message)
 }
 
-// Persist a pasted (base64 data-URL) image to disk.
-// Returns { webPath, absPath } or null.
-export async function saveImage(
-  dataUrl: string | null | undefined,
-): Promise<{ webPath: string; absPath: string } | null> {
-  const m = /^data:(image\/(png|jpe?g|gif|webp));base64,(.+)$/i.exec(dataUrl || '')
+// Persist a pasted (base64 data-URL) image to disk. Answers where, or null.
+export async function saveImage(dataUrl: string): Promise<string | null> {
+  const m = /^data:(image\/(png|jpe?g|gif|webp));base64,(.+)$/i.exec(dataUrl)
   if (!m) return null
   const ext = m[2].toLowerCase().replace('jpeg', 'jpg')
   const name = `${randomUUID()}.${ext}`
   const absPath = path.join(UPLOAD_DIR, name)
   await writeFile(absPath, Buffer.from(m[3], 'base64'))
-  return { webPath: `/uploads/${name}`, absPath }
+  return absPath
 }
 
 // ---- static files ------------------------------------------------------
@@ -118,11 +104,6 @@ const HASHED_RE = /-[A-Za-z0-9_-]{8,}\.\w+$/
 // through to the SPA shell is treated as the route it asked for, not as
 // index.html.
 export function cacheControlFor(urlPath: string): string {
-  // The user's own uploads. `meta-<noteId>.jpg` is a stable name that a
-  // re-enrich overwrites in place, so these get a short freshness window and
-  // then revalidate — a 304 is ~200 bytes against a ~190KB thumbnail — rather
-  // than being pinned to a name that can go stale.
-  if (urlPath.startsWith('/uploads/')) return 'private, max-age=3600, must-revalidate'
   if (HASHED_RE.test(urlPath)) return 'public, max-age=31536000, immutable'
   // index.html (directly or via the SPA fallback) and any other unhashed
   // asset: cacheable, but checked every time so a deploy lands immediately.
@@ -132,7 +113,7 @@ export function cacheControlFor(urlPath: string): string {
 // Strong validator over the two things that change when a file is rewritten.
 // Size alone would miss an in-place overwrite of identical length, so mtime
 // is what actually carries the change.
-export function etagFor(stat: Stats): string {
+function etagFor(stat: Stats): string {
   return `"${Math.floor(stat.mtimeMs).toString(16)}-${stat.size.toString(16)}"`
 }
 
@@ -148,44 +129,38 @@ function isFresh(req: IncomingMessage, etag: string, mtimeMs: number): boolean {
   return Number.isFinite(since) && Math.floor(mtimeMs / 1000) <= Math.floor(since / 1000)
 }
 
-export async function serveStatic(req: IncomingMessage, res: ServerResponse, urlPath: string): Promise<void> {
-  // uploaded images live in ./data/uploads, everything else in ./dist (built client)
-  let filePath: string
-  if (urlPath.startsWith('/uploads/')) {
-    filePath = path.join(UPLOAD_DIR, path.basename(urlPath))
-  } else {
-    const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '')
-    filePath = path.join(PUBLIC_DIR, rel)
-    if (!filePath.startsWith(PUBLIC_DIR)) return fail(res, 403, 'forbidden', 'forbidden')
-    // SPA fallback: extension-less paths (/everything, /settings, …) are
-    // client-side routes, so serve the app shell instead of 404ing.
-    if (!existsSync(filePath) && !path.extname(rel)) filePath = path.join(PUBLIC_DIR, 'index.html')
-  }
-  if (!existsSync(filePath)) {
-    res.writeHead(404)
-    res.end('Not found')
-    return
-  }
-
+// A file with its validators. The whole point of the gallery: on a revisit,
+// hundreds of thumbnails answer 304 instead of re-sending their bytes.
+export async function sendFile(
+  req: IncomingMessage,
+  res: ServerResponse,
+  filePath: string,
+  headers: { 'Content-Type': string; 'Cache-Control': string } & Record<string, string>,
+): Promise<void> {
+  if (!existsSync(filePath)) return fail(res, 404, 'not_found', 'Not found')
   const stat = statSync(filePath)
   const etag = etagFor(stat)
-  const validators = {
-    'Cache-Control': cacheControlFor(urlPath),
-    ETag: etag,
-    'Last-Modified': new Date(stat.mtimeMs).toUTCString(),
-  }
-  // The whole point of the gallery: on a revisit, hundreds of thumbnails
-  // answer here instead of re-sending their bytes.
+  const all = { ...headers, ETag: etag, 'Last-Modified': new Date(stat.mtimeMs).toUTCString() }
   if (isFresh(req, etag, stat.mtimeMs)) {
-    res.writeHead(304, validators)
+    res.writeHead(304, all)
     res.end()
     return
   }
-
   const data = await readFile(filePath)
-  res.writeHead(200, {
-    ...validators,
-    'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
-  })
+  res.writeHead(200, all)
   res.end(data)
+}
+
+// The built client, from ./dist.
+export async function serveStatic(req: IncomingMessage, res: ServerResponse, urlPath: string): Promise<void> {
+  const rel = urlPath === '/' ? 'index.html' : urlPath.replace(/^\/+/, '')
+  let filePath = path.join(PUBLIC_DIR, rel)
+  if (!filePath.startsWith(PUBLIC_DIR)) return fail(res, 403, 'forbidden', 'forbidden')
+  // SPA fallback: extension-less paths (/everything, /settings, …) are
+  // client-side routes, so serve the app shell instead of 404ing.
+  if (!existsSync(filePath) && !path.extname(rel)) filePath = path.join(PUBLIC_DIR, 'index.html')
+  await sendFile(req, res, filePath, {
+    'Content-Type': MIME[path.extname(filePath)] || 'application/octet-stream',
+    'Cache-Control': cacheControlFor(urlPath),
+  })
 }

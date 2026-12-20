@@ -122,7 +122,7 @@ export function check(u: string, from: OldLibrary): void {
     const got = chats.get(u, c.id)
     same([got?.title, got?.createdAt, got?.updatedAt], [c.title, c.createdAt, c.updatedAt], `the chat "${c.title}"`)
     same(
-      got?.messages.map(m => [m.role, m.text, m.image, m.createdAt, m.sources.map(quote)]),
+      got?.messages.map(m => [m.role, m.text, m.image?.name ?? null, m.createdAt, m.sources.map(quote)]),
       c.messages.map(m => [
         m.role,
         m.text ?? '',

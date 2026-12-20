@@ -18,9 +18,9 @@ const endpoint = z.object({
 const upload = z.object({ name: z.string().optional(), data: z.string().optional() })
 
 export const bodies = {
-  save: z.object({ text: z.string() }),
-  saveV1: z.object({ url: z.string(), note: z.string().optional() }),
-  updateItem: z.object({ tags: z.array(z.string()), mindNote: z.string() }).partial(),
+  signIn: z.object({ password: z.string() }),
+  saveItem: z.object({ url: z.string(), note: z.string().optional() }),
+  updateItem: z.object({ tags: z.array(z.string()), note: z.string() }).partial(),
   createSpace: z.object({ name: z.string(), tags: z.array(z.string()).optional(), parentId: z.string().optional() }),
   updateSpace: z
     .object({
@@ -31,7 +31,6 @@ export const bodies = {
       canvas: z.unknown(), // cleaned by the server's lib/canvas.ts
     })
     .partial(),
-  addToSpace: z.object({ itemId: z.string() }),
   renameChat: z.object({ title: z.string() }),
   ask: z.object({ question: z.string(), image: z.string().nullable(), chatId: z.string().nullable() }).partial(),
   settings: z.object({ models }),

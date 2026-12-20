@@ -1,23 +1,24 @@
-// POST/PATCH /api/collections — a space's description and where it sits. The
+// POST/PATCH /api/v1/spaces — a space's description and where it sits. The
 // body is whatever the client posted, so the route owns trimming, the length
 // cap, and what clearing the field means.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mockReq, mockRes, records } from '../../helpers/http.ts'
+import { call } from '../../helpers/call.ts'
+import { mockReq, mockRes, record, records } from '../../helpers/http.ts'
 
-import { fresh, u } from '../../helpers/library.ts'
+import { fresh, save, u } from '../../helpers/library.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
-const { handleCreateCollection, handleUpdateCollection } = await import('../../../apps/server/routes/collections.ts')
+const { handleCreateSpace, handleUpdateSpace } = await import('../../../apps/server/routes/spaces.ts')
 
 async function create(body: Record<string, unknown>) {
   const { res, sent } = mockRes()
-  await handleCreateCollection(mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
+  await handleCreateSpace(mockReq({ method: 'POST', body: JSON.stringify(body) }), res)
   return sent
 }
 
 async function patch(id: string, body: Record<string, unknown>) {
   const { res, sent } = mockRes()
-  await handleUpdateCollection(mockReq({ method: 'PATCH', body: JSON.stringify(body) }), res, id)
+  await handleUpdateSpace(mockReq({ method: 'PATCH', body: JSON.stringify(body) }), res, id)
   return sent
 }
 
@@ -49,7 +50,7 @@ test('a space can be made inside another, and lifted back to the top level', asy
   const travel = spaces.create(u, { name: 'Travel' })
   const made = await create({ name: 'Japan', parentId: travel.id })
   assert.equal(made.code, 200)
-  const id = String(records([made.json().collection])[0].id)
+  const id = String(records([made.json().space])[0].id)
   assert.equal(spaces.get(u, id)?.parentId, travel.id)
   assert.equal((await patch(id, { parentId: null })).code, 200)
   assert.equal(spaces.get(u, id)?.parentId, undefined)
@@ -76,4 +77,22 @@ test('a parent that is missing, not an id, or inside the space is refused', asyn
   assert.equal(spaces.get(u, travel.id)?.parentId, undefined)
   await assert.rejects(patch(travel.id, { name: 'Renamed', parentId: 42 }), { code: 'invalid_input' })
   assert.equal((await create({ name: 'Kyoto', parentId: 'nope' })).code, 400)
+})
+
+test('items are put in and taken out by address, and the list carries each space whole', async () => {
+  fresh()
+  const a = save({ id: 'a', title: 'A' })
+  const { id } = spaces.create(u, { name: 'S' })
+  const at = `/api/v1/spaces/${id}/items`
+  const put = await call('PUT', `${at}/${a.id}`)
+  assert.deepEqual([put.status, record(put.body.space).itemIds], [200, ['a']])
+  const [listed] = records((await call('GET', '/api/v1/spaces')).body.spaces)
+  assert.deepEqual([listed.count, listed.removedIds], [1, []])
+  assert.deepEqual([records(listed.covers)[0].title, records(listed.covers)[0].id], ['A', 'a'])
+  const taken = record((await call('DELETE', `${at}/${a.id}`)).body.space)
+  assert.deepEqual([taken.itemIds, taken.removedIds], [[], ['a']])
+  assert.equal((await call('PUT', `${at}/nope`)).body.code, 'not_found')
+  assert.equal((await call('PUT', `/api/v1/spaces/nope/items/${a.id}`)).body.code, 'not_found')
+  assert.equal((await call('DELETE', `/api/v1/spaces/${id}`)).status, 200)
+  assert.equal((await call('DELETE', `/api/v1/spaces/${id}`)).body.code, 'not_found')
 })

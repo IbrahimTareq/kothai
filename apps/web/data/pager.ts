@@ -1,12 +1,20 @@
-// NotePager — the one client-side data source for note lists. Holds a sparse
-// window over the server's canonical order (newest first): loaded pages fill
-// indices, everything else renders as a placeholder slot the board shows as a
-// skeleton card. Pure module: fetching/polling live in useNotes.ts.
+// ItemPager — the one client-side data source for lists of items. Holds the top
+// of the server's list, an unbroken run that grows a page at a time; everything
+// below it renders as placeholder slots the board shows as skeleton cards. Pure
+// module: fetching and polling live in useNotes.ts.
+//
+// It used to hold pages by offset, wherever the scrollbar went. Offsets move
+// when anything is saved, imported or deleted elsewhere, and a card then showed
+// on both sides of a page edge, or on neither. A page now starts after the last
+// item of the one before it, so nothing can shift it; the price is that a jump
+// far down the list fills in from the top.
+import type { Facets } from '@kothai/api'
 import type { UIItem } from '../types'
 import { SOURCE_BY_KEY } from '../domain/source.ts'
 import { matchesLocal, type PagerQuery } from '../domain/boardQuery.ts'
 
 export const PAGE = 120
+const MAX_PAGE = 500 // the most the server gives at once
 
 export interface Placeholder {
   id: string
@@ -17,54 +25,66 @@ export function isPlaceholder(s: Slot): s is Placeholder {
   return (s as Placeholder).ph === true
 }
 
-export interface Facets {
-  types: Record<string, number>
-  sources: Record<string, number>
-}
-export interface NotesPage {
-  notes: UIItem[]
+export interface Counts {
   total: number
-  offset: number
   facets: Facets
-  pendingTotal: number
-  rev?: number
-  libraryId?: string
+  pending: number
+  since: string
 }
-export interface NotesDelta {
-  notes: UIItem[]
+export interface ItemsPage {
+  items: UIItem[]
+  next: string | null
+  first?: Counts
+}
+interface ItemsDelta {
+  items: UIItem[]
   deleted: string[]
-  pendingTotal: number
+  pending: number
 }
-export class NotePager {
-  total = 0
+
+export class ItemPager {
   facets: Facets = { types: {}, sources: {} }
   pendingTotal = 0
-  // The current drain, for pendingEta: start time, notes to get through (a
+  // Where the next "what changed" starts: from the first page, then moved on by
+  // applyDelta's caller.
+  since = ''
+  // A page is on its way. Each starts where the last one ended, so there is
+  // never a second to ask for meanwhile.
+  loading = false
+  private items: UIItem[] = []
+  private known = new Set<string>()
+  private next: string | null = null
+  // The date the next page starts after. Not the last card's: that one may have
+  // been deleted since, and an import dated between the two was then in neither
+  // the run nor the next page.
+  private end = 0
+  // Changes to items past the end, heard of while a page was on its way. That
+  // page may have been read before them, and the next one starts after it.
+  private missed = new Map<string, { item: UIItem; oldestFirst: boolean }>()
+  private serverTotal = 0
+  private latestTotal = 0 // the newest count, which a query switch has yet to show
+  // The current drain, for pendingEta: start time, items to get through (a
   // mid-run rise joins it rather than restarting the clock), and last count
   // seen. Survives reset() — the count is library-wide, a filter click isn't.
   private drain: { t: number; n: number; last: number } | null = null
-  // Starting point for the next delta poll — set from whichever page
-  // response landed most recently, then advanced by applyDelta's caller.
-  rev = 0
-  libraryId = ''
-  private arr: (UIItem | undefined)[] = []
-  private idToIndex = new Map<string, number>()
-  private inflight = new Set<number>()
   private phCache: Placeholder[] = []
   private slotCache: Slot[] | null = null
-  // Notes the user is actively waiting on — right now, whatever they just
+  // Items the user is actively waiting on — right now, whatever they just
   // captured. Enrichment lands server-side within a second or two, but the
-  // delta poll's normal cadence is tuned for background backfill (15s once
-  // the library has a real pending backlog), so without this the card the
-  // user is staring at keeps its heuristic title until the next slow tick.
-  // id -> expiry, bounded so a note stuck behind a long queue can't pin the
+  // poll's normal cadence is tuned for background backfill (15s once the
+  // library has a real pending backlog), so without this the card the user is
+  // staring at keeps its heuristic title until the next slow tick.
+  // id -> expiry, bounded so an item stuck behind a long queue can't pin the
   // fast cadence on forever.
   private watching = new Map<string, number>() // id -> expiry (epoch ms)
-  // Ids removed locally. A delete waits out App's undo window before it
-  // reaches the server, so a delta in that window still carries the note —
-  // and a fresh capture's enrichment lands in exactly that window, which put
-  // the card straight back. Only restoreLocal (the Undo) brings one back.
+  // Ids removed here, or said by the server to be deleted. A delete waits out
+  // App's undo window before it reaches the server, so a change in that window
+  // still carries the item — and a fresh capture's enrichment lands in exactly
+  // that window, which put the card straight back. Only restoreLocal (the Undo)
+  // brings one back. `held` are those the server may not know of yet, each with
+  // the id that came after it, or null if it was not loaded.
   private gone = new Set<string>()
+  private held = new Map<string, { next?: string } | null>()
   // Which query's pages are current. A query switch used to reset() on the
   // spot, which emptied facets as well as slots: Everything's chip strip is
   // built from facets, so it unmounted along with every card until the new
@@ -72,67 +92,77 @@ export class NotePager {
   // results stay on screen and the first page of the new query replaces them.
   private gen = 0
   private replacing = false
-  private facetReq = 0
-  private facetsFrom = 0 // ticket of the counts currently held
+  private countReq = 0
+  private countsFrom = 0 // ticket of the counts currently held
 
   get generation(): number {
     return this.gen
   }
 
+  // Once everything is loaded, what is loaded is the total. The server can count
+  // an item this side cannot place (a search that matches only its article), and
+  // a slot for it would be a skeleton that never fills.
+  get total(): number {
+    return this.next === null ? this.items.length : Math.max(this.serverTotal, this.items.length)
+  }
+
   beginQuery(): number {
     this.gen++
     this.replacing = true
-    this.inflight.clear()
+    this.loading = false
     return this.gen
   }
 
-  // Chip counts are the server's: they cover every note the search matches,
-  // whatever chips are on, so the loaded window can't recount them. They used
-  // to arrive only with a page, so deleting the one GitHub note left "GitHub 1"
-  // on the strip, opening an empty board. useNotes' refreshFacets re-asks
-  // after each add or remove. Every request that brings counts back, page or
-  // refresh, takes a ticket as it is sent, and counts are only replaced by a
-  // later ticket's: two quick deletes send two refreshes, and a page asked for
-  // before a delete landed still counts the note, and either can answer last.
-  requestFacets(): number {
-    return ++this.facetReq
+  // The counts are the server's: they cover every item the search matches,
+  // whatever chips are on, so the loaded run can't recount them. They used to
+  // arrive only with a page, so deleting the one GitHub item left "GitHub 1" on
+  // the strip, opening an empty board. useNotes' refreshCounts re-asks after
+  // each add or remove. Every request that brings counts back, page or refresh,
+  // takes a ticket as it is sent, and counts are only replaced by a later
+  // ticket's: two quick deletes send two refreshes, and either can answer last.
+  requestCounts(): number {
+    return ++this.countReq
   }
 
-  applyFacets(f: Facets, req: number): boolean {
-    if (req < this.facetsFrom) return false
-    this.facetsFrom = req
-    this.facets = f
+  applyCounts(c: Counts, req: number): boolean {
+    if (req < this.countsFrom) return false
+    this.countsFrom = req
+    this.facets = c.facets
+    this.latestTotal = c.total
+    if (!this.replacing && this.serverTotal !== c.total) {
+      this.serverTotal = c.total
+      this.slotCache = null
+    }
     return true
   }
 
   reset(): void {
-    this.total = 0
-    this.arr = []
-    this.idToIndex.clear()
-    this.inflight.clear()
+    this.items = []
+    this.known.clear()
+    this.missed.clear()
+    this.next = null
+    this.loading = false
     this.slotCache = null
-    // Counts are left to applyFacets: a refresh sent after the query switch
+    // Counts are left to applyCounts: a refresh sent after the query switch
     // can land before its first page, and its counts are the newer ones.
+    this.serverTotal = 0
     this.pendingTotal = 0
     this.watching.clear()
-    // Zeroing libraryId (not just rev) matters: it forces a stale delta-poll
-    // timeout from a superseded query — scheduled before reset() ran, still
-    // in flight — to fail the server's library check and resync
-    // instead of applying old-query data onto this fresh pager.
-    this.rev = 0
-    this.libraryId = ''
   }
 
-  markInflight(offset: number): void {
-    this.inflight.add(offset)
-  }
-  clearInflight(offset: number): void {
-    this.inflight.delete(offset)
+  // The page to ask for so that slot `last` is loaded, or null when there is
+  // nothing to ask.
+  need(last: number): { cursor: string; limit: number } | null {
+    // The slots on screen still belong to the old query.
+    if (this.replacing || this.loading || this.next === null) return null
+    const missing = last + 1 - this.items.length
+    if (missing <= 0) return null
+    return { cursor: this.next, limit: Math.min(MAX_PAGE, Math.max(PAGE, missing)) }
   }
 
   // False when the page was dropped, so the caller does not mark a query
   // ready on the strength of another query's results.
-  applyPage(p: NotesPage, gen = this.gen, req = this.requestFacets(), now = Date.now()): boolean {
+  applyPage(p: ItemsPage, gen = this.gen, req = this.requestCounts(), now = Date.now()): boolean {
     // Two quick chip clicks can land the first query's page after the second
     // has begun; applying it would show the wrong filter's results.
     if (gen !== this.gen) return false
@@ -140,44 +170,33 @@ export class NotePager {
       this.reset()
       this.replacing = false
     }
-    this.total = p.total
-    this.applyFacets(p.facets, req)
-    this.setPending(p.pendingTotal, now)
-    // Unconditional overwrite, no max-taking against a concurrent delta
-    // poll's rev: worst case a stale rev here just makes the next delta
-    // poll re-request a bit of already-applied data — applyDelta is
-    // idempotent for known ids and gated by matchesLocal + the newest-ts
-    // check for unknown ones. A newer rev does skip a note saved elsewhere
-    // since the last poll; it shows up as offset drift, handled below.
-    if (p.rev !== undefined) this.rev = p.rev
-    if (p.libraryId !== undefined) this.libraryId = p.libraryId
-    this.inflight.delete(p.offset)
-    if (this.arr.length !== p.total) this.arr.length = p.total
-    p.notes.forEach((incoming, i) => {
-      const idx = p.offset + i
-      if (idx >= this.total) return
-      // A note already held at another index means the server's offsets have
-      // moved since that page came back: a save from Telegram or another
-      // device before the next delta poll, or an import landing mid-list with its
-      // original date. Written by offset alone, the note sat on both sides of
-      // the page boundary. The stale copy goes back to a placeholder, and the
-      // board's next window report refetches its page from the current order.
-      const was = this.idToIndex.get(incoming.id)
-      if (was !== undefined && was !== idx && this.arr[was]?.id === incoming.id) this.arr[was] = undefined
-      const existing = this.arr[idx]
-      // Reuse the held object for JSON-equal notes so unchanged cards keep
-      // their identity and never re-render (mergeItems' old job).
-      this.arr[idx] = existing && JSON.stringify(existing) === JSON.stringify(incoming) ? existing : incoming
-      this.idToIndex.set((this.arr[idx] as UIItem).id, idx)
-    })
+    this.loading = false
+    if (p.first) {
+      this.applyCounts(p.first, req)
+      this.serverTotal = this.latestTotal
+      this.since = p.first.since
+      this.setPending(p.first.pending, now)
+    }
+    // Already held: a change placed it while this page was on its way. Gone:
+    // it was deleted meanwhile.
+    for (const item of p.items)
+      if (!this.known.has(item.id) && !this.gone.has(item.id)) {
+        this.items.push(item)
+        this.known.add(item.id)
+      }
+    this.next = p.next
+    this.end = p.items[p.items.length - 1]?.ts ?? this.end
     this.slotCache = null
+    const missed = [...this.missed.values()]
+    this.missed.clear()
+    for (const { item, oldestFirst } of missed) this.put(item, oldestFirst)
     return true
   }
 
   slots(): Slot[] {
     if (this.slotCache) return this.slotCache
     this.slotCache = Array.from({ length: this.total }, (_, i) => {
-      const it = this.arr[i]
+      const it = this.items[i]
       if (it) return it
       // Placeholder objects are cached per index so identity is stable
       // across renders (byId maps and React keys depend on it).
@@ -187,97 +206,108 @@ export class NotePager {
     return this.slotCache
   }
 
-  // Page-aligned offsets needed to cover [first, last], excluding pages
-  // already loaded or in flight. `first`/`last` are slot indices.
-  neededPages(first: number, last: number): number[] {
-    // The slots on screen still belong to the old query, so its total and
-    // loaded indices say nothing about which of the new query's pages exist.
-    if (this.replacing) return []
-    if (this.total === 0 && this.arr.length === 0 && !this.inflight.has(0)) return [0]
-    const out: number[] = []
-    const from = Math.max(0, Math.floor(first / PAGE) * PAGE)
-    const to = Math.min(Math.max(0, this.total - 1), last)
-    for (let off = from; off <= to; off += PAGE) {
-      if (this.inflight.has(off)) continue
-      let loaded = true
-      for (let i = off; i < Math.min(off + PAGE, this.total); i++) {
-        if (!this.arr[i]) {
-          loaded = false
-          break
-        }
-      }
-      if (!loaded) out.push(off)
-    }
-    return out
-  }
-
-  insertLocal(item: UIItem): void {
-    this.arr.unshift(item)
-    this.total++
-    this.reindex()
+  insertLocal(item: UIItem, oldestFirst = false): void {
+    this.serverTotal++
+    this.place(item, oldestFirst)
   }
 
   removeLocal(id: string): void {
     this.gone.add(id)
-    const idx = this.idToIndex.get(id)
-    if (idx === undefined) return
-    this.arr.splice(idx, 1)
-    this.total--
-    this.reindex()
+    const idx = this.indexOf(id)
+    this.held.set(id, idx < 0 ? null : { next: this.items[idx + 1]?.id })
+    this.drop(id)
   }
 
-  // For page requests: the server still has a note deleted here until its
-  // Undo lapses, and its offsets must count what the board shows.
+  // For page requests: the server still has an item deleted here until its
+  // Undo lapses, and its counts must match what the board shows.
   excluded(): string[] {
-    return [...this.gone]
+    return [...this.held.keys()]
   }
 
-  restoreLocal(item: UIItem, at: number): void {
+  // The Undo. Back in front of the item it was in front of, which is its place
+  // among others of the same date too, then past anything put there since that
+  // belongs after it. One that was not loaded goes wherever its date says.
+  restoreLocal(item: UIItem, query: PagerQuery = {}): void {
+    const was = this.held.get(item.id)
+    if (was === undefined) return // deleted on another device meanwhile
     this.gone.delete(item.id)
-    this.arr.splice(at, 0, item)
-    this.total++
-    this.reindex()
-  }
-
-  patchLocal(id: string, patch: Partial<UIItem>): void {
-    const idx = this.idToIndex.get(id)
-    if (idx === undefined || !this.arr[idx]) return
-    this.arr[idx] = { ...this.arr[idx]!, ...patch }
+    this.held.delete(item.id)
+    const oldestFirst = query.sort === 'oldest'
+    if (was) this.serverTotal++
+    else if (!matchesLocal(item, query)) return
+    let at = was?.next ? this.indexOf(was.next) : -1
+    if (at < 0) {
+      this.put(item, oldestFirst)
+      return
+    }
+    const ts = item.ts ?? 0
+    const isAfter = (i: UIItem) => (oldestFirst ? (i.ts ?? 0) > ts : (i.ts ?? 0) < ts)
+    while (at > 0 && isAfter(this.items[at - 1])) at--
+    this.items.splice(at, 0, item)
+    this.known.add(item.id)
     this.slotCache = null
   }
 
-  applyDelta(d: NotesDelta, query: PagerQuery, now = Date.now()): void {
-    this.setPending(d.pendingTotal, now)
-    for (const id of d.deleted) this.removeLocal(id)
-    // Capture the "newest loaded" ts once, before the loop, instead of
-    // re-reading arr[0] on each iteration. changedSince() returns newly-added
-    // notes newest-first (store does unshift() on add), so a 2+-note batch
-    // arrives non-ascending; comparing against a live arr[0] would check
-    // later notes against an earlier note in this same batch (already
-    // inserted) rather than against what was actually loaded before the
-    // delta, silently dropping anything not strictly newer than that.
-    const baseline = this.arr[0] ? (this.arr[0].ts ?? 0) : -Infinity
-    const fresh: UIItem[] = []
-    for (const incoming of d.notes) {
-      const idx = this.idToIndex.get(incoming.id)
-      if (idx !== undefined && this.arr[idx]) {
-        if (JSON.stringify(this.arr[idx]) !== JSON.stringify(incoming)) {
-          this.arr[idx] = incoming
-          this.slotCache = null
-        }
-        continue
-      }
-      // Unknown id: only a note newer than everything loaded before this
-      // delta can be safely placed. Anything older lives in unloaded
-      // territory and will arrive when its page is fetched.
-      if (this.gone.has(incoming.id)) continue
-      if ((incoming.ts ?? 0) > baseline && matchesLocal(incoming, query)) fresh.push(incoming)
+  patchLocal(id: string, patch: Partial<UIItem>): void {
+    const idx = this.indexOf(id)
+    if (idx < 0) return
+    this.items[idx] = { ...this.items[idx], ...patch }
+    this.slotCache = null
+  }
+
+  applyDelta(d: ItemsDelta, query: PagerQuery, now = Date.now()): void {
+    this.setPending(d.pending, now)
+    for (const id of d.deleted) {
+      this.gone.add(id)
+      this.held.delete(id)
+      this.drop(id)
     }
-    // Insert ascending so each insertLocal correctly becomes the new front;
-    // a stable sort also means ts ties both survive instead of the second
-    // one losing to a strict > comparison.
-    fresh.sort((a, b) => (a.ts ?? 0) - (b.ts ?? 0))
-    for (const item of fresh) this.insertLocal(item)
+    for (const item of d.items)
+      if (this.known.has(item.id) || matchesLocal(item, query)) this.put(item, query.sort === 'oldest')
+  }
+
+  private put(item: UIItem, oldestFirst: boolean): void {
+    if (this.gone.has(item.id)) return
+    const idx = this.indexOf(item.id)
+    if (idx < 0) {
+      this.place(item, oldestFirst)
+      return
+    }
+    // Keep the held object when nothing changed, so the card never re-renders.
+    if (JSON.stringify(this.items[idx]) === JSON.stringify(item)) return
+    this.items[idx] = item
+    this.slotCache = null
+  }
+
+  // Into the loaded run where its date puts it: an import keeps its original
+  // date, so it can land anywhere. One that belongs past the end of the run is
+  // left for its own page, unless there are no more pages. Of two with the same
+  // date the one added later is the newer, as on the server.
+  private place(item: UIItem, oldestFirst: boolean): void {
+    const ts = item.ts ?? 0
+    const at = this.items.findIndex(i => (oldestFirst ? (i.ts ?? 0) > ts : (i.ts ?? 0) <= ts))
+    const beyond = oldestFirst ? ts >= this.end : ts < this.end
+    if (at < 0 && beyond && this.next !== null) {
+      if (this.loading) this.missed.set(item.id, { item, oldestFirst })
+      this.slotCache = null // the count may have grown
+      return
+    }
+    this.items.splice(at < 0 ? this.items.length : at, 0, item)
+    this.known.add(item.id)
+    this.slotCache = null
+  }
+
+  private drop(id: string): void {
+    const idx = this.indexOf(id)
+    if (idx < 0) return
+    this.items.splice(idx, 1)
+    this.known.delete(id)
+    this.serverTotal--
+    this.slotCache = null
+  }
+
+  private indexOf(id: string): number {
+    return this.known.has(id) ? this.items.findIndex(i => i.id === id) : -1
   }
 
   private setPending(n: number, now: number): void {
@@ -302,28 +332,22 @@ export class NotePager {
   }
 
   // Loaded slots in [first,last] that are Instagram posts still missing a
-  // thumbnail — candidates for priority meta fetching. Reuses source.ts's
-  // own reels/igposts matchers (already precise: /reel/ vs /p/) instead of
-  // a third, looser "is this Instagram" regex — the server's isInstagramPost
-  // remains authoritative either way (handlePrioritize filters non-posts
-  // back out), so this is just avoiding a redundant definition, not a
-  // correctness fix.
+  // thumbnail — candidates for priority fetching. Reuses source.ts's own
+  // reels/igposts matchers (already precise: /reel/ vs /p/) instead of a third,
+  // looser "is this Instagram" regex.
   thumbless(first: number, last: number): string[] {
-    const out: string[] = []
-    for (let i = Math.max(0, first); i <= Math.min(last, this.total - 1); i++) {
-      const it = this.arr[i]
-      if (it && !it.thumb && it.url && (SOURCE_BY_KEY.reels?.test(it) || SOURCE_BY_KEY.igposts?.test(it)))
-        out.push(it.id)
-    }
-    return out
+    return this.items
+      .slice(Math.max(0, first), last + 1)
+      .filter(it => !it.thumb && it.url && (SOURCE_BY_KEY.reels?.test(it) || SOURCE_BY_KEY.igposts?.test(it)))
+      .map(it => it.id)
   }
 
-  // Ms until the next delta poll. It never stops: it used to run only while
-  // something was pending, so a note saved from Telegram onto a quiet library
-  // never reached an open board — nothing was pending when it was saved, and
-  // it was enriched before anything asked again. The 15s rate is for a
+  // Ms until the next poll for changes. It never stops: it used to run only
+  // while something was pending, so an item saved from Telegram onto a quiet
+  // library never reached an open board — nothing was pending when it was saved,
+  // and it was enriched before anything asked again. The 15s rate is for a
   // library-wide backlog (a bulk re-tag, a fresh import) nobody watches tick
-  // by tick; it must not slow down a note the user just captured, hence the
+  // by tick; it must not slow down an item the user just captured, hence the
   // watched check first.
   pollDelay(now: number): number {
     if (this.watchingCount(now) > 0) return 1200
@@ -342,28 +366,11 @@ export class NotePager {
   watchingCount(now: number): number {
     let count = 0
     for (const [id, until] of this.watching) {
-      if (now > until) {
-        this.watching.delete(id)
-        continue
-      }
-      const idx = this.idToIndex.get(id)
-      const it = idx !== undefined ? this.arr[idx] : undefined
-      // Gone from this view (deleted, or filtered out by a query change)
-      // or already enriched — either way there is nothing left to wait for.
-      if (!it?.pending) {
-        this.watching.delete(id)
-        continue
-      }
-      count++
+      if (now <= until && this.items[this.indexOf(id)]?.pending) count++
+      // Expired, gone from this view (deleted, or filtered out by a query
+      // change) or already enriched: there is nothing left to wait for.
+      else this.watching.delete(id)
     }
     return count
-  }
-
-  private reindex(): void {
-    this.idToIndex.clear()
-    this.arr.forEach((it, i) => {
-      if (it) this.idToIndex.set(it.id, i)
-    })
-    this.slotCache = null
   }
 }

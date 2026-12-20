@@ -11,8 +11,8 @@ import { addItem, deleteItem, patchItem } from '../../../apps/server/core/db/ite
 import { currentRev, db, openLibrary, ownerId } from '../../../apps/server/core/db/open.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { fresh, save, u } from '../../helpers/library.ts'
-import { handleChanges } from '../../../apps/server/routes/v1.ts'
-import { decodeCursor, encodeCursor } from '../../../apps/server/routes/v1-cursor.ts'
+import { handleChanges } from '../../../apps/server/routes/changes.ts'
+import { decodeCursor, encodeCursor } from '../../../apps/server/routes/cursor.ts'
 import { mockRes, records } from '../../helpers/http.ts'
 
 function changes(since?: string) {
@@ -37,18 +37,18 @@ test('no since gives resync with a cursor', async () => {
   assert.ok(decodeCursor(String(body.cursor)))
 })
 
-test('a note added after the cursor comes back in notes; one updated comes back once', async () => {
+test('an item added after the cursor comes back in items; one updated comes back once', async () => {
   const cursor = start()
   const a = save({})
   patchItem(u, a.id, { title: 'patched' })
   const body = changes(cursor).json()
   assert.deepEqual(
-    records(body.notes).map(n => n.id),
+    records(body.items).map(n => n.id),
     [a.id],
   )
-  assert.equal(records(body.notes)[0].title, 'patched')
+  assert.equal(records(body.items)[0].title, 'patched')
   assert.deepEqual(body.deleted, [])
-  assert.equal(records(changes(body.cursor as string).json().notes).length, 0)
+  assert.equal(records(changes(body.cursor as string).json().items).length, 0)
 })
 
 test('a deleted note’s id comes back in deleted', async () => {
@@ -63,7 +63,7 @@ test('a cursor from another library answers resync', async () => {
   const foreign = encodeCursor({ library: 'another', rev: currentRev(), spacesRev: spaces.spacesRev(u) })
   const body = changes(foreign).json()
   assert.equal(body.resync, true)
-  assert.equal('notes' in body, false)
+  assert.equal('items' in body, false)
 })
 
 test('a cursor from before the oldest deletion still remembered answers resync', () => {
@@ -86,23 +86,31 @@ test('a cursor from before a restart still answers changes', () => {
   db().close()
   rmSync(dir, { recursive: true })
   assert.deepEqual(
-    records(body.notes).map(n => n.id),
+    records(body.items).map(n => n.id),
     [id],
   )
 })
 
-test('spaces is present only when a space changed since the cursor', async () => {
+// The list itself is not sent: with every canvas in it, each card moved would
+// have gone to every open tab.
+test('a change to any space, its canvas included, is said and not sent', async () => {
   const cursor = start()
   save({})
   const quiet = changes(cursor).json()
-  assert.equal('spaces' in quiet, false)
+  assert.equal(quiet.spacesChanged, false)
   const s = spaces.create(u, { name: 'S' })
-  const loud = changes(quiet.cursor as string).json()
-  assert.deepEqual(
-    records(loud.spaces).map(x => x.id),
-    [s.id],
-  )
-  assert.equal('spaces' in changes(loud.cursor as string).json(), false)
+  const made = changes(quiet.cursor as string).json()
+  assert.deepEqual([made.spacesChanged, 'spaces' in made], [true, false])
+  spaces.update(u, s.id, { canvas: { nodes: [], edges: [] } })
+  const drawn = changes(made.cursor as string).json()
+  assert.equal(drawn.spacesChanged, true)
+  assert.equal(changes(drawn.cursor as string).json().spacesChanged, false)
+})
+
+test('changes say how many items are still being worked on', () => {
+  const cursor = start()
+  save({ pending: true })
+  assert.equal(changes(cursor).json().pending, 1)
 })
 
 test('a malformed since is 400 bad_cursor', async () => {

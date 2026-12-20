@@ -16,8 +16,8 @@ export function useSpaceMembers(
   // Membership changes under this same query — a rule tag's backfill showed
   // none of its members until the space was reopened — so the count refetches.
   // Grid only: the canvas would unmount while they load and lose its view.
-  const notes = useNotes({ collection: collection?.id }, !!collection, board ? undefined : collection?.itemIds.length)
-  // /api/notes?collection=X just filters by membership — it doesn't preserve
+  const notes = useNotes({ space: collection?.id }, !!collection, board ? undefined : collection?.itemIds.length)
+  // GET /items?space=X just filters by membership — it doesn't preserve
   // itemIds order (newest-added-first). Re-sort here so the board matches the
   // Spaces-grid cover tile, which resolves order from itemIds via withCovers.
   // Anything missing from itemIds (shouldn't normally happen) sorts last.

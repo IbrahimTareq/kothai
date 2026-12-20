@@ -16,7 +16,7 @@ import { clearUploads } from '../core/uploads.ts'
 import { json, readBodyAs } from '../lib/http.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
-export const CONFIRM_TOKEN = 'DELETE'
+const CONFIRM_TOKEN = 'DELETE'
 
 // The body is a single short field; no reason to buffer more than that.
 const BODY_LIMIT = 4 * 1024

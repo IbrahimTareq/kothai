@@ -7,7 +7,7 @@ import type { TelegramUpdate } from './api.ts'
 import { isLikelyUrl } from '../ai/normalise.ts'
 
 export interface IngestIO {
-  saveCapture: (c: { url: string }) => Promise<{ id: string }>
+  saveCapture: (c: { url: string }) => unknown
   sendMessage: (chatId: number, text: string) => Promise<void>
   // Also clears the persisted pairing code, so a code cannot be replayed to
   // bind a second chat once the first has claimed it. Not obvious from the

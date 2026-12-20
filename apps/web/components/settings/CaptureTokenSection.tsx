@@ -1,5 +1,5 @@
 // CAPTURE TOKEN — lets a script or a Shortcut save a link to a password-
-// protected install without a session. It opens POST /api/save and nothing
+// protected install without a session. It opens POST /api/v1/items and nothing
 // else (apps/server/routes/auth.ts), so this screen can describe it as save-only.
 import { useEffect, useState } from 'react'
 import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
@@ -93,7 +93,8 @@ export function CaptureTokenSection() {
               />
               <Button onClick={copy}>{copied ? 'Copied' : 'Copy'}</Button>
               <p className="settings-row-desc">
-                Send it as <code>Authorization: Bearer …</code> on a JSON <code>POST /api/save</code>.
+                Send it as <code>Authorization: Bearer …</code> on a <code>POST</code> to <code>/api/v1/items</code>,
+                with <code>{'{"url": "https://…"}'}</code> as JSON.
               </p>
             </div>
           )}

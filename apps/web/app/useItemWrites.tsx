@@ -52,7 +52,7 @@ export function useItemWrites(
   expanded: UIItem | null,
   setExpanded: Dispatch<SetStateAction<UIItem | null>>,
 ) {
-  const held = useRef<{ item: UIItem; at: number; spaceAt: number } | null>(null)
+  const held = useRef<{ item: UIItem } | null>(null)
   // What the bar offers to take back, and what happens when its window closes.
   const [shown, setShown] = useState<{ text: ReactNode; undo: () => void } | null>(null)
   const expire = useRef(() => {})
@@ -109,12 +109,12 @@ export function useItemWrites(
     // After the delete lands, not alongside it: asked any sooner, the server
     // still counts the note.
     if (h)
-      API.del(h.item.id)
-        .then(notes.refreshFacets)
+      API.deleteItem(h.item.id)
+        .then(notes.refreshCounts)
         .catch(() => {
           // The server still has it, so the board does too.
-          notes.restoreLocal(h.item, h.at)
-          if (h.spaceAt >= 0) spaceNotes.current?.restoreLocal(h.item, h.spaceAt)
+          notes.restoreLocal(h.item)
+          spaceNotes.current?.restoreLocal(h.item)
           fail(`Could not delete ${h.item.title || 'that item'}`)
         })
   }
@@ -146,11 +146,9 @@ export function useItemWrites(
   }
   const remove = (it: UIItem) => {
     commit()
-    const at = notes.slots.findIndex(s => s.id === it.id)
-    const spaceAt = spaceNotes.current?.slots.findIndex(s => s.id === it.id) ?? -1
     notes.removeLocal(it.id)
     spaceNotes.current?.removeLocal(it.id)
-    held.current = { item: it, at, spaceAt }
+    held.current = { item: it }
     expire.current = () => {
       commit()
       close()
@@ -163,15 +161,15 @@ export function useItemWrites(
     held.current = null
     close()
     if (!h) return
-    if (h.at >= 0) notes.restoreLocal(h.item, h.at)
-    if (h.spaceAt >= 0) spaceNotes.current?.restoreLocal(h.item, h.spaceAt)
+    notes.restoreLocal(h.item)
+    spaceNotes.current?.restoreLocal(h.item)
     // Back onto the card it came from, which the bar had taken focus from, once
     // the restore has rendered it.
     setTimeout(() => document.querySelector<HTMLElement>(`.card-open[href$="${id}"]`)?.focus())
     // The pager drops deltas for a note deleted locally, so one still
     // enriching then missed its result and would have kept its spinner.
     if (h.item.pending)
-      API.note(h.item.id)
+      API.item(h.item.id)
         .then(fresh => {
           notes.patchLocal(fresh.id, fresh)
           spaceNotes.current?.patchLocal(fresh.id, fresh)
@@ -189,7 +187,7 @@ export function useItemWrites(
   const update = (id: string, p: { tags?: string[]; mindNote?: string }) => {
     const before = { tags: expanded?.tags, mindNote: expanded?.mindNote } // only the open item edits
     patch(id, p)
-    API.update(id, p).catch(() => {
+    API.updateItem(id, { tags: p.tags, note: p.mindNote }).catch(() => {
       patch(id, before)
       fail('Could not save that change')
     })
@@ -206,7 +204,7 @@ export function useItemWrites(
   // tags; the server flips `pending` immediately so the existing pending-item
   // UI (already used for fresh saves) shows progress with no new loading state
   const retag = (id: string) =>
-    API.retag(id)
+    API.relabelItem(id)
       .then(note => patch(id, note))
       .catch(() => fail('Could not start a re-tag'))
 

@@ -38,7 +38,7 @@ const YT = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 const LONG = 'a caption of easily fifteen plain words so that nobody needs to look at the picture to know it'
 const picture = (name: string) => {
   writeFileSync(path.join(UPLOADS, name), name)
-  return { thumb: `/uploads/${name}`, thumbRatio: 1.5 }
+  return { thumb: name, thumbRatio: 1.5 }
 }
 const words = (q: string) =>
   db()
@@ -178,14 +178,14 @@ test('something that is not a picture is let go', async () => {
 })
 
 test('slides are kept for a carousel, and a single picture is only marked as checked', async () => {
-  web.slides = async () => ['/uploads/meta-a-0.jpg', '/uploads/meta-a-1.jpg']
+  web.slides = async () => ['meta-a-0.jpg', 'meta-a-1.jpg']
   const deck = await process1({ url: IG, fetchedAt: 'x' }, 'slides')
   assert.deepEqual(
     deck.slides.map(s => s.name),
     ['meta-a-0.jpg', 'meta-a-1.jpg'],
   )
   assert.ok(deck.slidesCheckedAt)
-  web.slides = async () => ['/uploads/meta-b-0.jpg']
+  web.slides = async () => ['meta-b-0.jpg']
   const single = await process1({ url: `${IG}b`, fetchedAt: 'x' }, 'slides')
   assert.deepEqual([single.slides, Boolean(single.slidesCheckedAt)], [[], true])
   assert.equal(calls.classify.length, 0, 'opening a post does not relabel it')

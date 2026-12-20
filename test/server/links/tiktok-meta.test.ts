@@ -100,7 +100,7 @@ test('a TikTok save gets its caption, handle and cover from the video page', asy
   assert.equal(meta.siteDesc, POST.desc, 'the caption is the only description a TikTok has')
   assert.equal(meta.author, 'somebaker', 'the handle, as the TikTok importer stores it')
   assert.equal(meta.siteName, 'TikTok')
-  assert.equal(meta.thumb, '/uploads/meta-tt-1.jpg')
+  assert.equal(meta.thumb, 'meta-tt-1.jpg')
   assert.deepEqual(fetched, [OEMBED, VIDEO, COVER], 'no request beyond the page the scrape already fetched')
 })
 
@@ -129,7 +129,7 @@ test('a captionless TikTok gets no title from the shell page, but keeps its hand
   const meta = await fetchLinkMeta(VIDEO, 'tt-bare')
   assert.equal(meta.siteTitle, null, 'not "TikTok - Make Your Day"')
   assert.equal(meta.author, 'somebaker')
-  assert.equal(meta.thumb, '/uploads/meta-tt-bare.jpg')
+  assert.equal(meta.thumb, 'meta-tt-bare.jpg')
 })
 
 test('the "@/" form share redirects land on yields the post', async () => {
@@ -144,7 +144,7 @@ test('a vm.tiktok.com short link, redirected to the video page, yields the post'
   const meta = await fetchLinkMeta(SHORT, 'tt-short')
   assert.equal(meta.siteTitle, POST.desc)
   assert.equal(meta.author, 'somebaker')
-  assert.equal(meta.thumb, '/uploads/meta-tt-short.jpg')
+  assert.equal(meta.thumb, 'meta-tt-short.jpg')
 })
 
 test("a page off tiktok.com is not read as a TikTok post, even carrying TikTok's script", async () => {

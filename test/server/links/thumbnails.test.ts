@@ -57,7 +57,7 @@ const stored = (thumb: string | null | undefined) =>
 test('saving: a huge opaque image is stored as a JPEG no longer than 960px on its long edge', async () => {
   await serve(solid(8001, 4188).png().toBuffer())
   const { thumb, thumbRatio } = await fetchLinkMeta(PAGE, 'big')
-  assert.equal(thumb, '/uploads/meta-big.jpg')
+  assert.equal(thumb, 'meta-big.jpg')
   assert.equal(thumbRatio, 1.912, 'the stored shape, so a card holds it before the image loads')
   const meta = await stored(thumb).metadata()
   assert.equal(meta.format, 'jpeg')
@@ -78,7 +78,7 @@ test('saving: a small image is not enlarged', async () => {
 test('saving: a transparent image stays a PNG with its alpha', async () => {
   await serve(solid(1200, 1200, 0.5).png().toBuffer())
   const { thumb } = await fetchLinkMeta(PAGE, 'logo')
-  assert.equal(thumb, '/uploads/meta-logo.png')
+  assert.equal(thumb, 'meta-logo.png')
   const meta = await stored(thumb).metadata()
   assert.equal(meta.hasAlpha, true)
   assert.equal(meta.width, 960)

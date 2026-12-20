@@ -1,15 +1,21 @@
 // Spaces: named groups of items. A space may carry a tag rule, and an item
 // whose tags match any of them is added by itself, unless it was once removed
 // by hand. Spaces nest, and each may have a freeform canvas.
+import type { CanvasDoc, Space as WireSpace } from '@kothai/api'
 import { randomUUID } from 'node:crypto'
 import type { SQLOutputValue } from 'node:sqlite'
 import { normalizeTag } from '../../data/tags.ts'
-import type { Collection, CollectionPatch, NewCollection } from '../../types.ts'
 import { db, nextRev, transaction } from './open.ts'
 import { selectCards } from './items.ts'
 import type { ItemCard } from './items.ts'
 
-export type Space = Collection & { count: number }
+// `covers` are still rows of this library here, not what is sent.
+export type Space = Omit<WireSpace, 'covers'>
+// null lifts a space to the top level, or clears its canvas.
+export type SpacePatch = Partial<Pick<Space, 'name' | 'description' | 'tags'>> & {
+  parentId?: string | null
+  canvas?: CanvasDoc | null
+}
 export type SpaceWithCovers = Space & { covers: ItemCard[] }
 
 // Tile previews for the Spaces list: the newest few members.
@@ -121,7 +127,10 @@ function backfill(userId: string, s: Space): void {
   )
 }
 
-export function create(userId: string, { name, tags = [], parentId }: NewCollection): SpaceWithCovers {
+export function create(
+  userId: string,
+  { name, tags = [], parentId }: { name: string; tags?: string[]; parentId?: string },
+): SpaceWithCovers {
   const id = randomUUID()
   return transaction(() => {
     db()
@@ -139,9 +148,8 @@ export function create(userId: string, { name, tags = [], parentId }: NewCollect
 
 // Editing the rule adds what now matches and never takes out what no longer
 // does. The route has already refused a parent that is missing or would loop,
-// and sanitised the canvas. null lifts a space to the top level, or clears its
-// canvas.
-export function update(userId: string, id: string, patch: CollectionPatch): SpaceWithCovers | null {
+// and sanitised the canvas.
+export function update(userId: string, id: string, patch: SpacePatch): SpaceWithCovers | null {
   return change(userId, id, s => {
     const set = (column: string, value: string | null) =>
       db().prepare(`UPDATE spaces SET ${column} = ? WHERE id = ?`).run(value, id)

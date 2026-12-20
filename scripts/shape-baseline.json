@@ -12,16 +12,12 @@
     "exports": 8
   },
   "apps/web/app/App.tsx": {
-    "lines": 511,
+    "lines": 510,
     "exports": 1
   },
   "apps/web/components/Canvas.tsx": {
     "lines": 481,
     "exports": 1
-  },
-  "apps/web/data/api.ts": {
-    "lines": 454,
-    "exports": 4
   },
   "apps/web/layout/canvas.ts": {
     "lines": 250,
@@ -38,7 +34,7 @@
   "_governance": {
     "claudeMdLines": 45,
     "cleanCodeRulesLines": 40,
-    "baselineEntries": 9,
+    "baselineEntries": 8,
     "exportTotal": 584
   }
 }

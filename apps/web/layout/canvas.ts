@@ -4,7 +4,7 @@
 // (children positioned relative to their frame). No React, no DOM;
 // the only import from @xyflow/react is type-only so node --test can load it.
 import type { Node, Edge } from '@xyflow/react'
-import type { CanvasDoc, CanvasNode, CanvasSide } from '../types.ts'
+import type { CanvasDoc, CanvasNode, CanvasSide } from '@kothai/api'
 
 export const ITEM_W = 220 // member cards are a fixed width
 export const TEXT_W = 220 // default text note width (resizable)

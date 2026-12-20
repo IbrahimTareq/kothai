@@ -21,10 +21,26 @@ const api = createClient({ baseUrl: 'http://h', fetch })
 const endpoint = { baseUrl: 'http://x' }
 const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> = {
   info: () => api.info(),
-  notes: () => api.notes(),
-  spaces: () => api.spaces(),
+  items: () => api.items(),
+  item: () => api.item('a/b'),
+  saveItem: () => api.saveItem({ url: 'https://x.test' }),
+  updateItem: () => api.updateItem('a', {}),
+  deleteItem: () => api.deleteItem('a'),
+  relabelItem: () => api.relabelItem('a'),
+  loadSlides: () => api.loadSlides('a'),
+  duplicates: () => api.duplicates(),
   changes: () => api.changes(),
-  save: () => api.save({ url: 'https://x.test' }),
+  spaces: () => api.spaces(),
+  createSpace: () => api.createSpace({ name: 'S' }),
+  updateSpace: () => api.updateSpace('s', {}),
+  deleteSpace: () => api.deleteSpace('s'),
+  addToSpace: () => api.addToSpace('s', 'a'),
+  removeFromSpace: () => api.removeFromSpace('s', 'a'),
+  ask: () => api.ask({ question: 'q' }, {}),
+  chats: () => api.chats(),
+  chat: () => api.chat('c'),
+  renameChat: () => api.renameChat('c', 't'),
+  deleteChat: () => api.deleteChat('c'),
   status: () => api.status(),
   settings: () => api.settings(),
   saveSettings: () => api.saveSettings({ models: {} }),
@@ -57,8 +73,11 @@ test('every method of the client reaches a route of its own', async () => {
   // info answers before the gate, so it is not in the table.
   const lost = sent.filter(s => s.path !== '/api/v1/info' && !found(s.method, s.path))
   assert.deepEqual(lost, [])
-  const seen = sent.map(s => `${s.method} ${s.path}`)
-  assert.equal(new Set(seen).size, seen.length, 'two methods that do the same')
+  // And the other way round. Pictures are read by their own address.
+  const used = new Set(sent.map(s => match(routes, s.method, s.path)).map(m => m && m !== 'method' && m.run))
+  for (const link of linked()) used.add(link)
+  const unused = routes.filter(([, , run]) => !used.has(run)).map(([method, path]) => `${method} ${path}`)
+  assert.deepEqual(unused, ['GET /api/v1/files/:id'])
 })
 
 const found = (method: string, path: string) => {
@@ -66,10 +85,12 @@ const found = (method: string, path: string) => {
   return m !== null && m !== 'method'
 }
 
-test('the plain links are routes too', () => {
-  for (const link of [api.links.export, api.links.backupNow, api.links.backup('a b.tar.gz')])
-    assert.ok(found('GET', new URL(link).pathname), link)
-})
+const linked = () =>
+  [api.links.export, api.links.backupNow, api.links.backup('a b.tar.gz')].map(link => {
+    const m = match(routes, 'GET', new URL(link).pathname)
+    assert.ok(m && m !== 'method', link)
+    return m.run
+  })
 
 // The server refuses a change without it: see the content types in routes/auth.ts.
 test('every change names a content type a browser must ask about first', () => {

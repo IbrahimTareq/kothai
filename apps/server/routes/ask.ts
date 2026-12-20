@@ -1,3 +1,4 @@
+import type { Answer, Item } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -8,9 +9,9 @@ import { countItems } from '../core/db/items.ts'
 import { ownerId } from '../core/db/open.ts'
 import { searchAsk } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
-import { toCard } from '../note-shape.ts'
 import { fail, json, readBodyAs, saveImage } from '../lib/http.ts'
 import { searchKey } from '../understand/embed-key.ts'
+import { toItem } from './wire.ts'
 
 // For caught values. `e.message` rather than the usual
 // `e instanceof Error ? e.message : e`: a QVAC rejection reached this file
@@ -44,7 +45,7 @@ function openStream(res: ServerResponse) {
   }
 }
 
-const cards = (found: Found[]) => found.map(f => ({ ...toCard(f.item), score: f.score }))
+const cards = (found: Found[]): Item[] => found.map(f => ({ ...toItem(f.item), score: f.score }))
 
 // The question as a vector, to find by meaning. Null when there is nothing to
 // compare it with, or no answer: the embedding model is often another service
@@ -119,7 +120,7 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
     if (out) {
       out.send('done', { chatId: chat.id })
       out.end()
-    } else json(res, 200, { answer, sources: cards(sources), chatId: chat.id })
+    } else json(res, 200, { answer, sources: cards(sources), chatId: chat.id } satisfies Answer)
   }
 
   // Once the stream is open a failure has to travel down it — the status line
@@ -137,10 +138,10 @@ export async function handleAsk(req: IncomingMessage, res: ServerResponse): Prom
     if (!img) return fail(res, 400, 'bad_image', 'Could not read the attached image.')
     try {
       const answer = await ai.describeImage({
-        absPath: img.absPath,
+        absPath: img,
         prompt: question || 'What is in this image? Describe it in detail.',
       })
-      return await record(answer, [], path.basename(img.absPath))
+      return await record(answer, [], path.basename(img))
     } catch (e) {
       if (e instanceof ai.FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
       return failed(500, { error: `Vision model error: ${isRecord(e) ? e.message : undefined}`, code: 'model_failed' })

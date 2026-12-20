@@ -11,7 +11,7 @@ import { mockReq, mockRes } from '../../helpers/http.ts'
 const DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-wipe-'))
 process.env.KOTHAI_DATA_DIR = DIR
 mkdirSync(path.join(DIR, 'uploads'))
-const { handleWipe, CONFIRM_TOKEN } = await import('../../../apps/server/routes/wipe.ts')
+const { handleWipe } = await import('../../../apps/server/routes/wipe.ts')
 const { fresh, save } = await import('../../helpers/library.ts')
 const lib = await import('../../helpers/library.ts')
 const { countItems } = await import('../../../apps/server/core/db/items.ts')
@@ -42,7 +42,7 @@ async function wipe(body: unknown) {
 
 test('a wipe takes items, spaces, chats and pictures, and says how many', async () => {
   const before = libraryId()
-  const sent = await wipe({ confirm: CONFIRM_TOKEN })
+  const sent = await wipe({ confirm: 'DELETE' })
   assert.equal(sent.code, 200)
   assert.deepEqual(sent.json().cleared, { items: 2, spaces: 1, chats: 1, tags: 2 })
   assert.equal(countItems(lib.u), 0)
@@ -51,7 +51,7 @@ test('a wipe takes items, spaces, chats and pictures, and says how many', async 
 })
 
 test('a wipe never touches model settings: the app stays configured', async () => {
-  await wipe({ confirm: CONFIRM_TOKEN })
+  await wipe({ confirm: 'DELETE' })
   assert.equal(settings.isConfigured(lib.u), true)
   assert.equal(settings.get(lib.u).llm, 'm')
 })

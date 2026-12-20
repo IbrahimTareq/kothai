@@ -17,7 +17,7 @@ import { provider } from '../../helpers/providers.ts'
 const { handleJobs, handleReadSaved, handlePrioritize, handleRelabelAll, handleRetryFailed } = await import(
   '../../../apps/server/routes/jobs.ts'
 )
-const { handleNoteSlides, handleRetagNote } = await import('../../../apps/server/routes/notes.ts')
+const { handleItemSlides, handleRelabelItem } = await import('../../../apps/server/routes/items.ts')
 const { startWork } = await import('../../../apps/server/understand/index.ts')
 
 beforeEach(reset)
@@ -122,9 +122,9 @@ test('re-tag everything labels again what was labelled, and keeps tags a person 
 test('re-tagging one item replaces its tags, chosen or not', async () => {
   const { id } = add({ ...DONE, account: 'natgeo', tags: ['mine'], tagsEdited: true })
   const { res, sent } = mockRes()
-  handleRetagNote(res, id)
+  handleRelabelItem(res, id)
   assert.equal(sent.code, 200)
-  const note = sent.json().note as Record<string, unknown>
+  const note = sent.json().item as Record<string, unknown>
   assert.deepEqual([note.id, note.pending], [id, true])
   await work()
   assert.deepEqual(get(id).tags, ['@natgeo', 'topic'])
@@ -132,9 +132,9 @@ test('re-tagging one item replaces its tags, chosen or not', async () => {
 
 test('re-tagging an item that does not exist is 404', () => {
   const { res, sent } = mockRes()
-  handleRetagNote(res, 'nope')
+  handleRelabelItem(res, 'nope')
   assert.equal(sent.code, 404)
-  assert.equal(sent.json().error, 'note not found')
+  assert.equal(sent.json().error, 'item not found')
 })
 
 test('what failed is counted, and can be tried again', async () => {
@@ -168,20 +168,21 @@ test('opening an Instagram post fetches its slides once, and waits for them', as
   let fetches = 0
   web.slides = async () => {
     fetches++
-    return ['/uploads/a-0.jpg', '/uploads/a-1.jpg']
+    return ['a-0.jpg', 'a-1.jpg']
   }
   startWork()
   const { id } = add({ url: IG, ...DONE })
   const open = async (which: string) => {
     const { res, sent } = mockRes()
-    await handleNoteSlides(res, which)
+    await handleItemSlides(res, which)
     return sent
   }
   for (let i = 0; i < 2; i++)
-    assert.deepEqual(((await open(id)).json().note as Record<string, unknown>).slides, [
-      '/uploads/a-0.jpg',
-      '/uploads/a-1.jpg',
-    ])
+    assert.equal((((await open(id)).json().item as Record<string, unknown>).slides as string[]).length, 2)
+  assert.deepEqual(
+    get(id).slides.map(s => s.name),
+    ['a-0.jpg', 'a-1.jpg'],
+  )
   assert.equal(fetches, 1)
   const { id: page } = add({ url: 'https://example.com/z', ...DONE })
   assert.equal((await open(page)).code, 200)
@@ -195,7 +196,7 @@ test('a post whose slides cannot be fetched still opens, and asks again next tim
   const { id } = add({ url: IG, ...DONE })
   for (let i = 0; i < 2; i++) {
     const { res, sent } = mockRes()
-    await handleNoteSlides(res, id)
+    await handleItemSlides(res, id)
     assert.equal(sent.code, 200)
   }
   assert.equal(getItem(u, id)?.slidesCheckedAt, null)

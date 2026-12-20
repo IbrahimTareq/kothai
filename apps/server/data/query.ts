@@ -1,10 +1,13 @@
-// Pure filter / facet / page arithmetic for the notes query endpoint.
+// Pure filter and facet arithmetic for GET /items.
 // Reads only the few fields below; no store or HTTP imports, so every function
 // here is unit-testable with plain arrays.
-import type { ServerNote } from '../types.ts'
+import type { Facets, ItemType } from '@kothai/api'
 
-// Everything a filter or the order looks at.
-type Row = Pick<ServerNote, 'id' | 'type' | 'url' | 'createdAt'>
+// Everything a filter looks at.
+interface Row {
+  type: ItemType
+  url: string | null
+}
 
 function hostOf(url: string): string {
   try {
@@ -34,8 +37,8 @@ export function sourceKey(n: Pick<Row, 'url'>): string | null {
   return host ? 'web' : null
 }
 
-// Narrow `notes` (already in canonical order) by any of: server type, source
-// key, membership id-set. Absent params skip their filter.
+// Narrow `notes` (already in canonical order) by any of: type, source
+// key. Absent params skip their filter.
 // `type` and `source` accept a single value or a comma-separated list. The
 // semantics are ordinary faceted search: OR **within** a facet, AND **across**
 // them — picking Instagram and TikTok widens to either, while adding Videos
@@ -54,12 +57,10 @@ function toList(v: string | string[] | undefined): string[] {
 interface QueryFilters {
   type?: string | string[]
   source?: string | string[]
-  collection?: Set<string>
 }
 
-export function applyFilters<T extends Row>(notes: T[], { type, source, collection }: QueryFilters = {}): T[] {
+export function applyFilters<T extends Row>(notes: T[], { type, source }: QueryFilters = {}): T[] {
   let out = notes
-  if (collection) out = out.filter(n => collection.has(n.id))
   const types = toList(type)
   if (types.length) out = out.filter(n => types.includes(n.type))
   const sources = toList(source)
@@ -74,10 +75,7 @@ export function applyFilters<T extends Row>(notes: T[], { type, source, collecti
   return out
 }
 
-export function facetsOf(notes: Row[]): {
-  types: Record<string, number>
-  sources: Record<string, number>
-} {
+export function facetsOf(notes: Row[]): Facets {
   const types: Record<string, number> = {}
   const sources: Record<string, number> = {}
   for (const n of notes) {
@@ -86,9 +84,4 @@ export function facetsOf(notes: Row[]): {
     if (s) sources[s] = (sources[s] || 0) + 1
   }
   return { types, sources }
-}
-
-export function pageOf<T>(notes: T[], offset: number, limit: number): T[] {
-  const off = Math.max(0, Math.floor(offset) || 0)
-  return notes.slice(off, off + Math.max(1, Math.min(500, Math.floor(limit) || 120)))
 }

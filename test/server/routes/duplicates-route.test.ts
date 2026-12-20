@@ -1,6 +1,6 @@
 // Tests for apps/server/routes/duplicates.ts — links saved more than once.
 //
-// Only the importer refuses a link that is already saved; /api/save and
+// Only the importer refuses a link that is already saved; POST /items and
 // Telegram store whatever arrives, so the same link pasted twice is two notes.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'

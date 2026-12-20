@@ -29,7 +29,7 @@ export function DuplicatesSection() {
     setDeleting(id)
     setError(null)
     try {
-      await API.del(id)
+      await API.deleteItem(id)
       setPending(null)
       // Re-read: a group of two that loses one is no longer a duplicate.
       await load()

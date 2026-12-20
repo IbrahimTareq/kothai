@@ -5,7 +5,7 @@ import { _useMemoryDb, db, ownerId } from '../../../../apps/server/core/db/open.
 import { addItem as addToLibrary, type NewItem } from '../../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../../apps/server/core/db/files.ts'
 import * as spaces from '../../../../apps/server/core/db/spaces.ts'
-import type { CanvasDoc } from '../../../../apps/server/lib/canvas.ts'
+import type { CanvasDoc } from '@kothai/api'
 
 let u = ''
 // Membership refers to real items, so the ids these tests file are items first.

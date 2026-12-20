@@ -30,17 +30,17 @@ test('the export holds items, spaces, chats and settings, and downloads as a fil
   assert.match(sent.headers['content-disposition'], /^attachment; filename="kothai-export-\d{4}-\d{2}-\d{2}\.json"$/)
   assert.equal(sent.headers['content-type'], 'application/json; charset=utf-8')
   const bundle = sent.json()
-  assert.equal(bundle.version, 1)
+  assert.equal(bundle.version, 2)
   assert.equal(typeof bundle.exportedAt, 'string')
-  const [note] = records(bundle.notes)
+  const [kept] = records(bundle.items)
   assert.deepEqual(
-    [note.title, note.article, note.mindNote, note.thumbDescription, note.tags, note.tagsEdited, note.thumb],
-    ['Item one', 'The whole article.', 'my words', 'a red door', ['t'], true, '/uploads/a.jpg'],
+    [kept.title, kept.text, kept.note, kept.imageText, kept.tags, kept.tagsEdited],
+    ['Item one', 'The whole article.', 'my words', 'a red door', ['t'], true],
   )
-  const [exported] = records(bundle.collections)
+  const [exported] = records(bundle.spaces)
   assert.deepEqual([exported.id, exported.name, exported.itemIds], [space.id, 'Space one', [item.id]])
   const [question, answer] = records(records(bundle.chats)[0].messages)
-  assert.deepEqual([question.text, question.image, answer.text], ['hi', '/uploads/q.png', 'hello'])
+  assert.deepEqual([question.text, answer.text], ['hi', 'hello'])
   assert.equal(records(answer.sources)[0].title, 'Item one')
   assert.equal(record(record(bundle.settings).current).llm, 'model-a')
 })

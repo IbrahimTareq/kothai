@@ -1,6 +1,5 @@
 // What a link's page gives an item: title, text, picture, author. Needs no
 // model.
-import path from 'node:path'
 import { setSlides, setThumb } from '../core/db/files.ts'
 import { getItem, patchItem, setContent } from '../core/db/items.ts'
 import { queue } from '../core/db/jobs.ts'
@@ -17,13 +16,11 @@ import { writeWords } from './words.ts'
 // A rate limit on one picture usually clears in minutes.
 const PICTURE_RETRY_MS = 60_000
 
-const fileName = (webPath: string) => path.basename(webPath)
-
 export async function fetchPage(job: Job): Promise<void> {
   const before = getItem(job.userId, job.itemId)
   if (!before?.url) return void complete(job, () => {})
   const meta = await fetchLinkMeta(before.url, before.id)
-  const names = [before.thumb?.name, meta.thumb && fileName(meta.thumb)].filter(n => typeof n === 'string')
+  const names = [before.thumb?.name, meta.thumb].filter(n => typeof n === 'string')
   // Captions are the actual content of a saved video, and YouTube publishes
   // them for the asking. `done` tells "this video has none", which is final,
   // from "not right now".
@@ -64,7 +61,7 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
     title: (!item.labelledAt && reason !== 'boot' && meta.siteTitle) || undefined,
     imageSource: meta.thumb ? null : meta.thumbSrc || undefined,
   })
-  if (meta.thumb) setThumb(userId, itemId, { name: fileName(meta.thumb), ratio: meta.thumbRatio ?? null })
+  if (meta.thumb) setThumb(userId, itemId, { name: meta.thumb, ratio: meta.thumbRatio ?? null })
   else if (meta.thumbSrc) queue(userId, itemId, 'image', { priority, reason, runAfter: Date.now() + PICTURE_RETRY_MS })
   // A transcript is the text of a video; its page yields only player chrome.
   if (captions) setContent(userId, itemId, 'captions', captions)
@@ -82,10 +79,10 @@ export async function fetchImage(job: Job): Promise<void> {
   if (!item?.imageSource || item.thumb) return void complete(job, () => {})
   const saved = await saveThumb(item.imageSource, item.id)
   complete(job, () => {
-    if (saved) setThumb(job.userId, item.id, { name: fileName(saved.thumb), ratio: saved.thumbRatio })
+    if (saved) setThumb(job.userId, item.id, { name: saved.thumb, ratio: saved.thumbRatio })
     patchItem(job.userId, item.id, { imageSource: null })
   })
-  if (saved) await removeUnused([fileName(saved.thumb)])
+  if (saved) await removeUnused([saved.thumb])
 }
 
 // The rest of a multi-photo Instagram post, when someone opens it and never in
@@ -94,7 +91,7 @@ export async function fetchImage(job: Job): Promise<void> {
 export async function fetchSlides(job: Job): Promise<void> {
   const item = getItem(job.userId, job.itemId)
   if (!item?.url) return void complete(job, () => {})
-  const names = (await fetchInstagramSlides(item.url, item.id)).map(fileName)
+  const names = await fetchInstagramSlides(item.url, item.id)
   complete(job, () => {
     // One slide is a single picture, not a deck: only that it was checked.
     if (names.length > 1) setSlides(job.userId, item.id, names)

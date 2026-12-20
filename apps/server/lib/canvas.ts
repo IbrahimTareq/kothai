@@ -1,3 +1,5 @@
+import type { CanvasDoc, CanvasEdge, CanvasNode, CanvasSide } from '@kothai/api'
+
 const MAX_NODES = 2000
 const MAX_EDGES = 2000
 const MAX_ID = 64
@@ -6,38 +8,12 @@ const MAX_LABEL = 200
 const TYPES = new Set(['item', 'text', 'group'])
 const SIDES = new Set(['top', 'right', 'bottom', 'left'])
 
-type NodeType = 'item' | 'text' | 'group'
-type Side = 'top' | 'right' | 'bottom' | 'left'
-
-interface NodeBase {
-  id: string
-  x: number
-  y: number
-  width: number
-  height: number
-}
-type CanvasNode =
-  | (NodeBase & { type: 'item'; itemId: string })
-  | (NodeBase & { type: 'text'; text: string })
-  | (NodeBase & { type: 'group'; label?: string })
-
-interface CanvasEdge {
-  id: string
-  fromNode: string
-  toNode: string
-  fromSide?: Side
-  toSide?: Side
-}
-
-export interface CanvasDoc {
-  nodes: CanvasNode[]
-  edges: CanvasEdge[]
-}
+type NodeType = CanvasNode['type']
 
 const str = (v: unknown, max: number) => (typeof v === 'string' && v.length > 0 && v.length <= max ? v : null)
 const num = (v: unknown) => (typeof v === 'number' && Number.isFinite(v) ? Math.round(v) : null)
 const isNodeType = (v: unknown): v is NodeType => typeof v === 'string' && TYPES.has(v)
-const isSide = (v: unknown): v is Side => typeof v === 'string' && SIDES.has(v)
+const isSide = (v: unknown): v is CanvasSide => typeof v === 'string' && SIDES.has(v)
 
 function cleanNode(raw: unknown): CanvasNode | null {
   if (!raw || typeof raw !== 'object') return null

@@ -4,6 +4,7 @@
 // Driven through a real listening server against a real on-disk database, in
 // WAL mode like production. Every new-style backup used here is one the backup
 // route itself produced.
+import type { Item } from '../../../apps/server/core/db/items.ts'
 import { test, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -35,7 +36,6 @@ const chats = await import('../../../apps/server/core/db/chats.ts')
 const settings = await import('../../../apps/server/core/db/settings.ts')
 const { indexed } = await import('../../helpers/library.ts')
 const { passagesFor } = await import('../../../apps/server/understand/passages.ts')
-const { toNote } = await import('../../../apps/server/note-shape.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
 
 mkdirSync(UPLOADS)
@@ -162,10 +162,16 @@ test('restoring a backup 1.4 made gives the library that moving it would', async
     ],
     files: ['a.jpg'],
   })
+  // All but what each library counts or names for itself.
+  const stable = ({ rev, updatedAt, thumb, fetchedAt, labelledAt, ...i }: Item) => ({
+    ...i,
+    thumb: thumb?.name,
+    done: [Boolean(fetchedAt), Boolean(labelledAt)],
+  })
   add('https://replaced.example')
   await restored(archive)
   const here = {
-    notes: items.selectItems(u, 'ORDER BY i.seq').map(toNote),
+    items: items.selectItems(u, 'ORDER BY i.seq').map(stable),
     spaces: spaces.all(u).map(s => [s.id, s.name, s.itemIds]),
     chats: chats.all(u).map(c => [c.id, c.messages[0].sources[0].thumb?.name]),
   }
@@ -179,7 +185,7 @@ test('restoring a backup 1.4 made gives the library that moving it would', async
     openLibrary(path.join(dir, 'library.db'))
     const v = ownerId()
     assert.deepEqual(here, {
-      notes: items.selectItems(v, 'ORDER BY i.seq').map(toNote),
+      items: items.selectItems(v, 'ORDER BY i.seq').map(stable),
       spaces: spaces.all(v).map(s => [s.id, s.name, s.itemIds]),
       chats: chats.all(v).map(c => [c.id, c.messages[0].sources[0].thumb?.name]),
     })

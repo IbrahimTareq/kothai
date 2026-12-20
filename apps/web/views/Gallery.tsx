@@ -5,8 +5,9 @@ import { Icon, CAT, CATEGORIES } from '../components/icons'
 import { SOURCES } from '../domain/source'
 import { ItemCard } from '../components/Cards'
 import { WindowedBoard } from '../components/Board'
-import type { Collection, UIItem, NoteType, ViewMode } from '../types'
-import type { Facets, Slot } from '../data/pager'
+import type { Facets, ItemType } from '@kothai/api'
+import type { Collection, UIItem, ViewMode } from '../types'
+import type { Slot } from '../data/pager'
 import { useScrollEdges } from '../layout/useScrollEdges'
 import { PageHeader } from '../ui/PageHeader'
 import { Chip } from '../ui/Chip'
@@ -111,7 +112,7 @@ export function GalleryView({
   addToCollection,
   removeFromCollection,
 }: GalleryViewProps) {
-  const cat = CAT[nav as NoteType] || VIEW_CAT[nav] || { label: nav, glyph: 'all' }
+  const cat = CAT[nav as ItemType] || VIEW_CAT[nav] || { label: nav, glyph: 'all' }
 
   const scrollRef = useRef<HTMLDivElement>(null)
 

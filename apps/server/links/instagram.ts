@@ -292,7 +292,7 @@ export function parseInstagramCarousel(html: string): string[] {
   return out
 }
 
-// Download every slide of a carousel post to /uploads. Returns local web paths
+// Download every slide of a carousel post to data/uploads. Returns the file names
 // in post order. One slide failing to download is survivable — a short deck
 // beats no deck — but a slide that fails is dropped rather than left as a hole.
 export async function fetchInstagramSlides(url: string, noteId: string): Promise<string[]> {

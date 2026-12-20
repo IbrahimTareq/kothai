@@ -1,7 +1,9 @@
 // Ask conversations. Each answer keeps the items it cited as they were when it
 // was given, so an old chat still reads properly after one is deleted.
+import type { ChatSummary } from '@kothai/api'
 import { randomUUID } from 'node:crypto'
 import type { SQLOutputValue } from 'node:sqlite'
+import { fileFor } from './files.ts'
 import { db, transaction } from './open.ts'
 import type { Item, ItemCard, StoredFile } from './items.ts'
 
@@ -27,16 +29,9 @@ export type Source = Pick<ItemCard, (typeof SNAPSHOT)[number] | 'thumb' | 'slide
 export interface ChatMessage {
   role: 'user' | 'ai'
   text: string
-  image: string | null // a file name in data/uploads
+  image: StoredFile | null
   sources: Source[]
   createdAt: string | null
-}
-export interface ChatSummary {
-  id: string
-  title: string
-  createdAt: string
-  updatedAt: string
-  questions: number
 }
 export interface Chat extends Omit<ChatSummary, 'questions'> {
   messages: ChatMessage[]
@@ -59,22 +54,17 @@ export function snapshot(item: Source | Item): StoredSource {
   }
 }
 
-function fileById(id: string): StoredFile | null {
-  const r = db().prepare('SELECT id, name, ratio FROM files WHERE id = ?').get(id)
-  return r ? { id: String(r.id), name: String(r.name), ratio: r.ratio === null ? null : Number(r.ratio) } : null
-}
-
-function toMessage(r: Record<string, SQLOutputValue>): ChatMessage {
+function toMessage(userId: string, r: Record<string, SQLOutputValue>): ChatMessage {
   const stored: StoredSource[] = r.sources ? JSON.parse(String(r.sources)) : []
   return {
     role: r.role === 'ai' ? 'ai' : 'user',
     text: String(r.text ?? ''),
-    image: r.image === null ? null : String(r.image),
+    image: r.image === null ? null : fileFor(userId, String(r.image)),
     createdAt: r.created_at === null ? null : String(r.created_at),
     sources: stored.map(s => ({
       ...s,
-      thumb: s.thumb ? fileById(s.thumb) : null,
-      slides: s.slides.map(fileById).filter(f => f !== null),
+      thumb: s.thumb ? fileFor(userId, s.thumb) : null,
+      slides: s.slides.map(f => fileFor(userId, f)).filter(f => f !== null),
     })),
   }
 }
@@ -87,11 +77,11 @@ function toChat(r: Record<string, SQLOutputValue>): Chat {
     updatedAt: String(r.updated_at),
     messages: db()
       .prepare(
-        `SELECT m.*, (SELECT name FROM files WHERE message_id = m.id AND role = 'chat' AND pos = 0) AS image
+        `SELECT m.*, (SELECT id FROM files WHERE message_id = m.id AND role = 'chat' AND pos = 0) AS image
            FROM chat_messages m WHERE chat_id = ? ORDER BY pos`,
       )
       .all(String(r.id))
-      .map(toMessage),
+      .map(m => toMessage(String(r.user_id), m)),
   }
 }
 
@@ -103,26 +93,29 @@ export function get(userId: string, id: string): Chat | null {
   return row ? toChat(row) : null
 }
 
-// Without the messages, most recently used first.
+// Without the messages, most recently used first. `before` is the `next` of the
+// page ahead: a chat used since has moved to the front, and is not shown twice.
 export function list(
   userId: string,
-  { offset = 0, limit = null }: { offset?: number; limit?: number | null } = {},
-): { total: number; chats: ChatSummary[] } {
+  { before = null, limit = Infinity }: { before?: number | null; limit?: number } = {},
+): { total: number; chats: ChatSummary[]; next: number | null } {
+  const rows = db()
+    .prepare(
+      `SELECT *, (SELECT count(*) FROM chat_messages WHERE chat_id = chats.id AND role = 'user') AS questions
+         FROM chats WHERE user_id = ? AND pos < coalesce(?, 9e15) ORDER BY pos DESC LIMIT ?`,
+    )
+    .all(userId, before, Number.isFinite(limit) ? limit + 1 : -1)
+  const page = rows.slice(0, limit)
   return {
     total: Number(db().prepare('SELECT count(*) AS n FROM chats WHERE user_id = ?').get(userId)?.n),
-    chats: db()
-      .prepare(
-        `SELECT *, (SELECT count(*) FROM chat_messages WHERE chat_id = chats.id AND role = 'user') AS questions
-           FROM chats WHERE user_id = ? ORDER BY pos DESC LIMIT ? OFFSET ?`,
-      )
-      .all(userId, limit ?? -1, offset)
-      .map(r => ({
-        id: String(r.id),
-        title: String(r.title),
-        createdAt: String(r.created_at),
-        updatedAt: String(r.updated_at),
-        questions: Number(r.questions),
-      })),
+    next: rows.length > limit ? Number(page[page.length - 1].pos) : null,
+    chats: page.map(r => ({
+      id: String(r.id),
+      title: String(r.title),
+      createdAt: String(r.created_at),
+      updatedAt: String(r.updated_at),
+      questions: Number(r.questions),
+    })),
   }
 }
 

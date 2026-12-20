@@ -1,5 +1,5 @@
 // The key two links are "the same link" by. The importer skips an item whose
-// key is already saved; /api/duplicates groups saved notes that share one.
+// key is already saved; GET /items/duplicates groups saved items that share one.
 
 // A note is deduped/matched by a CANONICAL form of its URL, not the raw
 // string: a manually-saved link and the same post re-arriving via export

@@ -3,6 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import { db, transaction } from './open.ts'
 import { touchItem } from './items.ts'
+import type { StoredFile } from './items.ts'
 
 const insert = (
   userId: string,
@@ -37,6 +38,11 @@ export function setSlides(userId: string, itemId: string, names: string[]): void
     db().prepare("DELETE FROM files WHERE item_id = ? AND role = 'slide'").run(itemId)
     for (const [pos, name] of names.entries()) insert(userId, itemId, 'slide', pos, name)
   })
+}
+
+export function fileFor(userId: string, id: string): StoredFile | null {
+  const r = db().prepare('SELECT id, name, ratio FROM files WHERE id = ? AND user_id = ?').get(id, userId)
+  return r ? { id: String(r.id), name: String(r.name), ratio: r.ratio === null ? null : Number(r.ratio) } : null
 }
 
 export const fileNames = (userId: string, itemId: string): string[] =>

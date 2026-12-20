@@ -328,7 +328,7 @@ export interface LinkMeta {
   author?: string | null
 }
 
-// `thumb` is a local /uploads path. Throws on total failure; partial results are fine.
+// `thumb` is the name of a file in data/uploads. Throws on total failure; partial results are fine.
 export async function fetchLinkMeta(rawUrl: string, noteId: string): Promise<LinkMeta> {
   if (isInstagramPost(rawUrl)) return fetchInstagramMeta(rawUrl, noteId)
   // Resolved before anything else looks at it, so oEmbed and the OpenGraph

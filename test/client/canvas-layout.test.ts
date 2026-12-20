@@ -16,7 +16,7 @@ import {
   FRAME_PAD,
 } from '../../apps/web/layout/canvas.ts'
 import type { FlowEdge, FlowNode } from '../../apps/web/layout/canvas.ts'
-import type { CanvasDoc } from '../../apps/web/types.ts'
+import type { CanvasDoc } from '@kothai/api'
 
 // `.find` over a node list is `T | undefined`; every lookup below is for a node
 // the test itself just put there, so a miss is a broken test and should say so
