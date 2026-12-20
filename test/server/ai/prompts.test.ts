@@ -1,4 +1,4 @@
-// Unit tests for server/ai/prompts.ts — the prompt text and JSON schema the
+// Unit tests for apps/server/ai/prompts.ts — the prompt text and JSON schema the
 // provider sends. Written when an on-device provider and a remote one shared
 // them; they still pin the question every note is asked.
 import { test } from 'node:test'
@@ -14,7 +14,7 @@ import {
   noteContextBody,
   formatHistory,
   retrievalQuery,
-} from '../../../server/ai/prompts.ts'
+} from '../../../apps/server/ai/prompts.ts'
 
 test('CLASSIFY_SCHEMA requires every field the normaliser reads', () => {
   assert.deepEqual(CLASSIFY_SCHEMA.required, ['type', 'category', 'title', 'summary', 'tags'])

@@ -1,4 +1,4 @@
-// Unit tests for server/lib/auth.ts — the primitives behind the optional
+// Unit tests for apps/server/lib/auth.ts — the primitives behind the optional
 // password gate. Everything here is pure or injectable: the token functions
 // take the password and the clock, so a test never depends on process.env or
 // on real time passing.
@@ -15,7 +15,7 @@ import {
   createThrottle,
   bearerMatches,
   hashToken,
-} from '../../../server/lib/auth.ts'
+} from '../../../apps/server/lib/auth.ts'
 
 const PW = 'correct horse battery staple'
 const T0 = 1_700_000_000_000

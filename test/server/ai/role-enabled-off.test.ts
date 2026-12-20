@@ -4,10 +4,10 @@
 // so an install with an endpoint does not start AI calls it never made before.
 import { test, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { _resetDb } from '../../../server/data/db.ts'
-import { setAiCredentials } from '../../../server/config.ts'
-import * as settings from '../../../server/data/settings.ts'
-import { initProvider, roleEnabled, _reset } from '../../../server/ai/index.ts'
+import { _resetDb } from '../../../apps/server/data/db.ts'
+import { setAiCredentials } from '../../../apps/server/config.ts'
+import * as settings from '../../../apps/server/data/settings.ts'
+import { initProvider, roleEnabled, _reset } from '../../../apps/server/ai/index.ts'
 
 // Port 9 (discard) refuses at once, so the boot probe fails fast; roleEnabled
 // asks only whether a role has an endpoint and a model, not whether it answers.

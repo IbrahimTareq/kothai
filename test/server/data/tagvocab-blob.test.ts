@@ -10,9 +10,9 @@
 // risk rather than a scary one.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import * as tagvocab from '../../../server/data/tagvocab.ts'
-import { encodeEmbedding } from '../../../server/data/embedding.ts'
-import { getDb } from '../../../server/data/db.ts'
+import * as tagvocab from '../../../apps/server/data/tagvocab.ts'
+import { encodeEmbedding } from '../../../apps/server/data/embedding.ts'
+import { getDb } from '../../../apps/server/data/db.ts'
 import type { DatabaseSync } from 'node:sqlite'
 
 const fakeEmbed = async (tag: string) => (tag === 'recipes' ? [1, 0, 0, 0] : [0, 1, 0, 0])

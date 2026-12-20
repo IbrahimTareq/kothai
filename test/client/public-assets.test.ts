@@ -18,7 +18,7 @@ function sources(dir: string): string[] {
 }
 
 test('every image the app draws from public/ is small', () => {
-  const markup = [join(ROOT, 'index.html'), ...sources(join(ROOT, 'client'))]
+  const markup = [join(ROOT, 'index.html'), ...sources(join(ROOT, 'apps', 'web'))]
     .map(f => readFileSync(f, 'utf8'))
     .join('\n')
   const images = new Set([...markup.matchAll(/["'(]\/([\w-]+\.(?:svg|png|jpe?g|webp|gif|ico))["')]/g)].map(m => m[1]))

@@ -1,6 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyTheme } from '../../client/app/theme.ts'
+import { applyTheme } from '../../apps/web/app/theme.ts'
 
 function fakeDoc(theme?: string, transitions = true) {
   const faded: string[] = []

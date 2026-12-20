@@ -2,16 +2,16 @@
 // bind-mounted volumes (every install before this ran as root, so an existing
 // data/ is root-owned), then drops to uid 1000 and hands off to
 // the normal server entry. Outside Docker nothing uses this file — `npm start`
-// still runs server/index.ts directly.
+// still runs apps/server/index.ts directly.
 //
 // Deliberately uses Node's own chown/setuid instead of `chown`/`gosu`/`setpriv`
 // so the image needs no extra apt packages and makes no assumption about which
 // binaries the slim base ships.
 import { mkdirSync, statSync, chownSync, lchownSync, readdirSync } from 'node:fs'
 import path from 'node:path'
-import { DATA_DIR } from '../server/config.ts'
+import { DATA_DIR } from '../apps/server/config.ts'
 
-const APP_UID = 1000 // the `node` user, already present in node:22-bookworm-slim
+const APP_UID = 1000 // the `node` user, already present in node:24-bookworm-slim
 const APP_GID = 1000
 
 // Only root can chown or drop privileges. Anyone else must skip both silently.
@@ -59,5 +59,5 @@ if (import.meta.url === `file://${process.argv[1]}`) {
     process.setgid?.(APP_GID)
     process.setuid?.(APP_UID)
   }
-  await import('../server/index.ts')
+  await import('../apps/server/index.ts')
 }

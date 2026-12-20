@@ -1,11 +1,11 @@
-// Unit tests for server/data/tagvocab.ts — the canonical-tag embedding registry.
+// Unit tests for apps/server/data/tagvocab.ts — the canonical-tag embedding registry.
 // The pure helper nearestTag needs no I/O (cosine moved to embedding.ts, and is
 // covered there). The embedding-coupled paths
 // (canonicalize, rebuildFromNotes) are driven with an injected fake embedder and
 // _reset() so no model or disk is touched.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import * as tagvocab from '../../../server/data/tagvocab.ts'
+import * as tagvocab from '../../../apps/server/data/tagvocab.ts'
 
 test('nearestTag: returns best entry when ≥ threshold, else null', () => {
   const entries: [string, number[]][] = [

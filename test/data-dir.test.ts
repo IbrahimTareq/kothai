@@ -9,7 +9,7 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { DATA_DIR } from '../server/config.ts'
+import { DATA_DIR } from '../apps/server/config.ts'
 
 const repoData = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', 'data')
 

@@ -3,7 +3,7 @@
 // router can reach, so testing it by calling handlers directly would test the
 // opposite of what matters.
 //
-// KOTHAI_PASSWORD is set before the dynamic import because server/config.ts
+// KOTHAI_PASSWORD is set before the dynamic import because apps/server/config.ts
 // freezes its resolved config at import time; node --test gives each file its
 // own process, so this env var cannot leak into any other test.
 //
@@ -14,7 +14,7 @@
 process.env.KOTHAI_PASSWORD = 'hunter2'
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-auth-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
-const { createServer } = await import('../../../server/router.ts')
+const { createServer } = await import('../../../apps/server/router.ts')
 
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'

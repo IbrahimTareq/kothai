@@ -9,17 +9,17 @@ import { writeFileSync, mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { listenOnLoopback, record, records, text } from '../../../helpers/http.ts'
-import type { RequestOptions } from '../../../../server/ai/providers/remote-http.ts'
-import { FeatureDisabledError } from '../../../../server/ai/roles.ts'
+import type { RequestOptions } from '../../../../apps/server/ai/providers/remote-http.ts'
+import { FeatureDisabledError } from '../../../../apps/server/ai/roles.ts'
 
 // createRemoteProvider has no sleep hook of its own, so the retry-driven
 // tests below (the dead-endpoint circuit test especially) paid the real
 // exponential backoff on every attempt — 62s of the suite's 68s. Mocking the
 // HTTP layer's own injectable `sleep` (remote-http.ts, already proven out by
 // remote-retry.test.ts) removes the wait without touching retry semantics.
-const realRemoteHttp = await import('../../../../server/ai/providers/remote-http.ts')
+const realRemoteHttp = await import('../../../../apps/server/ai/providers/remote-http.ts')
 const noSleep = async () => {}
-mock.module('../../../../server/ai/providers/remote-http.ts', {
+mock.module('../../../../apps/server/ai/providers/remote-http.ts', {
   namedExports: {
     ...realRemoteHttp,
     postJson: (baseUrl: string, p: string, body: unknown, opts: RequestOptions = {}) =>
@@ -29,7 +29,7 @@ mock.module('../../../../server/ai/providers/remote-http.ts', {
   },
 })
 
-const { createRemoteProvider } = await import('../../../../server/ai/providers/remote.ts')
+const { createRemoteProvider } = await import('../../../../apps/server/ai/providers/remote.ts')
 
 type Route = (req: IncomingMessage, res: ServerResponse, body: unknown) => void
 let routes: Record<string, Route> = {}

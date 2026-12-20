@@ -3,7 +3,7 @@
 // nothing could say how far a run had got.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { queueJob, queueProgress } from '../../../server/ai/queue.ts'
+import { queueJob, queueProgress } from '../../../apps/server/ai/queue.ts'
 
 test('counts a run, a failed job included, and resets once idle', async () => {
   assert.deepEqual(queueProgress(), { done: 0, total: 0 })

@@ -1,4 +1,4 @@
-// Tests for server/routes/wipe.ts — POST /api/wipe erases the user's CONTENT
+// Tests for apps/server/routes/wipe.ts — POST /api/wipe erases the user's CONTENT
 // (notes, spaces, chats, tag vocab, uploaded images) while deliberately
 // leaving model settings alone, so the app stays configured. This is the one irreversible
 // destructive route in the app, so the confirmation token is enforced
@@ -9,13 +9,13 @@ import { mockReq, mockRes } from '../../helpers/http.ts'
 
 const calls: string[] = []
 
-const realStore = await import('../../../server/data/notes.ts')
-const realCollections = await import('../../../server/data/collections.ts')
-const realChats = await import('../../../server/data/chats.ts')
-const realTagVocab = await import('../../../server/data/tagvocab.ts')
-const realSettings = await import('../../../server/data/settings.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realCollections = await import('../../../apps/server/data/collections.ts')
+const realChats = await import('../../../apps/server/data/chats.ts')
+const realTagVocab = await import('../../../apps/server/data/tagvocab.ts')
+const realSettings = await import('../../../apps/server/data/settings.ts')
 
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     clearAll: async () => {
@@ -29,7 +29,7 @@ mock.module('../../../server/data/notes.ts', {
     },
   },
 })
-mock.module('../../../server/data/collections.ts', {
+mock.module('../../../apps/server/data/collections.ts', {
   namedExports: {
     ...realCollections,
     clearAll: async () => {
@@ -38,7 +38,7 @@ mock.module('../../../server/data/collections.ts', {
     },
   },
 })
-mock.module('../../../server/data/chats.ts', {
+mock.module('../../../apps/server/data/chats.ts', {
   namedExports: {
     ...realChats,
     clearAll: async () => {
@@ -47,7 +47,7 @@ mock.module('../../../server/data/chats.ts', {
     },
   },
 })
-mock.module('../../../server/data/tagvocab.ts', {
+mock.module('../../../apps/server/data/tagvocab.ts', {
   namedExports: {
     ...realTagVocab,
     clearAll: async () => {
@@ -56,7 +56,7 @@ mock.module('../../../server/data/tagvocab.ts', {
     },
   },
 })
-mock.module('../../../server/data/settings.ts', {
+mock.module('../../../apps/server/data/settings.ts', {
   namedExports: {
     ...realSettings,
     clearAll: async () => {
@@ -66,7 +66,7 @@ mock.module('../../../server/data/settings.ts', {
   },
 })
 
-const { handleWipe, CONFIRM_TOKEN } = await import('../../../server/routes/wipe.ts')
+const { handleWipe, CONFIRM_TOKEN } = await import('../../../apps/server/routes/wipe.ts')
 
 // `body` is unknown rather than a shape: the refusal test deliberately posts
 // null and a non-JSON string, which is half of what it is checking.

@@ -14,9 +14,9 @@ const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-backups-route-test-'
 process.env.KOTHAI_DATA_DIR = DATA_DIR
 const BACKUPS = path.join(DATA_DIR, 'backups')
 
-const settings = await import('../../../server/data/settings.ts')
-const { getDb } = await import('../../../server/data/db.ts')
-const { createServer } = await import('../../../server/router.ts')
+const settings = await import('../../../apps/server/data/settings.ts')
+const { getDb } = await import('../../../apps/server/data/db.ts')
+const { createServer } = await import('../../../apps/server/router.ts')
 await settings.load()
 
 const server = createServer()

@@ -12,7 +12,7 @@ pnpm install
 git config --local core.hooksPath .githooks   # commit-msg runs commitlint
 ```
 
-Node **22** is pinned in [`.nvmrc`](../.nvmrc) and matched by CI and the Dockerfile.
+Node **24** is pinned in [`.nvmrc`](../.nvmrc) and matched by CI and the Dockerfile.
 
 ## Commands
 
@@ -32,7 +32,7 @@ Node **22** is pinned in [`.nvmrc`](../.nvmrc) and matched by CI and the Dockerf
 ## The two ports
 
 ```
-:5174  Vite    → HMR, serves client/ from source, proxies /api + /uploads ─┐
+:5174  Vite    → HMR, serves apps/web/ from source, proxies /api + /uploads ─┐
                                                                            │
 :5173  Node    → owns /api, /uploads, and serves ./dist in production ←────┘
 ```
@@ -41,12 +41,12 @@ Develop against **5174**. Open **5173** to check what a production build actuall
 
 ## TypeScript
 
-There is **no build step on the server**. `node server/index.ts` runs the source directly. Node strips the types at load and never checks them. The compiler is a separate gate (`pnpm typecheck`) over two projects:
+There is **no build step on the server**. `node apps/server/index.ts` runs the source directly. Node strips the types at load and never checks them. The compiler is a separate gate (`pnpm typecheck`) over two projects:
 
 | | |
 |---|---|
-| `tsconfig.json` | `client/` with DOM libs, JSX, `moduleResolution: bundler`. Vite owns the bundle. |
-| `tsconfig.server.json` | `server/`, `test/server/`, `scripts/`, `docker/` with node libs, `moduleResolution: nodenext`. Nothing here is ever compiled. |
+| `tsconfig.json` | `apps/web/` with DOM libs, JSX, `moduleResolution: bundler`. Vite owns the bundle. |
+| `tsconfig.server.json` | `apps/server/`, `test/server/`, `scripts/`, `docker/` with node libs, `moduleResolution: nodenext`. Nothing here is ever compiled. |
 
 ## The test suite
 
@@ -58,7 +58,7 @@ node --test test/server/ai/roles.test.ts      # one file
 node --test --test-name-pattern="embed"   # by name
 ```
 
-`test/` mirrors the source tree exactly:
+`test/client/` mirrors `apps/web/` and `test/server/` mirrors `apps/server/`:
 
 ```
 test/

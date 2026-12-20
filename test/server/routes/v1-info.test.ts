@@ -2,12 +2,12 @@
 // tested against a server that HAS a password: the claim is that it answers
 // with no session while its siblings still 401.
 //
-// Env is set before the dynamic import because server/config.ts freezes at
+// Env is set before the dynamic import because apps/server/config.ts freezes at
 // import time; its own data dir so routes past the gate never touch ./data.
 process.env.KOTHAI_PASSWORD = 'hunter2'
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-v1-info-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
-const { createServer } = await import('../../../server/router.ts')
+const { createServer } = await import('../../../apps/server/router.ts')
 
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'

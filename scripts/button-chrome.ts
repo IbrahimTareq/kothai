@@ -10,7 +10,7 @@
  * Escape hatch: put `token-lint-ignore: <reason>` anywhere inside the rule.
  *
  * findBtnClass is the same guard one layer up, in markup: <Button> in
- * client/ui/ is the only thing that may write the .btn class list.
+ * apps/web/ui/ is the only thing that may write the .btn class list.
  */
 
 const COMMENT = /\/\*[\s\S]*?\*\//g

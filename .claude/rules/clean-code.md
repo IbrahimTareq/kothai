@@ -26,7 +26,7 @@ thing in it and the easiest thing to erode.
 - Explain **why**, never what. A comment restating the code is deleted on sight.
 - Every non-obvious guard, ordering constraint or workaround **names the failure
   that caused it**. See the comments above the `/api/health` route in
-  `server/router.ts`.
+  `apps/server/router.ts`.
 - Never delete an explanatory comment while editing around it. Update it if it
   has gone stale.
 

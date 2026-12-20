@@ -1,12 +1,12 @@
-// Tests for client/domain/tagSuggest.ts — the smart-rule tag picker's ranking.
+// Tests for apps/web/domain/tagSuggest.ts — the smart-rule tag picker's ranking.
 //
 // Five behaviours that were inline in CollectionView's render with no coverage:
 // exclusion of existing rules, the count, the two-key sort, substring matching,
 // and when "add this as a new tag" is offered.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { suggestTags } from '../../client/domain/tagSuggest.ts'
-import type { UIItem } from '../../client/types.ts'
+import { suggestTags } from '../../apps/web/domain/tagSuggest.ts'
+import type { UIItem } from '../../apps/web/types.ts'
 
 const item = (id: string, tags: string[]): UIItem => ({ id, tags, type: 'link', title: id, ts: 0 }) as unknown as UIItem
 

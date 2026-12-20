@@ -1,53 +1,53 @@
 {
-  "client/app/App.tsx": {
+  "apps/web/app/App.tsx": {
     "lines": 511,
     "exports": 1
   },
-  "client/components/Canvas.tsx": {
+  "apps/web/components/Canvas.tsx": {
     "lines": 481,
     "exports": 1
   },
-  "client/data/api.ts": {
+  "apps/web/data/api.ts": {
     "lines": 462,
     "exports": 4
   },
-  "client/layout/canvas.ts": {
+  "apps/web/layout/canvas.ts": {
     "lines": 250,
     "exports": 17
   },
-  "client/views/Core.tsx": {
+  "apps/web/views/Core.tsx": {
     "lines": 571,
     "exports": 1
   },
-  "client/views/Expanded.tsx": {
+  "apps/web/views/Expanded.tsx": {
     "lines": 541,
     "exports": 1
   },
-  "server/ai/enrich.ts": {
+  "apps/server/ai/enrich.ts": {
     "lines": 636,
     "exports": 6
   },
-  "server/ai/index.ts": {
+  "apps/server/ai/index.ts": {
     "lines": 98,
     "exports": 19
   },
-  "server/ai/prompts.ts": {
+  "apps/server/ai/prompts.ts": {
     "lines": 349,
     "exports": 16
   },
-  "server/data/collections.ts": {
+  "apps/server/data/collections.ts": {
     "lines": 304,
     "exports": 14
   },
-  "server/data/notes.ts": {
+  "apps/server/data/notes.ts": {
     "lines": 677,
     "exports": 21
   },
-  "server/import/instagram.ts": {
+  "apps/server/import/instagram.ts": {
     "lines": 525,
     "exports": 8
   },
-  "server/routes/import.ts": {
+  "apps/server/routes/import.ts": {
     "lines": 292,
     "exports": 1
   },

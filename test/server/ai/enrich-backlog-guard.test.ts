@@ -5,7 +5,7 @@ import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 
 test('queueBacklog enqueues nothing and reports 0 when the provider is unavailable', async () => {
-  mock.module('../../../server/ai/index.ts', {
+  mock.module('../../../apps/server/ai/index.ts', {
     namedExports: {
       available: () => false,
       roleEnabled: () => true,
@@ -19,6 +19,6 @@ test('queueBacklog enqueues nothing and reports 0 when the provider is unavailab
       FeatureDisabledError: class extends Error {},
     },
   })
-  const enrich = await import('../../../server/ai/enrich.ts')
+  const enrich = await import('../../../apps/server/ai/enrich.ts')
   assert.equal(enrich.queueBacklog(), 0)
 })

@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const src = (path: string) => readFileSync(new URL(`../../client/${path}`, import.meta.url), 'utf8')
+const src = (path: string) => readFileSync(new URL(`../../apps/web/${path}`, import.meta.url), 'utf8')
 
 test('a provider that serves no embeddings is followed by the embeddings step', () => {
   const wizard = src('views/SetupWizard.tsx')
@@ -29,7 +29,7 @@ test('Settings can point embeddings and images at an endpoint of their own', () 
   const panel = src('components/settings/ConnectionPanel.tsx')
   assert.match(panel, /Use a different endpoint for embeddings/)
   assert.match(panel, /Use a different endpoint for images/)
-  assert.match(panel, /<Menu\b/, 'from client/ui/, not a hand-built list')
+  assert.match(panel, /<Menu\b/, 'from apps/web/ui/, not a hand-built list')
   assert.match(src('data/api.ts'), /apiPost\('\/api\/settings\/endpoint', \{ endpoint, models, role \}\)/)
 })
 

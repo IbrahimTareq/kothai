@@ -1,4 +1,4 @@
-// Tests for server/routes/telegram.ts — connect/disconnect the capture bot
+// Tests for apps/server/routes/telegram.ts — connect/disconnect the capture bot
 // from Settings. data/telegram.ts is mocked so these run with no disk access
 // and full control over what "currently configured" means per test.
 //
@@ -22,7 +22,7 @@ let stopped = false
 let starts = 0
 let getMeResult: { ok: true; username: string } | { ok: false; error: string } = { ok: true, username: 'kothai_bot' }
 
-mock.module('../../../server/data/telegram.ts', {
+mock.module('../../../apps/server/data/telegram.ts', {
   namedExports: {
     readTelegram: () => stored,
     writeTelegram: (patch: Partial<FakeConfig>) => {
@@ -42,7 +42,7 @@ mock.module('../../../server/data/telegram.ts', {
     },
   },
 })
-mock.module('../../../server/telegram/index.ts', {
+mock.module('../../../apps/server/telegram/index.ts', {
   namedExports: {
     isCaptureStopped: () => stopped,
     startTelegramCapture: () => {
@@ -51,12 +51,12 @@ mock.module('../../../server/telegram/index.ts', {
     },
   },
 })
-mock.module('../../../server/telegram/api.ts', {
+mock.module('../../../apps/server/telegram/api.ts', {
   namedExports: { getMe: async () => getMeResult },
 })
 
 const { handleGetTelegram, handleSaveTelegram, handleClearTelegram } = await import(
-  '../../../server/routes/telegram.ts'
+  '../../../apps/server/routes/telegram.ts'
 )
 
 const fakeReq = (body: unknown) => mockReq({ method: 'POST', body: JSON.stringify(body) })

@@ -2,8 +2,8 @@
 // field the server stores for the card has to survive it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mapNote } from '../../client/data/api.ts'
-import type { ServerNote } from '../../client/types.ts'
+import { mapNote } from '../../apps/web/data/api.ts'
+import type { ServerNote } from '../../apps/web/types.ts'
 
 const base: ServerNote = {
   id: 'a',
@@ -18,7 +18,7 @@ const base: ServerNote = {
 }
 
 // The server stores a thumbnail's width / height when it saves one (see
-// server/links/fetch.ts's saveThumb). Without it on the card, the image's box
+// apps/server/links/fetch.ts's saveThumb). Without it on the card, the image's box
 // is zero-high until the file arrives, and every card grew and repacked the
 // board as its picture loaded.
 test('mapNote: a thumbnail’s stored shape reaches the card', () => {

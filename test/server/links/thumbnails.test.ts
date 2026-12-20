@@ -9,12 +9,12 @@ import os from 'node:os'
 import path from 'node:path'
 import sharp from 'sharp'
 import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
 
-// server/config.ts freezes the upload dir at import time, and saving a
+// apps/server/config.ts freezes the upload dir at import time, and saving a
 // thumbnail writes it there.
 process.env.KOTHAI_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-thumbnails-'))
-const { UPLOAD_DIR } = await import('../../../server/config.ts')
+const { UPLOAD_DIR } = await import('../../../apps/server/config.ts')
 mkdirSync(UPLOAD_DIR, { recursive: true })
 
 const PAGE = 'https://example.com/post'
@@ -30,8 +30,8 @@ const serve = async (body: Buffer | Promise<Buffer>) => {
   image = { body: await body }
 }
 
-const realSsrf = await import('../../../server/lib/ssrf.ts')
-mock.module('../../../server/lib/ssrf.ts', {
+const realSsrf = await import('../../../apps/server/lib/ssrf.ts')
+mock.module('../../../apps/server/lib/ssrf.ts', {
   namedExports: {
     ...realSsrf,
     safeFetch: async (url: string) => {
@@ -49,7 +49,7 @@ mock.module('../../../server/lib/ssrf.ts', {
 })
 
 const notes = new Map<string, NoteRecord>()
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     getNote: (id: string) => notes.get(id),
     updateNote: async (id: string, patch: Partial<NoteRecord>) => {
@@ -60,8 +60,8 @@ mock.module('../../../server/data/notes.ts', {
   },
 })
 
-const { fetchLinkMeta } = await import('../../../server/links/meta.ts')
-const { queueThumbRetry } = await import('../../../server/links/thumb-retry.ts')
+const { fetchLinkMeta } = await import('../../../apps/server/links/meta.ts')
+const { queueThumbRetry } = await import('../../../apps/server/links/thumb-retry.ts')
 
 const stored = (thumb: string | null | undefined) =>
   sharp(readFileSync(path.join(UPLOAD_DIR, path.basename(thumb || ''))))
@@ -183,7 +183,7 @@ test('queueThumbRetry: an image that turns out to be gone is let go, and not ask
 // 3024x4032 JPEG drawn at 211px (technical audit, 2026-10-11). A boot sweep
 // shrinks those in place, under the same name, so no note has to change.
 test('stored thumbnails: an oversized one is shrunk in place, a small one is left alone', async () => {
-  const { shrinkStoredThumbs } = await import('../../../server/links/fetch.ts')
+  const { shrinkStoredThumbs } = await import('../../../apps/server/links/fetch.ts')
   const big = path.join(UPLOAD_DIR, 'meta-old.jpg')
   const small = path.join(UPLOAD_DIR, 'meta-small.jpg')
   await solid(3024, 4032).jpeg().toFile(big)

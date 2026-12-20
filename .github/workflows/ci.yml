@@ -31,7 +31,7 @@ jobs:
       - uses: pnpm/action-setup@v4
 
       # Read from .nvmrc so local, CI and the Dockerfile cannot drift apart.
-      # They already had: contributors on Node 24 while CI and the image ran 22,
+      # They already had: contributors on Node 24 while CI and the image then ran 22,
       # which hid a mock.module() misuse that only fails on 22.
       - uses: actions/setup-node@v4
         with:
@@ -74,7 +74,7 @@ jobs:
           [ "$want" = "$got" ] || { echo "::error::.nvmrc ($want) and Dockerfile ARG NODE_VERSION ($got) disagree"; exit 1; }
 
       # The server is TypeScript that node strips at load — there is no compile
-      # step, so nothing else would notice a .js file reappearing under server/.
+      # step, so nothing else would notice a .js file reappearing under apps/server/.
       # It would simply run, unchecked by tsc, until it broke something.
       #
       # test/ was out of scope while 50 test files were still .js: the hand-rolled
@@ -87,16 +87,16 @@ jobs:
       # runs fine as one and no build step objects.
       - name: No JavaScript outside the TypeScript tree
         run: |
-          found=$(git ls-files server scripts docker test \
+          found=$(git ls-files apps/server scripts docker test \
                   | grep -E '\.(js|mjs|cjs)$' || true)
           if [ -n "$found" ]; then
             echo "::error::JavaScript found where TypeScript is required:"
             echo "$found"
             exit 1
           fi
-          echo "✅ no JavaScript in server, scripts, docker or test"
+          echo "✅ no JavaScript in apps/server, scripts, docker or test"
 
-      # Build BEFORE the tests. server/http.ts serves static assets out of
+      # Build BEFORE the tests. apps/server/http.ts serves static assets out of
       # ./dist, and the auth-gate tests drive a real listening server to check
       # the login page can fetch its font — with no dist that 404s. It passed
       # locally only because contributors have a dist lying around from an

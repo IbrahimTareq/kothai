@@ -7,9 +7,9 @@
 // claim it before the owner's first message.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ingestUpdate } from '../../../server/telegram/ingest.ts'
-import type { IngestIO } from '../../../server/telegram/ingest.ts'
-import type { TelegramUpdate } from '../../../server/telegram/api.ts'
+import { ingestUpdate } from '../../../apps/server/telegram/ingest.ts'
+import type { IngestIO } from '../../../apps/server/telegram/ingest.ts'
+import type { TelegramUpdate } from '../../../apps/server/telegram/api.ts'
 
 const msg = (chatId: number, over: Record<string, unknown> = {}): TelegramUpdate => ({
   update_id: 1,

@@ -6,7 +6,7 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 
-// Fake collections store mirroring server/data/collections.ts: create()
+// Fake collections store mirroring apps/server/data/collections.ts: create()
 // UNSHIFTS (all() is newest-first) and starts with itemIds/removedIds [],
 // addItems() has attach() semantics. collections.ts leaves its Collection
 // interface unexported, so the fields the filing code reads are spelled here.
@@ -20,8 +20,8 @@ interface Space {
 let spaces: Space[] = []
 let nextId = 1
 
-const realCollections = await import('../../../server/data/collections.ts')
-mock.module('../../../server/data/collections.ts', {
+const realCollections = await import('../../../apps/server/data/collections.ts')
+mock.module('../../../apps/server/data/collections.ts', {
   namedExports: {
     ...realCollections,
     all: () => spaces.map(s => ({ ...s })),
@@ -42,8 +42,8 @@ mock.module('../../../server/data/collections.ts', {
   },
 })
 
-const { canonicalUrl } = await import('../../../server/links/canonical.ts')
-const { fileIntoSpaces } = await import('../../../server/import/spaces.ts')
+const { canonicalUrl } = await import('../../../apps/server/links/canonical.ts')
+const { fileIntoSpaces } = await import('../../../apps/server/import/spaces.ts')
 
 const URL_ = 'https://example.com/a'
 // urlIndex is keyed by canonical url, as the route builds it.

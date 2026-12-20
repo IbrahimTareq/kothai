@@ -18,17 +18,17 @@ import { readFileSync, readdirSync } from 'node:fs'
 const read = (p: string) => readFileSync(new URL(`../../${p}`, import.meta.url), 'utf8')
 
 test('no view hand-rolls a board element — they all go through components/Board', () => {
-  for (const f of readdirSync(new URL('../../client/views', import.meta.url))) {
-    const src = read(`client/views/${f}`)
+  for (const f of readdirSync(new URL('../../apps/web/views', import.meta.url))) {
+    const src = read(`apps/web/views/${f}`)
     assert.ok(
       !/className=\{?['"`]board[ '"`]/.test(src),
-      `client/views/${f} builds its own .board; use the shared Board component or its cards get no layout at all`,
+      `apps/web/views/${f} builds its own .board; use the shared Board component or its cards get no layout at all`,
     )
   }
 })
 
 test('the .board rule is not a row-span grid nothing computes', () => {
-  const rule = read('client/styles/views/gallery.css').match(/^\.board\{[^}]*\}/m)?.[0]
+  const rule = read('apps/web/styles/views/gallery.css').match(/^\.board\{[^}]*\}/m)?.[0]
   assert.ok(rule, '.board rule not found in gallery.css')
   assert.ok(
     !/grid-auto-rows/.test(rule!),

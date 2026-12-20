@@ -1,7 +1,7 @@
-// Unit tests for server/ai/roles.ts — the role list and FeatureDisabledError.
+// Unit tests for apps/server/ai/roles.ts — the role list and FeatureDisabledError.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { FeatureDisabledError, ROLES } from '../../../server/ai/roles.ts'
+import { FeatureDisabledError, ROLES } from '../../../apps/server/ai/roles.ts'
 
 test('ROLES lists exactly the three roles', () => {
   assert.deepEqual(ROLES, ['llm', 'embed', 'vision'])

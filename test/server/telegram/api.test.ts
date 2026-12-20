@@ -8,7 +8,7 @@
 // "captures sometimes arrive twice".
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { getMe, getUpdates, sendMessage } from '../../../server/telegram/api.ts'
+import { getMe, getUpdates, sendMessage } from '../../../apps/server/telegram/api.ts'
 
 function stubFetch(handler: (url: string, init?: RequestInit) => Response | Promise<Response>) {
   const original = globalThis.fetch

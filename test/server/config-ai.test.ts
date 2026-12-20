@@ -3,7 +3,7 @@
 // changes behaviour when it upgrades.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { resolveAiConfig } from '../../server/ai/endpoint-config.ts'
+import { resolveAiConfig } from '../../apps/server/ai/endpoint-config.ts'
 
 test('nothing configured anywhere is no endpoint for any role', () => {
   const c = resolveAiConfig({}, null)

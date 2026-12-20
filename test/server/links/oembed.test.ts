@@ -6,7 +6,7 @@
 //     package is a dependency is that the ~300-entry registry is not ours to
 //     keep current, and a test against a stubbed registry would prove nothing
 //     about whether TikTok is actually in it.
-//   - the fetchLinkMeta integration mocks server/lib/ssrf.ts (the seam get()
+//   - the fetchLinkMeta integration mocks apps/server/lib/ssrf.ts (the seam get()
 //     calls) so the wiring can be asserted with no network at all. Mocking
 //     THERE and not at global fetch is the point of the exercise: it proves
 //     the oEmbed lookup goes through the guarded get(), and not through the
@@ -39,8 +39,8 @@ function respond(url: string) {
   }
 }
 
-const realSsrf = await import('../../../server/lib/ssrf.ts')
-mock.module('../../../server/lib/ssrf.ts', {
+const realSsrf = await import('../../../apps/server/lib/ssrf.ts')
+mock.module('../../../apps/server/lib/ssrf.ts', {
   namedExports: {
     ...realSsrf,
     safeFetch: async (url: string) => {
@@ -50,7 +50,7 @@ mock.module('../../../server/lib/ssrf.ts', {
   },
 })
 
-const { oembedEndpoint, fetchLinkMeta } = await import('../../../server/links/meta.ts')
+const { oembedEndpoint, fetchLinkMeta } = await import('../../../apps/server/links/meta.ts')
 
 // oembedEndpoint answers `string | null` — null is a real answer for a URL no
 // provider claims, and half the tests below assert exactly that. This is for

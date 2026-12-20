@@ -6,7 +6,7 @@
 import { test, mock, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import type { AnswerStreamArgs } from '../../../server/ai/providers/types.ts'
+import type { AnswerStreamArgs } from '../../../apps/server/ai/providers/types.ts'
 import { jsonBody, listenOnLoopback, record } from '../../helpers/http.ts'
 
 const SOURCES = [{ id: 'n1', title: 'A note', summary: 'About coffee.' }]
@@ -24,7 +24,7 @@ let enabled: Record<string, boolean>
 // What hybridSearch was handed as the query embedding on the last call.
 let searchedWith: unknown
 
-mock.module('../../../server/ai/index.ts', {
+mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
     FeatureDisabledError: class FeatureDisabledError extends Error {},
     statusSnapshot: () => ({
@@ -37,7 +37,7 @@ mock.module('../../../server/ai/index.ts', {
     describeImage: async () => 'an image',
   },
 })
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     count: () => 3,
     hybridSearch: (embedding: unknown) => {
@@ -51,8 +51,8 @@ mock.module('../../../server/data/notes.ts', {
 // Imported at module scope, not inside before(): the mocks above are already
 // installed by the time this line runs, and a module bound in a hook is
 // `T | undefined` for the rest of the file.
-const { handleAsk } = await import('../../../server/routes/ask.ts')
-const chats = await import('../../../server/data/chats.ts')
+const { handleAsk } = await import('../../../apps/server/routes/ask.ts')
+const chats = await import('../../../apps/server/data/chats.ts')
 
 const server = createServer((req, res) => {
   handleAsk(req, res).catch(() => {

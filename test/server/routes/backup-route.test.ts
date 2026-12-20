@@ -35,16 +35,16 @@ const SCRATCH = mkdtempSync(path.join(os.tmpdir(), 'kothai-backup-scratch-'))
 // — the route answers with it, so a mock that dropped it would 409 with
 // undefined rather than the refusal the client matches on.
 let importRunning = false
-const realLock = await import('../../../server/data/import-lock.ts')
-mock.module('../../../server/data/import-lock.ts', {
+const realLock = await import('../../../apps/server/data/import-lock.ts')
+mock.module('../../../apps/server/data/import-lock.ts', {
   namedExports: { ...realLock, isImportInProgress: () => importRunning },
 })
 
-const store = await import('../../../server/data/notes.ts')
-const settings = await import('../../../server/data/settings.ts')
-const { writeCredentials, readCredentials } = await import('../../../server/data/credentials.ts')
-const { setAiCredentials } = await import('../../../server/config.ts')
-const { createServer } = await import('../../../server/router.ts')
+const store = await import('../../../apps/server/data/notes.ts')
+const settings = await import('../../../apps/server/data/settings.ts')
+const { writeCredentials, readCredentials } = await import('../../../apps/server/data/credentials.ts')
+const { setAiCredentials } = await import('../../../apps/server/config.ts')
+const { createServer } = await import('../../../apps/server/router.ts')
 
 const server = createServer()
 const BASE = `http://127.0.0.1:${await listenOnLoopback(server)}`

@@ -1,11 +1,11 @@
-// Unit tests for server/ai/normalise.ts's normaliseClassification — the pure
+// Unit tests for apps/server/ai/normalise.ts's normaliseClassification — the pure
 // post-processing classify() applies to the model's raw JSON (type
 // fallback, length caps, junk-tag filtering). classify() itself does real
 // model I/O so isn't unit-tested directly; this is the testable surface for
 // what the model's output gets turned into before it reaches a note.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { normaliseClassification, stripThinking } from '../../../server/ai/normalise.ts'
+import { normaliseClassification, stripThinking } from '../../../apps/server/ai/normalise.ts'
 
 function tagsOf(n = 8, prefix = 'tag') {
   return Array.from({ length: n }, (_, i) => `${prefix}${i}`)

@@ -7,7 +7,7 @@ import { test } from 'node:test'
 // which went on telling users that STASH_AI_BASE_URL overrides their endpoint
 // long after the server stopped reading it. Nothing else would ever notice.
 const root = new URL('..', import.meta.url).pathname
-const dirs = ['client', 'server', 'docs', 'docker', 'site/public']
+const dirs = ['apps/web', 'apps/server', 'docs', 'docker', 'site/public']
 const top = ['README.md', 'Dockerfile', 'docker-compose.yml', 'docker-compose.tailscale.yml']
 
 test('no source or doc names a STASH_ env var', () => {

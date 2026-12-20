@@ -6,12 +6,12 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 
-mock.module('../../../server/ai/enrich.ts', {
+mock.module('../../../apps/server/ai/enrich.ts', {
   namedExports: { queueEnrich: () => {}, queueLinkMeta: () => {} },
 })
 
-const store = await import('../../../server/data/notes.ts')
-const { handleSaveV1 } = await import('../../../server/routes/v1.ts')
+const store = await import('../../../apps/server/data/notes.ts')
+const { handleSaveV1 } = await import('../../../apps/server/routes/v1.ts')
 const { mockReq, mockRes } = await import('../../helpers/http.ts')
 
 async function save(body: unknown) {

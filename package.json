@@ -2,18 +2,18 @@
   "name": "kothai",
   "version": "1.4.0",
   "description": "Kothai every thought, picture, link or file",
-  "main": "server/index.ts",
+  "main": "apps/server/index.ts",
   "type": "module",
   "packageManager": "pnpm@10.15.1",
   "engines": {
-    "node": ">=22.13.0 <23"
+    "node": ">=24.15.0 <25"
   },
   "scripts": {
-    "dev": "concurrently -k -n server,vite -c blue,magenta \"node server/index.ts\" \"vite\"",
+    "dev": "concurrently -k -n server,vite -c blue,magenta \"node apps/server/index.ts\" \"vite\"",
     "dev:site": "pnpm --dir site install --ignore-workspace --frozen-lockfile && pnpm --dir site dev",
     "build": "biome check . && node scripts/lint-tokens.ts && pnpm run typecheck && pnpm run build:client",
     "build:client": "vite build",
-    "start": "npm run build && node server/index.ts",
+    "start": "npm run build && node apps/server/index.ts",
     "preview": "vite preview",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.server.json --noEmit",
     "typecheck:server": "tsc -p tsconfig.server.json --noEmit",
@@ -61,7 +61,7 @@
     "@radix-ui/react-slot": "^1.3.3",
     "@radix-ui/react-toggle-group": "^1.1.19",
     "@radix-ui/react-tooltip": "^1.2.16",
-    "@types/node": "22.20.3",
+    "@types/node": "24.19.5",
     "@types/react": "^19.0.0",
     "@types/react-dom": "^19.0.0",
     "@vitejs/plugin-react": "^4.3.4",

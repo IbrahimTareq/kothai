@@ -1,11 +1,11 @@
-// Unit tests for server/ai/normalise.ts's isJunkTag — the platform/engagement-word
+// Unit tests for apps/server/ai/normalise.ts's isJunkTag — the platform/engagement-word
 // filter classify() applies to model-generated tags. Exported specifically so
 // this regex-adjacent logic has a testable surface without needing real
 // model I/O (classify() itself isn't unit-tested for that reason).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { isJunkTag } from '../../../server/ai/normalise.ts'
-import { normalizeTag } from '../../../server/data/tags.ts'
+import { isJunkTag } from '../../../apps/server/ai/normalise.ts'
+import { normalizeTag } from '../../../apps/server/data/tags.ts'
 
 test('isJunkTag: matches a junk word already in its compressed (no-hyphen) form', () => {
   assert.equal(isJunkTag('socialmedia'), true)

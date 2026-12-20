@@ -8,11 +8,11 @@
 // is the larger one.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import * as store from '../../../server/data/notes.ts'
-import { encodeEmbedding, decodeEmbedding } from '../../../server/data/notes.ts'
-import { cosine } from '../../../server/data/embedding.ts'
-import { getDb } from '../../../server/data/db.ts'
-import { deriveAiMarkers } from '../../../server/ai/backlog.ts'
+import * as store from '../../../apps/server/data/notes.ts'
+import { encodeEmbedding, decodeEmbedding } from '../../../apps/server/data/notes.ts'
+import { cosine } from '../../../apps/server/data/embedding.ts'
+import { getDb } from '../../../apps/server/data/db.ts'
+import { deriveAiMarkers } from '../../../apps/server/ai/backlog.ts'
 import type { SQLOutputValue } from 'node:sqlite'
 
 const vec = (n: number) => Array.from({ length: n }, (_, i) => Math.sin(i))

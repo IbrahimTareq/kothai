@@ -1,10 +1,11 @@
-// Unit tests for server/config.ts — pure resolution of paths + port from env.
+// Unit tests for apps/server/config.ts — pure resolution of paths + port from env.
 // resolveConfig is exported precisely so precedence can be tested without
 // mutating process.env or re-importing the module.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import path from 'node:path'
-import { resolveConfig } from '../../server/config.ts'
+import { fileURLToPath } from 'node:url'
+import { resolveConfig } from '../../apps/server/config.ts'
 
 const ROOT = '/srv/kothai'
 
@@ -69,3 +70,10 @@ test('PASSWORD is null unless KOTHAI_PASSWORD is set — auth stays off for ever
 // The inference endpoint (base URL and key per role) is no longer part of
 // this frozen resolution — it is resolved on demand so it can change at
 // runtime. Its precedence rules are covered in test/server/config-ai.test.ts.
+
+// The server sits two levels down (apps/server/). One level short, every install
+// would open an empty library in apps/data instead of its own.
+test('with nothing set, the data directory is the one at the repo root', () => {
+  const repo = path.join(path.dirname(fileURLToPath(import.meta.url)), '..', '..')
+  assert.equal(resolveConfig({}).DATA_DIR, path.join(repo, 'data'))
+})

@@ -1,6 +1,6 @@
-// server/backups.ts — the daily backup Kothai writes to data/backups on its own.
+// apps/server/backups.ts — the daily backup Kothai writes to data/backups on its own.
 //
-// backupIfDue() is what the hourly timer in server/index.ts calls, so it is
+// backupIfDue() is what the hourly timer in apps/server/index.ts calls, so it is
 // driven directly here: the timer only decides when to ask, and every rule
 // about whether to act — due, switched off, mid-import, short of disk — lives
 // in the function. Free space and Telegram are the two things mocked; the
@@ -32,14 +32,14 @@ mock.module('node:fs/promises', {
 })
 
 let importRunning = false
-const realLock = await import('../../server/data/import-lock.ts')
-mock.module('../../server/data/import-lock.ts', {
+const realLock = await import('../../apps/server/data/import-lock.ts')
+mock.module('../../apps/server/data/import-lock.ts', {
   namedExports: { ...realLock, isImportInProgress: () => importRunning },
 })
 
 const sent: { chatId: number; text: string }[] = []
-const realTelegramApi = await import('../../server/telegram/api.ts')
-mock.module('../../server/telegram/api.ts', {
+const realTelegramApi = await import('../../apps/server/telegram/api.ts')
+mock.module('../../apps/server/telegram/api.ts', {
   namedExports: {
     ...realTelegramApi,
     sendMessage: async (_token: string, chatId: number, text: string) => {
@@ -48,10 +48,10 @@ mock.module('../../server/telegram/api.ts', {
   },
 })
 
-const store = await import('../../server/data/notes.ts')
-const settings = await import('../../server/data/settings.ts')
-const { writeTelegram, clearTelegram } = await import('../../server/data/telegram.ts')
-const backups = await import('../../server/backups.ts')
+const store = await import('../../apps/server/data/notes.ts')
+const settings = await import('../../apps/server/data/settings.ts')
+const { writeTelegram, clearTelegram } = await import('../../apps/server/data/telegram.ts')
+const backups = await import('../../apps/server/backups.ts')
 
 await store.load()
 await settings.load()

@@ -1,9 +1,9 @@
-// Each facade method labels its calls with their step (server/ai/index.ts),
+// Each facade method labels its calls with their step (apps/server/ai/index.ts),
 // and tag matching keeps its own label through the facade (tagvocab.ts).
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { _resetDb, getDb } from '../../../server/data/db.ts'
-import { startUsageLog, recordUsage } from '../../../server/ai/usage.ts'
+import { _resetDb, getDb } from '../../../apps/server/data/db.ts'
+import { startUsageLog, recordUsage } from '../../../apps/server/ai/usage.ts'
 import {
   _reset,
   initProvider,
@@ -12,8 +12,8 @@ import {
   describeImage,
   answer,
   answerStream,
-} from '../../../server/ai/index.ts'
-import * as tagvocab from '../../../server/data/tagvocab.ts'
+} from '../../../apps/server/ai/index.ts'
+import * as tagvocab from '../../../apps/server/data/tagvocab.ts'
 import { provider } from '../../helpers/providers.ts'
 
 const CALL = {

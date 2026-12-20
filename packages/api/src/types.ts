@@ -16,7 +16,7 @@ export interface Info {
   cloud: boolean
 }
 
-// What card() in server/routes/notes.ts sends: ServerNote (server/types.ts)
+// What card() in apps/server/routes/notes.ts sends: ServerNote (apps/server/types.ts)
 // minus `embedding`, which never leaves the server, and the sweep bookkeeping
 // card() strips. Every field the server may omit is optional.
 export interface Note {

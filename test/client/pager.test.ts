@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { NotePager, PAGE, isPlaceholder } from '../../client/data/pager.ts'
-import type { UIItem } from '../../client/types.ts'
+import { NotePager, PAGE, isPlaceholder } from '../../apps/web/data/pager.ts'
+import type { UIItem } from '../../apps/web/types.ts'
 
 const item = (id: string, o: Partial<UIItem> = {}): UIItem => ({
   id,

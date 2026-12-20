@@ -1,4 +1,4 @@
-// Tests for server/data/migrate.ts — importing the old flat-JSON store
+// Tests for apps/server/data/migrate.ts — importing the old flat-JSON store
 // (data/*.json) into SQLite the first time data/kothai.db is created.
 // KOTHAI_DATA_DIR is pointed at a scratch temp dir BEFORE any server module
 // is imported (config.ts resolves it once, at import time), so this exercises
@@ -10,13 +10,13 @@ import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import type { SQLOutputValue } from 'node:sqlite'
-import { decodeEmbedding } from '../../../server/data/embedding.ts'
+import { decodeEmbedding } from '../../../apps/server/data/embedding.ts'
 
 const scratch = mkdtempSync(path.join(tmpdir(), 'kothai-migrate-'))
 process.env.KOTHAI_DATA_DIR = scratch
 
-const { DATA_DIR } = await import('../../../server/config.ts')
-const { migrateLegacyJson } = await import('../../../server/data/migrate.ts')
+const { DATA_DIR } = await import('../../../apps/server/config.ts')
+const { migrateLegacyJson } = await import('../../../apps/server/data/migrate.ts')
 assert.equal(DATA_DIR, scratch) // sanity: env var actually took
 
 const SCHEMA = `

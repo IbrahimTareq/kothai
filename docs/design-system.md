@@ -1,6 +1,6 @@
 # Kothai design system
 
-Everything visual comes from a token in `client/styles/foundation/tokens.css`. If a
+Everything visual comes from a token in `apps/web/styles/foundation/tokens.css`. If a
 value is not a token, it is either a documented exception or a bug —
 `npm run lint:tokens` tells you which.
 
@@ -83,8 +83,8 @@ and are deliberately off the duration scale.
 
 ## Components
 
-`client/ui/` holds the React primitives; `client/styles/components/primitives.css`
-styles them. **Buttons are `<Button>`** (`client/ui/Button.tsx`), the only
+`apps/web/ui/` holds the React primitives; `apps/web/styles/components/primitives.css`
+styles them. **Buttons are `<Button>`** (`apps/web/ui/Button.tsx`), the only
 writer of the `.btn` class list — `npm run lint:tokens` fails a hand-written
 `className="btn …"` anywhere else. Its props compose freely:
 
@@ -104,9 +104,9 @@ each hand-rolled the same box separately; all are gone now, and
 `.rail-btn`, the composer's `.send-btn`/`.attach-btn` and the rest — are
 distinct components with their own box, but each is still a raw `<button>` a
 view drew. They sit on a ratchet
-(below) until each becomes `<Button>` or its own primitive in `client/ui/`.
+(below) until each becomes `<Button>` or its own primitive in `apps/web/ui/`.
 
-**Boxed text fields are `<Input>` and `<Textarea>`** (`client/ui/Input.tsx`):
+**Boxed text fields are `<Input>` and `<Textarea>`** (`apps/web/ui/Input.tsx`):
 Settings' field box, made the box for every surface. `compact` for fields that
 list many short values (the model combobox, the rule-tag filter); `danger`
 focuses red inside a destructive confirm. Seven boxed fields had drifted into
@@ -116,7 +116,7 @@ confirm. In-place editors — a canvas note, a chat or space rename, a tag pill,
 the composers, Everything's underline search — take the shape of what they edit
 and stay raw fields on the ratchet below.
 
-**A glyph is named by `<Tooltip>`** (`client/ui/`, on Radix): a short `label`,
+**A glyph is named by `<Tooltip>`** (`apps/web/ui/`, on Radix): a short `label`,
 or a `label` over a `detail` sentence for a tip that explains.
 It shows on hover and on keyboard focus, closes on Escape, and is portaled on
 `--z-portal`. It is never the accessible name — the trigger carries its own
@@ -124,7 +124,7 @@ It shows on hover and on keyboard focus, closes on Escape, and is portaled on
 no tip shows. It replaced three hand-rolled tips (the rail's, Expanded's actions,
 a smart space's spark) that answered to the mouse only.
 
-**Pills are `<Chip>`** (`client/ui/`): Everything's filters, a space's rule
+**Pills are `<Chip>`** (`apps/web/ui/`): Everything's filters, a space's rule
 tags, an item's tags. `on` for an applied filter (it sets `aria-pressed`),
 `compact` in a list rather than on a toolbar, `add` for the dashed "+ …", and
 `removable` for a pill whose click takes it away — an ×, red on hover. It
@@ -132,7 +132,7 @@ absorbed Expanded's own tag pills, whose annotation had deferred exactly this,
 and settled "add one" on the dashed, quiet pill: "+ Add tag" had been a filled
 accent in the same sidebar as a dashed "Add to space".
 
-**A modal is `<Dialog>`** (`client/ui/`, on Radix): the item view and quick
+**A modal is `<Dialog>`** (`apps/web/ui/`, on Radix): the item view and quick
 capture. It traps focus, hides the page behind it from a screen reader, names
 itself with a `title` it reads out but does not show, opens on the panel (or on
 `initialFocus`), closes on Escape or an outside press through Radix's layer
@@ -140,7 +140,7 @@ stack, and returns focus to what opened it. Both were plain divs with none of
 that: Tab walked out of the item view into the board, and closing one dropped
 focus on `<body>`.
 
-**The second step of an irreversible action is `<Confirm>`** (`client/ui/`): a
+**The second step of an irreversible action is `<Confirm>`** (`apps/web/ui/`): a
 question, a filled confirm, and Cancel — boxed under a settings row, or
 `inline` in a row or header; `danger` when it destroys something, `guard` for a
 word to type first. It moves focus to the decision when it appears, and Escape
@@ -158,7 +158,7 @@ trackings and three greys; `lint:tokens` now fails `text-transform:uppercase`
 in any sheet. It once failed only 10px caps outside `primitives.css`, which let
 a canvas frame's name and hint keep tracked caps at 12px.
 
-**Every page opens with `<PageHeader>`** (`client/ui/`). Two rows: identity
+**Every page opens with `<PageHeader>`** (`apps/web/ui/`). Two rows: identity
 (`lead`, `title`, a `meta` count, `actions` on the right) over a toolbar
 of `filters` on the left — what is shown — and `display` on the right — how
 it is shown. One title size (`--text-xl`), one gutter, the title at the same
@@ -170,7 +170,7 @@ the exception — its headline is the prompt, not a page title.
 A page inside another (a space in a space) adds a `trail` above the identity
 row: the pages above it, each a way back up.
 
-**Pick-one-of-a-few is `<Segmented>`** (`client/ui/`), on Radix's toggle
+**Pick-one-of-a-few is `<Segmented>`** (`apps/web/ui/`), on Radix's toggle
 group: a `label`, a `value`, an `onChange` and `options` of `{ value, label,
 title? }`, where `title` is also the accessible name of an icon-only option.
 It is a radiogroup with arrow-key movement, and a click on the chosen option
@@ -178,7 +178,7 @@ does not clear it. Five were hand-drawn before, in two boxes and four
 accessibility patterns; the model residency picker's flush, hairline-split box
 is gone, so Settings no longer shows two kinds of segment on one page.
 
-**Menus and popovers are `<Menu>` and `<Popover>`** (`client/ui/`), on Radix,
+**Menus and popovers are `<Menu>` and `<Popover>`** (`apps/web/ui/`), on Radix,
 which owns focus, arrow keys, Escape and outside clicks. `<Menu>` is a list of
 actions and takes its items as data (`label`, `trailing`, `checked`,
 `onSelect`, `keepOpen`), so every row is drawn the same way; a checkable item
@@ -226,13 +226,13 @@ npm run lint:tokens
 Runs automatically as part of `npm run build` and `npm test`, and covers two
 surfaces.
 
-Across every sheet under `client/styles/` it fails on raw font sizes, colours, radii, spacing
+Across every sheet under `apps/web/styles/` it fails on raw font sizes, colours, radii, spacing
 under 48px, line-heights, z-index values, durations under .5s, and on any `var(--x)` with no
 definition and no fallback — that last one silently drops the property, which is
 how an undefined `--fg` once made the "Create space" button render
 white-on-transparent.
 
-In `client/**/*.tsx` it fails on `style={{...}}` objects containing literal
+In `apps/web/**/*.tsx` it fails on `style={{...}}` objects containing literal
 colours, literal px, or literal numbers for layout properties, because a
 component can otherwise bypass the whole system in one line. Genuinely dynamic
 inline styles are the legitimate use and still pass — interpolations are
@@ -249,17 +249,17 @@ Five controls are annotated exceptions: a floating action circle, a segment,
 an inline citation ref, a scroll affordance and a dashed add affordance. Two
 combobox list rows were exceptions too, until both became `.menu-item`.
 
-The markup half of the same rule: outside `client/ui/`, any `className`
+The markup half of the same rule: outside `apps/web/ui/`, any `className`
 carrying `btn` or `btn--*` fails. It has no escape hatch — use `<Button>`.
 
 And a raw `<button>` or raw field (`<input>`, `<textarea>`, `<select>`)
-outside `client/ui/`, or a fixed pixel width or height in a stylesheet, is debt
+outside `apps/web/ui/`, or a fixed pixel width or height in a stylesheet, is debt
 on a ratchet. `scripts/raw-baseline.json` records each file's counts (65
 buttons across 14 files when it landed; fields joined at 11, pixel sizes at
 140 — many of those legitimate, a thumbnail or an icon box, which is why they
 are counted rather than banned), and a count must match it exactly: one above is new debt, one
 below means the baseline has to be lowered to record the payment. A new control
-is a `<Button>` or a new primitive in `client/ui/`, never a fresh box in a view.
+is a `<Button>` or a new primitive in `apps/web/ui/`, never a fresh box in a view.
 The baseline is diffed against `HEAD` like the shape ratchet's, so raising a
 number by hand fails until it is committed.
 
@@ -299,7 +299,7 @@ sweep: a value that was correct in one theme and broken in the other.
 What is still **not** covered automatically is composition — layout, overlap,
 whether spacing reads well. There are no visual regression tests. The place to
 look is `/ui` on the dev server (`pnpm dev`, port 5174): every primitive in
-`client/ui/` in each of its states, with a theme switch, and dev-only — the
+`apps/web/ui/` in each of its states, with a theme switch, and dev-only — the
 production build drops it. `test/client/playground.test.ts` fails if a primitive
 is missing from it. Any change to spacing, size or layout still needs checking
 there and in the app, in **both themes**, and on mobile if it touches the

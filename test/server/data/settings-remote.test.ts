@@ -3,8 +3,8 @@
 // value in the other side's column.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { _resetDb } from '../../../server/data/db.ts'
-import * as settings from '../../../server/data/settings.ts'
+import { _resetDb } from '../../../apps/server/data/db.ts'
+import * as settings from '../../../apps/server/data/settings.ts'
 
 beforeEach(async () => {
   _resetDb()

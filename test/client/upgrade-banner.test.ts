@@ -6,7 +6,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const src = (path: string) => readFileSync(new URL(`../../client/${path}`, import.meta.url), 'utf8')
+const src = (path: string) => readFileSync(new URL(`../../apps/web/${path}`, import.meta.url), 'utf8')
 const phone = (css: string) => css.slice(css.indexOf('@media (max-width:640px)'))
 
 test('the desktop line carries the whole notice, and a phone gets the short one', () => {

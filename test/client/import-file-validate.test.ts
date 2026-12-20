@@ -1,4 +1,4 @@
-// Unit tests for client/domain/importFile.ts — the shared accept/reject rules for
+// Unit tests for apps/web/domain/importFile.ts — the shared accept/reject rules for
 // a file heading to /api/import. Drag-and-drop is why this exists as its own
 // pure module: the file picker is constrained by its `accept=".zip,.json"`
 // attribute, but a DROPPED file has no such filter, so the same checks have to
@@ -11,7 +11,7 @@ import {
   IMPORT_SOURCES,
   MAX_IMPORT_BYTES,
   MAX_IMPORT_FILES,
-} from '../../client/domain/importFile.ts'
+} from '../../apps/web/domain/importFile.ts'
 
 test('accepts .zip and .json regardless of case', () => {
   assert.equal(validateImportFile('saved_posts.json', 100), null)

@@ -6,7 +6,7 @@
 # GitHub Actions. Do not enumerate checks in this file; that would let this
 # copy drift from CI's. (It used to shell out to `pnpm test` alone — that
 # never typechecked, so `export const probe: number = 'not a number'` in
-# client/ passed the hook and only broke `pnpm build`.)
+# apps/web/ passed the hook and only broke `pnpm build`.)
 set -uo pipefail
 
 # If Claude Code already told us once this turn ("stop_hook_active": true in
@@ -49,7 +49,7 @@ cd "$root" || { echo "verify.sh: cd to resolved root '$root' failed" >&2; exit 2
 # so a conversational turn (no edits at all) costs nothing. This used to be
 # `git status --porcelain -- client/ server/ scripts/ test/`, which put
 # biome.json, package.json, tsconfig*.json and .claude/ itself outside the
-# gate's view — a reviewer emptied biome.json's client/server boundary rule
+# gate's view — a reviewer emptied biome.json's web/server boundary rule
 # and deleted `node scripts/lint-shape.mjs` from package.json's `test`
 # script, and the pathspec-scoped `git status` stayed empty so the hook
 # exited 0 having run nothing. It also meant committing (which always empties
@@ -66,37 +66,37 @@ if [ -f "$marker" ] && [ "$(cat "$marker" 2>/dev/null)" = "$fingerprint" ]; then
   exit 0
 fi
 
-# The suite must run on Node 22, never the ambient shell's Node (v24 here).
-# CLAUDE.md records that Node 24 once hid a `mock.module()` misuse that only
-# fails on 22 — a gate that silently checked the wrong runtime would be worse
+# The suite must run on the pinned Node 24, never the ambient shell's Node.
+# CLAUDE.md records that another version once hid a `mock.module()` misuse that only
+# fails on the pinned one — a gate that silently checked the wrong runtime would be worse
 # than no gate, so a missing/broken mise resolution fails loud instead of
 # falling back to whatever `node` happens to be on PATH.
 if ! command -v mise >/dev/null 2>&1; then
-  echo "verify.sh: mise not found on PATH; cannot guarantee Node 22, refusing to run the suite on an unverified Node version" >&2
+  echo "verify.sh: mise not found on PATH; cannot guarantee Node 24, refusing to run the suite on an unverified Node version" >&2
   exit 2
 fi
 
-node22_bin="$(mise where node@22 2>/dev/null)/bin"
-if [ ! -x "$node22_bin/node" ]; then
-  echo "verify.sh: mise could not resolve a Node 22 install (looked in $node22_bin); run 'mise install node@22'" >&2
+node24_bin="$(mise where node@24 2>/dev/null)/bin"
+if [ ! -x "$node24_bin/node" ]; then
+  echo "verify.sh: mise could not resolve a Node 24 install (looked in $node24_bin); run 'mise install node@24'" >&2
   exit 2
 fi
 
-resolved_version="$("$node22_bin/node" --version)"
+resolved_version="$("$node24_bin/node" --version)"
 case "$resolved_version" in
-  v22.*) ;;
+  v24.*) ;;
   *)
-    echo "verify.sh: resolved Node is $resolved_version, not v22.x; refusing to run the suite on the wrong runtime" >&2
+    echo "verify.sh: resolved Node is $resolved_version, not v24.x; refusing to run the suite on the wrong runtime" >&2
     exit 2
     ;;
 esac
 
-# Prepend node22's bin dir so every `node` invocation inside `pnpm build` and
-# `pnpm test` (pnpm itself, and each script it shells out to) resolves to 22,
+# Prepend node24's bin dir so every `node` invocation inside `pnpm build` and
+# `pnpm test` (pnpm itself, and each script it shells out to) resolves to 24,
 # not whatever ambient Node this hook's shell inherited. Build runs first,
 # matching ci.yml exactly — build is the only step that runs `tsc --noEmit`,
 # so a hook that only ran `pnpm test` never typechecked at all.
-output="$(PATH="$node22_bin:$PATH" sh -c 'pnpm build && pnpm test' 2>&1)"
+output="$(PATH="$node24_bin:$PATH" sh -c 'pnpm build && pnpm test' 2>&1)"
 status=$?
 
 if [ "$status" -ne 0 ]; then

@@ -60,7 +60,7 @@ test('finds rules nested inside a media query', () => {
   assert.equal(findButtonChrome(css)[0].selector, '.m')
 })
 
-// The stylesheet half above cannot see markup. <Button> in client/ui/ owns the
+// The stylesheet half above cannot see markup. <Button> in apps/web/ui/ owns the
 // .btn class list, and a hand-written className="btn btn--solid" beside it is
 // the same drift one layer up: a second way to spell the primitive, which is
 // how the stylesheet grew thirty button classes in the first place.
@@ -120,9 +120,9 @@ test('a /* inside a string does not open a comment', () => {
 
 // Fields drifted the way buttons did — seven boxed ones in five backgrounds —
 // so raw <input>, <textarea> and <select> go on the same ratchet, beside
-// <Input> and <Textarea> in client/ui/.
+// <Input> and <Textarea> in apps/web/ui/.
 
-test('counts raw fields of all three kinds, not their client/ui components', () => {
+test('counts raw fields of all three kinds, not their apps/web/ui components', () => {
   const src = `<input value={a} />\n<textarea\n  value={b}\n/>\n<select>{o}</select>\n<Input /><Textarea />`
   assert.equal(countRawFields(src), 3)
 })

@@ -18,7 +18,7 @@ test('the installer parses', () => {
 // space (every macOS "My Drive"-style folder) or a password containing one
 // came back as a broken `docker run`, after the old container was already gone.
 // On Linux, host.docker.internal resolves only when the container is told to
-// map it; without it the Ollama tile's host fallback (server/ai/endpoints.ts)
+// map it; without it the Ollama tile's host fallback (apps/server/ai/endpoints.ts)
 // could not reach an Ollama installed on the machine.
 const ADD_HOST = '--add-host=host.docker.internal:host-gateway'
 

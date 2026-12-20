@@ -7,8 +7,8 @@
   },
   "files": {
     "includes": [
-      "client/**",
-      "server/**",
+      "apps/web/**",
+      "apps/server/**",
       "scripts/**",
       "packages/**",
       "test/**",
@@ -68,7 +68,7 @@
   },
   "overrides": [
     {
-      "includes": ["client/**"],
+      "includes": ["apps/web/**"],
       "linter": {
         "rules": {
           "style": {
@@ -78,7 +78,7 @@
                 "patterns": [
                   {
                     "group": ["**/server/**"],
-                    "message": "client/ must not import from server/ — shared meaning crosses the HTTP boundary, or is duplicated deliberately."
+                    "message": "apps/web/ must not import from apps/server/ — shared meaning crosses the HTTP boundary, or is duplicated deliberately."
                   }
                 ]
               }
@@ -88,7 +88,7 @@
       }
     },
     {
-      "includes": ["server/**"],
+      "includes": ["apps/server/**"],
       "linter": {
         "rules": {
           "style": {
@@ -98,7 +98,7 @@
                 "patterns": [
                   {
                     "group": ["**/client/**"],
-                    "message": "server/ must not import from client/ — shared meaning crosses the HTTP boundary, or is duplicated deliberately."
+                    "message": "apps/server/ must not import from apps/web/ — shared meaning crosses the HTTP boundary, or is duplicated deliberately."
                   }
                 ]
               }

@@ -6,18 +6,18 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 
-const realStore = await import('../../../server/data/notes.ts')
-mock.module('../../../server/data/notes.ts', {
+const realStore = await import('../../../apps/server/data/notes.ts')
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: { ...realStore, getNote: () => null, updateNote: async () => null },
 })
-const realMeta = await import('../../../server/links/meta.ts')
-mock.module('../../../server/links/meta.ts', {
+const realMeta = await import('../../../apps/server/links/meta.ts')
+mock.module('../../../apps/server/links/meta.ts', {
   namedExports: { ...realMeta, fetchLinkMeta: async () => ({}) },
 })
 
-const { _resetDb, getDb } = await import('../../../server/data/db.ts')
-const { startUsageLog, recordUsage, withTrigger } = await import('../../../server/ai/usage.ts')
-const { queueIgMeta, setFetchSettledHandler } = await import('../../../server/links/instagram-queue.ts')
+const { _resetDb, getDb } = await import('../../../apps/server/data/db.ts')
+const { startUsageLog, recordUsage, withTrigger } = await import('../../../apps/server/ai/usage.ts')
+const { queueIgMeta, setFetchSettledHandler } = await import('../../../apps/server/links/instagram-queue.ts')
 
 test('each job settles under the trigger it was queued with', async () => {
   _resetDb()

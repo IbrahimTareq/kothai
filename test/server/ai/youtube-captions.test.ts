@@ -11,10 +11,10 @@ import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import type { TranscriptResponse } from 'youtube-transcript'
 import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
-import type { LinkMeta } from '../../../server/links/meta.ts'
-import type { Role } from '../../../server/ai/roles.ts'
-import type { ClassifyArgs } from '../../../server/ai/providers/types.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
+import type { LinkMeta } from '../../../apps/server/links/meta.ts'
+import type { Role } from '../../../apps/server/ai/roles.ts'
+import type { ClassifyArgs } from '../../../apps/server/ai/providers/types.ts'
 
 const WATCH = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 
@@ -39,7 +39,7 @@ mock.module('youtube-transcript', {
 })
 
 const { youtubeVideoId, isYouTubeVideo, joinCaptions, fetchYouTubeCaptions } = await import(
-  '../../../server/links/meta.ts'
+  '../../../apps/server/links/meta.ts'
 )
 
 // ---- pure helpers --------------------------------------------------------
@@ -136,17 +136,17 @@ let notes: NoteRecord[] = []
 let classifyCalls: string[] = []
 let embedCalls: string[] = []
 
-const realMeta = await import('../../../server/links/meta.ts')
-const realStore = await import('../../../server/data/notes.ts')
-const realTags = await import('../../../server/data/tags.ts')
-const realTagvocab = await import('../../../server/data/tagvocab.ts')
-const realNormalise = await import('../../../server/ai/normalise.ts')
-const realCollections = await import('../../../server/data/collections.ts')
-const realSettings = await import('../../../server/data/settings.ts')
+const realMeta = await import('../../../apps/server/links/meta.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realTags = await import('../../../apps/server/data/tags.ts')
+const realTagvocab = await import('../../../apps/server/data/tagvocab.ts')
+const realNormalise = await import('../../../apps/server/ai/normalise.ts')
+const realCollections = await import('../../../apps/server/data/collections.ts')
+const realSettings = await import('../../../apps/server/data/settings.ts')
 
 let enabledImpl = (): Record<Role, boolean> => ({ llm: true, embed: true, vision: true })
 
-mock.module('../../../server/links/meta.ts', {
+mock.module('../../../apps/server/links/meta.ts', {
   namedExports: {
     ...realMeta,
     fetchLinkMeta: async (): Promise<LinkMeta> => ({
@@ -158,7 +158,7 @@ mock.module('../../../server/links/meta.ts', {
     }),
   },
 })
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => notes,
@@ -170,11 +170,11 @@ mock.module('../../../server/data/notes.ts', {
     },
   },
 })
-mock.module('../../../server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
-mock.module('../../../server/data/tagvocab.ts', {
+mock.module('../../../apps/server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
+mock.module('../../../apps/server/data/tagvocab.ts', {
   namedExports: { ...realTagvocab, canonicalize: async (t: string[]) => t },
 })
-mock.module('../../../server/ai/index.ts', {
+mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
     roleEnabled: (role: Role) => enabledImpl()[role],
     ...realNormalise,
@@ -188,12 +188,14 @@ mock.module('../../../server/ai/index.ts', {
     },
   },
 })
-mock.module('../../../server/data/collections.ts', { namedExports: { ...realCollections, autoAdd: async () => {} } })
-mock.module('../../../server/data/settings.ts', {
+mock.module('../../../apps/server/data/collections.ts', {
+  namedExports: { ...realCollections, autoAdd: async () => {} },
+})
+mock.module('../../../apps/server/data/settings.ts', {
   namedExports: { ...realSettings },
 })
 
-const enrich = await import('../../../server/ai/enrich.ts')
+const enrich = await import('../../../apps/server/ai/enrich.ts')
 
 function seed(over: Partial<NoteRecord> = {}) {
   notes = [{ ...note({ id: 'y1', content: WATCH, url: WATCH, type: 'video' }), ai: {}, ...over }]

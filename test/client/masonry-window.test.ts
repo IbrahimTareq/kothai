@@ -1,4 +1,4 @@
-// Unit tests for the windowed masonry core in client/layout/masonry.ts.
+// Unit tests for the windowed masonry core in apps/web/layout/masonry.ts.
 //
 // Progressive reveal alone only DEFERRED the problem: scrolling to the end of
 // a 1,675-post library still ended at 42k DOM nodes and the same jank. These
@@ -16,7 +16,7 @@ import {
   onScreen,
   OVERSCAN,
   GAP,
-} from '../../client/layout/masonry.ts'
+} from '../../apps/web/layout/masonry.ts'
 
 // --- columnCount ---------------------------------------------------------
 //

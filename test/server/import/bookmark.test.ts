@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { usableUrl, importTags, importDate, clipText } from '../../../server/import/untrusted.ts'
-import { deriveBookmarkNote, type BookmarkItem } from '../../../server/import/bookmark.ts'
+import { usableUrl, importTags, importDate, clipText } from '../../../apps/server/import/untrusted.ts'
+import { deriveBookmarkNote, type BookmarkItem } from '../../../apps/server/import/bookmark.ts'
 
 test('usableUrl: http(s) only, capped, trimmed', () => {
   assert.equal(usableUrl('javascript:alert(1)'), null)

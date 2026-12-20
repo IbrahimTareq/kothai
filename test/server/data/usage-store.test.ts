@@ -6,9 +6,9 @@
 // as the whole one.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { _resetDb, getDb } from '../../../server/data/db.ts'
-import { insertUsage, summariseUsage, pruneUsage } from '../../../server/data/usage.ts'
-import type { UsageRow } from '../../../server/data/usage.ts'
+import { _resetDb, getDb } from '../../../apps/server/data/db.ts'
+import { insertUsage, summariseUsage, pruneUsage } from '../../../apps/server/data/usage.ts'
+import type { UsageRow } from '../../../apps/server/data/usage.ts'
 
 const row = (over: Partial<UsageRow> = {}): UsageRow => ({
   at: 1_000,

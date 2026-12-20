@@ -1,10 +1,10 @@
-// How a model call is labelled and recorded: server/ai/usage.ts.
+// How a model call is labelled and recorded: apps/server/ai/usage.ts.
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 
 let failInsert = false
-const realStore = await import('../../../server/data/usage.ts')
-mock.module('../../../server/data/usage.ts', {
+const realStore = await import('../../../apps/server/data/usage.ts')
+mock.module('../../../apps/server/data/usage.ts', {
   namedExports: {
     ...realStore,
     insertUsage: async (r: Parameters<typeof realStore.insertUsage>[0]) => {
@@ -14,8 +14,8 @@ mock.module('../../../server/data/usage.ts', {
   },
 })
 
-const { _resetDb, getDb } = await import('../../../server/data/db.ts')
-const usage = await import('../../../server/ai/usage.ts')
+const { _resetDb, getDb } = await import('../../../apps/server/data/db.ts')
+const usage = await import('../../../apps/server/ai/usage.ts')
 
 const CALL = {
   provider: 'remote' as const,

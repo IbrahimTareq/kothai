@@ -2,8 +2,8 @@
 // client reads and the first-run gate.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { initProvider, _reset } from '../../../server/ai/index.ts'
-import { handleStatus, firstRunComplete } from '../../../server/routes/status.ts'
+import { initProvider, _reset } from '../../../apps/server/ai/index.ts'
+import { handleStatus, firstRunComplete } from '../../../apps/server/routes/status.ts'
 import { mockRes } from '../../helpers/http.ts'
 
 test('handleStatus still carries the fields the client already reads', async () => {

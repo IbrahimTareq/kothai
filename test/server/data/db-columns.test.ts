@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { DatabaseSync } from 'node:sqlite'
-import { ensureColumns } from '../../../server/data/db.ts'
+import { ensureColumns } from '../../../apps/server/data/db.ts'
 
 function db() {
   const d = new DatabaseSync(':memory:')

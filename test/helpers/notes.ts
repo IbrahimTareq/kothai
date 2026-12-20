@@ -10,7 +10,7 @@
 // Defaults are the emptiest legal note rather than realistic sample data: a
 // test that depends on a value it did not set should fail, not quietly pass on
 // a fixture's opinion.
-import type { ServerNote } from '../../server/types.ts'
+import type { ServerNote } from '../../apps/server/types.ts'
 
 export function note(partial: Partial<ServerNote> = {}): ServerNote {
   return {

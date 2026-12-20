@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, parseSavedPosts, parseCollections, deriveNote } from '../../../server/import/instagram.ts'
-import { findImporter } from '../../../server/import/index.ts'
+import { sniff, parse, parseSavedPosts, parseCollections, deriveNote } from '../../../apps/server/import/instagram.ts'
+import { findImporter } from '../../../apps/server/import/index.ts'
 
 const SAVED = JSON.stringify({
   saved_saved_media: [
@@ -127,7 +127,7 @@ test('deriveNote: types by URL pathname only, ignoring query strings', () => {
   assert.equal(note.type, 'link')
 })
 
-// --- Hardening: this parser eats the same untrusted upload as server/lib/zip.ts ---
+// --- Hardening: this parser eats the same untrusted upload as apps/server/lib/zip.ts ---
 
 test('parseSavedPosts: rejects non-http(s) href schemes (javascript:/data:/ftp:/lookalikes)', () => {
   const hostile = {

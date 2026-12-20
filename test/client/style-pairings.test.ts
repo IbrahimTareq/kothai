@@ -17,8 +17,8 @@ import { join, relative } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { loadThemes, pairContrast } from '../../scripts/token-colors.ts'
 
-const STYLES = fileURLToPath(new URL('../../client/styles/', import.meta.url))
-const TOKENS = fileURLToPath(new URL('../../client/styles/foundation/tokens.css', import.meta.url))
+const STYLES = fileURLToPath(new URL('../../apps/web/styles/', import.meta.url))
+const TOKENS = fileURLToPath(new URL('../../apps/web/styles/foundation/tokens.css', import.meta.url))
 const { dark, light } = loadThemes(TOKENS)
 const THEMES: [string, Record<string, string>][] = [
   ['dark', dark],

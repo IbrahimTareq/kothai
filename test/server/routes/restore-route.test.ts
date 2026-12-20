@@ -25,8 +25,8 @@ const SCRATCH = mkdtempSync(path.join(os.tmpdir(), 'kothai-restore-scratch-'))
 // A restore replaces the whole library, so it takes the import lock; mocked so
 // "an import is running" can be driven without running one.
 let importRunning = false
-const realLock = await import('../../../server/data/import-lock.ts')
-mock.module('../../../server/data/import-lock.ts', {
+const realLock = await import('../../../apps/server/data/import-lock.ts')
+mock.module('../../../apps/server/data/import-lock.ts', {
   namedExports: {
     ...realLock,
     isImportInProgress: () => importRunning,
@@ -38,12 +38,12 @@ mock.module('../../../server/data/import-lock.ts', {
 // Re-embedding is the AI layer's work; what a restore owes it is the request.
 // queueJob is stubbed so the tag-vocabulary rebuild never reaches for a model.
 let reembedRequests = 0
-const realEnrich = await import('../../../server/ai/enrich.ts')
-mock.module('../../../server/ai/enrich.ts', {
+const realEnrich = await import('../../../apps/server/ai/enrich.ts')
+mock.module('../../../apps/server/ai/enrich.ts', {
   namedExports: { ...realEnrich, queueJob: async () => {} },
 })
-const realReembed = await import('../../../server/ai/reembed.ts')
-mock.module('../../../server/ai/reembed.ts', {
+const realReembed = await import('../../../apps/server/ai/reembed.ts')
+mock.module('../../../apps/server/ai/reembed.ts', {
   namedExports: {
     ...realReembed,
     libraryReplaced: async () => {
@@ -54,14 +54,14 @@ mock.module('../../../server/ai/reembed.ts', {
 
 // The AI facade throws until the provider boots; a restore only asks whether
 // the embed role is on, to decide if the tag vocabulary is worth rebuilding.
-const realAi = await import('../../../server/ai/index.ts')
-mock.module('../../../server/ai/index.ts', { namedExports: { ...realAi, roleEnabled: () => false } })
-const store = await import('../../../server/data/notes.ts')
-const collections = await import('../../../server/data/collections.ts')
-const chats = await import('../../../server/data/chats.ts')
-const settings = await import('../../../server/data/settings.ts')
-const { getDb } = await import('../../../server/data/db.ts')
-const { createServer } = await import('../../../server/router.ts')
+const realAi = await import('../../../apps/server/ai/index.ts')
+mock.module('../../../apps/server/ai/index.ts', { namedExports: { ...realAi, roleEnabled: () => false } })
+const store = await import('../../../apps/server/data/notes.ts')
+const collections = await import('../../../apps/server/data/collections.ts')
+const chats = await import('../../../apps/server/data/chats.ts')
+const settings = await import('../../../apps/server/data/settings.ts')
+const { getDb } = await import('../../../apps/server/data/db.ts')
+const { createServer } = await import('../../../apps/server/router.ts')
 
 await store.load()
 await collections.load()

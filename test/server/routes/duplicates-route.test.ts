@@ -1,4 +1,4 @@
-// Tests for server/routes/duplicates.ts — links saved more than once.
+// Tests for apps/server/routes/duplicates.ts — links saved more than once.
 //
 // Only the importer refuses a link that is already saved; /api/save and
 // Telegram store whatever arrives, so the same link pasted twice is two notes.
@@ -6,16 +6,16 @@ import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { mockRes, records, text } from '../../helpers/http.ts'
 import { note } from '../../helpers/notes.ts'
-import type { ServerNote } from '../../../server/types.ts'
+import type { ServerNote } from '../../../apps/server/types.ts'
 
 let notes: ServerNote[] = []
 
-const realStore = await import('../../../server/data/notes.ts')
-mock.module('../../../server/data/notes.ts', {
+const realStore = await import('../../../apps/server/data/notes.ts')
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: { ...realStore, allNotes: () => notes.map(n => ({ ...n })) },
 })
 
-const { handleDuplicates } = await import('../../../server/routes/duplicates.ts')
+const { handleDuplicates } = await import('../../../apps/server/routes/duplicates.ts')
 
 function groups() {
   const { res, sent } = mockRes()

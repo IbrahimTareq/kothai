@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 import { contrast } from '../../scripts/token-colors.ts'
 
-const css = readFileSync(new URL('../../client/styles/views/expanded.css', import.meta.url), 'utf8')
+const css = readFileSync(new URL('../../apps/web/styles/views/expanded.css', import.meta.url), 'utf8')
 
 test('Reddit orange as text fails AA on white, so light theme does not use it', () => {
   assert.ok(contrast([255, 69, 0], [255, 255, 255]) < 4.5)

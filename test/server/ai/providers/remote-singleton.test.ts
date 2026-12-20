@@ -28,7 +28,7 @@ process.env.KOTHAI_DATA_DIR = mkdtempSync(path.join(tmpdir(), 'kothai-remote-sin
 process.env.KOTHAI_AI_BASE_URL = await serve('shared')
 process.env.KOTHAI_AI_EMBED_BASE_URL = await serve('embed')
 process.env.KOTHAI_AI_EMBED_MODEL = 'env-embed'
-const { remoteProvider } = await import('../../../../server/ai/providers/remote-singleton.ts')
+const { remoteProvider } = await import('../../../../apps/server/ai/providers/remote-singleton.ts')
 
 test('boot sends embed to its own endpoint with the env model', async () => {
   await remoteProvider.init({ llm: 'm', embed: 'settings-embed', vision: '' })

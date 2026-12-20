@@ -1,10 +1,10 @@
-// Tests for server/import/omnivore.ts. Fixtures follow Omnivore's own export
+// Tests for apps/server/import/omnivore.ts. Fixtures follow Omnivore's own export
 // (metadata_<a>_to_<b>.json arrays, highlights/<slug>.md) with synthetic data.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, deriveNote } from '../../../server/import/omnivore.ts'
-import { findImporter } from '../../../server/import/index.ts'
-import { deriveBookmarkNote } from '../../../server/import/bookmark.ts'
+import { sniff, parse, deriveNote } from '../../../apps/server/import/omnivore.ts'
+import { findImporter } from '../../../apps/server/import/index.ts'
+import { deriveBookmarkNote } from '../../../apps/server/import/bookmark.ts'
 
 const files = (obj: Record<string, string>) => new Map(Object.entries(obj).map(([k, v]) => [k, Buffer.from(v)]))
 

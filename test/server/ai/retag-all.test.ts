@@ -13,10 +13,10 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
-import type { LinkMeta } from '../../../server/links/meta.ts'
-import type { Role } from '../../../server/ai/roles.ts'
-import type { ClassifyArgs } from '../../../server/ai/providers/types.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
+import type { LinkMeta } from '../../../apps/server/links/meta.ts'
+import type { Role } from '../../../apps/server/ai/roles.ts'
+import type { ClassifyArgs } from '../../../apps/server/ai/providers/types.ts'
 
 let notes: NoteRecord[] = []
 let classifyCalls: string[] = []
@@ -25,15 +25,15 @@ let persisted: string[] = [] // ids written with { persist: false }
 let flushes = 0
 let availableImpl = () => true
 
-const realStore = await import('../../../server/data/notes.ts')
-const realTags = await import('../../../server/data/tags.ts')
-const realTagvocab = await import('../../../server/data/tagvocab.ts')
-const realNormalise = await import('../../../server/ai/normalise.ts')
-const realCollections = await import('../../../server/data/collections.ts')
-const realSettings = await import('../../../server/data/settings.ts')
-const realMeta = await import('../../../server/links/meta.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realTags = await import('../../../apps/server/data/tags.ts')
+const realTagvocab = await import('../../../apps/server/data/tagvocab.ts')
+const realNormalise = await import('../../../apps/server/ai/normalise.ts')
+const realCollections = await import('../../../apps/server/data/collections.ts')
+const realSettings = await import('../../../apps/server/data/settings.ts')
+const realMeta = await import('../../../apps/server/links/meta.ts')
 
-mock.module('../../../server/links/meta.ts', {
+mock.module('../../../apps/server/links/meta.ts', {
   namedExports: {
     ...realMeta,
     fetchLinkMeta: async (): Promise<LinkMeta> => ({
@@ -45,7 +45,7 @@ mock.module('../../../server/links/meta.ts', {
     }),
   },
 })
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => notes,
@@ -63,11 +63,11 @@ mock.module('../../../server/data/notes.ts', {
     },
   },
 })
-mock.module('../../../server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
-mock.module('../../../server/data/tagvocab.ts', {
+mock.module('../../../apps/server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
+mock.module('../../../apps/server/data/tagvocab.ts', {
   namedExports: { ...realTagvocab, canonicalize: async (t: string[]) => t },
 })
-mock.module('../../../server/ai/index.ts', {
+mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
     roleEnabled: (role: Role) => ({ llm: true, embed: true, vision: false })[role],
     ...realNormalise,
@@ -88,14 +88,16 @@ mock.module('../../../server/ai/index.ts', {
     },
   },
 })
-mock.module('../../../server/data/collections.ts', { namedExports: { ...realCollections, autoAdd: async () => {} } })
-mock.module('../../../server/data/settings.ts', {
+mock.module('../../../apps/server/data/collections.ts', {
+  namedExports: { ...realCollections, autoAdd: async () => {} },
+})
+mock.module('../../../apps/server/data/settings.ts', {
   namedExports: {
     ...realSettings,
   },
 })
 
-const enrich = await import('../../../server/ai/enrich.ts')
+const enrich = await import('../../../apps/server/ai/enrich.ts')
 
 // Jobs queued by an earlier test keep draining on the shared FIFO, so the
 // chain is settled BEFORE the counters are cleared — otherwise the next test
@@ -130,7 +132,7 @@ const ENABLED = (role: Role) => role !== 'vision'
 
 test('a note the backlog would skip is re-classified and re-embedded', async () => {
   await reset([STALE])
-  const { backlogCount } = await import('../../../server/ai/backlog.ts')
+  const { backlogCount } = await import('../../../apps/server/ai/backlog.ts')
   assert.equal(backlogCount(notes, ENABLED), 0, 'precondition: the backlog offers nothing')
 
   const queued = await enrich.retagAll()

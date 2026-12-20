@@ -7,7 +7,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const src = readFileSync(new URL('../../client/app/useItemWrites.tsx', import.meta.url), 'utf8')
+const src = readFileSync(new URL('../../apps/web/app/useItemWrites.tsx', import.meta.url), 'utf8')
 
 test('the Undo button takes focus when the bar appears and focus had nowhere to be', () => {
   assert.match(src, /ref=\{undoRef\}/)

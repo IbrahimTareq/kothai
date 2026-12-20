@@ -5,7 +5,7 @@ import assert from 'node:assert/strict'
 import { createServer, IncomingMessage, ServerResponse } from 'node:http'
 import type { Server } from 'node:http'
 import { Socket } from 'node:net'
-import { handleSetupTest } from '../../../server/routes/setup-test.ts'
+import { handleSetupTest } from '../../../apps/server/routes/setup-test.ts'
 
 // The probe's JSON answer, as the route writes it.
 interface ProbeResult {

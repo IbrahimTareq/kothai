@@ -1,4 +1,4 @@
-// Tests for the caching half of server/lib/http.ts serveStatic. Before this,
+// Tests for the caching half of apps/server/lib/http.ts serveStatic. Before this,
 // every response carried only Content-Type, so each reload of Everything
 // re-downloaded every thumbnail in full (hundreds of files, ~190KB average).
 // Two different policies are needed, which is why cacheControlFor is pure and
@@ -20,12 +20,12 @@ import path from 'node:path'
 
 const TMP_UPLOADS = mkdtempSync(path.join(tmpdir(), 'stash-uploads-'))
 
-const realConfig = await import('../../../server/config.ts')
-mock.module('../../../server/config.ts', {
+const realConfig = await import('../../../apps/server/config.ts')
+mock.module('../../../apps/server/config.ts', {
   namedExports: { ...realConfig, UPLOAD_DIR: TMP_UPLOADS },
 })
 
-const { serveStatic, cacheControlFor, etagFor } = await import('../../../server/lib/http.ts')
+const { serveStatic, cacheControlFor, etagFor } = await import('../../../apps/server/lib/http.ts')
 
 function fakeReq(headers: IncomingHttpHeaders = {}): IncomingMessage {
   const req = new IncomingMessage(new Socket())

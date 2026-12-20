@@ -26,7 +26,8 @@ import {
 } from './button-chrome.ts'
 import { checkAgainstHead } from './lint-shape.ts'
 
-const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', 'client')
+const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
+const CLIENT = join(ROOT, 'apps', 'web')
 const STYLES = join(CLIENT, 'styles')
 const SKIP = new Set(['tokens.css'])
 
@@ -154,7 +155,7 @@ for (const file of files) {
   for (const hit of findButtonChrome(readFileSync(join(STYLES, file), 'utf8'))) {
     report.push(
       `  ${file}:${hit.line}  [button-chrome] ${hit.selector} builds a button box` +
-        `\n      use <Button> (client/ui/Button.tsx) with its size/tone/danger props`,
+        `\n      use <Button> (apps/web/ui/Button.tsx) with its size/tone/danger props`,
     )
     failures++
   }
@@ -263,12 +264,12 @@ for (const full of walk(CLIENT)) {
  * The stylesheet check above keeps new button boxes out of CSS; this keeps the
  * .btn class list out of markup. With the modifiers written per call site,
  * each one was a fresh choice, and the stylesheet grew some thirty button
- * classes beside .btn that way. <Button> in client/ui/ is the one writer. */
+ * classes beside .btn that way. <Button> in apps/web/ui/ is the one writer. */
 for (const full of walk(CLIENT)) {
   const rel = full.slice(CLIENT.length + 1)
   if (rel.startsWith('ui/')) continue
   for (const line of findBtnClass(readFileSync(full, 'utf8'))) {
-    report.push(`  ${rel}:${line}  [btn-class] .btn applied by hand\n      use <Button> from client/ui/Button.tsx`)
+    report.push(`  ${rel}:${line}  [btn-class] .btn applied by hand\n      use <Button> from apps/web/ui/Button.tsx`)
     failures++
   }
 }
@@ -280,7 +281,7 @@ for (const full of walk(CLIENT)) {
  * backgrounds and three focus colours. Raw <button>s and raw fields (<input>,
  * <textarea>, <select>) are counted per file in raw-baseline.json and each
  * count may only fall. A new control is a <Button>, an <Input>, or a new
- * primitive in client/ui/ — never a fresh box in a view.
+ * primitive in apps/web/ui/ — never a fresh box in a view.
  *
  * Fixed pixel sizes in the stylesheets go on the same ratchet. They were the
  * one value nothing held (117 of them), and many are right — a thumbnail, an
@@ -292,25 +293,22 @@ for (const full of walk(CLIENT)) {
 const RAW_BASELINE = join(dirname(fileURLToPath(import.meta.url)), 'raw-baseline.json')
 const viewSources = walk(CLIENT)
   .filter(f => !f.startsWith(`${join(CLIENT, 'ui')}/`))
-  .map(f => [relative(join(CLIENT, '..'), f), readFileSync(f, 'utf8')])
-const styleSources = files.map(f => [
-  relative(join(CLIENT, '..'), join(STYLES, f)),
-  readFileSync(join(STYLES, f), 'utf8'),
-])
+  .map(f => [relative(ROOT, f), readFileSync(f, 'utf8')])
+const styleSources = files.map(f => [relative(ROOT, join(STYLES, f)), readFileSync(join(STYLES, f), 'utf8')])
 const RAW = [
   {
     key: 'buttons',
     what: '<button>',
     count: countRawButtons,
     sources: viewSources,
-    use: 'use <Button>, or add a primitive to client/ui/',
+    use: 'use <Button>, or add a primitive to apps/web/ui/',
   },
   {
     key: 'fields',
     what: 'field',
     count: countRawFields,
     sources: viewSources,
-    use: 'use <Input> or <Textarea>, or add a primitive to client/ui/',
+    use: 'use <Input> or <Textarea>, or add a primitive to apps/web/ui/',
   },
   {
     key: 'sizes',
@@ -325,7 +323,7 @@ let rawHead = {}
 try {
   rawHead = JSON.parse(
     execFileSync('git', ['show', 'HEAD:scripts/raw-baseline.json'], {
-      cwd: join(CLIENT, '..'),
+      cwd: ROOT,
       encoding: 'utf8',
       stdio: ['ignore', 'pipe', 'ignore'],
     }),
@@ -337,7 +335,7 @@ for (const raw of RAW) {
   const counts = Object.fromEntries(raw.sources.map(([f, src]) => [f, raw.count(src)]))
   const base = Object.fromEntries(
     Object.entries(rawBaseline)
-      .filter(([f]) => raw.sources.some(([g]) => g === f) || !existsSync(join(CLIENT, '..', f)))
+      .filter(([f]) => raw.sources.some(([g]) => g === f) || !existsSync(join(ROOT, f)))
       .map(([f, v]) => [f, v[raw.key] ?? 0]),
   )
   for (const f of checkRaw(counts, base, raw.what)) {
@@ -402,7 +400,7 @@ if (failures) {
   console.error(report.join('\n'))
   console.error('\nAdd the value to tokens.css, or annotate the line with')
   console.error('/* token-lint-ignore: why this cannot be a token */\n')
-  console.error('For a button, use <Button> from client/ui/ instead of a new class.\n')
+  console.error('For a button, use <Button> from apps/web/ui/ instead of a new class.\n')
   process.exit(1)
 }
 console.log(`design token check passed — ${files.length} stylesheets and all component inline styles clean`)

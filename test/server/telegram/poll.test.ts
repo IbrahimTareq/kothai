@@ -3,8 +3,8 @@
 // persisted — a duplicate capture is recoverable by hand, a lost one is not.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pollOnce, nextBackoff, startPolling } from '../../../server/telegram/poll.ts'
-import type { TelegramUpdate } from '../../../server/telegram/api.ts'
+import { pollOnce, nextBackoff, startPolling } from '../../../apps/server/telegram/poll.ts'
+import type { TelegramUpdate } from '../../../apps/server/telegram/api.ts'
 
 const update = (id: number): TelegramUpdate => ({
   update_id: id,

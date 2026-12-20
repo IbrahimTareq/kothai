@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pathToRoute, routeToPath, chatPath } from '../../client/app/router.ts'
+import { pathToRoute, routeToPath, chatPath } from '../../apps/web/app/router.ts'
 
 // The router is a bijection between app `nav` state and the URL path, so a
 // refresh (path → route) lands on the same screen a navigation (route → path)

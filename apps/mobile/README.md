@@ -12,7 +12,7 @@ the first is still saving replaces its status line and Retry target.
 Not part of the root pnpm workspace: it installs on its own with npm, and
 `ios/` / `android/` are generated, never committed.
 
-Needs Node 22, Xcode and CocoaPods.
+Needs Node 24, Xcode and CocoaPods.
 
 ```sh
 cd apps/mobile
@@ -35,7 +35,7 @@ locale, hence `LANG`. With more than one simulator booted, pick one:
 Never point the app at a real library. From the repo root:
 
 ```sh
-KOTHAI_DATA_DIR=$(mktemp -d) PORT=5199 node server/index.ts
+KOTHAI_DATA_DIR=$(mktemp -d) PORT=5199 node apps/server/index.ts
 ```
 
 In the app, enter `http://localhost:5199` (the simulator reaches the Mac at

@@ -5,7 +5,7 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http'
-import { postJson, RemoteError, type RequestOptions } from '../../../../server/ai/providers/remote-http.ts'
+import { postJson, RemoteError, type RequestOptions } from '../../../../apps/server/ai/providers/remote-http.ts'
 
 let server: Server
 let base: string

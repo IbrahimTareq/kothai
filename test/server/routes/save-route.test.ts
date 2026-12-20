@@ -7,7 +7,7 @@ import assert from 'node:assert/strict'
 // saveCapture is where a save's real work starts (the note row and its
 // enrichment job), so standing it in keeps the AI pipeline out of these tests.
 const saved: string[] = []
-mock.module('../../../server/capture.ts', {
+mock.module('../../../apps/server/capture.ts', {
   namedExports: {
     saveCapture: async ({ url }: { url: string }) => {
       saved.push(url)
@@ -16,7 +16,7 @@ mock.module('../../../server/capture.ts', {
   },
 })
 
-const { handleSave } = await import('../../../server/routes/notes.ts')
+const { handleSave } = await import('../../../apps/server/routes/notes.ts')
 const { mockReq, mockRes } = await import('../../helpers/http.ts')
 
 async function save(body: Record<string, unknown>) {

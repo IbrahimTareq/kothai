@@ -3,10 +3,10 @@
 // real cursor the route handed out.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as store from '../../../server/data/notes.ts'
-import * as collections from '../../../server/data/collections.ts'
-import { handleChanges } from '../../../server/routes/v1.ts'
-import { decodeCursor, encodeCursor } from '../../../server/routes/v1-cursor.ts'
+import * as store from '../../../apps/server/data/notes.ts'
+import * as collections from '../../../apps/server/data/collections.ts'
+import { handleChanges } from '../../../apps/server/routes/v1.ts'
+import { decodeCursor, encodeCursor } from '../../../apps/server/routes/v1-cursor.ts'
 import { mockRes, records } from '../../helpers/http.ts'
 
 function changes(since?: string) {

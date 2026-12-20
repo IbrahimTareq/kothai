@@ -1,13 +1,13 @@
-// Unit tests for server/data/collections.ts — the Spaces store + membership logic.
+// Unit tests for apps/server/data/collections.ts — the Spaces store + membership logic.
 // Runs against an isolated in-memory slate via _reset() (marks the module
 // "loaded" so load() never touches the real data/ dir and persist() writes are
 // ignored). All matching/backfill logic is pure, so no filesystem is needed.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 // Relative specifier → resolved against THIS file's location, not cwd.
-import * as collections from '../../../server/data/collections.ts'
-import * as store from '../../../server/data/notes.ts'
-import type { CanvasDoc } from '../../../server/lib/canvas.ts'
+import * as collections from '../../../apps/server/data/collections.ts'
+import * as store from '../../../apps/server/data/notes.ts'
+import type { CanvasDoc } from '../../../apps/server/lib/canvas.ts'
 
 // get() answers null for an id it does not know — the contract the routes lean
 // on, pinned by its own test below. Every other test here means "the space I

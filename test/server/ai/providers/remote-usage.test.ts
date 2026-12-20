@@ -1,4 +1,4 @@
-// Every attempt against a model route is one usage row: server/ai/providers/remote-http.ts.
+// Every attempt against a model route is one usage row: apps/server/ai/providers/remote-http.ts.
 //
 // Per attempt rather than per call, so the attempts nobody otherwise sees
 // show up as failed rows: retries on 429/5xx, and the rejected rungs of the
@@ -8,9 +8,9 @@ import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { ServerResponse } from 'node:http'
 import { listenOnLoopback } from '../../../helpers/http.ts'
-import { _resetDb, getDb } from '../../../../server/data/db.ts'
-import { startUsageLog, withStep } from '../../../../server/ai/usage.ts'
-import { postJson, getJson } from '../../../../server/ai/providers/remote-http.ts'
+import { _resetDb, getDb } from '../../../../apps/server/data/db.ts'
+import { startUsageLog, withStep } from '../../../../apps/server/ai/usage.ts'
+import { postJson, getJson } from '../../../../apps/server/ai/providers/remote-http.ts'
 
 type Route = (res: ServerResponse, body: Record<string, unknown>) => void
 let routes: Record<string, Route> = {}

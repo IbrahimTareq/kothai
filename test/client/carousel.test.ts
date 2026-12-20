@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { slideAt, nextIndex } from '../../client/layout/carousel.ts'
+import { slideAt, nextIndex } from '../../apps/web/layout/carousel.ts'
 
 // The deck's two pure rules: where a slide sits given its distance from the
 // active one, and which slide a drag commits to.
@@ -57,7 +57,7 @@ test('a drag never runs off either end of the deck', () => {
 // Instagram (technical audit, 2026-10-12). A cancel only puts the deck back.
 test('a cancelled gesture resets the deck and neither opens the post nor turns a slide', async () => {
   const { readFileSync } = await import('node:fs')
-  const src = readFileSync(new URL('../../client/components/Carousel.tsx', import.meta.url), 'utf8')
+  const src = readFileSync(new URL('../../apps/web/components/Carousel.tsx', import.meta.url), 'utf8')
   const handler = src.match(/onPointerCancel=\{(\w+)\}/)?.[1]
   assert.ok(handler && handler !== 'onUp', 'pointercancel runs the tap/release path')
   const body = src.slice(src.indexOf(`const ${handler} =`), src.indexOf('\n  }\n', src.indexOf(`const ${handler} =`)))

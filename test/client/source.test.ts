@@ -1,9 +1,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SOURCES, isAwaitingContent } from '../../client/domain/source.ts'
-import { sourceKey } from '../../server/data/query.ts'
-import type { NoteType, UIItem } from '../../client/types.ts'
-import type { ServerNote } from '../../server/types.ts'
+import { SOURCES, isAwaitingContent } from '../../apps/web/domain/source.ts'
+import { sourceKey } from '../../apps/server/data/query.ts'
+import type { NoteType, UIItem } from '../../apps/web/types.ts'
+import type { ServerNote } from '../../apps/server/types.ts'
 
 test('server sourceKey agrees with client SOURCES on every predicate', () => {
   // Annotated, not inferred: `type` would otherwise widen to `string` and stop

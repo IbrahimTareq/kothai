@@ -9,7 +9,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'client')
+const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'apps', 'web')
 
 function sources(dir: string): string[] {
   return readdirSync(dir, { withFileTypes: true }).flatMap(e =>

@@ -1,14 +1,14 @@
-// Tests for server/ai/enrich.ts's account-tag injection (both classify call
+// Tests for apps/server/ai/enrich.ts's account-tag injection (both classify call
 // sites) and the new retagNote() forced-reclassify path. Uses the same
 // mock.module harness as enrich-instagram-chain.test.ts so this runs with
 // zero network I/O and zero real model calls.
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
-import type { LinkMeta } from '../../../server/links/meta.ts'
-import type { Role } from '../../../server/ai/roles.ts'
-import type { Classification, ClassifyArgs } from '../../../server/ai/providers/types.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
+import type { LinkMeta } from '../../../apps/server/links/meta.ts'
+import type { Role } from '../../../apps/server/ai/roles.ts'
+import type { Classification, ClassifyArgs } from '../../../apps/server/ai/providers/types.ts'
 
 const IG_URL = 'https://www.instagram.com/p/AAA111/'
 
@@ -44,18 +44,18 @@ function reset() {
 }
 reset()
 
-const realMeta = await import('../../../server/links/meta.ts')
-const realStore = await import('../../../server/data/notes.ts')
-const realTags = await import('../../../server/data/tags.ts')
-const realTagvocab = await import('../../../server/data/tagvocab.ts')
-const realNormalise = await import('../../../server/ai/normalise.ts')
-const realCollections = await import('../../../server/data/collections.ts')
-const realSettings = await import('../../../server/data/settings.ts')
+const realMeta = await import('../../../apps/server/links/meta.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realTags = await import('../../../apps/server/data/tags.ts')
+const realTagvocab = await import('../../../apps/server/data/tagvocab.ts')
+const realNormalise = await import('../../../apps/server/ai/normalise.ts')
+const realCollections = await import('../../../apps/server/data/collections.ts')
+const realSettings = await import('../../../apps/server/data/settings.ts')
 
-mock.module('../../../server/links/meta.ts', {
+mock.module('../../../apps/server/links/meta.ts', {
   namedExports: { ...realMeta, fetchLinkMeta: async (url: string, id: string) => fetchLinkMetaImpl(url, id) },
 })
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => fakeAllNotes(),
@@ -63,11 +63,11 @@ mock.module('../../../server/data/notes.ts', {
     updateNote: (id: string, patch: Partial<NoteRecord>) => fakeUpdateNote(id, patch),
   },
 })
-mock.module('../../../server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
-mock.module('../../../server/data/tagvocab.ts', {
+mock.module('../../../apps/server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
+mock.module('../../../apps/server/data/tagvocab.ts', {
   namedExports: { ...realTagvocab, canonicalize: async (tags: string[]) => tags },
 })
-mock.module('../../../server/ai/index.ts', {
+mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
     roleEnabled: (role: Role) => enabledImpl()[role],
     ...realNormalise,
@@ -78,7 +78,7 @@ mock.module('../../../server/ai/index.ts', {
     embedText: (text: string) => embedTextImpl(text),
   },
 })
-mock.module('../../../server/data/collections.ts', {
+mock.module('../../../apps/server/data/collections.ts', {
   namedExports: {
     ...realCollections,
     autoAdd: async (id: string, tags: string[] | null | undefined) => {
@@ -86,11 +86,11 @@ mock.module('../../../server/data/collections.ts', {
     },
   },
 })
-mock.module('../../../server/data/settings.ts', {
+mock.module('../../../apps/server/data/settings.ts', {
   namedExports: { ...realSettings },
 })
 
-const enrich = await import('../../../server/ai/enrich.ts')
+const enrich = await import('../../../apps/server/ai/enrich.ts')
 
 // queueIgMeta is fire-and-forget (it pushes onto its own deque rather than
 // returning a promise a caller can await), so a test that needs the fetch +

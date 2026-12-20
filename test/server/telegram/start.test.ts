@@ -11,7 +11,7 @@
 // affects modules resolved after it runs.
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import type { TelegramUpdate } from '../../../server/telegram/api.ts'
+import type { TelegramUpdate } from '../../../apps/server/telegram/api.ts'
 
 type PollResult = { offset: number; conflict: boolean; failed: boolean }
 type Config = {
@@ -29,7 +29,7 @@ let capturedRun: ((giveUp: boolean) => Promise<PollResult>) | null = null
 const writes: Config[] = []
 let throwOnWrite = false
 
-mock.module('../../../server/data/telegram.ts', {
+mock.module('../../../apps/server/data/telegram.ts', {
   namedExports: {
     readTelegram: () => telegramConfig,
     // Records exactly what index.ts's `bind` passed in, with no defaulting of
@@ -52,7 +52,7 @@ mock.module('../../../server/data/telegram.ts', {
 // through a batch is visible to the update processed right after it, the
 // same way it would be inside the real pollOnce's loop.
 let nextUpdates: TelegramUpdate[] = []
-mock.module('../../../server/telegram/poll.ts', {
+mock.module('../../../apps/server/telegram/poll.ts', {
   namedExports: {
     pollOnce: async ({ handle }: { handle: (u: TelegramUpdate) => Promise<void> }): Promise<PollResult> => {
       for (const u of nextUpdates) {
@@ -75,7 +75,7 @@ mock.module('../../../server/telegram/poll.ts', {
 })
 
 const sent: { chatId: number; text: string }[] = []
-mock.module('../../../server/telegram/api.ts', {
+mock.module('../../../apps/server/telegram/api.ts', {
   namedExports: {
     getUpdates: async () => ({ ok: true, updates: [] }),
     sendMessage: async (_token: string, chatId: number, text: string) => {
@@ -85,7 +85,7 @@ mock.module('../../../server/telegram/api.ts', {
   },
 })
 
-const { startTelegramCapture } = await import('../../../server/telegram/index.ts')
+const { startTelegramCapture } = await import('../../../apps/server/telegram/index.ts')
 
 test('startTelegramCapture: no config on disk — returns false and never polls', () => {
   telegramConfig = null

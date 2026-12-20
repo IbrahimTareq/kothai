@@ -13,7 +13,7 @@ import sharp from 'sharp'
 
 // Saving the cover writes into the upload dir, which config.ts freezes at import.
 process.env.KOTHAI_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-tiktok-'))
-const { UPLOAD_DIR } = await import('../../../server/config.ts')
+const { UPLOAD_DIR } = await import('../../../apps/server/config.ts')
 mkdirSync(UPLOAD_DIR, { recursive: true })
 
 const VIDEO = 'https://www.tiktok.com/@somebaker/video/7300000000000000001'
@@ -71,8 +71,8 @@ const htmlAt = (landed: string) => {
   return res
 }
 
-const realSsrf = await import('../../../server/lib/ssrf.ts')
-mock.module('../../../server/lib/ssrf.ts', {
+const realSsrf = await import('../../../apps/server/lib/ssrf.ts')
+mock.module('../../../apps/server/lib/ssrf.ts', {
   namedExports: {
     ...realSsrf,
     safeFetch: async (url: string) => {
@@ -86,7 +86,7 @@ mock.module('../../../server/lib/ssrf.ts', {
   },
 })
 
-const { fetchLinkMeta } = await import('../../../server/links/meta.ts')
+const { fetchLinkMeta } = await import('../../../apps/server/links/meta.ts')
 
 // Counts the "no post data" warnings a test produces, keeping the rest of
 // the run's output quiet.

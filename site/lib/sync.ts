@@ -145,7 +145,7 @@ function toMdx(source: string, name: string, linked: Set<string>): string {
     return dir ? `](/docs/${dir}/${target}/${anchor ?? ''})` : `](/docs/${target}/${anchor ?? ''})`
   })
 
-  // Resolve relative source-tree links (../server/router.ts → GitHub blob URL).
+  // Resolve relative source-tree links (../apps/server/router.ts → GitHub blob URL).
   body = body.replace(/\]\((\.\.\/)+([^)]+)\)/g, (_m, _dots, path) => `](${BLOB}${path})`)
 
   const modified = lastModified(name)

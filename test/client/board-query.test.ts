@@ -1,4 +1,4 @@
-// Tests for client/domain/boardQuery.ts — the chip/nav → server query mapping.
+// Tests for apps/web/domain/boardQuery.ts — the chip/nav → server query mapping.
 //
 // These rules were four const declarations inside App's render until now, so
 // nothing checked them. The one the comment in App has always asserted in prose
@@ -6,8 +6,8 @@
 // below, and it is the reason this module exists separately at all.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { boardQuery, matchesLocal } from '../../client/domain/boardQuery.ts'
-import type { UIItem } from '../../client/types.ts'
+import { boardQuery, matchesLocal } from '../../apps/web/domain/boardQuery.ts'
+import type { UIItem } from '../../apps/web/types.ts'
 
 const TYPES = new Set(['link', 'video'])
 const SOURCES = new Set(['instagram', 'tiktok', 'youtube', 'github'])

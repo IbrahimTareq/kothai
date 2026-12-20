@@ -28,7 +28,7 @@
  * The same ratchet also covers four numbers about the governance system
  * itself (docs/development.md, "The governance budget") — CLAUDE.md's and
  * clean-code.md's line counts, the size of this file's own debt
- * register, and the total export count across client/ + server/. They live
+ * register, and the total export count across apps/web/ + apps/server/. They live
  * under the `_governance` key below, in this same file rather than a second
  * one, and are checked and tightened exactly like a per-file entry.
  *
@@ -70,7 +70,7 @@ export const HEADROOM = { lines: 5, exports: 1 }
 // `export type` and `export interface` are excluded: both are erased before
 // the code runs, so they announce nothing at runtime and add no API surface.
 // Counting them made the total un-satisfiable for a repo migrating to
-// TypeScript — server/types.ts tripped the ratchet in 45f7fd6 purely by
+// TypeScript — apps/server/types.ts tripped the ratchet in 45f7fd6 purely by
 // naming two types.
 export const measure = (src: string) => ({
   lines: src.split('\n').length,
@@ -111,7 +111,7 @@ export function nextBaseline(
   return next
 }
 
-// `.js` is deliberately absent: client/ and server/ are wholly TypeScript, and
+// `.js` is deliberately absent: apps/web/ and apps/server/ are wholly TypeScript, and
 // matching it would silently re-admit a .js file to the measured set — the one
 // thing the CI guard in ci.yml exists to make impossible.
 //
@@ -125,10 +125,14 @@ export function nextBaseline(
 // until someone staged another session's deletion. A deleted file has no
 // shape; leaving it out also keeps it out of the export total.
 export const sourceFiles = (root: string = ROOT) =>
-  execFileSync('git', ['ls-files', '--cached', '--others', '--exclude-standard', 'client', 'server', 'packages'], {
-    cwd: root,
-    encoding: 'utf8',
-  })
+  execFileSync(
+    'git',
+    ['ls-files', '--cached', '--others', '--exclude-standard', 'apps/web', 'apps/server', 'packages'],
+    {
+      cwd: root,
+      encoding: 'utf8',
+    },
+  )
     .split('\n')
     .filter(f => /\.(ts|tsx)$/.test(f) && existsSync(join(root, f)))
 
@@ -138,7 +142,7 @@ const fileEntries = (baseline: Baseline) => Object.keys(baseline).filter(k => k 
 
 // The four governance numbers, measured fresh: CLAUDE.md's and
 // clean-code.md's line counts, the debt register's own entry count,
-// and the total export statements across every measured client/+server file.
+// and the total export statements across every measured apps/web+apps/server file.
 function measureGovernance(measurements: Record<string, Shape>, baselineEntryCount: number): Governance {
   return {
     claudeMdLines: readFileSync(join(ROOT, 'CLAUDE.md'), 'utf8').split('\n').length,
@@ -171,7 +175,7 @@ export function checkGovernance(gov: Record<string, number>, current: Governance
       `scripts/shape-baseline.json: grew to ${current.baselineEntries} entries, baseline is ${gov.baselineEntries}`,
     )
   if (current.exportTotal > gov.exportTotal)
-    failures.push(`client/+server/ exports: grew to ${current.exportTotal}, baseline is ${gov.exportTotal}`)
+    failures.push(`client/+apps/server/ exports: grew to ${current.exportTotal}, baseline is ${gov.exportTotal}`)
   return failures
 }
 

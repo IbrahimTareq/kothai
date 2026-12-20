@@ -6,7 +6,11 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { readCaptureTokenHash, writeCaptureTokenHash, clearCaptureToken } from '../../../server/data/capture-token.ts'
+import {
+  readCaptureTokenHash,
+  writeCaptureTokenHash,
+  clearCaptureToken,
+} from '../../../apps/server/data/capture-token.ts'
 
 const freshDir = () => mkdtempSync(path.join(tmpdir(), 'kothai-capture-'))
 const HASH = 'a'.repeat(64)

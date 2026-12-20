@@ -8,7 +8,7 @@
 // resurface the next time the embedding model changes.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { reciprocalRankFusion } from '../../../server/data/notes.ts'
+import { reciprocalRankFusion } from '../../../apps/server/data/notes.ts'
 
 const ids = (out: { id: string }[]) => out.map(n => n.id)
 

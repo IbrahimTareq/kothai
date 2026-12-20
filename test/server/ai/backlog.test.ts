@@ -1,9 +1,9 @@
-// Unit tests for server/ai/backlog.ts — which enrichment steps a note still
+// Unit tests for apps/server/ai/backlog.ts — which enrichment steps a note still
 // needs for the roles that are enabled, and the legacy ai-marker migration.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { stepsFor, backlogCount, deriveAiMarkers } from '../../../server/ai/backlog.ts'
-import type { Role } from '../../../server/ai/roles.ts'
+import { stepsFor, backlogCount, deriveAiMarkers } from '../../../apps/server/ai/backlog.ts'
+import type { Role } from '../../../apps/server/ai/roles.ts'
 
 const ALL_ON = (_role: Role) => true
 const ALL_OFF = (_role: Role) => false

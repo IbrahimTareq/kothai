@@ -8,7 +8,7 @@
 // tests pin the BEHAVIOUR, using vectors constructed to sit either side of it.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import * as store from '../../../server/data/notes.ts'
+import * as store from '../../../apps/server/data/notes.ts'
 
 // Two orthogonal axes plus a blend, so similarity to [1,0] is exactly the
 // first component of a unit vector — cosine scores that are readable by eye.

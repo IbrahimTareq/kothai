@@ -5,7 +5,7 @@
   "description": "Documentation site for Kothai. Deliberately its own package so the app's CI never installs it, and so none of this reaches the Docker image.",
   "packageManager": "pnpm@10.15.1",
   "engines": {
-    "node": ">=22.13.0 <23"
+    "node": ">=24.15.0 <25"
   },
   "scripts": {
     "predev": "node lib/sync.ts",

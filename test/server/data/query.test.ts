@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { applyFilters, facetsOf, pageOf, sortNotes, sourceKey, matchesQ } from '../../../server/data/query.ts'
-import type { ServerNote } from '../../../server/types.ts'
+import { applyFilters, facetsOf, pageOf, sortNotes, sourceKey, matchesQ } from '../../../apps/server/data/query.ts'
+import type { ServerNote } from '../../../apps/server/types.ts'
 
 // A complete ServerNote, because a complete one is what the store hands these
 // functions; every fixture below overrides only the fields its case pins.

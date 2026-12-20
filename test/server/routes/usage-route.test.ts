@@ -2,10 +2,10 @@
 import { test, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { listenOnLoopback, mockRes, record, records } from '../../helpers/http.ts'
-import { createServer } from '../../../server/router.ts'
-import { _resetDb } from '../../../server/data/db.ts'
-import { insertUsage } from '../../../server/data/usage.ts'
-import { handleUsage } from '../../../server/routes/usage.ts'
+import { createServer } from '../../../apps/server/router.ts'
+import { _resetDb } from '../../../apps/server/data/db.ts'
+import { insertUsage } from '../../../apps/server/data/usage.ts'
+import { handleUsage } from '../../../apps/server/routes/usage.ts'
 
 const DAY = 86_400_000
 const row = (at: number, step: string) => ({

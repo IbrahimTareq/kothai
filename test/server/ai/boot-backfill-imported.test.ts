@@ -8,9 +8,9 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
-import type { Role } from '../../../server/ai/roles.ts'
-import { deriveBookmarkNote } from '../../../server/import/bookmark.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
+import type { Role } from '../../../apps/server/ai/roles.ts'
+import { deriveBookmarkNote } from '../../../apps/server/import/bookmark.ts'
 
 const LINK = 'https://example.com/bread'
 const IG = 'https://www.instagram.com/p/abc/'
@@ -18,11 +18,11 @@ const IG = 'https://www.instagram.com/p/abc/'
 let notes: NoteRecord[] = []
 let fetchCalls: string[] = []
 
-const realMeta = await import('../../../server/links/meta.ts')
-const realStore = await import('../../../server/data/notes.ts')
-const realNormalise = await import('../../../server/ai/normalise.ts')
+const realMeta = await import('../../../apps/server/links/meta.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realNormalise = await import('../../../apps/server/ai/normalise.ts')
 
-mock.module('../../../server/links/meta.ts', {
+mock.module('../../../apps/server/links/meta.ts', {
   namedExports: {
     ...realMeta,
     fetchLinkMeta: async (url: string) => {
@@ -38,7 +38,7 @@ mock.module('../../../server/links/meta.ts', {
     },
   },
 })
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => notes,
@@ -51,11 +51,11 @@ mock.module('../../../server/data/notes.ts', {
     flush: async () => {},
   },
 })
-mock.module('../../../server/ai/index.ts', {
+mock.module('../../../apps/server/ai/index.ts', {
   namedExports: { roleEnabled: (_role: Role) => false, ...realNormalise },
 })
 
-const enrich = await import('../../../server/ai/enrich.ts')
+const enrich = await import('../../../apps/server/ai/enrich.ts')
 
 function imported(id: string, url: string): NoteRecord {
   const derived = deriveBookmarkNote({ url, title: 'How sourdough starters work', tags: [], note: '', savedAt: 0 })

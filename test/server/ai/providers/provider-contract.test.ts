@@ -7,8 +7,8 @@ import { test, before, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { Server } from 'node:http'
-import { ROLES } from '../../../../server/ai/roles.ts'
-import type { Provider } from '../../../../server/ai/providers/types.ts'
+import { ROLES } from '../../../../apps/server/ai/roles.ts'
+import type { Provider } from '../../../../apps/server/ai/providers/types.ts'
 import { listenOnLoopback, record, records } from '../../../helpers/http.ts'
 
 const CLASSIFICATION = {
@@ -55,7 +55,7 @@ after(async () => {
 })
 
 async function remoteProvider(): Promise<Provider> {
-  const { createRemoteProvider } = await import('../../../../server/ai/providers/remote.ts')
+  const { createRemoteProvider } = await import('../../../../apps/server/ai/providers/remote.ts')
   const p = createRemoteProvider({
     endpoints: {
       llm: { baseUrl: base, apiKey: null },

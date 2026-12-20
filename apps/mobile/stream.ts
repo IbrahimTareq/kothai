@@ -6,7 +6,7 @@
 export type Chunk = { ms: number; text: string }
 
 // `signal` stops the run: /api/ask cancels generation when the response
-// closes (server/routes/ask.ts), so a second Ask or leaving the screen must
+// closes (apps/server/routes/ask.ts), so a second Ask or leaving the screen must
 // abort the first, or two streams interleave in one log and the server keeps
 // generating an answer nobody reads.
 export async function streamAsk(

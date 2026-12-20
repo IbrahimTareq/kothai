@@ -1,8 +1,8 @@
 // The fetch every link scrape goes through: the http(s) pre-filter, and proof
-// that get() really routes through the SSRF guard in server/lib/ssrf.ts.
+// that get() really routes through the SSRF guard in apps/server/lib/ssrf.ts.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isSafeFetchUrl, get } from '../../../server/links/fetch.ts'
+import { isSafeFetchUrl, get } from '../../../apps/server/links/fetch.ts'
 
 test('isSafeFetchUrl: allows http(s), rejects data: URLs and malformed input (attacker-controlled thumb/og:image guard)', () => {
   assert.equal(isSafeFetchUrl('https://scontent.cdninstagram.com/x.jpg'), true)
@@ -18,7 +18,7 @@ test('get: rejects non-http(s) URLs before ever calling fetch (no network I/O �
 
 // The scheme check alone never stopped these — http://169.254.169.254 is a
 // perfectly valid http(s) URL. These assert get() actually routes through
-// server/lib/ssrf.ts (which owns the range rules and their own tests), rather
+// apps/server/lib/ssrf.ts (which owns the range rules and their own tests), rather
 // than that the ranges themselves are right.
 test('get: rejects internal and loopback addresses — the SSRF guard is wired into the real fetch path', async () => {
   await assert.rejects(() => get('http://169.254.169.254/latest/meta-data/', '*/*'), /blocked address/)

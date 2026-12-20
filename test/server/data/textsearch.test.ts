@@ -2,8 +2,8 @@
 // embedding model is off. The note list is passed explicitly (no disk).
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { textSearch, queryTerms } from '../../../server/data/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
+import { textSearch, queryTerms } from '../../../apps/server/data/notes.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
 import { note } from '../../helpers/notes.ts'
 
 const NOTES: NoteRecord[] = [

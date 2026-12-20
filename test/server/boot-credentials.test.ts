@@ -5,9 +5,9 @@ import assert from 'node:assert/strict'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { setAiCredentials, getAiConfig } from '../../server/config.ts'
-import { resolveAiConfig } from '../../server/ai/endpoint-config.ts'
-import { writeCredentials, readCredentials } from '../../server/data/credentials.ts'
+import { setAiCredentials, getAiConfig } from '../../apps/server/config.ts'
+import { resolveAiConfig } from '../../apps/server/ai/endpoint-config.ts'
+import { writeCredentials, readCredentials } from '../../apps/server/data/credentials.ts'
 
 beforeEach(() => setAiCredentials(null))
 

@@ -1,8 +1,8 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as store from '../../../server/data/notes.ts'
-import * as collections from '../../../server/data/collections.ts'
-import { handleNotes, handleDeleteNote } from '../../../server/routes/notes.ts'
+import * as store from '../../../apps/server/data/notes.ts'
+import * as collections from '../../../apps/server/data/collections.ts'
+import { handleNotes, handleDeleteNote } from '../../../apps/server/routes/notes.ts'
 import { mockRes, record, records } from '../../helpers/http.ts'
 
 const urlOf = (qs: string) => new URL(`http://x/api/notes${qs}`)

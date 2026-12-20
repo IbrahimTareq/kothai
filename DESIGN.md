@@ -191,7 +191,7 @@ components:
 
 # Design System: Kothai
 
-The source of truth is `client/styles/foundation/tokens.css`. `docs/design-system.md` carries the rules and the history behind them, and `pnpm test` enforces them (`lint:tokens`, the style-pairing contrast tests, the raw-control ratchet). This file describes the system for anyone generating new screens. Where it disagrees with those files, they win.
+The source of truth is `apps/web/styles/foundation/tokens.css`. `docs/design-system.md` carries the rules and the history behind them, and `pnpm test` enforces them (`lint:tokens`, the style-pairing contrast tests, the raw-control ratchet). This file describes the system for anyone generating new screens. Where it disagrees with those files, they win.
 
 ## Overview
 
@@ -298,7 +298,7 @@ Gently rounded and consistent. 8px (`rounded.md`) is the default for buttons, fi
 
 ## Components
 
-Restrained and precise. A control is a hairline box on a faint fill that brightens its border when touched; only the single primary action on a surface is filled. Every component lives in `client/ui/` and is styled in `client/styles/components/primitives.css`. A view composes them and must not rebuild their boxes.
+Restrained and precise. A control is a hairline box on a faint fill that brightens its border when touched; only the single primary action on a surface is filled. Every component lives in `apps/web/ui/` and is styled in `apps/web/styles/components/primitives.css`. A view composes them and must not rebuild their boxes.
 
 ### Buttons
 - **Shape:** gently rounded (8px); the large size goes to 10px.
@@ -339,9 +339,9 @@ A 20px semibold title, an 11–12px `ink-mute` count beside it, actions on the r
 ## Do's and Don'ts
 
 ### Do:
-- **Do** take every value from a token in `client/styles/foundation/tokens.css`, and annotate a genuine exception with `token-lint-ignore` and its reason.
+- **Do** take every value from a token in `apps/web/styles/foundation/tokens.css`, and annotate a genuine exception with `token-lint-ignore` and its reason.
 - **Do** step hierarchy through `ink` → `ink-dim` → `ink-mute` → `ink-faint` and `panel` → `panel-2` → `panel-3`.
-- **Do** use `<Button>`, `<Input>`, `<Chip>`, `<Segmented>`, `<Menu>`, `<Popover>`, `<Tooltip>`, `<Dialog>`, `<Confirm>` and `<PageHeader>` from `client/ui/`, rather than drawing a box in a view.
+- **Do** use `<Button>`, `<Input>`, `<Chip>`, `<Segmented>`, `<Menu>`, `<Popover>`, `<Tooltip>`, `<Dialog>`, `<Confirm>` and `<PageHeader>` from `apps/web/ui/`, rather than drawing a box in a view.
 - **Do** check every change in both themes at `/ui` on the dev server (port 5174), and on mobile if it touches the composer or rail.
 - **Do** keep the state change and drop the movement under `prefers-reduced-motion`: a fade stays; a slide, scale or sweep does not.
 - **Do** put controls that float over media on `scrim` with a white glyph.

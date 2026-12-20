@@ -1,10 +1,10 @@
-// Tests for server/import/raindrop.ts. Fixtures follow Raindrop's CSV export
+// Tests for apps/server/import/raindrop.ts. Fixtures follow Raindrop's CSV export
 // (Settings → Backups/Export) with synthetic rows.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, deriveNote } from '../../../server/import/raindrop.ts'
-import { findImporter } from '../../../server/import/index.ts'
-import { deriveBookmarkNote } from '../../../server/import/bookmark.ts'
+import { sniff, parse, deriveNote } from '../../../apps/server/import/raindrop.ts'
+import { findImporter } from '../../../apps/server/import/index.ts'
+import { deriveBookmarkNote } from '../../../apps/server/import/bookmark.ts'
 
 const files = (obj: Record<string, string>) => new Map(Object.entries(obj).map(([k, v]) => [k, Buffer.from(v)]))
 

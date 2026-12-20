@@ -9,7 +9,7 @@ import { test, before, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { IncomingMessage, Server, ServerResponse } from 'node:http'
-import { createRemoteProvider } from '../../../../server/ai/providers/remote.ts'
+import { createRemoteProvider } from '../../../../apps/server/ai/providers/remote.ts'
 import { listenOnLoopback } from '../../../helpers/http.ts'
 
 type Route = (req: IncomingMessage, res: ServerResponse) => void

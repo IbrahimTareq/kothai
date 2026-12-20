@@ -8,7 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const src = (path: string) => readFileSync(new URL(`../../client/${path}`, import.meta.url), 'utf8')
+const src = (path: string) => readFileSync(new URL(`../../apps/web/${path}`, import.meta.url), 'utf8')
 
 /** The JSX of the first `<ItemCard … />` in a source file. */
 function itemCard(file: string): string {

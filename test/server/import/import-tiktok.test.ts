@@ -1,4 +1,4 @@
-// Tests for server/import/tiktok.ts. Fixtures mirror the shape of a real
+// Tests for apps/server/import/tiktok.ts. Fixtures mirror the shape of a real
 // "Download your data" JSON export (verified against one: 197 favourites, 13
 // collections) but carry synthetic ids — a personal export is nobody's test
 // fixture.
@@ -12,8 +12,8 @@ import {
   parseTikTokDate,
   canonicalVideoUrl,
   deriveNote,
-} from '../../../server/import/tiktok.ts'
-import { findImporter } from '../../../server/import/index.ts'
+} from '../../../apps/server/import/tiktok.ts'
+import { findImporter } from '../../../apps/server/import/index.ts'
 
 function files(obj: Record<string, unknown>) {
   return new Map(Object.entries(obj).map(([k, v]) => [k, Buffer.from(typeof v === 'string' ? v : JSON.stringify(v))]))

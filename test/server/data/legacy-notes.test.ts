@@ -3,8 +3,8 @@
 // the table and reads it back through load(), the only path that upgrades it.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import * as store from '../../../server/data/notes.ts'
-import { getDb } from '../../../server/data/db.ts'
+import * as store from '../../../apps/server/data/notes.ts'
+import { getDb } from '../../../apps/server/data/db.ts'
 
 async function loadRow(data: object) {
   store._reset({ loaded: false })

@@ -47,13 +47,13 @@ const fake = createHttpServer((req, res) => {
 })
 const FAKE = `http://127.0.0.1:${await listenOnLoopback(fake)}`
 
-const store = await import('../../server/data/notes.ts')
-const settings = await import('../../server/data/settings.ts')
-const ai = await import('../../server/ai/index.ts')
-const enrich = await import('../../server/ai/enrich.ts')
-const reembed = await import('../../server/ai/reembed.ts')
-const { EMBED_RECIPE } = await import('../../server/ai/prompts.ts')
-const { createServer } = await import('../../server/router.ts')
+const store = await import('../../apps/server/data/notes.ts')
+const settings = await import('../../apps/server/data/settings.ts')
+const ai = await import('../../apps/server/ai/index.ts')
+const enrich = await import('../../apps/server/ai/enrich.ts')
+const reembed = await import('../../apps/server/ai/reembed.ts')
+const { EMBED_RECIPE } = await import('../../apps/server/ai/prompts.ts')
+const { createServer } = await import('../../apps/server/router.ts')
 
 // The seed: three notes carrying on-device vectors, and a settings row as an
 // on-device install left it.
@@ -78,15 +78,14 @@ const status = async (base = BASE) => record(record(await (await fetch(`${base}/
 const post = (p: string, body: unknown) =>
   fetch(`${BASE}${p}`, { method: 'POST', headers: { 'content-type': 'application/json' }, body: JSON.stringify(body) })
 
-// A real boot of server/index.ts on the seed, in its own process: the boot
+// A real boot of apps/server/index.ts on the seed, in its own process: the boot
 // sweeps (recipe and provider re-embed checks, tag registry, backfill) are
 // what an upgrade meets first, and none of them may throw on this library.
 test('the server boots on the library and serves every note, AI off and saying why', async () => {
-  const probe = createHttpServer()
-  const port = await listenOnLoopback(probe)
-  await new Promise(r => probe.close(r))
-  const child = spawn(process.execPath, ['server/index.ts'], {
-    env: { ...process.env, PORT: String(port) },
+  const child = spawn(process.execPath, ['apps/server/index.ts'], {
+    // The server picks its own port. Picking one here and closing it first let a
+    // test file running alongside take it in between: EADDRINUSE, now and then.
+    env: { ...process.env, PORT: '0' },
     stdio: ['ignore', 'pipe', 'pipe'],
   })
   let out = ''
@@ -105,7 +104,7 @@ test('the server boots on the library and serves every note, AI off and saying w
         reject(new Error(`exited ${code}:\n${out}`))
       })
     })
-    const booted = `http://127.0.0.1:${port}`
+    const booted = `http://127.0.0.1:${/localhost:(\d+)/.exec(out)?.[1]}`
     assert.deepEqual(await status(booted), { upgradeNeeded: true, keywordOnly: true })
     const notes = record(await (await fetch(`${booted}/api/notes`)).json()).notes
     assert.ok(Array.isArray(notes))
@@ -161,7 +160,7 @@ test('naming an embedding model rebuilds every vector, and only then marks the l
   await enrich.queueJob(() => {}) // the re-embed runs on the job queue
 
   assert.ok(calls.filter(c => c === '/embeddings').length >= 3)
-  const raw = await import('../../server/data/db.ts').then(m => m.getDb())
+  const raw = await import('../../apps/server/data/db.ts').then(m => m.getDb())
   const rows = raw.prepare('SELECT embedding FROM notes').all()
   assert.equal(rows.length, 3)
   for (const row of rows) {
@@ -208,7 +207,7 @@ test('a run of refused notes between good ones does not stop the sweep', async (
   await reembed.reembedAll('test')
   quiet.mock.restore()
   assert.equal(store.count(), 11)
-  const raw = await import('../../server/data/db.ts').then(m => m.getDb())
+  const raw = await import('../../apps/server/data/db.ts').then(m => m.getDb())
   for (const row of raw.prepare('SELECT data, embedding FROM notes').all()) {
     const refused = String(row.data).includes('Refused')
     assert.equal(

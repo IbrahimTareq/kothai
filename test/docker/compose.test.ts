@@ -1,5 +1,5 @@
 // The Ollama tile falls back to http://host.docker.internal:11434/v1 for an
-// Ollama on the host (server/ai/endpoints.ts). Docker Desktop resolves that
+// Ollama on the host (apps/server/ai/endpoints.ts). Docker Desktop resolves that
 // name by itself; Linux resolves it only when the container maps it, and
 // neither compose file did, so a host Ollama was unreachable from either.
 import { test } from 'node:test'

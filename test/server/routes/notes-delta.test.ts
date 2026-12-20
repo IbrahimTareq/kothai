@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import * as store from '../../../server/data/notes.ts'
-import { handleNotesDelta, handleNotes } from '../../../server/routes/notes.ts'
+import * as store from '../../../apps/server/data/notes.ts'
+import { handleNotesDelta, handleNotes } from '../../../apps/server/routes/notes.ts'
 import { mockRes, records } from '../../helpers/http.ts'
 
 const urlOf = (qs: string) => new URL(`http://x/api/notes/delta${qs}`)

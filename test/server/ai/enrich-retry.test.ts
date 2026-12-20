@@ -1,4 +1,4 @@
-// Tests for the Instagram meta retry policy (server/ai/enrich.ts): a failed
+// Tests for the Instagram meta retry policy (apps/server/ai/enrich.ts): a failed
 // fetch used to permanently set metaFetched — one bad network moment and the
 // note never got a thumbnail. These pure functions replace that with a try
 // count + backoff delay, plus a one-time "unstick" check for notes that were
@@ -11,8 +11,8 @@ import {
   isStuckInstagramNote,
   queueMetaBackfill,
   _igQueueState,
-} from '../../../server/ai/enrich.ts'
-import * as store from '../../../server/data/notes.ts'
+} from '../../../apps/server/ai/enrich.ts'
+import * as store from '../../../apps/server/data/notes.ts'
 
 test('metaRetryDelay backs off 10min * 4^n capped at 24h', () => {
   assert.equal(metaRetryDelay(0), 600_000)

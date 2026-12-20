@@ -1,10 +1,10 @@
-// Tests for server/import/pocket.ts. Fixtures follow Pocket's CSV export (both
+// Tests for apps/server/import/pocket.ts. Fixtures follow Pocket's CSV export (both
 // the current header with `cursor` and the older one without) with synthetic rows.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, deriveNote } from '../../../server/import/pocket.ts'
-import { findImporter } from '../../../server/import/index.ts'
-import { deriveBookmarkNote } from '../../../server/import/bookmark.ts'
+import { sniff, parse, deriveNote } from '../../../apps/server/import/pocket.ts'
+import { findImporter } from '../../../apps/server/import/index.ts'
+import { deriveBookmarkNote } from '../../../apps/server/import/bookmark.ts'
 
 const files = (obj: Record<string, string>) => new Map(Object.entries(obj).map(([k, v]) => [k, Buffer.from(v)]))
 

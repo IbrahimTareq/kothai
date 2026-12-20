@@ -1,7 +1,7 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { deflateRawSync } from 'node:zlib'
-import { readZip } from '../../../server/lib/zip.ts'
+import { readZip } from '../../../apps/server/lib/zip.ts'
 
 // Test-only minimal ZIP writer: local header + central directory + EOCD.
 // method: 0 = stored, 8 = deflated. `comment` (string or Buffer) becomes the

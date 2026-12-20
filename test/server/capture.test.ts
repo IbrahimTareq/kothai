@@ -13,7 +13,7 @@ const metaQueued: { id: string; url: string }[] = []
 // Stands in for the model work a queued enrichment does.
 let queueEnrichImpl = () => {}
 
-mock.module('../../server/data/notes.ts', {
+mock.module('../../apps/server/data/notes.ts', {
   namedExports: {
     addNote: async (note: Record<string, unknown>) => {
       added.push(note)
@@ -21,7 +21,7 @@ mock.module('../../server/data/notes.ts', {
     },
   },
 })
-mock.module('../../server/ai/enrich.ts', {
+mock.module('../../apps/server/ai/enrich.ts', {
   namedExports: {
     queueEnrich: (id: string, url: string) => {
       queueEnrichImpl()
@@ -31,7 +31,7 @@ mock.module('../../server/ai/enrich.ts', {
   },
 })
 
-const { saveCapture } = await import('../../server/capture.ts')
+const { saveCapture } = await import('../../apps/server/capture.ts')
 
 test('saveCapture: a URL becomes a pending link note and queues enrichment', async () => {
   added.length = 0
@@ -59,8 +59,8 @@ test('saveCapture: a link also goes to the fast metadata lane, so its thumbnail 
 })
 
 test('saveCapture: the enrichment it queues is recorded as a save, Telegram included', async () => {
-  const { _resetDb, getDb } = await import('../../server/data/db.ts')
-  const { startUsageLog, recordUsage } = await import('../../server/ai/usage.ts')
+  const { _resetDb, getDb } = await import('../../apps/server/data/db.ts')
+  const { startUsageLog, recordUsage } = await import('../../apps/server/ai/usage.ts')
   _resetDb()
   await startUsageLog()
   let recorded: Promise<void> = Promise.resolve()

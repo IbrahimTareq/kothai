@@ -6,16 +6,16 @@ import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { mockRes } from '../../helpers/http.ts'
 import { note } from '../../helpers/notes.ts'
-import type { ServerNote } from '../../../server/types.ts'
+import type { ServerNote } from '../../../apps/server/types.ts'
 
 let retagNoteImpl: (id: string) => Promise<ServerNote | null>
 
-const realEnrich = await import('../../../server/ai/enrich.ts')
-mock.module('../../../server/ai/enrich.ts', {
+const realEnrich = await import('../../../apps/server/ai/enrich.ts')
+mock.module('../../../apps/server/ai/enrich.ts', {
   namedExports: { ...realEnrich, retagNote: (id: string) => retagNoteImpl(id) },
 })
 
-const { handleRetagNote } = await import('../../../server/routes/notes.ts')
+const { handleRetagNote } = await import('../../../apps/server/routes/notes.ts')
 
 test('handleRetagNote: 200 with the updated note when retagNote succeeds', async () => {
   // The impl echoes the id it was handed, so the assertion below also pins

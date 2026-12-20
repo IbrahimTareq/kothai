@@ -1,4 +1,4 @@
-// Unit tests for server/ai/index.ts — dispatch to the provider and the guard
+// Unit tests for apps/server/ai/index.ts — dispatch to the provider and the guard
 // that stops a sync accessor being called before a provider is resolved.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
@@ -14,8 +14,8 @@ import {
   answer,
   describeImage,
   validateModel,
-} from '../../../server/ai/index.ts'
-import type { Provider } from '../../../server/ai/providers/types.ts'
+} from '../../../apps/server/ai/index.ts'
+import type { Provider } from '../../../apps/server/ai/providers/types.ts'
 import { provider } from '../../helpers/providers.ts'
 
 test('a sync accessor before init fails loudly rather than returning undefined', () => {
@@ -150,7 +150,7 @@ test('a provider that throws mid-init leaves nothing half-built for the retry to
 })
 
 test('the facade exposes no local hooks', async () => {
-  const ai = await import('../../../server/ai/index.ts')
+  const ai = await import('../../../apps/server/ai/index.ts')
   assert.equal('warmCache' in ai, false)
   assert.equal('applyResidency' in ai, false)
   assert.equal('localPresets' in ai, false)

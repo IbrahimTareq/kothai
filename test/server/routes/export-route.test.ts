@@ -1,4 +1,4 @@
-// Tests for server/routes/export.ts — GET /api/export bundles notes, spaces,
+// Tests for apps/server/routes/export.ts — GET /api/export bundles notes, spaces,
 // chats, and settings into one downloadable JSON file. Read-only, so unlike
 // import-route.test.ts there's no rollback/mutation path to exercise; the
 // data stores are mocked purely to control what handleExport sees.
@@ -14,38 +14,38 @@ import { note } from '../../helpers/notes.ts'
 // catch a future filter added there.
 const N1 = note({ id: 'n1', title: 'Note one', embedding: null })
 
-const realStore = await import('../../../server/data/notes.ts')
-const realCollections = await import('../../../server/data/collections.ts')
-const realChats = await import('../../../server/data/chats.ts')
-const realSettings = await import('../../../server/data/settings.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realCollections = await import('../../../apps/server/data/collections.ts')
+const realChats = await import('../../../apps/server/data/chats.ts')
+const realSettings = await import('../../../apps/server/data/settings.ts')
 
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => [N1],
     getNote: (id: string) => (id === 'n1' ? N1 : null),
   },
 })
-mock.module('../../../server/data/collections.ts', {
+mock.module('../../../apps/server/data/collections.ts', {
   namedExports: {
     ...realCollections,
     all: () => [{ id: 's1', name: 'Space one', itemIds: ['n1'] }],
   },
 })
-mock.module('../../../server/data/chats.ts', {
+mock.module('../../../apps/server/data/chats.ts', {
   namedExports: {
     ...realChats,
     all: () => [{ id: 'c1', title: 'Chat one', messages: [{ role: 'user', text: 'hi' }] }],
   },
 })
-mock.module('../../../server/data/settings.ts', {
+mock.module('../../../apps/server/data/settings.ts', {
   namedExports: {
     ...realSettings,
     get: () => ({ llm: 'model-a' }),
   },
 })
 
-const { handleExport } = await import('../../../server/routes/export.ts')
+const { handleExport } = await import('../../../apps/server/routes/export.ts')
 
 test('handleExport bundles notes, spaces, chats, and settings with a download header', () => {
   const { res, sent } = mockRes()

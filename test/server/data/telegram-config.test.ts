@@ -6,7 +6,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, statSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { readTelegram, writeTelegram, clearTelegram } from '../../../server/data/telegram.ts'
+import { readTelegram, writeTelegram, clearTelegram } from '../../../apps/server/data/telegram.ts'
 
 const freshDir = () => mkdtempSync(path.join(tmpdir(), 'kothai-tg-'))
 

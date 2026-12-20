@@ -1,6 +1,6 @@
 # HTTP API
 
-Kothai exposes a JSON API on the same port as the UI. All endpoints live in `server/router.ts`.
+Kothai exposes a JSON API on the same port as the UI. All endpoints live in `apps/server/router.ts`.
 
 ## Base URL
 

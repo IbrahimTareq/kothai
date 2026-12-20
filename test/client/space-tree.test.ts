@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { byPath, moveTargets, spaceLabel, spacePath } from '../../client/domain/spaceTree.ts'
+import { byPath, moveTargets, spaceLabel, spacePath } from '../../apps/web/domain/spaceTree.ts'
 
 // Travel > Asia > Japan, Travel > Portugal, and Reading on its own.
 const spaces = [

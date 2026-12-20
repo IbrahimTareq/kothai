@@ -16,17 +16,17 @@ listed there with the size it's grandfathered at.
 
 1. **Name the nouns.** List the file's exports (`grep -n '^export ' <file>`)
    and group them by what they serve, not by what type of thing they are.
-   Worked example, done in 5d38056..55c88da — `server/ai/meta.ts` (780
+   Worked example, done in 5d38056..55c88da — `apps/server/ai/meta.ts` (780
    lines, 26 exports) was several integrations sharing a filename:
    - Fetching: `get`, `isSafeFetchUrl`, `decodeEntities`, `saveThumb`,
      `saveThumbSafe` — used by every other group, so carved out FIRST
-     (`server/links/fetch.ts`) and neither later module imports the other
+     (`apps/server/links/fetch.ts`) and neither later module imports the other
    - Instagram: `isInstagramPost`, `parseInstagramEmbed`,
-     `fetchInstagramSlides` and the throttle → `server/links/instagram.ts`
+     `fetchInstagramSlides` and the throttle → `apps/server/links/instagram.ts`
    - What stayed: oEmbed, Reddit share links, YouTube captions, article
      extraction and `fetchLinkMeta` — 390 lines, 12 exports, off the register
 2. **Carve one noun out per commit, never several.** One PR-sized change,
-   one noun moved to its own file (e.g. `server/links/instagram.ts`). Doing
+   one noun moved to its own file (e.g. `apps/server/links/instagram.ts`). Doing
    two nouns in one commit is exactly the failure mode this guards against —
    it makes the diff hard to review and the bisect useless.
 3. **Move its tests in the same commit.** Code and its tests land together
@@ -43,11 +43,11 @@ listed there with the size it's grandfathered at.
    caller genuinely needs both nouns — prefer fixing the caller).
 5. **Re-baseline with the real command:**
    ```
-   mise exec node@22 -- pnpm lint:shape -- --update
+   mise exec node@24 -- pnpm lint:shape -- --update
    ```
 6. **Verify:**
    ```
-   mise exec node@22 -- pnpm test
+   mise exec node@24 -- pnpm test
    ```
 
 ## Important and non-obvious

@@ -20,7 +20,7 @@ import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import { loadThemes, resolve, pairContrast, contrast } from '../../scripts/token-colors.ts'
 
-const TOKENS = fileURLToPath(new URL('../../client/styles/foundation/tokens.css', import.meta.url))
+const TOKENS = fileURLToPath(new URL('../../apps/web/styles/foundation/tokens.css', import.meta.url))
 const { dark, light } = loadThemes(TOKENS)
 const THEMES: [string, Record<string, string>][] = [
   ['dark', dark],

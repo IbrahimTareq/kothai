@@ -2,7 +2,7 @@
 // endpoint saved in the browser takes effect without a container restart.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { initProvider, reconfigure, statusSnapshot, _reset } from '../../../server/ai/index.ts'
+import { initProvider, reconfigure, statusSnapshot, _reset } from '../../../apps/server/ai/index.ts'
 import { provider } from '../../helpers/providers.ts'
 
 const fakeProvider = (name: string, log: unknown[]) =>

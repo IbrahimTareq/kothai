@@ -31,13 +31,13 @@ const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-checkpoint-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
 
 let importRunning = false
-const realLock = await import('../../../server/data/import-lock.ts')
-mock.module('../../../server/data/import-lock.ts', {
+const realLock = await import('../../../apps/server/data/import-lock.ts')
+mock.module('../../../apps/server/data/import-lock.ts', {
   namedExports: { ...realLock, isImportInProgress: () => importRunning },
 })
 
-const store = await import('../../../server/data/notes.ts')
-const { createServer } = await import('../../../server/router.ts')
+const store = await import('../../../apps/server/data/notes.ts')
+const { createServer } = await import('../../../apps/server/router.ts')
 
 await store.load()
 

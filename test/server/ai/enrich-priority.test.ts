@@ -13,10 +13,10 @@
 // body arrives through readBody's actual stream contract.
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import type { ServerNote } from '../../../server/types.ts'
+import type { ServerNote } from '../../../apps/server/types.ts'
 import { mockReq, mockRes } from '../../helpers/http.ts'
 import { note } from '../../helpers/notes.ts'
-import { _igQueueState, queueIgMeta, promoteIgMeta } from '../../../server/ai/enrich.ts'
+import { _igQueueState, queueIgMeta, promoteIgMeta } from '../../../apps/server/ai/enrich.ts'
 
 test('queueIgMeta dedupes by noteId and appends in order', () => {
   const s = _igQueueState
@@ -67,8 +67,8 @@ function reset() {
   _igQueueState.pause()
 }
 
-const realStore = await import('../../../server/data/notes.ts')
-mock.module('../../../server/data/notes.ts', {
+const realStore = await import('../../../apps/server/data/notes.ts')
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => notes,
@@ -76,7 +76,7 @@ mock.module('../../../server/data/notes.ts', {
   },
 })
 
-const { handlePrioritize } = await import('../../../server/routes/enrich.ts')
+const { handlePrioritize } = await import('../../../apps/server/routes/enrich.ts')
 
 // POST bodies go in through a real IncomingMessage, which is what readBody
 // reads — see the header of test/helpers/http.ts for why a hand-rolled

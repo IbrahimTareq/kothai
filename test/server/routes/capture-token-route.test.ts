@@ -6,14 +6,14 @@
 // links_only means the request reached the handler, 401 means the gate
 // stopped it. Nothing is ever saved.
 //
-// Both env vars are set before the dynamic import because server/config.ts
+// Both env vars are set before the dynamic import because apps/server/config.ts
 // freezes at import time; node --test gives each file its own process.
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 process.env.KOTHAI_PASSWORD = 'hunter2'
 process.env.KOTHAI_DATA_DIR = mkdtempSync(path.join(tmpdir(), 'kothai-capture-route-'))
-const { createServer } = await import('../../../server/router.ts')
+const { createServer } = await import('../../../apps/server/router.ts')
 
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'

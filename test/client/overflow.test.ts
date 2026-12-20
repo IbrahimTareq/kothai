@@ -1,7 +1,7 @@
 // Unit tests for the scroll-edge maths behind the filter bar's fade hints.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { scrollEdges, edgeClass, edgeClassY } from '../../client/layout/overflow.ts'
+import { scrollEdges, edgeClass, edgeClassY } from '../../apps/web/layout/overflow.ts'
 
 test('a strip that fits gets no hint on either side', () => {
   assert.deepEqual(scrollEdges(0, 347, 347), { left: false, right: false })

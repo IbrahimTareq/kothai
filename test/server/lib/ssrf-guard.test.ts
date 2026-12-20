@@ -1,4 +1,4 @@
-// Unit tests for server/lib/ssrf.ts — the outbound-fetch guard that stands in
+// Unit tests for apps/server/lib/ssrf.ts — the outbound-fetch guard that stands in
 // front of every link-preview / thumbnail fetch the app makes.
 //
 // The threat: og:image, oEmbed and Instagram embed URLs are all
@@ -13,7 +13,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { LookupAddress } from 'node:dns'
-import { isBlockedAddress, isAllowedPort, assertPublicUrl, safeFetch } from '../../../server/lib/ssrf.ts'
+import { isBlockedAddress, isAllowedPort, assertPublicUrl, safeFetch } from '../../../apps/server/lib/ssrf.ts'
 
 // A resolver stub. Takes a hostname → address map; anything unmapped is NXDOMAIN.
 const resolver =
@@ -173,7 +173,7 @@ test('assertPublicUrl: allowPrivate re-opens everything except the scheme check 
 
 // Real Response objects rather than Response-alikes: safeFetch hands its result
 // straight back to the caller, which reads res.ok and res.status
-// (server/links/fetch.ts), so the fake has to be the same thing. Identity of the
+// (apps/server/links/fetch.ts), so the fake has to be the same thing. Identity of the
 // returned object is what each test below asserts.
 const redirectTo = (location: string, status = 302): Response => new Response(null, { status, headers: { location } })
 

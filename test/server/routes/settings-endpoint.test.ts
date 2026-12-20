@@ -7,20 +7,20 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, existsSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import { _reset, initProvider } from '../../../server/ai/index.ts'
+import { _reset, initProvider } from '../../../apps/server/ai/index.ts'
 import {
   handleSaveEndpoint,
   handleClearEndpoint,
   handleGetSettings,
   handleSetupEndpoint,
   handleSetup,
-} from '../../../server/routes/settings.ts'
-import { _resetDb } from '../../../server/data/db.ts'
-import * as settings from '../../../server/data/settings.ts'
-import * as store from '../../../server/data/notes.ts'
-import * as enrich from '../../../server/ai/enrich.ts'
-import { setAiCredentials, getAiConfig } from '../../../server/config.ts'
-import { readCredentials, writeCredentials } from '../../../server/data/credentials.ts'
+} from '../../../apps/server/routes/settings.ts'
+import { _resetDb } from '../../../apps/server/data/db.ts'
+import * as settings from '../../../apps/server/data/settings.ts'
+import * as store from '../../../apps/server/data/notes.ts'
+import * as enrich from '../../../apps/server/ai/enrich.ts'
+import { setAiCredentials, getAiConfig } from '../../../apps/server/config.ts'
+import { readCredentials, writeCredentials } from '../../../apps/server/data/credentials.ts'
 import { mockReq, mockRes, record } from '../../helpers/http.ts'
 import { provider } from '../../helpers/providers.ts'
 

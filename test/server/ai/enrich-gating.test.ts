@@ -5,7 +5,7 @@
 // this test locks in the specific data-loss scenario found in review.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { stepsFor } from '../../../server/ai/backlog.ts'
+import { stepsFor } from '../../../apps/server/ai/backlog.ts'
 
 const ALL_ON = () => true
 

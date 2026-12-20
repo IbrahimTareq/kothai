@@ -11,11 +11,11 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
-import type { SettingsPatch } from '../../../server/data/settings.ts'
-import type { Role } from '../../../server/ai/roles.ts'
-import { RemoteError } from '../../../server/ai/providers/remote-http.ts'
-import { EMBED_RECIPE } from '../../../server/ai/prompts.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
+import type { SettingsPatch } from '../../../apps/server/data/settings.ts'
+import type { Role } from '../../../apps/server/ai/roles.ts'
+import { RemoteError } from '../../../apps/server/ai/providers/remote-http.ts'
+import { EMBED_RECIPE } from '../../../apps/server/ai/prompts.ts'
 
 let notes: NoteRecord[] = []
 let embedCalls: { text: string; markerNow: string | null }[] = []
@@ -28,14 +28,14 @@ let failWith: (text: string) => Error | null = () => null
 // Tags handed to the registry to snap.
 let snapped: string[] = []
 
-const realStore = await import('../../../server/data/notes.ts')
-const realTags = await import('../../../server/data/tags.ts')
-const realTagvocab = await import('../../../server/data/tagvocab.ts')
-const realNormalise = await import('../../../server/ai/normalise.ts')
-const realCollections = await import('../../../server/data/collections.ts')
-const realSettings = await import('../../../server/data/settings.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realTags = await import('../../../apps/server/data/tags.ts')
+const realTagvocab = await import('../../../apps/server/data/tagvocab.ts')
+const realNormalise = await import('../../../apps/server/ai/normalise.ts')
+const realCollections = await import('../../../apps/server/data/collections.ts')
+const realSettings = await import('../../../apps/server/data/settings.ts')
 
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => notes,
@@ -49,11 +49,11 @@ mock.module('../../../server/data/notes.ts', {
     flush: async () => {},
   },
 })
-mock.module('../../../server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
+mock.module('../../../apps/server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
 // Stubbed for the reason reembed-recipe.test.ts gives: the real registry
 // reseed opens the on-disk database, and the slower sweep let one test's
 // marker write land after the next test had reset it.
-mock.module('../../../server/data/tagvocab.ts', {
+mock.module('../../../apps/server/data/tagvocab.ts', {
   namedExports: {
     ...realTagvocab,
     canonicalize: async (t: string[]) => {
@@ -64,7 +64,7 @@ mock.module('../../../server/data/tagvocab.ts', {
     rebuildFromNotes: async () => {},
   },
 })
-mock.module('../../../server/ai/index.ts', {
+mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
     roleEnabled: (role: Role) => enabledImpl()[role],
     ...realNormalise,
@@ -79,8 +79,10 @@ mock.module('../../../server/ai/index.ts', {
     },
   },
 })
-mock.module('../../../server/data/collections.ts', { namedExports: { ...realCollections, autoAdd: async () => {} } })
-mock.module('../../../server/data/settings.ts', {
+mock.module('../../../apps/server/data/collections.ts', {
+  namedExports: { ...realCollections, autoAdd: async () => {} },
+})
+mock.module('../../../apps/server/data/settings.ts', {
   namedExports: {
     ...realSettings,
     // Current unless a test says otherwise, so mostly the provider marker decides.
@@ -97,7 +99,7 @@ mock.module('../../../server/data/settings.ts', {
 
 // recovery.ts registers its handler here; each test plays the circuit closing.
 let recover = () => {}
-mock.module('../../../server/ai/providers/remote-singleton.ts', {
+mock.module('../../../apps/server/ai/providers/remote-singleton.ts', {
   namedExports: {
     remoteProvider: {
       onRecover: (fn: () => void) => {
@@ -107,9 +109,9 @@ mock.module('../../../server/ai/providers/remote-singleton.ts', {
   },
 })
 
-const enrich = await import('../../../server/ai/enrich.ts')
-const reembed = await import('../../../server/ai/reembed.ts')
-await import('../../../server/ai/recovery.ts')
+const enrich = await import('../../../apps/server/ai/enrich.ts')
+const reembed = await import('../../../apps/server/ai/reembed.ts')
+await import('../../../apps/server/ai/recovery.ts')
 
 const NOTE: NoteRecord = note({
   id: 'n1',

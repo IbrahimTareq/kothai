@@ -5,7 +5,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const css = (path: string) => readFileSync(new URL(`../../client/styles/${path}`, import.meta.url), 'utf8')
+const css = (path: string) => readFileSync(new URL(`../../apps/web/styles/${path}`, import.meta.url), 'utf8')
 
 /** The declarations of every rule whose selector list names `selector` exactly. */
 function declarationsFor(src: string, selector: string): string[] {

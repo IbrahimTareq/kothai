@@ -3,7 +3,7 @@
 // would surface as a broken wizard tile, which no server test would catch.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { ENDPOINTS, findEndpoint } from '../../../server/ai/endpoints.ts'
+import { ENDPOINTS, findEndpoint } from '../../../apps/server/ai/endpoints.ts'
 
 test('every entry has a unique id', () => {
   const ids = ENDPOINTS.map(e => e.id)

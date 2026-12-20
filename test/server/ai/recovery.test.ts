@@ -1,4 +1,4 @@
-// Tests for server/ai/recovery.ts — the re-run queued when the inference
+// Tests for apps/server/ai/recovery.ts — the re-run queued when the inference
 // endpoint's circuit closes again after an outage.
 //
 // A note enriched while the endpoint was down (out of credits, timing out)
@@ -9,8 +9,8 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
-import type { Role } from '../../../server/ai/roles.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
+import type { Role } from '../../../apps/server/ai/roles.ts'
 import { mkdtempSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
@@ -28,14 +28,14 @@ let writes: string[] = []
 // Stands in for the usage row a real classify writes on the wire.
 let onClassify = async () => {}
 
-const realStore = await import('../../../server/data/notes.ts')
-const realTags = await import('../../../server/data/tags.ts')
-const realTagvocab = await import('../../../server/data/tagvocab.ts')
-const realNormalise = await import('../../../server/ai/normalise.ts')
-const realCollections = await import('../../../server/data/collections.ts')
-const realSettings = await import('../../../server/data/settings.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realTags = await import('../../../apps/server/data/tags.ts')
+const realTagvocab = await import('../../../apps/server/data/tagvocab.ts')
+const realNormalise = await import('../../../apps/server/ai/normalise.ts')
+const realCollections = await import('../../../apps/server/data/collections.ts')
+const realSettings = await import('../../../apps/server/data/settings.ts')
 
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => notes,
@@ -49,11 +49,11 @@ mock.module('../../../server/data/notes.ts', {
     },
   },
 })
-mock.module('../../../server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
-mock.module('../../../server/data/tagvocab.ts', {
+mock.module('../../../apps/server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
+mock.module('../../../apps/server/data/tagvocab.ts', {
   namedExports: { ...realTagvocab, canonicalize: async (t: string[]) => t },
 })
-mock.module('../../../server/ai/index.ts', {
+mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
     roleEnabled: (role: Role) => ({ llm: true, embed: true, vision: true })[role],
     ...realNormalise,
@@ -69,11 +69,13 @@ mock.module('../../../server/ai/index.ts', {
     },
   },
 })
-mock.module('../../../server/data/collections.ts', { namedExports: { ...realCollections, autoAdd: async () => {} } })
-const { EMBED_RECIPE } = await import('../../../server/ai/prompts.ts')
+mock.module('../../../apps/server/data/collections.ts', {
+  namedExports: { ...realCollections, autoAdd: async () => {} },
+})
+const { EMBED_RECIPE } = await import('../../../apps/server/ai/prompts.ts')
 // The markers current, so a recovery here owes no sweep (reembed-provider.test.ts
 // covers the one that does), and no write reaches a settings store at all.
-mock.module('../../../server/data/settings.ts', {
+mock.module('../../../apps/server/data/settings.ts', {
   namedExports: {
     ...realSettings,
     getEmbedRecipe: () => EMBED_RECIPE,
@@ -85,7 +87,7 @@ mock.module('../../../server/data/settings.ts', {
 // The one seam: the handler recovery.ts registers is captured, and each test
 // plays the circuit closing by calling it.
 let recover = () => {}
-mock.module('../../../server/ai/providers/remote-singleton.ts', {
+mock.module('../../../apps/server/ai/providers/remote-singleton.ts', {
   namedExports: {
     remoteProvider: {
       onRecover: (fn: () => void) => {
@@ -95,8 +97,8 @@ mock.module('../../../server/ai/providers/remote-singleton.ts', {
   },
 })
 
-const enrich = await import('../../../server/ai/enrich.ts')
-await import('../../../server/ai/recovery.ts')
+const enrich = await import('../../../apps/server/ai/enrich.ts')
+await import('../../../apps/server/ai/recovery.ts')
 
 async function reset(list: NoteRecord[]) {
   await enrich.queueJob(() => {})
@@ -171,8 +173,8 @@ test('a note the re-run failed again is queued by the next recovery', async () =
 })
 
 test('the re-run is recorded as recovery, not as whatever queued the note first', async () => {
-  const { _resetDb, getDb } = await import('../../../server/data/db.ts')
-  const { startUsageLog, recordUsage } = await import('../../../server/ai/usage.ts')
+  const { _resetDb, getDb } = await import('../../../apps/server/data/db.ts')
+  const { startUsageLog, recordUsage } = await import('../../../apps/server/ai/usage.ts')
   _resetDb()
   await startUsageLog()
   await reset([MISSED])

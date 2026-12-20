@@ -10,7 +10,7 @@ import assert from 'node:assert/strict'
 import { createServer, IncomingMessage, ServerResponse } from 'node:http'
 import type { Server } from 'node:http'
 import { Socket } from 'node:net'
-import type { Endpoint } from '../../../server/ai/endpoints.ts'
+import type { Endpoint } from '../../../apps/server/ai/endpoints.ts'
 
 const DEAD = 'http://127.0.0.1:1/v1'
 let live = ''
@@ -24,11 +24,11 @@ const tile = (): Endpoint => ({
   note: '',
   defaults: { llm: 'a', embed: 'b', vision: 'c' },
 })
-const real = await import('../../../server/ai/endpoints.ts')
-mock.module('../../../server/ai/endpoints.ts', {
+const real = await import('../../../apps/server/ai/endpoints.ts')
+mock.module('../../../apps/server/ai/endpoints.ts', {
   namedExports: { ...real, findEndpoint: (id: string | null) => (id === 'ollama-local' ? tile() : null) },
 })
-const { handleSetupTest } = await import('../../../server/routes/setup-test.ts')
+const { handleSetupTest } = await import('../../../apps/server/routes/setup-test.ts')
 
 function fakeRes() {
   const raw = new ServerResponse(new IncomingMessage(new Socket()))

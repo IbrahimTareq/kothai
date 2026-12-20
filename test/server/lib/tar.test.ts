@@ -1,4 +1,4 @@
-// server/lib/tar.ts — extracting a backup archive the user uploads to restore.
+// apps/server/lib/tar.ts — extracting a backup archive the user uploads to restore.
 //
 // The archive is untrusted input that becomes files on disk, so the property
 // that matters is that nothing in it can write outside the directory it is
@@ -11,7 +11,7 @@ import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
-import { extractTar } from '../../../server/lib/tar.ts'
+import { extractTar } from '../../../apps/server/lib/tar.ts'
 
 const ROOT = mkdtempSync(path.join(os.tmpdir(), 'kothai-tar-test-'))
 let dest = ''

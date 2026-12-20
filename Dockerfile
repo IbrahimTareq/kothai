@@ -13,7 +13,7 @@
 # CI asserts they agree, because a version split between local, CI and the image
 # is exactly what hid a broken test suite for over a week. CI passes the value
 # read from .nvmrc explicitly; `docker build .` on its own uses this default.
-ARG NODE_VERSION=22
+ARG NODE_VERSION=24
 
 # ─────────────────────────── Stage 1: build the client ───────────────────────
 FROM node:${NODE_VERSION}-bookworm-slim AS client
@@ -29,7 +29,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/api/package.json ./packages/api/package.json
 RUN pnpm install --frozen-lockfile
 COPY tsconfig.json vite.config.ts index.html ./
-COPY client ./client
+COPY apps/web ./apps/web
 # @kothai/api is a workspace link whose source Vite bundles; the runtime stage
 # needs only its package.json, since the server imports it as types alone.
 COPY packages/api/src ./packages/api/src
@@ -58,7 +58,7 @@ COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/api/package.json ./packages/api/package.json
 RUN pnpm install --prod --frozen-lockfile
 
-COPY server ./server
+COPY apps/server ./apps/server
 COPY docker/entrypoint.ts ./docker/entrypoint.ts
 # Built client (Vite already copied public/ — fonts + logos — into dist)
 COPY --from=client /app/dist ./dist

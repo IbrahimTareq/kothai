@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { fmtSize, relTime } from '../../client/util/format.ts'
+import { fmtSize, relTime } from '../../apps/web/util/format.ts'
 
 // A link saved after the page loaded read "scheduled" until a reload: `now`
 // was taken once at import, so the new card's timestamp sat in its future.

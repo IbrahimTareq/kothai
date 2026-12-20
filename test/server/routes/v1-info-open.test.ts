@@ -1,7 +1,7 @@
 // The other sign-in state: no KOTHAI_PASSWORD means signIn ['none']. Its own
 // file because config.ts freezes the password at import time.
 delete process.env.KOTHAI_PASSWORD
-const { createServer } = await import('../../../server/router.ts')
+const { createServer } = await import('../../../apps/server/router.ts')
 
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'

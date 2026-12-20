@@ -10,7 +10,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const src = (path: string) => readFileSync(new URL(`../../client/${path}`, import.meta.url), 'utf8')
+const src = (path: string) => readFileSync(new URL(`../../apps/web/${path}`, import.meta.url), 'utf8')
 
 test('the capture button has a fixed name, and announces "Added" in a live region', () => {
   const app = src('app/App.tsx')
@@ -48,7 +48,7 @@ test("a tag's remove chip names the tag", () => {
 // keyboard user could not see they were on Restore, which overwrites data.
 test("a file picker shows its hidden input's keyboard focus", () => {
   assert.match(
-    readFileSync(new URL('../../client/styles/views/settings.css', import.meta.url), 'utf8'),
+    readFileSync(new URL('../../apps/web/styles/views/settings.css', import.meta.url), 'utf8'),
     /\.import-pick:has\(input:focus-visible\)\s*\{[^}]*outline:\s*var\(--focus-ring\)/,
   )
 })
@@ -57,7 +57,7 @@ test("a file picker shows its hidden input's keyboard focus", () => {
 // where a link tile's overflow:hidden clipped it away: Tab reached the card and
 // showed nothing (seen in the browser, 2026-10-11). The card draws it instead.
 test("a card's keyboard focus ring is drawn by the card, not clipped off its link", () => {
-  const css = readFileSync(new URL('../../client/styles/components/card.css', import.meta.url), 'utf8')
+  const css = readFileSync(new URL('../../apps/web/styles/components/card.css', import.meta.url), 'utf8')
   assert.match(css, /\.item-card:has\(> \.card-open:focus-visible\)\{outline:var\(--focus-ring\)/)
 })
 

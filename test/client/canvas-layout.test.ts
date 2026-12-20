@@ -14,9 +14,9 @@ import {
   GAP,
   FRAME_HEAD,
   FRAME_PAD,
-} from '../../client/layout/canvas.ts'
-import type { FlowEdge, FlowNode } from '../../client/layout/canvas.ts'
-import type { CanvasDoc } from '../../client/types.ts'
+} from '../../apps/web/layout/canvas.ts'
+import type { FlowEdge, FlowNode } from '../../apps/web/layout/canvas.ts'
+import type { CanvasDoc } from '../../apps/web/types.ts'
 
 // `.find` over a node list is `T | undefined`; every lookup below is for a node
 // the test itself just put there, so a miss is a broken test and should say so

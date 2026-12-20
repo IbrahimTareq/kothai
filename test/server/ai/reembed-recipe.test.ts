@@ -10,11 +10,11 @@
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
-import type { SettingsPatch } from '../../../server/data/settings.ts'
-import type { EmbedOptions } from '../../../server/ai/providers/types.ts'
-import type { Role } from '../../../server/ai/roles.ts'
-import { RemoteError } from '../../../server/ai/providers/remote-http.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
+import type { SettingsPatch } from '../../../apps/server/data/settings.ts'
+import type { EmbedOptions } from '../../../apps/server/ai/providers/types.ts'
+import type { Role } from '../../../apps/server/ai/roles.ts'
+import { RemoteError } from '../../../apps/server/ai/providers/remote-http.ts'
 
 let notes: NoteRecord[] = []
 let embedCalls: { text: string; opts: EmbedOptions | undefined }[] = []
@@ -24,14 +24,14 @@ let storedRecipe: string | null = null
 let savedPatches: SettingsPatch[] = []
 let flushes = 0
 
-const realStore = await import('../../../server/data/notes.ts')
-const realTags = await import('../../../server/data/tags.ts')
-const realTagvocab = await import('../../../server/data/tagvocab.ts')
-const realNormalise = await import('../../../server/ai/normalise.ts')
-const realCollections = await import('../../../server/data/collections.ts')
-const realSettings = await import('../../../server/data/settings.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realTags = await import('../../../apps/server/data/tags.ts')
+const realTagvocab = await import('../../../apps/server/data/tagvocab.ts')
+const realNormalise = await import('../../../apps/server/ai/normalise.ts')
+const realCollections = await import('../../../apps/server/data/collections.ts')
+const realSettings = await import('../../../apps/server/data/settings.ts')
 
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => notes,
@@ -47,11 +47,11 @@ mock.module('../../../server/data/notes.ts', {
     },
   },
 })
-mock.module('../../../server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
+mock.module('../../../apps/server/data/tags.ts', { namedExports: { ...realTags, buildVocabulary: () => [] } })
 // reembedAll also reseeds the tag registry. The real module is bound to the
 // real AI facade and the on-disk database, so both halves are stubbed here;
 // the registry re-embed is covered end to end in settings-route-mixed.test.ts.
-mock.module('../../../server/data/tagvocab.ts', {
+mock.module('../../../apps/server/data/tagvocab.ts', {
   namedExports: {
     ...realTagvocab,
     canonicalize: async (t: string[]) => t,
@@ -59,7 +59,7 @@ mock.module('../../../server/data/tagvocab.ts', {
     rebuildFromNotes: async () => {},
   },
 })
-mock.module('../../../server/ai/index.ts', {
+mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
     roleEnabled: (role: Role) => enabledImpl()[role],
     ...realNormalise,
@@ -70,8 +70,10 @@ mock.module('../../../server/ai/index.ts', {
     },
   },
 })
-mock.module('../../../server/data/collections.ts', { namedExports: { ...realCollections, autoAdd: async () => {} } })
-mock.module('../../../server/data/settings.ts', {
+mock.module('../../../apps/server/data/collections.ts', {
+  namedExports: { ...realCollections, autoAdd: async () => {} },
+})
+mock.module('../../../apps/server/data/settings.ts', {
   namedExports: {
     ...realSettings,
     getEmbedRecipe: () => storedRecipe,
@@ -83,9 +85,9 @@ mock.module('../../../server/data/settings.ts', {
   },
 })
 
-const enrich = await import('../../../server/ai/enrich.ts')
-const reembed = await import('../../../server/ai/reembed.ts')
-const { EMBED_RECIPE } = await import('../../../server/ai/prompts.ts')
+const enrich = await import('../../../apps/server/ai/enrich.ts')
+const reembed = await import('../../../apps/server/ai/reembed.ts')
+const { EMBED_RECIPE } = await import('../../../apps/server/ai/prompts.ts')
 
 function reset(list: NoteRecord[] = []) {
   notes = list.map(n => ({ ...n }))
@@ -231,8 +233,8 @@ test('notes enriched normally record the recipe they were embedded under', async
 })
 
 test('a re-embed is recorded as reembed whichever caller started it', async () => {
-  const { _resetDb, getDb } = await import('../../../server/data/db.ts')
-  const { startUsageLog, recordUsage } = await import('../../../server/ai/usage.ts')
+  const { _resetDb, getDb } = await import('../../../apps/server/data/db.ts')
+  const { startUsageLog, recordUsage } = await import('../../../apps/server/ai/usage.ts')
   _resetDb()
   await startUsageLog()
   reset([REEL])

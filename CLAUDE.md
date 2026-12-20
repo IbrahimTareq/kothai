@@ -14,23 +14,23 @@ everything mechanizable lives in `pnpm test`. See `docs/`.
 | `pnpm build` | Lint, token check, both typechecks, then the Vite build. Not a superset of `test`, nor the reverse — it has no shape ratchet or test suite; `test` has no typecheck. |
 | `pnpm format` | Apply formatting. Biome decides style; do not argue with it. |
 
-Node 22 (`.nvmrc`). Running the suite on Node 24 once hid a `mock.module()`
-misuse that only fails on 22 — switch first.
+Node 24 (`.nvmrc`). Running the suite on another version once hid a
+`mock.module()` misuse that only fails on the pinned one — switch first.
 
 ## Architecture invariants
 
-- `server/router.ts` is the only place routes are registered. A new route is a
-  `handleX` export in `server/routes/`, wired there. Never register from inside
+- `apps/server/router.ts` is the only place routes are registered. A new route is a
+  `handleX` export in `apps/server/routes/`, wired there. Never register from inside
   a handler module.
 - The auth gate sits above every route in `router.ts`, so handlers never check
   auth themselves. Only `/api/health` and `/api/v1/info` sit in front (cloud
   spec, point 4); both stay silent about the install, and as the container
   healthcheck carries no credentials, a 401 on health restart-loops it forever.
-- `server/lib/` is the security floor: auth, SSRF, and every guard untrusted
+- `apps/server/lib/` is the security floor: auth, SSRF, and every guard untrusted
   input passes through (zip caps, canvas limits, model-cache paths). A change
   there needs a test that fails without it; code that guards nothing lives
   elsewhere.
-- `client/ui/` is the component layer (`docs/design-system.md`). A menu,
+- `apps/web/ui/` is the component layer (`docs/design-system.md`). A menu,
   popover, tooltip or page header comes from there, never from a view's own
   `div`s — three pickers, three tips and four headers were hand-built that way
   (b54dd71, 4b0109e, 5c4b91a). `lint:tokens` holds buttons and fields itself.

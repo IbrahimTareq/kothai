@@ -8,7 +8,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { readFileSync } from 'node:fs'
 
-const src = (path: string) => readFileSync(new URL(`../../client/${path}`, import.meta.url), 'utf8')
+const src = (path: string) => readFileSync(new URL(`../../apps/web/${path}`, import.meta.url), 'utf8')
 
 test('a search with no results offers to ask it, and Enter on none asks it', () => {
   const gallery = src('views/Gallery.tsx')

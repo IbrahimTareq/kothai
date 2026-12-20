@@ -10,7 +10,7 @@ import {
   withLocation,
   parseInstagramCarousel,
   unescapeEmbedUrl,
-} from '../../../server/links/instagram.ts'
+} from '../../../apps/server/links/instagram.ts'
 
 test('isInstagramPost: matches post/reel/tv URLs on instagram.com only', () => {
   assert.equal(isInstagramPost('https://www.instagram.com/reel/DEF456/'), true)

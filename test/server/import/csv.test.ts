@@ -2,7 +2,7 @@ import test from 'node:test'
 import assert from 'node:assert/strict'
 import { setFlagsFromString } from 'node:v8'
 import { runInNewContext } from 'node:vm'
-import { readCsv, csvHeader } from '../../../server/import/csv.ts'
+import { readCsv, csvHeader } from '../../../apps/server/import/csv.ts'
 
 const buf = (s: string) => Buffer.from(s)
 

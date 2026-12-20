@@ -5,8 +5,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mockReq, mockRes, records } from '../../helpers/http.ts'
 
-const collections = await import('../../../server/data/collections.ts')
-const { handleCreateCollection, handleUpdateCollection } = await import('../../../server/routes/collections.ts')
+const collections = await import('../../../apps/server/data/collections.ts')
+const { handleCreateCollection, handleUpdateCollection } = await import('../../../apps/server/routes/collections.ts')
 
 async function create(body: Record<string, unknown>) {
   const { res, sent } = mockRes()

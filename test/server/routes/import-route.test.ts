@@ -1,7 +1,7 @@
-// Tests for server/routes/import.ts — the HTTP route tying the ZIP reader,
+// Tests for apps/server/routes/import.ts — the HTTP route tying the ZIP reader,
 // the importer registry, and the phase-one save + background-enrich pattern
 // together. Runs the handler directly against a fake req/res: the real
-// server/import/* modules are pure (no disk/network), so only the note store,
+// apps/server/import/* modules are pure (no disk/network), so only the note store,
 // the collections store, and the enrich queue are stubbed via node:test's
 // mock.module (requires --experimental-test-module-mocks, wired into
 // `pnpm test`) — the same pattern test/enrich-instagram-chain.test.ts uses.
@@ -17,8 +17,8 @@ import assert from 'node:assert/strict'
 import { deflateRawSync } from 'node:zlib'
 import { mockReq, mockRes, text, texts } from '../../helpers/http.ts'
 import { note } from '../../helpers/notes.ts'
-import type { NoteRecord } from '../../../server/data/notes.ts'
-import type { ServerNote } from '../../../server/types.ts'
+import type { NoteRecord } from '../../../apps/server/data/notes.ts'
+import type { ServerNote } from '../../../apps/server/types.ts'
 
 // ---- in-memory fake note store -----------------------------------------
 type AddNoteOpts = { persist?: boolean } | undefined
@@ -57,7 +57,7 @@ async function fakeRemoveMany(ids: string[]) {
 }
 
 // ---- in-memory fake collections store ----------------------------------
-// Mirrors server/data/collections.ts's attach()/create() semantics exactly:
+// Mirrors apps/server/data/collections.ts's attach()/create() semantics exactly:
 // create() always sets removedIds: [] alongside itemIds: [], and addItem's
 // attach() both dedup-adds to itemIds AND removes the id from removedIds.
 // collections.ts keeps its Collection interface unexported, so the fake spells
@@ -82,7 +82,7 @@ function fakeSpacesAll() {
 let nextSpaceId = 1
 async function fakeCreateSpace({ name, tags = [] }: { name: string; tags?: string[] }) {
   const s: Space = { id: `space-${nextSpaceId++}`, name, tags, itemIds: [], removedIds: [] }
-  // Matches server/data/collections.ts's real create(), which UNSHIFTS —
+  // Matches apps/server/data/collections.ts's real create(), which UNSHIFTS —
   // an earlier version of this stub used push(), which made all() return
   // OLDEST-first instead of newest-first. That divergence masked a real
   // bug (MUST FIX N1): the route's spaceByLowerName index relied on
@@ -158,12 +158,12 @@ function reset() {
 }
 reset()
 
-const realStore = await import('../../../server/data/notes.ts')
-const realCollections = await import('../../../server/data/collections.ts')
-const realEnrich = await import('../../../server/ai/enrich.ts')
-const realImportIndex = await import('../../../server/import/index.ts')
+const realStore = await import('../../../apps/server/data/notes.ts')
+const realCollections = await import('../../../apps/server/data/collections.ts')
+const realEnrich = await import('../../../apps/server/ai/enrich.ts')
+const realImportIndex = await import('../../../apps/server/import/index.ts')
 
-mock.module('../../../server/data/notes.ts', {
+mock.module('../../../apps/server/data/notes.ts', {
   namedExports: {
     ...realStore,
     allNotes: () => fakeAllNotes(),
@@ -173,7 +173,7 @@ mock.module('../../../server/data/notes.ts', {
     removeMany: (ids: string[]) => fakeRemoveMany(ids),
   },
 })
-mock.module('../../../server/data/collections.ts', {
+mock.module('../../../apps/server/data/collections.ts', {
   namedExports: {
     ...realCollections,
     all: () => fakeSpacesAll(),
@@ -182,7 +182,7 @@ mock.module('../../../server/data/collections.ts', {
     addItems: (id: string, itemIds: string[]) => fakeAddItems(id, itemIds),
   },
 })
-mock.module('../../../server/ai/enrich.ts', {
+mock.module('../../../apps/server/ai/enrich.ts', {
   namedExports: {
     ...realEnrich,
     queueEnrich: (id: string, job: unknown) => {
@@ -196,14 +196,14 @@ mock.module('../../../server/ai/enrich.ts', {
     },
   },
 })
-mock.module('../../../server/import/index.ts', {
+mock.module('../../../apps/server/import/index.ts', {
   namedExports: {
     ...realImportIndex,
     findImporter: (files: Map<string, Buffer>) => importerOverride ?? realImportIndex.findImporter(files),
   },
 })
 
-const { handleImport } = await import('../../../server/routes/import.ts')
+const { handleImport } = await import('../../../apps/server/routes/import.ts')
 
 // ---- fake req helper ------------------------------------------------------
 // mockReq builds a real IncomingMessage over a real socket, which satisfies

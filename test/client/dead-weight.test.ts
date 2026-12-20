@@ -18,8 +18,8 @@ function files(dir: string, ext: RegExp): string[] {
   )
 }
 
-const styles = files(join(ROOT, 'client', 'styles'), /\.css$/).map(f => readFileSync(f, 'utf8'))
-const markup = files(join(ROOT, 'client'), /\.tsx$/).map(f => readFileSync(f, 'utf8'))
+const styles = files(join(ROOT, 'apps', 'web', 'styles'), /\.css$/).map(f => readFileSync(f, 'utf8'))
+const markup = files(join(ROOT, 'apps', 'web'), /\.tsx$/).map(f => readFileSync(f, 'utf8'))
 
 test('no stylesheet draws scanlines', () => {
   assert.equal(styles.filter(s => /repeating-linear-gradient/.test(s)).length, 0)

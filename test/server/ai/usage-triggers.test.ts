@@ -17,7 +17,7 @@ const CALL = {
   ms: 1,
 }
 
-const { recordUsage, startUsageLog } = await import('../../../server/ai/usage.ts')
+const { recordUsage, startUsageLog } = await import('../../../apps/server/ai/usage.ts')
 // Each mocked handler records one row and answers, as the real handler's
 // queued model work would.
 const recorded = async (res: import('node:http').ServerResponse) => {
@@ -26,27 +26,27 @@ const recorded = async (res: import('node:http').ServerResponse) => {
   res.end('{}')
 }
 
-const realAsk = await import('../../../server/routes/ask.ts')
-mock.module('../../../server/routes/ask.ts', {
+const realAsk = await import('../../../apps/server/routes/ask.ts')
+mock.module('../../../apps/server/routes/ask.ts', {
   namedExports: { ...realAsk, handleAsk: (_req: unknown, res: import('node:http').ServerResponse) => recorded(res) },
 })
-const realImport = await import('../../../server/routes/import.ts')
-mock.module('../../../server/routes/import.ts', {
+const realImport = await import('../../../apps/server/routes/import.ts')
+mock.module('../../../apps/server/routes/import.ts', {
   namedExports: {
     ...realImport,
     handleImport: (_req: unknown, res: import('node:http').ServerResponse) => recorded(res),
   },
 })
-const realEnrich = await import('../../../server/routes/enrich.ts')
-mock.module('../../../server/routes/enrich.ts', {
+const realEnrich = await import('../../../apps/server/routes/enrich.ts')
+mock.module('../../../apps/server/routes/enrich.ts', {
   namedExports: {
     ...realEnrich,
     handleEnrichBacklog: (res: import('node:http').ServerResponse) => recorded(res),
     handleRetagAll: (res: import('node:http').ServerResponse) => recorded(res),
   },
 })
-const realNotes = await import('../../../server/routes/notes.ts')
-mock.module('../../../server/routes/notes.ts', {
+const realNotes = await import('../../../apps/server/routes/notes.ts')
+mock.module('../../../apps/server/routes/notes.ts', {
   namedExports: {
     ...realNotes,
     handleRetagNote: (res: import('node:http').ServerResponse) => recorded(res),
@@ -54,8 +54,8 @@ mock.module('../../../server/routes/notes.ts', {
   },
 })
 
-const { _resetDb, getDb } = await import('../../../server/data/db.ts')
-const { createServer } = await import('../../../server/router.ts')
+const { _resetDb, getDb } = await import('../../../apps/server/data/db.ts')
+const { createServer } = await import('../../../apps/server/router.ts')
 const { listenOnLoopback } = await import('../../helpers/http.ts')
 const server = createServer()
 const BASE = `http://127.0.0.1:${await listenOnLoopback(server)}`

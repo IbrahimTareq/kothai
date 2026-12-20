@@ -1,10 +1,10 @@
-// Tests for server/import/mymind.ts. Fixtures follow mymind's "Export my mind"
+// Tests for apps/server/import/mymind.ts. Fixtures follow mymind's "Export my mind"
 // cards.csv with synthetic rows.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { sniff, parse, deriveNote } from '../../../server/import/mymind.ts'
-import { findImporter } from '../../../server/import/index.ts'
-import { deriveBookmarkNote } from '../../../server/import/bookmark.ts'
+import { sniff, parse, deriveNote } from '../../../apps/server/import/mymind.ts'
+import { findImporter } from '../../../apps/server/import/index.ts'
+import { deriveBookmarkNote } from '../../../apps/server/import/bookmark.ts'
 
 const files = (obj: Record<string, string>) => new Map(Object.entries(obj).map(([k, v]) => [k, Buffer.from(v)]))
 

@@ -32,8 +32,8 @@ function respond(url: string) {
   }
 }
 
-const realSsrf = await import('../../../server/lib/ssrf.ts')
-mock.module('../../../server/lib/ssrf.ts', {
+const realSsrf = await import('../../../apps/server/lib/ssrf.ts')
+mock.module('../../../apps/server/lib/ssrf.ts', {
   namedExports: {
     ...realSsrf,
     safeFetch: async (url: string) => {
@@ -43,7 +43,7 @@ mock.module('../../../server/lib/ssrf.ts', {
   },
 })
 
-const { isRedditPost, isRedditShare, fetchLinkMeta } = await import('../../../server/links/meta.ts')
+const { isRedditPost, isRedditShare, fetchLinkMeta } = await import('../../../apps/server/links/meta.ts')
 
 const POST_URL = 'https://www.reddit.com/r/breadit/comments/abc123/my_first_sourdough/'
 const oembedOf = (url: string) => `https://www.reddit.com/oembed?url=${encodeURIComponent(url)}&format=json`

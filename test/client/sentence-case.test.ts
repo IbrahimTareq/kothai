@@ -10,7 +10,7 @@ import { readdirSync, readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
-const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'client')
+const CLIENT = join(dirname(fileURLToPath(import.meta.url)), '..', '..', 'apps', 'web')
 
 // Caps that are not copy: acronyms, DOM tag names, and the word a destructive
 // confirm asks you to type, which is matched literally.

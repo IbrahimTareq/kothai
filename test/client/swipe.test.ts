@@ -1,7 +1,7 @@
 // Unit tests for the expanded item view's touch-gesture rules (swipe.ts).
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { lockAxis, shouldDismiss, navDirection, SLOP_PX, DISMISS_PX, NAV_PX } from '../../client/layout/swipe.ts'
+import { lockAxis, shouldDismiss, navDirection, SLOP_PX, DISMISS_PX, NAV_PX } from '../../apps/web/layout/swipe.ts'
 
 // --- lockAxis --------------------------------------------------------------
 
