@@ -11,7 +11,7 @@ import { clip } from '../ai/prompts.ts'
 import { countItems, getItem } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import type { Passage } from '../core/db/passages.ts'
-import { passagesWith, readPassages, similarPassages } from '../core/db/search.ts'
+import { itemsWith, newestFirst, passagesWith, readPassages, similarPassages } from '../core/db/search.ts'
 import { askTerms } from './words.ts'
 
 export interface Found {
@@ -87,22 +87,14 @@ type Side = Map<string, number[]> // item → its passages, both best first
 
 // By the share of the question's words an item holds, in any of its passages.
 function byWords(userId: string, question: string): Side {
-  const all = askTerms(question).map(term => passagesWith(userId, term))
-  const items = all.map(hits => new Set(hits.map(h => h.itemId)))
+  const all = askTerms(question).map(term => ({ term, items: itemsWith(userId, term) }))
   const total = countItems(userId)
-  const telling = all.filter((_, i) => total < MIN_LIBRARY_FOR_SHARE || items[i].size <= total * MAX_TERM_SHARE)
+  const telling = all.filter(t => total < MIN_LIBRARY_FOR_SHARE || t.items.size <= total * MAX_TERM_SHARE)
   // Falls back to all of them: unlike a word of the language, one that is merely
   // common in this library is still what was asked about.
   const terms = telling.length ? telling : all
-
-  const found = new Map<string, { terms: Set<number>; seq: number; passages: Map<number, number> }>()
-  for (const [n, hits] of terms.entries())
-    for (const { id, itemId, seq } of hits) {
-      const item = found.get(itemId) ?? { terms: new Set(), seq, passages: new Map() }
-      found.set(itemId, item)
-      item.terms.add(n)
-      item.passages.set(id, (item.passages.get(id) ?? 0) + 1)
-    }
+  const held = new Map<string, number>()
+  for (const { items } of terms) for (const id of items) held.set(id, (held.get(id) ?? 0) + 1)
 
   // One term out of five matching is not evidence: it is the coincidence any
   // sufficiently long query is guaranteed to produce somewhere in a library
@@ -115,14 +107,26 @@ function byWords(userId: string, question: string): Side {
   // search nobody asked for. The ratio below lands on 1 up to three terms and 2
   // beyond, which is where the two failure modes trade off.
   const enough = Math.min(2, Math.ceil(terms.length / 3))
-  return new Map(
-    [...found]
-      .filter(([, i]) => i.terms.size >= enough)
-      .sort(([, a], [, b]) => b.terms.size - a.terms.size || b.seq - a.seq)
-      .slice(0, DEPTH)
-      // Passage ids rise in the order an item is read, which settles a tie.
-      .map(([id, i]) => [id, [...i.passages].sort((a, b) => b[1] - a[1] || a[0] - b[0]).map(p => p[0])]),
+  const most = [...held].filter(([, n]) => n >= enough)
+  const best = newestFirst(
+    userId,
+    most.map(([id]) => id),
   )
+    .sort((a, b) => (held.get(b) ?? 0) - (held.get(a) ?? 0))
+    .slice(0, DEPTH)
+
+  // Only now their passages. Read for every item a word is in, a question about
+  // a common one took 100 MB.
+  const side: Side = new Map(best.map(id => [id, []]))
+  const hits = new Map<number, number>()
+  for (const { term } of terms)
+    for (const { id, itemId } of passagesWith(userId, term, best)) {
+      if (!hits.has(id)) side.get(itemId)?.push(id)
+      hits.set(id, (hits.get(id) ?? 0) + 1)
+    }
+  // Passage ids rise in the order an item is read, which settles a tie.
+  for (const ids of side.values()) ids.sort((a, b) => (hits.get(b) ?? 0) - (hits.get(a) ?? 0) || a - b)
+  return side
 }
 
 function byMeaning(userId: string, model: string, vector: number[]): Side {

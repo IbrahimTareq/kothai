@@ -12,7 +12,7 @@ export type Role = 'llm' | 'embed' | 'vision'
 
 export const ROLE_META: Record<Role, { title: string; sub: string }> = {
   llm: { title: 'Language', sub: 'Classifies what you save and answers your questions.' },
-  embed: { title: 'Embedding', sub: 'Powers semantic search. Switching re-indexes every note in the background.' },
+  embed: { title: 'Embedding', sub: 'Lets Ask find by meaning. Switching re-indexes every note in the background.' },
   vision: { title: 'Vision', sub: 'Describes images so they become searchable.' },
 }
 

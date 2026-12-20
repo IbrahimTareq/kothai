@@ -52,7 +52,5 @@ export function packVector(vector: Vector): Uint8Array | null {
   return most ? new Uint8Array(Int8Array.from(vector, x => Math.round((x / most) * 127)).buffer) : null
 }
 
-// Two packed vectors, compared. SQLite calls this for every passage of a person
-// (core/db/open.ts).
-const bytes = (v: Uint8Array) => new Int8Array(v.buffer, v.byteOffset, v.byteLength)
-export const similarity = (a: Uint8Array, b: Uint8Array): number => cosine(bytes(a), bytes(b))
+// The numbers of a packed vector, to compare with another's.
+export const unpackVector = (v: Uint8Array): Int8Array => new Int8Array(v.buffer, v.byteOffset, v.byteLength)

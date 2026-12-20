@@ -10,12 +10,9 @@ export function searchBoard(userId: string, text: string): Set<string> {
     const saved = itemsAtLink(userId, text.trim())
     if (saved.size) return saved
   }
-  const [first, ...rest] = boardTerms(text)
-  let found = first ? itemsWith(userId, first) : new Set<string>()
-  for (const term of rest) {
-    if (!found.size) break
-    const having = itemsWith(userId, term)
-    found = new Set([...found].filter(id => having.has(id)))
-  }
-  return found
+  // Plain text last, when the words before it have left fewer items to read.
+  const terms = boardTerms(text).sort((a, b) => Number(a.how === 'anywhere') - Number(b.how === 'anywhere'))
+  let found: Set<string> | undefined
+  for (const term of terms) if (!found || found.size) found = itemsWith(userId, term, found)
+  return found ?? new Set()
 }

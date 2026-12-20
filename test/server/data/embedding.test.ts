@@ -3,10 +3,10 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import {
   cosine,
-  similarity,
   decodeEmbedding,
   encodeEmbedding,
   packVector,
+  unpackVector,
 } from '../../../apps/server/data/embedding.ts'
 
 const vec = (n: number) => Array.from({ length: n }, (_, i) => Math.sin(i))
@@ -88,8 +88,8 @@ test('packed vectors compare as the originals do, and never across sizes', () =>
   const b = vec(768).map((x, i) => x + Math.cos(i) / 2)
   const packed = [packVector(a), packVector(b), packVector(vec(384))].map(v => {
     assert.ok(v)
-    return v
+    return unpackVector(v)
   })
-  assert.ok(closeTo(similarity(packed[0], packed[1]), cosine(a, b), 0.005))
-  assert.equal(similarity(packed[0], packed[2]), 0)
+  assert.ok(closeTo(cosine(packed[0], packed[1]), cosine(a, b), 0.005))
+  assert.equal(cosine(packed[0], packed[2]), 0)
 })
