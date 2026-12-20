@@ -90,3 +90,21 @@ test('learnTags adds tags a person typed as targets, without changing them', asy
   assert.equal(size(), 2)
   assert.deepEqual(await match(['cooking']), ['recipes'])
 })
+
+// Indexing a whole library learns thousands, four items at a time: all of an
+// item's tags at once put 29 requests in flight, well past what the job list
+// allows a provider.
+test('learnTags asks for one at a time, and keeps what it got before a failure', async () => {
+  let inFlight = 0
+  let most = 0
+  const slow = async (t: string) => {
+    most = Math.max(most, ++inFlight)
+    await new Promise(r => setImmediate(r))
+    inFlight--
+    if (t === 'baking') throw new Error('down')
+    return embed(t)
+  }
+  await assert.rejects(learnTags(u, 'm1', ['recipes', 'travel', 'baking'], slow), /down/)
+  assert.equal(most, 1)
+  assert.equal(size(), 2)
+})

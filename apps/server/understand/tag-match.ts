@@ -25,20 +25,16 @@ export function nearestTag(vec: Vector, entries: Iterable<[string, Vector]>, thr
   return best
 }
 
-// Every new tag at once: one after another, a fresh library paid a round trip
-// per tag for every item it labelled.
-async function embedNew(tags: string[], known: Map<string, Vector>, embed: Embed): Promise<Map<string, number[]>> {
-  const fresh = [...new Set(tags.filter(t => !known.has(t)))]
-  return new Map(await Promise.all(fresh.map(async t => [t, await embed(t)] as const)))
-}
-
 // `model` names the vectors to compare with (embed-key.ts): those of another
 // model sit in another space, and comparing across is noise.
 export async function matchTags(userId: string, model: string, tags: string[], embed = tagEmbed): Promise<string[]> {
   const known = new Map<string, Vector>(tagVectors(userId, model))
   let vectors: Map<string, number[]>
   try {
-    vectors = await embedNew(tags, known, embed)
+    // Every new tag at once: one after another, a fresh library paid a round
+    // trip per tag for every item it labelled.
+    const fresh = [...new Set(tags.filter(t => !known.has(t)))]
+    vectors = new Map(await Promise.all(fresh.map(async t => [t, await embed(t)] as const)))
   } catch {
     return tags // never lose a tag to a failed match
   }
@@ -61,8 +57,10 @@ export async function matchTags(userId: string, model: string, tags: string[], e
   return [...out]
 }
 
-// Makes tags that are already on an item something new ones can match.
+// Makes tags that are already on an item something new ones can match. One at a
+// time, unlike above: this runs for the whole library at once when a model is
+// connected, and each item's tags together would swamp the provider.
 export async function learnTags(userId: string, model: string, tags: string[], embed = tagEmbed): Promise<void> {
-  const known = new Map<string, Vector>(tagVectors(userId, model))
-  for (const [tag, vec] of await embedNew(tags, known, embed)) saveTagVector(userId, model, tag, vec)
+  const known = new Set(tagVectors(userId, model).map(([tag]) => tag))
+  for (const tag of new Set(tags)) if (!known.has(tag)) saveTagVector(userId, model, tag, await embed(tag))
 }
