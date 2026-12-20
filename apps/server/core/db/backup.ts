@@ -1,0 +1,123 @@
+// The library copied out to a file, and a copy put back in place of it. The
+// archive around the file, with the pictures, is made in backups.ts.
+import { DatabaseSync } from 'node:sqlite'
+import { checkNesting, MoveError } from './old-format.ts'
+import { connect, db, nextRev, transaction } from './open.ts'
+import { clearLibrary, queueMissing } from './library.ts'
+
+// VACUUM INTO takes its target as a string literal only. The name is ours, so
+// the only part anyone else chose is the data directory's, in which a quote
+// would otherwise break the statement.
+const literal = (value: string) => `'${value.replace(/'/g, "''")}'`
+
+// One consistent copy of the live library, taken while it runs. A backup holds
+// what was saved and never the way in: no address, no password hash. Nor jobs,
+// which belong to the server that queued them. Vacuumed again afterwards,
+// because deleted bytes otherwise stay in the file for anyone to find.
+export function copyLibraryTo(file: string): void {
+  db().exec(`VACUUM INTO ${literal(file)}`)
+  const copy = new DatabaseSync(file)
+  try {
+    copy.exec('UPDATE users SET email = NULL, password_hash = NULL; DELETE FROM jobs; VACUUM')
+  } finally {
+    copy.close()
+  }
+}
+
+// Before anything is replaced: a backup that cannot be read must fail while the
+// library is still whole. Also brings one from an older version up to date.
+export function checkLibraryFile(file: string): void {
+  let copy: DatabaseSync | undefined
+  try {
+    copy = connect(file, { log: false })
+    const sound =
+      copy.prepare('PRAGMA quick_check').get()?.quick_check === 'ok' && !copy.prepare('PRAGMA foreign_key_check').get()
+    if (!sound) throw new Error('damaged')
+    const spaces = copy.prepare('SELECT id, parent_id FROM spaces WHERE deleted_at IS NULL').all()
+    checkNesting(
+      spaces.map(r => ({ id: String(r.id), parentId: r.parent_id === null ? undefined : String(r.parent_id) })),
+    )
+  } catch (e) {
+    if (e instanceof MoveError || (e instanceof Error && /newer version/.test(e.message))) throw e
+    throw new MoveError("The backup's database is damaged, or is not a Kothai library.", { cause: e })
+  } finally {
+    copy?.close()
+  }
+}
+
+// Puts the library in `file` in place of this one, as one change: it is wholly
+// the backup's or wholly what it was. Everything in it becomes this user's;
+// their settings, and the record of AI calls, stay as they are here. Counts
+// what came back.
+export function replaceLibrary(userId: string, file: string): { items: number; spaces: number; chats: number } {
+  db().prepare('ATTACH DATABASE ? AS backup').run(file)
+  try {
+    return transaction(() => {
+      // A space can come before its parent.
+      db().exec('PRAGMA defer_foreign_keys = ON')
+      clearLibrary(userId)
+      const rev = nextRev()
+      const copy = (table: string, columns: string, rest: string, own: Record<string, string | number> = {}) =>
+        Number(
+          db()
+            .prepare(
+              `INSERT INTO main.${table} (${[...Object.keys(own), columns]})
+                 SELECT ${[...Object.keys(own).map(() => '?'), columns]} FROM backup.${table} ${rest}`,
+            )
+            .run(...Object.values(own)).changes,
+        )
+      const user = { user_id: userId }
+      const items = copy(
+        'items',
+        `id, type, url, canonical_url, title, summary, category, note, account, site_title, site_text, site_name,
+           image_text, image_source, tags_edited, created_at, imported_at, updated_at, fetched_at, described_at,
+           labelled_at, slides_checked_at, fetch_tries`,
+        'WHERE deleted_at IS NULL ORDER BY seq',
+        { ...user, rev },
+      )
+      copy('item_tags', 'item_id, pos, tag', '', user)
+      copy('contents', 'item_id, source, text, fetched_at', '')
+      const spaces = copy(
+        'spaces',
+        'id, parent_id, name, description, rule_tags, canvas, created_at',
+        'WHERE deleted_at IS NULL ORDER BY seq',
+        { ...user, rev },
+      )
+      copy('space_items', 'space_id, item_id, state, pos', '')
+      const chats = copy('chats', 'id, title, created_at, updated_at, pos', '', user)
+      copy('chat_messages', 'id, chat_id, pos, role, text, sources, created_at', '')
+      copy('files', 'id, item_id, message_id, role, pos, name, ratio', '', user)
+      copyIndex(userId)
+      queueMissing(userId)
+      return { items, spaces, chats }
+    })
+  } finally {
+    db().exec('DETACH DATABASE backup')
+  }
+}
+
+// The index too, so a library of thousands is not embedded again for nothing:
+// whatever still matches is kept when each item is indexed. Passages are
+// numbered afresh here, so their vectors are found by place, not by number.
+function copyIndex(userId: string): void {
+  db()
+    .prepare(
+      'INSERT INTO main.passages (user_id, item_id, kind, pos, text) SELECT ?, item_id, kind, pos, text FROM backup.passages',
+    )
+    .run(userId)
+  db()
+    .prepare(
+      'INSERT INTO main.passage_words (rowid, owner, text) SELECT id, user_id, text FROM main.passages WHERE user_id = ?',
+    )
+    .run(userId)
+  db()
+    .prepare(
+      `INSERT INTO main.vectors (user_id, model, passage_id, v) SELECT m.user_id, v.model, m.id, v.v
+         FROM backup.vectors v JOIN backup.passages b ON b.id = v.passage_id
+         JOIN main.passages m ON m.item_id = b.item_id AND m.pos = b.pos WHERE m.user_id = ?`,
+    )
+    .run(userId)
+  db()
+    .prepare('INSERT INTO main.tag_vectors (user_id, model, tag, v) SELECT ?, model, tag, v FROM backup.tag_vectors')
+    .run(userId)
+}

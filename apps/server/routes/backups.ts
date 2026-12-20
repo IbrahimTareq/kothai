@@ -7,13 +7,14 @@ import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { DATA_DIR } from '../config.ts'
-import * as settings from '../data/settings.ts'
+import { ownerId } from '../core/db/open.ts'
+import * as settings from '../core/db/settings.ts'
 import { listBackups } from '../backups.ts'
 import { json, readBody } from '../lib/http.ts'
 
 async function overview() {
   const { files, failure } = await listBackups()
-  return { enabled: settings.backupsOn(), files, failure }
+  return { enabled: settings.backupsOn(ownerId()), files, failure }
 }
 
 export async function handleListBackups(res: ServerResponse): Promise<void> {
@@ -29,7 +30,7 @@ export async function handleSetBackups(req: IncomingMessage, res: ServerResponse
   }
   const enabled = typeof body === 'object' && body !== null && 'enabled' in body ? body.enabled : undefined
   if (typeof enabled !== 'boolean') return json(res, 400, { error: 'Send { "enabled": true } or false.' })
-  await settings.save({ backups: enabled })
+  settings.save(ownerId(), { backups: enabled })
   json(res, 200, await overview())
 }
 

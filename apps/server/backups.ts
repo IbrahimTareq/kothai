@@ -2,7 +2,7 @@
 // download, the copy a restore saves first, the daily one), and the daily
 // schedule that keeps the newest few in data/backups.
 //
-// Why VACUUM INTO rather than copying data/kothai.db: the database runs in WAL
+// Why VACUUM INTO rather than copying data/library.db: the database runs in WAL
 // mode, so the main file on disk is only part of the state, and copying it
 // from under a running server can capture a torn combination of file and log.
 // VACUUM INTO reads one consistent snapshot (committed WAL frames included)
@@ -28,10 +28,9 @@ import { createGzip } from 'node:zlib'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
 import { DATA_DIR, UPLOAD_DIR } from './config.ts'
-import { getDb } from './data/db.ts'
-import * as store from './data/notes.ts'
-import * as settings from './data/settings.ts'
-import { isImportInProgress } from './data/import-lock.ts'
+import { copyLibraryTo } from './core/db/backup.ts'
+import { ownerId } from './core/db/open.ts'
+import { backupsOn } from './core/db/settings.ts'
 import { readTelegram } from './data/telegram.ts'
 import { sendMessage } from './telegram/api.ts'
 
@@ -41,12 +40,6 @@ import { sendMessage } from './telegram/api.ts'
 // Held here rather than by each caller, because there are three: a download,
 // the copy a restore saves first, and the daily backup.
 let writing = false
-
-// SQLite has no bind parameter for VACUUM INTO's target — it takes a string
-// literal. The filename itself is server-generated, so the only caller-shaped
-// part of this path is DATA_DIR, from the operator's own environment; doubling
-// quotes keeps a directory name containing one from breaking the statement.
-const sqlLiteral = (value: string) => `'${value.replace(/'/g, "''")}'`
 
 // One ustar header for a plain file — the only entry kind a backup holds, and
 // the only one lib/tar.ts will extract.
@@ -115,28 +108,21 @@ export async function writeBackup(out: Writable, onSnapshot: () => void = () => 
 }
 
 async function write(out: Writable, onSnapshot: () => void): Promise<void> {
-  // Batched writes ({ persist: false }) sit in memory until someone flushes
-  // them. Committing first is what stops a backup from quietly omitting
-  // recent notes; it is safe here only because the one caller with a
-  // rollback path — import — is refused before this runs (or, for a
-  // restore's copy, holds the import lock itself).
-  await store.flush()
-
   // Under DATA_DIR because VACUUM INTO's target has to be on the same
   // filesystem as the database, and because that is the directory the operator
   // has already sized for it. A UUID name cannot collide — VACUUM INTO refuses
   // to overwrite an existing file.
   const snapshot = path.join(DATA_DIR, `backup-${randomUUID()}.db`)
   try {
-    const db = await getDb()
-    db.exec(`VACUUM INTO ${sqlLiteral(snapshot)}`)
+    copyLibraryTo(snapshot)
     onSnapshot()
     // Streamed rather than buffered: this is the whole library, and reading it
     // into memory to send it would defeat running on a small box.
-    const files = [{ name: 'kothai.db', abs: snapshot }, ...(await uploadFiles())]
+    const files = [{ name: 'library.db', abs: snapshot }, ...(await uploadFiles())]
     await pipeline(tarEntries(files), createGzip(), out)
   } finally {
-    await unlink(snapshot).catch(() => {}) // absent if VACUUM INTO never got that far
+    // Absent if the copy never got that far; its journal is there only if it was cut short.
+    await Promise.all([snapshot, `${snapshot}-journal`].map(f => unlink(f).catch(() => {})))
   }
 }
 
@@ -198,7 +184,7 @@ async function checkSpace(): Promise<void> {
       .catch(() => 0)
   const uploads = await readdir(UPLOAD_DIR).catch(() => [])
   const uploadBytes = (await Promise.all(uploads.map(n => size(path.join(UPLOAD_DIR, n))))).reduce((a, b) => a + b, 0)
-  const db = (await size(path.join(DATA_DIR, 'kothai.db'))) + (await size(path.join(DATA_DIR, 'kothai.db-wal')))
+  const db = (await size(path.join(DATA_DIR, 'library.db'))) + (await size(path.join(DATA_DIR, 'library.db-wal')))
   const needed = 2 * db + uploadBytes + HEADROOM
   const { bavail, bsize } = await statfs(DATA_DIR)
   const free = bavail * bsize
@@ -238,9 +224,7 @@ export async function saveBackup(kind: Kind): Promise<string> {
 // because the clock is read off the newest file: a restart, or a day the
 // server was off, costs at most an hour of lateness instead of a day.
 export async function backupIfDue(): Promise<void> {
-  // An import holds unflushed notes that a backup's flush would half-commit;
-  // the next hourly check will find it finished.
-  if (!settings.backupsOn() || isImportInProgress()) return
+  if (!backupsOn(ownerId())) return
   // Only one backup is ever written at a time, so with none running a
   // .partial file can only be one a crash interrupted.
   if (!writing) {

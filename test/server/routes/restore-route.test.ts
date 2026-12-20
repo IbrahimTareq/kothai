@@ -1,18 +1,19 @@
-// POST /api/restore — put a backup from GET /api/backup back in place of the
-// library, while the server keeps running.
+// POST /api/restore — put a backup back in place of the library, while the
+// server keeps running: one of its own, or any 1.4 made.
 //
 // Driven through a real listening server against a real on-disk database, in
-// WAL mode like production: the restore attaches the uploaded database and
-// copies from it, and the stores must end up serving what it held. Every
-// backup used here is one the backup route itself produced.
-import { test, after, mock } from 'node:test'
+// WAL mode like production. Every new-style backup used here is one the backup
+// route itself produced.
+import { test, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
-import { jsonBody, listenOnLoopback, text } from '../../helpers/http.ts'
+import { jsonBody, listenOnLoopback, record, text } from '../../helpers/http.ts'
+import { writeOldLibrary } from '../../helpers/old-library.ts'
+import type { OldLibrary } from '../../helpers/old-library.ts'
 
 // Before anything imports config.ts, which freezes its paths at import time.
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-restore-test-'))
@@ -22,52 +23,23 @@ const UPLOADS = path.join(DATA_DIR, 'uploads')
 // tests read to catch anything the restore left behind.
 const SCRATCH = mkdtempSync(path.join(os.tmpdir(), 'kothai-restore-scratch-'))
 
-// A restore replaces the whole library, so it takes the import lock; mocked so
-// "an import is running" can be driven without running one.
-let importRunning = false
-const realLock = await import('../../../apps/server/data/import-lock.ts')
-mock.module('../../../apps/server/data/import-lock.ts', {
-  namedExports: {
-    ...realLock,
-    isImportInProgress: () => importRunning,
-    runExclusiveImport: <T>(fn: () => Promise<T>) =>
-      importRunning ? Promise.resolve(null) : realLock.runExclusiveImport(fn),
-  },
-})
-
-// Re-embedding is the AI layer's work; what a restore owes it is the request.
-// queueJob is stubbed so the tag-vocabulary rebuild never reaches for a model.
-let reembedRequests = 0
-const realEnrich = await import('../../../apps/server/ai/enrich.ts')
-mock.module('../../../apps/server/ai/enrich.ts', {
-  namedExports: { ...realEnrich, queueJob: async () => {} },
-})
-const realReembed = await import('../../../apps/server/ai/reembed.ts')
-mock.module('../../../apps/server/ai/reembed.ts', {
-  namedExports: {
-    ...realReembed,
-    libraryReplaced: async () => {
-      reembedRequests++
-    },
-  },
-})
-
-// The AI facade throws until the provider boots; a restore only asks whether
-// the embed role is on, to decide if the tag vocabulary is worth rebuilding.
-const realAi = await import('../../../apps/server/ai/index.ts')
-mock.module('../../../apps/server/ai/index.ts', { namedExports: { ...realAi, roleEnabled: () => false } })
-const store = await import('../../../apps/server/data/notes.ts')
-const collections = await import('../../../apps/server/data/collections.ts')
-const chats = await import('../../../apps/server/data/chats.ts')
-const settings = await import('../../../apps/server/data/settings.ts')
-const { getDb } = await import('../../../apps/server/data/db.ts')
+const { db, libraryId, openLibrary, ownerId } = await import('../../../apps/server/core/db/open.ts')
+const items = await import('../../../apps/server/core/db/items.ts')
+const { setThumb } = await import('../../../apps/server/core/db/files.ts')
+const jobs = await import('../../../apps/server/core/db/jobs.ts')
+const { clearLibrary } = await import('../../../apps/server/core/db/library.ts')
+const { moveLibrary } = await import('../../../apps/server/core/db/move.ts')
+const passages = await import('../../../apps/server/core/db/passages.ts')
+const spaces = await import('../../../apps/server/core/db/spaces.ts')
+const chats = await import('../../../apps/server/core/db/chats.ts')
+const settings = await import('../../../apps/server/core/db/settings.ts')
+const { passagesFor } = await import('../../../apps/server/understand/passages.ts')
+const { toNote } = await import('../../../apps/server/note-shape.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
 
-await store.load()
-await collections.load()
-await chats.load()
-await settings.load()
-
+mkdirSync(UPLOADS)
+openLibrary(path.join(DATA_DIR, 'library.db'))
+const u = ownerId()
 const server = createServer()
 const BASE = `http://127.0.0.1:${await listenOnLoopback(server)}`
 after(() => {
@@ -76,24 +48,29 @@ after(() => {
   rmSync(SCRATCH, { recursive: true, force: true })
 })
 
-async function emptyLibrary() {
-  await store.clearAll()
-  await collections.clearAll()
-  await chats.clearAll()
+function empty() {
+  clearLibrary(u)
   rmSync(UPLOADS, { recursive: true, force: true })
   mkdirSync(UPLOADS)
 }
+beforeEach(empty)
 
+const add = (url: string, more: Partial<import('../../../apps/server/core/db/items.ts').NewItem> = {}) =>
+  items.addItem(u, { type: 'link', url, title: url, ...more })
 async function takeBackup(): Promise<Buffer> {
   const res = await fetch(`${BASE}/api/backup`)
   assert.equal(res.status, 200)
   return Buffer.from(await res.arrayBuffer())
 }
-
 const restore = (body: Buffer, type = 'application/octet-stream') =>
   fetch(`${BASE}/api/restore`, { method: 'POST', headers: { 'Content-Type': type }, body })
-
-const contents = () => store.allNotes().map(n => n.content)
+async function restored(body: Buffer) {
+  const res = await restore(body)
+  const answer = await jsonBody(res)
+  assert.equal(res.status, 200, JSON.stringify(answer))
+  return answer
+}
+const urls = () => items.listItems(u).map(i => i.url)
 
 // Unpack an archive with the system tar, as someone with only the file would.
 function unpack(archive: Buffer): string {
@@ -102,242 +79,314 @@ function unpack(archive: Buffer): string {
   execFileSync('tar', ['-xzf', path.join(dir, 'in.tar.gz'), '-C', dir])
   return dir
 }
+// Plain ustar and COPYFILE_DISABLE, or macOS tar adds a pax header and ._
+// entries — refused by the extractor before the database is ever looked at,
+// which would pass a refusal test for the wrong reason.
+function pack(dir: string): Buffer {
+  const pictures = existsSync(path.join(dir, 'uploads')) ? readdirSync(path.join(dir, 'uploads')) : []
+  const entries = [...readdirSync(dir).filter(f => f.endsWith('.db')), ...pictures.map(f => `uploads/${f}`)]
+  const out = path.join(mkdtempSync(path.join(SCRATCH, 'pack-')), 'b.tar.gz')
+  execFileSync('tar', ['--format=ustar', '-czf', out, '-C', dir, ...entries], {
+    env: { ...process.env, COPYFILE_DISABLE: '1' },
+  })
+  return readFileSync(out)
+}
+function oldBackup(old: OldLibrary) {
+  const dir = mkdtempSync(path.join(SCRATCH, 'old-'))
+  const { file, uploads } = writeOldLibrary(dir, old)
+  return { dir, file, uploads, archive: pack(dir) }
+}
 
 // Nothing the restore staged or set aside may outlive it.
-const leftovers = () => readdirSync(DATA_DIR).filter(f => /^(restore-|uploads-)/.test(f))
+const leftovers = () => readdirSync(DATA_DIR).filter(f => /^(restore-|uploads-|backup-)/.test(f))
 
-test('notes, spaces and chats come back as they were when the backup was taken', async () => {
-  await emptyLibrary()
-  const note = await store.addNote({ content: 'https://kept.example' })
-  const space = await collections.create({ name: 'Reading' })
-  await collections.addItem(space.id, note.id)
-  await chats.appendExchange(null, { role: 'user', text: 'what did I save?' }, { role: 'ai', text: 'one link' })
-  const backup = await takeBackup()
-
-  await emptyLibrary()
-  await store.addNote({ content: 'https://later.example' })
-
-  const res = await restore(backup)
-  assert.equal(res.status, 200)
-  assert.deepEqual(contents(), ['https://kept.example'])
-  assert.deepEqual(
-    collections.all().map(c => [c.name, c.itemIds]),
-    [['Reading', [note.id]]],
-  )
-  assert.deepEqual(
-    chats.all().map(c => c.title),
-    ['what did I save?'],
-  )
-})
-
-test("uploaded files are swapped for the backup's, and nothing staged is left behind", async () => {
-  await emptyLibrary()
+test('items, spaces, chats and pictures come back as they were when the backup was taken', async () => {
+  const at = '2026-01-01T00:00:00.000Z'
+  const first = add('https://kept.example/1', { createdAt: at, tags: ['b', 'a'], note: 'mine', labelledAt: at })
+  const second = add('https://kept.example/2', { createdAt: at })
+  items.setContent(u, first.id, 'page', 'The article.')
+  setThumb(u, first.id, { name: 'kept.png', ratio: 1.5 })
   writeFileSync(path.join(UPLOADS, 'kept.png'), 'kept')
+  const parent = spaces.create(u, { name: 'Reading' })
+  const child = spaces.create(u, { name: 'Later', parentId: parent.id, tags: ['a'] })
+  spaces.removeItem(u, child.id, first.id)
+  spaces.addItem(u, parent.id, second.id)
+  const card = items.getItem(u, first.id)
+  assert.ok(card)
+  chats.appendExchange(u, null, { text: 'what did I save?' }, { text: 'one link', sources: [card] })
+  const look = () => ({
+    items: items.selectItems(u, 'ORDER BY i.created_at DESC, i.seq DESC').map(({ rev, pending, ...i }) => i),
+    spaces: spaces.all(u).map(({ covers, ...s }) => s),
+    chats: chats.all(u),
+  })
+  const before = look()
   const backup = await takeBackup()
-  rmSync(path.join(UPLOADS, 'kept.png'))
+
+  empty()
+  add('https://later.example')
   writeFileSync(path.join(UPLOADS, 'later.png'), 'later')
 
-  assert.equal((await restore(backup)).status, 200)
+  const answer = await restored(backup)
+  assert.deepEqual(answer.restored, { notes: 2, collections: 2, chats: 1 })
+  assert.deepEqual(look(), before)
   assert.deepEqual(readdirSync(UPLOADS), ['kept.png'])
   assert.equal(readFileSync(path.join(UPLOADS, 'kept.png'), 'utf8'), 'kept')
   assert.deepEqual(leftovers(), [])
 })
 
-test("this install's model settings are kept — they describe this machine, not the library", async () => {
-  await emptyLibrary()
-  await settings.save({ llm: 'llm-when-backed-up' })
-  const backup = await takeBackup()
-  await settings.save({ llm: 'llm-on-this-machine' })
+test('restoring a backup 1.4 made gives the library that moving it would', async () => {
+  const at = '2026-02-02T00:00:00.000Z'
+  const note = {
+    id: 'a',
+    url: 'https://x/1',
+    title: 'A',
+    tags: ['t'],
+    mindNote: 'mine',
+    article: 'Its article.',
+    metaFetched: true,
+    thumb: '/uploads/a.jpg',
+    ai: { classify: true },
+  }
+  const { dir, file, uploads, archive } = oldBackup({
+    notes: [note, { id: 'b', url: 'https://x/2' }],
+    collections: [{ id: 's', name: 'S', itemIds: ['b', 'a'] }],
+    chats: [
+      {
+        id: 'c',
+        title: 'C',
+        createdAt: at,
+        updatedAt: at,
+        messages: [{ ts: at, role: 'ai', text: 'x', sources: [{ ...note, createdAt: at, score: 1 }] }],
+      },
+    ],
+    files: ['a.jpg'],
+  })
+  add('https://replaced.example')
+  await restored(archive)
+  const here = {
+    notes: items.selectItems(u, 'ORDER BY i.seq').map(toNote),
+    spaces: spaces.all(u).map(s => [s.id, s.name, s.itemIds]),
+    chats: chats.all(u).map(c => [c.id, c.messages[0].sources[0].thumb?.name]),
+  }
+  assert.ok(readFileSync(path.join(UPLOADS, 'a.jpg')))
 
-  assert.equal((await restore(backup)).status, 200)
-  const row = (await getDb()).prepare('SELECT llm FROM settings').get()
-  assert.equal(row?.llm, 'llm-on-this-machine')
+  const live = path.join(DATA_DIR, 'library.db')
+  db().close()
+  try {
+    moveLibrary(file, path.join(dir, 'library.db'), uploads)
+    openLibrary(path.join(dir, 'library.db'))
+    const v = ownerId()
+    assert.deepEqual(here, {
+      notes: items.selectItems(v, 'ORDER BY i.seq').map(toNote),
+      spaces: spaces.all(v).map(s => [s.id, s.name, s.itemIds]),
+      chats: chats.all(v).map(c => [c.id, c.messages[0].sources[0].thumb?.name]),
+    })
+    db().close()
+  } finally {
+    openLibrary(live)
+  }
+})
+
+test("this install's settings and sign-in are kept: they describe this machine, not the library", async () => {
+  settings.save(u, { models: { llm: 'when-backed-up' } })
+  const backup = await takeBackup()
+  settings.save(u, { models: { llm: 'on-this-machine' } })
+  db().prepare('UPDATE users SET email = ?').run('me@example.com')
+  await restored(backup)
+  assert.equal(settings.get(u).llm, 'on-this-machine')
+  assert.deepEqual(
+    db()
+      .prepare('SELECT id, email FROM users')
+      .all()
+      .map(r => ({ ...r })),
+    [{ id: u, email: 'me@example.com' }],
+  )
+})
+
+test('a library from another install becomes this one’s user’s', async () => {
+  add('https://theirs.example')
+  const dir = unpack(await takeBackup())
+  const file = path.join(dir, 'library.db')
+  const other = new DatabaseSync(file)
+  other.exec(`PRAGMA foreign_keys = OFF; UPDATE users SET id = 'other';
+    UPDATE items SET user_id = 'other'; UPDATE passages SET user_id = 'other'`)
+  other.close()
+  empty()
+  await restored(pack(dir))
+  assert.deepEqual(urls(), ['https://theirs.example'])
+})
+
+test('work that was still to do is queued again, and no model reads anything unasked', async () => {
+  const done = add('https://x/1', { fetchedAt: 'x', labelledAt: 'x' })
+  const half = add('https://x/2')
+  const backup = await takeBackup()
+  await restored(backup)
+  const queued = (id: string) =>
+    db()
+      .prepare('SELECT kind, reason FROM jobs WHERE item_id = ? ORDER BY kind')
+      .all(id)
+      .map(r => `${r.kind} ${r.reason}`)
+  assert.deepEqual(queued(done.id), ['index boot'])
+  assert.deepEqual(queued(half.id), ['fetch boot', 'index boot'])
+})
+
+test('the index comes back too, vectors and all, so nothing is embedded again for nothing', async () => {
+  for (const n of [1, 2]) {
+    const { id } = add(`https://x/${n}`, { title: n === 1 ? 'Ouagadougou' : 'Zanzibar', note: 'mine' })
+    const item = items.getItem(u, id)
+    assert.ok(item)
+    passages.replacePassages(u, id, passagesFor(item))
+    for (const p of passages.withoutVector(id, 'm')) passages.saveVector(p.id, 'm', [n, p.text.length])
+  }
+  const vectors = () =>
+    db()
+      .prepare(
+        'SELECT p.item_id, p.kind, hex(v.v) AS v FROM vectors v JOIN passages p ON p.id = v.passage_id ORDER BY 1, 2',
+      )
+      .all()
+      .map(r => ({ ...r }))
+  const before = vectors()
+  assert.equal(before.length, 4)
+  const backup = await takeBackup()
+  empty()
+  add('https://in-the-way.example')
+  await restored(backup)
+  assert.deepEqual(vectors(), before)
+  const found = db()
+    .prepare(
+      "SELECT p.text FROM passage_words w JOIN passages p ON p.id = w.rowid WHERE passage_words MATCH 'text:zanzibar'",
+    )
+    .all()
+  assert.match(String(found[0]?.text), /Zanzibar/)
+  assert.equal(found.length, 1)
 })
 
 test('the library being replaced is saved first, as a backup that can itself be restored', async () => {
-  await emptyLibrary()
-  await store.addNote({ content: 'https://from-backup.example' })
+  add('https://from-backup.example')
   const backup = await takeBackup()
-  await emptyLibrary()
-  await store.addNote({ content: 'https://about-to-be-replaced.example' })
-
-  const res = await restore(backup)
-  assert.equal(res.status, 200)
-  const savedAs = text((await jsonBody(res)).savedAs)
+  empty()
+  add('https://about-to-be-replaced.example')
+  const savedAs = text((await restored(backup)).savedAs)
   assert.match(savedAs, /^backups\/before-restore-.+\.tar\.gz$/)
-
-  const dir = unpack(readFileSync(path.join(DATA_DIR, savedAs)))
-  const db = new DatabaseSync(path.join(dir, 'kothai.db'), { readOnly: true })
-  const saved = db.prepare('SELECT data FROM notes').all()
+  assert.deepEqual(urls(), ['https://from-backup.example'])
+  await restored(readFileSync(path.join(DATA_DIR, savedAs)))
+  assert.deepEqual(urls(), ['https://about-to-be-replaced.example'])
   assert.deepEqual(
-    saved.map(r => JSON.parse(String(r.data)).content),
-    ['https://about-to-be-replaced.example'],
+    readdirSync(DATA_DIR).filter(f => f.endsWith('.tar.gz')),
+    [],
+    'kept in backups/, not loose beside the library',
   )
 })
 
-test('an older database-only backup (.db) restores, and leaves the uploads on disk alone', async () => {
-  await emptyLibrary()
-  await store.addNote({ content: 'https://in-old-backup.example' })
-  const oldBackup = readFileSync(path.join(unpack(await takeBackup()), 'kothai.db'))
-  await emptyLibrary()
+test('a bare database restores, old or new, and leaves the uploads on disk alone', async () => {
+  add('https://new.example')
+  const dir = unpack(await takeBackup())
+  const { file } = oldBackup({ notes: [{ id: 'o', url: 'https://old.example' }] })
   writeFileSync(path.join(UPLOADS, 'current.png'), 'current')
-
-  assert.equal((await restore(oldBackup)).status, 200)
-  assert.deepEqual(contents(), ['https://in-old-backup.example'])
+  await restored(readFileSync(file))
+  assert.deepEqual(urls(), ['https://old.example'])
+  await restored(readFileSync(path.join(dir, 'library.db')))
+  assert.deepEqual(urls(), ['https://new.example'])
   assert.deepEqual(readdirSync(UPLOADS), ['current.png'])
 })
 
-test('a file that is not a backup is refused, and the library is untouched', async () => {
-  await emptyLibrary()
-  await store.addNote({ content: 'https://still-here.example' })
-
-  const res = await restore(Buffer.from('this is not a backup'))
+// Each refused while the library is still whole.
+async function refuses(body: Buffer, why: RegExp) {
+  const { id } = add('https://still-here.example')
+  writeFileSync(path.join(UPLOADS, 'current.png'), 'current')
+  const library = libraryId()
+  const res = await restore(body)
+  const answer = await jsonBody(res)
   assert.equal(res.status, 400)
-  assert.deepEqual(contents(), ['https://still-here.example'])
+  assert.equal(answer.code, 'bad_backup')
+  assert.match(text(answer.error), why)
+  assert.ok(items.getItem(u, id))
+  assert.equal(libraryId(), library)
+  assert.ok(readdirSync(UPLOADS).includes('current.png'))
   assert.deepEqual(leftovers(), [])
+}
+
+test('a file that is not a backup is refused, and the library is untouched', async () => {
+  await refuses(Buffer.from('this is not a backup'), /not a Kothai backup/)
 })
 
 test('an archive whose database is damaged is refused before anything is replaced', async () => {
-  const dir = mkdtempSync(path.join(SCRATCH, 'damaged-'))
-  writeFileSync(path.join(dir, 'kothai.db'), Buffer.alloc(8192, 7))
-  // Plain ustar and COPYFILE_DISABLE, or macOS tar adds a pax header and a
-  // ._kothai.db entry — refused by the extractor before the database is ever
-  // looked at, which would pass this test for the wrong reason.
-  execFileSync('tar', ['--format=ustar', '-czf', path.join(dir, 'bad.tar.gz'), '-C', dir, 'kothai.db'], {
-    env: { ...process.env, COPYFILE_DISABLE: '1' },
-  })
-  await emptyLibrary()
-  await store.addNote({ content: 'https://still-here.example' })
-  writeFileSync(path.join(UPLOADS, 'current.png'), 'current')
-
-  const res = await restore(readFileSync(path.join(dir, 'bad.tar.gz')))
-  assert.equal(res.status, 400)
-  assert.deepEqual(contents(), ['https://still-here.example'])
-  assert.deepEqual(readdirSync(UPLOADS), ['current.png'])
-  assert.deepEqual(leftovers(), [])
-})
-
-// A backup's database with its spaces' parents rewritten, as a hand edit
-// would leave it; sent bare, the older .db form, so no archive is rebuilt.
-async function backupWithParents(parentOf: (ids: string[]) => Record<string, string>): Promise<Buffer> {
-  await emptyLibrary()
-  await collections.create({ name: 'A' })
-  await collections.create({ name: 'B' })
-  const file = path.join(unpack(await takeBackup()), 'kothai.db')
-  const db = new DatabaseSync(file)
-  const rows = db.prepare('SELECT id, data FROM collections').all()
-  const parents = parentOf(rows.map(r => String(r.id)))
-  for (const r of rows) {
-    const data = { ...JSON.parse(String(r.data)), parentId: parents[String(r.id)] }
-    db.prepare('UPDATE collections SET data = ? WHERE id = ?').run(JSON.stringify(data), r.id)
+  for (const name of ['library.db', 'kothai.db']) {
+    const dir = mkdtempSync(path.join(SCRATCH, 'damaged-'))
+    writeFileSync(path.join(dir, name), Buffer.alloc(8192, 7))
+    await refuses(pack(dir), /damaged|could not be moved/)
   }
-  db.close()
-  return readFileSync(file)
-}
-
-test('a backup whose spaces are each other’s parent is refused before anything is replaced', async () => {
-  // Restored, walking up from either space would never reach the top level.
-  const backup = await backupWithParents(([a, b]) => ({ [a]: b, [b]: a }))
-  await emptyLibrary()
-  await collections.create({ name: 'Still here' })
-
-  const res = await restore(backup)
-  assert.equal(res.status, 400)
-  assert.match(text((await jsonBody(res)).error), /nested in a loop/)
-  assert.deepEqual(
-    collections.all().map(c => c.name),
-    ['Still here'],
-  )
-  assert.deepEqual(leftovers(), [])
 })
 
-test('a backup with a space inside one it does not hold is refused', async () => {
-  const backup = await backupWithParents(([a]) => ({ [a]: 'not-in-this-backup' }))
-  await emptyLibrary()
-
-  assert.equal((await restore(backup)).status, 400)
+test('an old backup with a field nobody mapped is refused, and the field is named', async () => {
+  await refuses(oldBackup({ notes: [{ id: 'a', url: 'https://x/1', mood: 'good' }] }).archive, /mood/)
 })
 
-test('a backup with one space inside another restores, nested as it was', async () => {
-  const backup = await backupWithParents(([a, b]) => ({ [a]: b }))
-  await emptyLibrary()
+test('a backup from a newer Kothai is refused with the reason', async () => {
+  const dir = unpack(await takeBackup())
+  const d = new DatabaseSync(path.join(dir, 'library.db'))
+  d.exec("UPDATE meta SET value = '99' WHERE key = 'schema'")
+  d.close()
+  await refuses(pack(dir), /newer version of Kothai/)
+})
 
-  assert.equal((await restore(backup)).status, 200)
-  assert.equal(collections.all().filter(c => c.parentId).length, 1)
+test('spaces nested in a loop are refused, in a new backup as in an old one', async () => {
+  spaces.create(u, { name: 'A' })
+  spaces.create(u, { name: 'B' })
+  const dir = unpack(await takeBackup())
+  const d = new DatabaseSync(path.join(dir, 'library.db'))
+  // Each the other's parent: walking up from either would never end.
+  d.exec('UPDATE spaces SET parent_id = (SELECT id FROM spaces o WHERE o.id <> spaces.id)')
+  d.close()
+  await refuses(pack(dir), /loop/)
+  await refuses(oldBackup({ collections: [{ id: 'a', parentId: 'a' }] }).archive, /loop/)
 })
 
 test('a cross-site form cannot restore: the body must be sent as application/octet-stream', async () => {
   // Checked by the route itself, not only the password gate: without a
   // password nothing else stands between another site and this endpoint, and
   // text/plain is a type a page can POST cross-origin with no preflight.
-  await emptyLibrary()
-  await store.addNote({ content: 'https://kept.example' })
   const backup = await takeBackup()
-  await emptyLibrary()
-  await store.addNote({ content: 'https://still-here.example' })
-
-  const res = await restore(backup, 'text/plain')
-  assert.equal(res.status, 415)
-  assert.deepEqual(contents(), ['https://still-here.example'])
+  add('https://still-here.example')
+  assert.equal((await restore(backup, 'text/plain')).status, 415)
+  assert.deepEqual(urls(), ['https://still-here.example'])
 })
 
-test('it refuses while an import is running', async () => {
+test('two restores at once: the second is refused, and a later one is not', async () => {
   const backup = await takeBackup()
-  importRunning = true
-  try {
-    const res = await restore(backup)
-    assert.equal(res.status, 409)
-    assert.equal((await jsonBody(res)).code, 'import_in_progress')
-  } finally {
-    importRunning = false
-  }
+  const codes = await Promise.all([restore(backup), restore(backup)].map(async r => (await r).status))
+  assert.deepEqual(codes.sort(), [200, 409])
+  await restored(backup)
 })
 
-test('vectors built by a different embedding model are marked stale and a re-embed is asked for', async () => {
-  // Vectors from two models live in different spaces; kept as they are, every
-  // semantic search over the restored library would answer badly.
-  await emptyLibrary()
-  await settings.save({ embed: 'embed-when-backed-up', embedRecipe: 'recipe-1' })
-  await store.addNote({ content: 'https://embedded.example', embedding: [0.1, 0.2, 0.3] })
+test('a client from before a restore, or a wipe, is told to start afresh', async () => {
+  const feed = async (since?: string) =>
+    record(await (await fetch(`${BASE}/api/v1/changes${since ? `?since=${since}` : ''}`)).json())
   const backup = await takeBackup()
-  await settings.save({ embed: 'embed-on-this-machine' })
-  reembedRequests = 0
-
-  assert.equal((await restore(backup)).status, 200)
-  assert.equal(settings.getEmbedRecipe(), null)
-  assert.equal(reembedRequests, 1)
+  let cursor = String((await feed()).cursor)
+  assert.notEqual((await feed(cursor)).resync, true)
+  await restored(backup)
+  assert.equal((await feed(cursor)).resync, true)
+  cursor = String((await feed()).cursor)
+  const wiped = await fetch(`${BASE}/api/wipe`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ confirm: 'DELETE' }),
+  })
+  assert.equal(wiped.status, 200)
+  assert.equal((await feed(cursor)).resync, true)
 })
 
-test('vectors built by the same embedding setup are kept, and the marker is left for reembed to judge', async () => {
-  await emptyLibrary()
-  await settings.save({ embed: 'embed-same', embedRecipe: 'recipe-1' })
-  await store.addNote({ content: 'https://embedded.example', embedding: [0.1, 0.2, 0.3] })
+test('a job that was running for the replaced library changes nothing in the restored one', async () => {
+  const { id } = add('https://x/1')
   const backup = await takeBackup()
-  await emptyLibrary()
-  reembedRequests = 0
-
-  assert.equal((await restore(backup)).status, 200)
-  assert.equal(settings.getEmbedRecipe(), 'recipe-1')
-  // Still told: matching markers mid-sweep are stale ones (reembed.libraryReplaced
-  // decides, and its own tests cover it).
-  assert.equal(reembedRequests, 1)
-  const row = (await getDb()).prepare('SELECT embedding FROM notes').get()
-  assert.ok(row?.embedding, 'the restored note keeps its vector')
-})
-
-test('other open tabs are told to refetch rather than apply a delta to a library that was replaced', async () => {
-  await emptyLibrary()
-  const backup = await takeBackup()
-  const { rev } = store.revState()
-
-  assert.equal((await restore(backup)).status, 200)
-  assert.equal(store.deltaOk(rev), false)
-})
-
-test('the saved copies of replaced libraries sit in backups/, not loose in the data directory', async () => {
-  assert.equal(existsSync(path.join(DATA_DIR, 'backups')), true)
-  assert.deepEqual(
-    readdirSync(DATA_DIR).filter(f => f.endsWith('.tar.gz')),
-    [],
+  jobs.queue(u, id, 'fetch', { priority: 30, reason: 'save' })
+  const job = jobs.claim('web', Date.now())
+  assert.ok(job)
+  await restored(backup)
+  assert.equal(
+    jobs.finish(job, () => items.patchItem(u, id, { title: 'late' })),
+    false,
   )
+  assert.equal(items.getItem(u, id)?.title, 'https://x/1')
 })

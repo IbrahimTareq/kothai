@@ -2,7 +2,7 @@
 //
 // backupIfDue() is what the hourly timer in apps/server/index.ts calls, so it is
 // driven directly here: the timer only decides when to ask, and every rule
-// about whether to act — due, switched off, mid-import, short of disk — lives
+// about whether to act — due, switched off, short of disk — lives
 // in the function. Free space and Telegram are the two things mocked; the
 // archive is written for real and unpacked with the system tar.
 import { test, after, beforeEach, mock } from 'node:test'
@@ -31,12 +31,6 @@ mock.module('node:fs/promises', {
   },
 })
 
-let importRunning = false
-const realLock = await import('../../apps/server/data/import-lock.ts')
-mock.module('../../apps/server/data/import-lock.ts', {
-  namedExports: { ...realLock, isImportInProgress: () => importRunning },
-})
-
 const sent: { chatId: number; text: string }[] = []
 const realTelegramApi = await import('../../apps/server/telegram/api.ts')
 mock.module('../../apps/server/telegram/api.ts', {
@@ -48,13 +42,12 @@ mock.module('../../apps/server/telegram/api.ts', {
   },
 })
 
-const store = await import('../../apps/server/data/notes.ts')
-const settings = await import('../../apps/server/data/settings.ts')
+const settings = await import('../../apps/server/core/db/settings.ts')
+const lib = await import('../helpers/library.ts')
 const { writeTelegram, clearTelegram } = await import('../../apps/server/data/telegram.ts')
 const backups = await import('../../apps/server/backups.ts')
 
-await store.load()
-await settings.load()
+lib.fresh()
 
 const DAY = 24 * 60 * 60 * 1000
 const listing = () => (existsSync(BACKUPS) ? readdirSync(BACKUPS).sort() : [])
@@ -78,10 +71,9 @@ function oldBackup(name: string, msAgo: number) {
 beforeEach(async () => {
   rmSync(BACKUPS, { recursive: true, force: true })
   freeBytes = 100 * 1024 ** 3
-  importRunning = false
   sent.length = 0
   clearTelegram()
-  await settings.save({ backups: true })
+  settings.save(lib.u, { backups: true })
   // A success clears any failure an earlier test left in the module.
   await backups.backupIfDue()
   rmSync(BACKUPS, { recursive: true, force: true })
@@ -89,14 +81,14 @@ beforeEach(async () => {
 })
 
 test('with no backup yet, one is written to data/backups — the same archive Download backup gives', async () => {
-  await store.addNote({ content: 'https://in-the-daily.example' })
+  lib.save({ url: 'https://in-the-daily.example' })
   await backups.backupIfDue()
 
   const [name] = daily()
   assert.match(name, /^kothai-backup-.+\.tar\.gz$/)
   const dir = mkdtempSync(path.join(SCRATCH, 'unpack-'))
   execFileSync('tar', ['-xzf', path.join(BACKUPS, name), '-C', dir])
-  assert.equal(existsSync(path.join(dir, 'kothai.db')), true)
+  assert.equal(existsSync(path.join(dir, 'library.db')), true)
 })
 
 test('it does not back up again within a day', async () => {
@@ -134,13 +126,7 @@ test('copies saved before a restore are kept to the newest three, apart from the
 })
 
 test('switched off, it writes nothing', async () => {
-  await settings.save({ backups: false })
-  await backups.backupIfDue()
-  assert.deepEqual(listing(), [])
-})
-
-test('mid-import it waits for the next check rather than snapshot a half-written library', async () => {
-  importRunning = true
+  settings.save(lib.u, { backups: false })
   await backups.backupIfDue()
   assert.deepEqual(listing(), [])
 })

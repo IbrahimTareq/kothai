@@ -2,7 +2,7 @@
 // and every uploaded file, as one .tar.gz.
 //
 // The point of VACUUM INTO rather than copying the file: the database runs in
-// WAL mode, so kothai.db on disk is only part of the story. Copying it while
+// WAL mode, so library.db on disk is only part of the story. Copying it while
 // the server runs can capture a torn state; VACUUM INTO reads one consistent
 // snapshot (committed WAL frames included) and writes a compacted database,
 // with no need to stop the container first. That is what makes this usable on
@@ -12,7 +12,7 @@
 // the assertion that matters is that the bytes coming out unpack with an
 // ordinary `tar` into a database that opens. That tool, not the extractor the
 // restore uses, is what someone with only the file and a terminal has.
-import { test, after, mock } from 'node:test'
+import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
@@ -20,7 +20,7 @@ import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { gunzipSync } from 'node:zlib'
-import { jsonBody, listenOnLoopback } from '../../helpers/http.ts'
+import { listenOnLoopback } from '../../helpers/http.ts'
 
 // Its own data directory, set before anything imports config.ts (which freezes
 // its resolution at import time). The route writes a temp snapshot into
@@ -29,19 +29,10 @@ const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-backup-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
 const SCRATCH = mkdtempSync(path.join(os.tmpdir(), 'kothai-backup-scratch-'))
 
-// The backup refuses to run mid-import; mocked so that state can be driven
-// without actually importing anything. Must be installed before router.ts
-// pulls the real module in. IMPORT_BUSY is spread through from the real module
-// — the route answers with it, so a mock that dropped it would 409 with
-// undefined rather than the refusal the client matches on.
-let importRunning = false
-const realLock = await import('../../../apps/server/data/import-lock.ts')
-mock.module('../../../apps/server/data/import-lock.ts', {
-  namedExports: { ...realLock, isImportInProgress: () => importRunning },
-})
-
-const store = await import('../../../apps/server/data/notes.ts')
-const settings = await import('../../../apps/server/data/settings.ts')
+const { fresh, save } = await import('../../helpers/library.ts')
+const lib = await import('../../helpers/library.ts')
+const settings = await import('../../../apps/server/core/db/settings.ts')
+const { db: live } = await import('../../../apps/server/core/db/open.ts')
 const { writeCredentials, readCredentials } = await import('../../../apps/server/data/credentials.ts')
 const { setAiCredentials } = await import('../../../apps/server/config.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
@@ -62,7 +53,7 @@ async function downloadAndExtract(res: Response) {
   const file = path.join(dir, 'backup.tar.gz')
   writeFileSync(file, Buffer.from(await res.arrayBuffer()))
   execFileSync('tar', ['-xzf', file, '-C', dir])
-  return { dir, db: new DatabaseSync(path.join(dir, 'kothai.db'), { readOnly: true }) }
+  return { dir, db: new DatabaseSync(path.join(dir, 'library.db'), { readOnly: true }) }
 }
 
 const leftoverTemps = () => readdirSync(DATA_DIR).filter(f => f.startsWith('backup-'))
@@ -86,21 +77,25 @@ async function backup() {
   return fetch(`${BASE}/api/backup`)
 }
 
-test('the response unpacks into a real SQLite database containing the live notes', async () => {
-  store._reset()
-  await store.addNote({ type: 'link', content: 'in the backup' })
+test('the response unpacks into a real SQLite database containing the live items', async () => {
+  fresh()
+  save({ title: 'in the backup' })
 
   const res = await backup()
   assert.equal(res.status, 200)
 
   const { db } = await downloadAndExtract(res)
-  const rows = db.prepare('SELECT data FROM notes').all()
-  assert.equal(rows.length, 1)
-  assert.equal(JSON.parse(String(rows[0].data)).content, 'in the backup')
+  assert.deepEqual(
+    db
+      .prepare('SELECT title FROM items')
+      .all()
+      .map(r => r.title),
+    ['in the backup'],
+  )
 })
 
 test('every uploaded file is in it, byte for byte — pasted images exist nowhere else', async () => {
-  store._reset()
+  fresh()
   mkdirSync(path.join(DATA_DIR, 'uploads'), { recursive: true })
   const image = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0, 1, 2, 3])
   writeFileSync(path.join(DATA_DIR, 'uploads', 'pasted.png'), image)
@@ -113,7 +108,7 @@ test('every uploaded file is in it, byte for byte — pasted images exist nowher
 })
 
 test('it is served as a dated file download, not rendered inline', async () => {
-  store._reset()
+  fresh()
   const res = await backup()
   const disposition = res.headers.get('content-disposition')
   assert.ok(disposition, 'the download header must be present at all')
@@ -124,40 +119,17 @@ test('it is served as a dated file download, not rendered inline', async () => {
 })
 
 test('the temp snapshot is deleted afterwards — a backup must not double disk use forever', async () => {
-  store._reset()
-  await store.addNote({ type: 'link', content: 'x' })
+  fresh()
+  save()
   assert.deepEqual(await waitForCleanup(), [], 'precondition: earlier tests cleaned up after themselves')
   const res = await backup()
   await res.arrayBuffer()
   assert.deepEqual(await waitForCleanup(), [], 'this backup cleaned up too')
 })
 
-test('writes queued by a batched operation are committed first, so they are in the backup', async () => {
-  // addNote({ persist: false }) leaves the row in an in-memory queue. Without
-  // a flush the backup would silently omit it — a backup that quietly drops
-  // recent data is worse than one that fails.
-  store._reset()
-  await store.addNote({ type: 'link', content: 'queued not yet written' }, { persist: false })
-  const { db } = await downloadAndExtract(await backup())
-  assert.equal(db.prepare('SELECT count(*) n FROM notes').get()?.n, 1)
-})
-
-test('it refuses while an import is running rather than snapshotting a half-written library', async () => {
-  store._reset()
-  importRunning = true
-  try {
-    const res = await backup()
-    assert.equal(res.status, 409)
-    assert.equal((await jsonBody(res)).code, 'import_in_progress')
-  } finally {
-    importRunning = false
-  }
-  assert.deepEqual(await waitForCleanup(), [], 'a refused backup leaves no temp file')
-})
-
 test('two backups at once are refused rather than both writing a full copy of the database', async () => {
-  store._reset()
-  for (let i = 0; i < 50; i++) await store.addNote({ type: 'link', content: 'x'.repeat(200) })
+  fresh()
+  for (let i = 0; i < 50; i++) save({ summary: 'x'.repeat(200) })
   await waitForCleanup()
   const [a, b] = await Promise.all([fetch(`${BASE}/api/backup`), fetch(`${BASE}/api/backup`)])
   const codes = [a.status, b.status].sort()
@@ -168,7 +140,7 @@ test('two backups at once are refused rather than both writing a full copy of th
 test('a backup can be taken again immediately after one finishes', async () => {
   // The in-flight guard must be released on every path, or the endpoint works
   // exactly once per process.
-  store._reset()
+  fresh()
   assert.equal((await (await backup()).arrayBuffer()).byteLength > 0, true)
   const second = await backup()
   assert.equal(second.status, 200)
@@ -185,8 +157,8 @@ test('no temp snapshot survives the whole run, including the one the concurrent 
 test('a downloaded backup contains no part of a stored credential', async () => {
   writeCredentials({ baseUrl: 'https://api.openai.com/v1', apiKey: 'sk-MUST-NOT-APPEAR' }, DATA_DIR)
   setAiCredentials(readCredentials(DATA_DIR))
-  await settings.load()
-  await settings.save({ remote: { llm: 'gpt-4o-mini' } })
+  fresh()
+  settings.save(lib.u, { models: { llm: 'gpt-4o-mini' } })
 
   const res = await backup()
   assert.equal(res.status, 200)
@@ -198,4 +170,20 @@ test('a downloaded backup contains no part of a stored credential', async () => 
   assert.ok(!dump.includes('sk-MUST-NOT-APPEAR'), 'the API key must not be in the backup')
   assert.ok(!dump.includes('api.openai.com'), 'nor the endpoint it points at')
   assert.ok(dump.includes('gpt-4o-mini'), 'model names ARE settings and should be in it')
+})
+
+test('a downloaded backup holds no way in: no address, no password hash, no work in progress', async () => {
+  fresh()
+  live()
+    .prepare('UPDATE users SET email = ?, password_hash = ?')
+    .run('someone@MUST-NOT-APPEAR.example', 'scrypt$MUST-NOT-APPEAR')
+  save({ title: 'kept', pending: true })
+  const archive = gunzipSync(Buffer.from(await (await backup()).arrayBuffer())).toString('latin1')
+  assert.ok(archive.includes('kept'))
+  // In the bytes, not only in the rows: a deleted value stays in a database file
+  // until it is rewritten.
+  assert.ok(!archive.includes('MUST-NOT-APPEAR'))
+  assert.equal(live().prepare('SELECT password_hash FROM users').get()?.password_hash, 'scrypt$MUST-NOT-APPEAR')
+  const { db } = await downloadAndExtract(await backup())
+  assert.equal(db.prepare('SELECT count(*) AS n FROM jobs').get()?.n, 0)
 })
