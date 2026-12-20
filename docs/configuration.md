@@ -14,7 +14,8 @@ All settings are optional. The defaults are what the image ships with.
 | `KOTHAI_AI_VISION_BASE_URL`, `KOTHAI_AI_VISION_API_KEY` | *(unset)* | A separate endpoint and key for vision. |
 | `KOTHAI_AI_EMBED_BASE_URL`, `KOTHAI_AI_EMBED_API_KEY` | *(unset)* | A separate endpoint and key for embeddings. |
 | `KOTHAI_AI_LLM_MODEL`, `KOTHAI_AI_VISION_MODEL`, `KOTHAI_AI_EMBED_MODEL` | *(unset)* | Pin a role's model name. Wins over Settings. |
-| `KOTHAI_PASSWORD` | *(unset)* | Require this password before anything is served. Unset means no auth. Set it before exposing Kothai publicly. |
+| `KOTHAI_PASSWORD` | *(unset)* | Retired. An install that set it before 2.0 signs in the first time with any email and this password, which creates the account; after that it is ignored. |
+| `KOTHAI_RESET_PASSWORD` | *(unset)* | `1` prints a one-time link to set a new password in the log at every start. For hosts with no shell; remove it once used. |
 | `KOTHAI_ALLOW_PRIVATE_FETCH` | *(unset)* | Set to `1` to let link previews reach private/loopback addresses. Off by default as an SSRF guard. Enable only on a trusted network where you stash intranet links. |
 
 A specific variable wins over `KOTHAI_HOME`, which wins over the default.

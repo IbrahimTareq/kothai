@@ -31,17 +31,15 @@ Settings → **YOUR DATA** → *Download backup*, or the endpoint directly:
 curl -fO -J http://localhost:5173/api/v1/backups/now
 ```
 
-With `KOTHAI_PASSWORD` set, that answers 401. Log in first and send the session cookie:
+Without a sign-in that answers 401. From a script, send a `full` key made in Settings → Keys:
 
 ```bash
-curl -fs -c kothai.cookies -H 'Content-Type: application/json' \
-  -d '{"password":"your-password"}' http://localhost:5173/api/v1/sessions
-curl -fO -J -b kothai.cookies http://localhost:5173/api/v1/backups/now
+curl -fO -J -H "Authorization: Bearer $KOTHAI_KEY" http://localhost:5173/api/v1/backups/now
 ```
 
 You get one `.tar.gz` holding the whole library: the database and every uploaded image. The database part uses SQLite's `VACUUM INTO`, which reads one consistent snapshot and writes a fresh, compacted file. No stopping, no three-file dance. Use it on a PaaS where you can't stop the container, or whenever you just want a copy right now.
 
-It briefly needs free disk space equal to the database's size. Your sign-in, the AI key and the Telegram bot token are never in it.
+It briefly needs free disk space equal to the database's size. Your account, sessions and keys, the AI key and the Telegram bot token are never in it.
 
 ### Automatic backups
 

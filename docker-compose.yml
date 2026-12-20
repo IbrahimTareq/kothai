@@ -29,10 +29,9 @@ services:
         required: false
     # environment:
     #   PORT: "5173"
-    #   # Require a password before anything is served. Unset = no auth, which
-    #   # is the default and fine on a LAN or tailnet. Set it before putting
-    #   # Kothai on a public hostname.
-    #   KOTHAI_PASSWORD: "choose-something-long"
+    #   # Prints a one-time link to set a new password at every start, for a
+    #   # forgotten one where you cannot run `kothai reset-password`.
+    #   KOTHAI_RESET_PASSWORD: "1"
     #   # KOTHAI_HOME sets one root that the paths below derive from —
     #   # use it on hosts that allow only a single volume.
     #   KOTHAI_HOME: /app

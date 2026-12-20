@@ -39,8 +39,8 @@ KOTHAI_DATA_DIR=$(mktemp -d) PORT=5199 node apps/server/index.ts
 ```
 
 In the app, enter `http://localhost:5199` (the simulator reaches the Mac at
-`localhost`) and tap "Check server". A server with no `KOTHAI_PASSWORD` reports
-sign-in `none`.
+`localhost`) and tap "Check server". It reports sign-in `password`; saving needs
+a key from Settings → Keys.
 
 The scratch SSE endpoint on `localhost:5198` is a throwaway script: any POST
 gets 20 `event: delta` / `data: {"text":"tick n"}` events 100 ms apart, then

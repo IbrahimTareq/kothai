@@ -23,9 +23,9 @@ Node 24 (`.nvmrc`). Running the suite on another version once hid a
   `handleX` export in `apps/server/routes/`, wired there. Never register from inside
   a handler module.
 - The auth gate sits above every route in `router.ts`, so handlers never check
-  auth themselves. Only `/api/health` and `/api/v1/info` sit in front (cloud
-  spec, point 4); both stay silent about the install, and as the container
-  healthcheck carries no credentials, a 401 on health restart-loops it forever.
+  auth themselves. Only `/api/health`, `/api/v1/info` (cloud spec, point 4) and
+  the ways in (the `open` table) sit in front; health and info stay silent about
+  the install, and the healthcheck has no credentials: a 401 restart-loops it.
 - `apps/server/lib/` is the security floor: auth, SSRF, and every guard untrusted
   input passes through (zip caps, canvas limits, model-cache paths). A change
   there needs a test that fails without it; code that guards nothing lives

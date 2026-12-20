@@ -12,13 +12,11 @@ Everything is under `/api/v1`, except the health check at `/api/health`.
 
 ## Authentication
 
-With `KOTHAI_PASSWORD` set, every route needs the session cookie from [`POST /sessions`](/docs/reference/api/api-auth), except `/api/health`, `/api/v1/info` and signing in itself. The capture token opens `POST /items` alone. Without a password, every route is open.
-
-A native app has no session of its own yet. Until accounts arrive, it can read only from a server with no password.
+Every route needs the session cookie from [`POST /sessions`](/docs/reference/api/api-auth) or a key sent as `Authorization: Bearer …`, except `/api/health`, `/api/v1/info` and the ways in ([signing in, and a link to set a password](/docs/reference/api/api-auth)). A `save` key opens `POST /items` alone; a `full` key opens everything.
 
 ## Content types
 
-Requests and responses are `application/json`. With a password set, any request that changes data must say so in its `Content-Type`, even with no body. [`POST /restore`](/docs/reference/api/api-backup) is the one exception: it takes the backup file itself, as `application/octet-stream`.
+Requests and responses are `application/json`. Any request that changes data must say so in its `Content-Type`, even with no body. [`POST /restore`](/docs/reference/api/api-backup) is the one exception: it takes the backup file itself, as `application/octet-stream`.
 
 ## Errors
 
@@ -33,14 +31,15 @@ Every failure is `{ "error": "<message>", "code": "<code>" }`. Branch on `code`;
 | 400 | `bad_address` | The address itself cannot be read |
 | 400 | `bad_cursor` | `cursor` or `since` is not one this server gave out, or the library has been replaced since |
 | 400 | `bad_image`, `bad_import`, `import_source_mismatch`, `bad_backup`, `bad_token`, `confirm_required` | The route's own refusals |
-| 401 | `auth_required`, `bad_password` | No session, or the wrong password |
+| 401 | `auth_required`, `bad_credentials` | No session or key, a `save` key off its one route, or the wrong email or password |
+| 410 | `bad_link` | A link to set a password that was used or is more than an hour old |
 | 404 | `not_found` | No such address, item, space, chat, picture or backup |
 | 405 | `method_not_allowed` | The address exists, but not for this method |
 | 409 | `llm_off`, `vision_off` | The model this needs is off |
 | 409 | `env_managed`, `already_configured` | Set by environment variables, or first run is over |
 | 409 | `backup_in_progress`, `restore_in_progress` | One is already running |
 | 415 | `content_type_required` | See Content types |
-| 429 | `rate_limited` | Too many wrong passwords. `Retry-After` says how long |
+| 429 | `rate_limited` | Too many wrong passwords, from one address or for one account. `Retry-After` says how long |
 | 500 | `internal`, `model_failed`, `import_rolled_back`, `backup_failed` | Something went wrong here |
 | 503 | `provider_unavailable` | The AI service cannot be reached |
 
@@ -52,7 +51,7 @@ Ignore fields, types and codes you don't know. New ones are added without a new 
 
 <Cards>
   <Card title="Auth" href="/docs/reference/api/api-auth">
-    Sign in and out, capture token, health
+    Sign in and out, keys, a forgotten password, health
   </Card>
   <Card title="Items" href="/docs/reference/api/api-items">
     Save, list, search, change, delete
@@ -90,7 +89,7 @@ Needs no session, so an app can learn how to sign in before it does. It says not
 }
 ```
 
-`signIn` is `["password"]` when the server has a password, otherwise `["none"]`.
+`signIn` is `["password"]`: an email and a password, or a key.
 
 To check compatibility: if `minClientVersion` is above the version your app was built for, the app needs updating. If `apiVersion` is below what it needs, the server does. A server from before 2.0 answers `401`, or `200` with a web page: treat both as "update your server".
 

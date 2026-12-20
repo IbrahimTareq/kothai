@@ -75,9 +75,9 @@ ENV PORT=5173
 EXPOSE 5173
 
 # Liveness only. /api/health, not /api/v1/status: the healthcheck carries no
-# credentials, and /api/v1/status sits behind the optional password gate
-# (KOTHAI_PASSWORD), so setting a password would otherwise restart-loop the
-# container. The "no AI configured" install is healthy too.
+# credentials, and /api/v1/status sits behind the sign-in gate, so it would
+# answer 401 and restart-loop the container. The "no AI configured" install
+# is healthy too.
 # `node -e` because curl/wget are not guaranteed in the slim base.
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||5173)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"

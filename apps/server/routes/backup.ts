@@ -55,10 +55,8 @@ const SQLITE_MAGIC = Buffer.from('SQLite format 3\0')
 let restoring = false
 
 export async function handleRestore(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  // CSRF, checked here and not only by the password gate: with no password set
-  // nothing else stands between another site and this route, and text/plain is
-  // a body any page can POST cross-origin with no preflight. octet-stream is
-  // not CORS-safelisted, so a cross-origin sender is stopped at the preflight.
+  // The gate in router.ts already refuses a type a form can send (CSRF). This
+  // is narrower: the body is the archive itself, so JSON is no restore either.
   if (!(req.headers['content-type'] || '').toLowerCase().startsWith('application/octet-stream')) {
     return json(res, 415, { error: 'Send the backup as application/octet-stream.', code: 'content_type_required' })
   }

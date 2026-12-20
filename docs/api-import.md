@@ -16,8 +16,8 @@ Import data from other services. Kothai reads exports from:
 
 Imports one or more export files, sent as a JSON body (`Content-Type:
 application/json`) with each file base64-encoded. Multipart form data is not
-accepted: with `KOTHAI_PASSWORD` set, any mutation that is not
-`application/json` is rejected with `415 content_type_required`.
+accepted: any mutation that is not `application/json` is rejected with
+`415 content_type_required`.
 
 <TypeTable
   type={{

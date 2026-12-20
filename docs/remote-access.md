@@ -4,7 +4,7 @@ Options for accessing Kothai from outside your local network.
 
 ## Tailscale (recommended)
 
-Tailscale is the recommended approach. Your devices join a private mesh, so nothing is published to the public internet and running without a password stays a reasonable choice.
+Tailscale is the recommended approach. Your devices join a private mesh, so nothing is published to the public internet.
 
 The trade-off: every device you browse from needs the Tailscale client installed and signed in. That covers your own phone and laptops. It does not cover someone else's machine.
 

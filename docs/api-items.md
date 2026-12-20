@@ -58,7 +58,7 @@ A page starts after the last item of the one before it, so saves and deletes in 
 
 ## POST /api/v1/items
 
-Saves a link. This is the route for scripts and Shortcuts, and the only one the [capture token](/docs/reference/api/api-auth#capture-token) opens.
+Saves a link. This is the route for scripts and Shortcuts, and the only one a [`save` key](/docs/reference/api/api-auth#keys) opens.
 
 <TypeTable
   type={{
