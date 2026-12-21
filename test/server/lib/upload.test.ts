@@ -3,6 +3,9 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import http from 'node:http'
+import type { AddressInfo } from 'node:net'
+import net from 'node:net'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -131,4 +134,24 @@ test('an image that does not decode is refused as not an image', async () => {
 test('a thumb is never made from more than 100 megapixels', async () => {
   await assert.rejects(shrinkThumb(bigPng(10_001)), /pixel limit/)
   assert.equal((await shrinkThumb(bigPng(10_000))).width, 960)
+})
+
+// A phone that loses signal mid-upload. Pinned, not fixed: the stream fails
+// with the socket, and the temp file goes with it.
+test('a client that hangs up mid-upload leaves no temp file', async t => {
+  const kept = readdirSync(UPLOADS)
+  let outcome: Promise<unknown> | undefined
+  const server = http.createServer(req => {
+    outcome = receiveFile(req)
+  })
+  await new Promise<void>(r => server.listen(0, '127.0.0.1', r))
+  t.after(() => server.close())
+  const socket = net.connect((server.address() as AddressInfo).port, '127.0.0.1')
+  await new Promise(r => socket.on('connect', r))
+  socket.write('POST / HTTP/1.1\r\nHost: x\r\nContent-Length: 10000000\r\n\r\n%PDF-1.7\n')
+  socket.write(Buffer.alloc(100_000))
+  while (readdirSync(UPLOADS).length === kept.length) await new Promise(r => setTimeout(r, 5))
+  socket.destroy()
+  await assert.rejects(outcome as Promise<unknown>)
+  assert.deepEqual(readdirSync(UPLOADS), kept)
 })
