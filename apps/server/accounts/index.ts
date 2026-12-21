@@ -109,6 +109,9 @@ export async function signIn(email: string, password: string): Promise<string | 
 
 // ---- creating the account -----------------------------------------------------
 
+// Nobody has claimed this install: it has no account to sign in to.
+export const setupNeeded = (): boolean => !store.isClaimed(ownerId())
+
 // No 0/o, 1/i/l: it is read off a log and typed on hosts where the link does not fit.
 const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'
 let made: string | null = null
@@ -220,7 +223,7 @@ export async function setPasswordWithLink(
   if (password.length < MIN_PASSWORD) return tooShort
   // On an install nobody has claimed a link opens nothing: it signs its browser
   // in, which would be a way round the setup code.
-  const link = store.isClaimed(ownerId()) && store.takeResetLink(hashToken(token), new Date().toISOString())
+  const link = !setupNeeded() && store.takeResetLink(hashToken(token), new Date().toISOString())
   if (!link)
     return { code: 'bad_link', error: 'This link has been used or is more than an hour old. Ask for a new one.' }
   store.setPassword(link.userId, await hashPassword(password))

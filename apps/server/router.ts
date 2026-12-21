@@ -2,11 +2,9 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import http from 'node:http'
 import path from 'node:path'
 import { BadBody, fail, json, serveStatic } from './lib/http.ts'
-import { setupCode, whoIs } from './accounts/index.ts'
+import { setupCode, setupNeeded, whoIs } from './accounts/index.ts'
 import { signInPage } from './accounts/pages.ts'
 import type { Door } from './accounts/pages.ts'
-import { isClaimed } from './core/db/accounts.ts'
-import { ownerId } from './core/db/open.ts'
 import {
   handleCreateKey,
   handleKeys,
@@ -66,7 +64,7 @@ export const open: OpenRoute[] = [
   ['POST', '/api/v1/password', c => handleSetPassword(c.req, c.res)],
   // Signed in or not: a reset link opened in a browser that is still signed in
   // must still set the password.
-  ['GET', '/reset', c => page(c.res, isClaimed(ownerId()) ? 'reset' : door())],
+  ['GET', '/reset', c => page(c.res, setupNeeded() ? door() : 'reset')],
 ]
 
 // Every other route, behind the gate (below).
@@ -158,7 +156,7 @@ async function refuse(req: IncomingMessage, res: ServerResponse, p: string): Pro
   page(res, door())
 }
 
-const door = (): Door => (isClaimed(ownerId()) ? 'sign-in' : setupCode() ? 'setup' : 'upgrade')
+const door = (): Door => (!setupNeeded() ? 'sign-in' : setupCode() ? 'setup' : 'upgrade')
 
 function page(res: ServerResponse, door: Door): void {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })
