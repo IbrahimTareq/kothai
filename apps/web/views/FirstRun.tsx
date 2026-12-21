@@ -1,0 +1,173 @@
+// FirstRun — what a new install shows once its account exists: connect an AI
+// service or skip, then save a first link. Creating the account comes before,
+// on the server's own page (apps/server/accounts/pages.ts), since the app is not
+// served to someone who is not signed in.
+import { useEffect, useState, type ReactNode } from 'react'
+import type { Connected, Settings } from '@kothai/api'
+import { KeyField } from '../components/settings/KeyField'
+import { API, apiError } from '../data/api'
+import { whatWorks } from '../domain/connected'
+import { detectType } from '../domain/detect'
+import { Button } from '../ui/Button'
+import { Input } from '../ui/Input'
+
+const Screen = ({ title, lede, children }: { title: string; lede: ReactNode; children: ReactNode }) => (
+  <div className="onboarding">
+    <div className="onboarding-card">
+      <header className="onboarding-head">
+        <h1>{title}</h1>
+        <p className="onboarding-lede">{lede}</p>
+      </header>
+      {children}
+    </div>
+  </div>
+)
+
+const Alert = ({ children }: { children: ReactNode }) =>
+  children && (
+    <p className="conn-err" role="alert">
+      {children}
+    </p>
+  )
+
+export function FirstRun({
+  onSave,
+  onDone,
+}: {
+  // Resolves to null on success, or the failure message to show.
+  onSave: (url: string) => Promise<string | null>
+  onDone: () => void
+}) {
+  const [saving, setSaving] = useState(false)
+  return saving ? <FirstSave onSave={onSave} onDone={onDone} /> : <ConnectAi onNext={() => setSaving(true)} />
+}
+
+function ConnectAi({ onNext }: { onNext: () => void }) {
+  const [cfg, setCfg] = useState<Settings | null>(null)
+  const [done, setDone] = useState<Connected | null>(null)
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  useEffect(() => {
+    API.settings()
+      .then(setCfg)
+      .catch(e => setErr(apiError(e, 'Could not reach Kothai. Reload the page to try again.')))
+  }, [])
+
+  // Connecting ends first run by itself, so closing the tab on the next screen
+  // does not bring this one back. Going without has to say so.
+  const goOn = async () => {
+    setBusy(true)
+    setErr(null)
+    try {
+      await API.saveSettings({ configured: true })
+      onNext()
+    } catch (e) {
+      setErr(apiError(e, 'That did not work. Try again.'))
+      setBusy(false)
+    }
+  }
+
+  if (done)
+    return (
+      <Screen title={`${done.provider} is connected`} lede={whatWorks(done)}>
+        {done.missing.length > 0 && (
+          <p className="onboarding-note">
+            Ollama can do the rest with {done.missing.length > 1 ? 'these models' : 'this model'}. Run this where Ollama
+            is, then connect it again in Settings:
+            {done.missing.map(m => (
+              <code key={m}>ollama pull {m}</code>
+            ))}
+          </p>
+        )}
+        {!done.search && !done.missing.length && cfg && (
+          <>
+            <p className="onboarding-note">Another service can do just the search by meaning. This is optional.</p>
+            <KeyField
+              services={cfg.catalogue}
+              job="embed"
+              // Two services now, so the sentence is about both.
+              onConnected={c => setDone({ ...c, provider: `${done.provider} with ${c.provider}` })}
+            />
+          </>
+        )}
+        <footer className="onboarding-foot">
+          <Button tone="solid" size="lg" onClick={onNext}>
+            Continue
+          </Button>
+        </footer>
+      </Screen>
+    )
+
+  if (cfg?.source === 'env')
+    return (
+      <Screen
+        title="AI is set up already"
+        lede={`Kothai was installed to use ${[...new Set(Object.values(cfg.endpoints).flatMap(e => e.host ?? []))].join(' and ')}. You can see its models in Settings, under Advanced.`}
+      >
+        <Alert>{err}</Alert>
+        <footer className="onboarding-foot">
+          <Button tone="solid" size="lg" onClick={goOn} disabled={busy}>
+            Continue
+          </Button>
+        </footer>
+      </Screen>
+    )
+
+  return (
+    <Screen
+      title="Connect an AI service"
+      lede="It reads what you save, gives it a title and tags, and answers your questions about it. You can change this any time in Settings."
+    >
+      {cfg && <KeyField services={cfg.catalogue} onConnected={setDone} />}
+      <Alert>{err}</Alert>
+      <footer className="onboarding-foot">
+        <Button tone="ghost" size="lg" onClick={goOn} disabled={busy}>
+          Skip for now
+        </Button>
+      </footer>
+    </Screen>
+  )
+}
+
+function FirstSave({ onSave, onDone }: { onSave: (url: string) => Promise<string | null>; onDone: () => void }) {
+  const [url, setUrl] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+  const save = async (e: React.FormEvent) => {
+    e.preventDefault()
+    if (busy) return
+    if (!detectType(url)) return setErr('Paste a link starting with https://')
+    setBusy(true)
+    const failed = await onSave(url.trim())
+    setBusy(false)
+    if (failed) setErr(failed)
+    else onDone()
+  }
+  return (
+    <Screen title="Save your first link" lede="Paste anything you want to find again: an article, a video, a recipe.">
+      <form className="key-row" onSubmit={save}>
+        <Input
+          autoFocus
+          type="url"
+          inputMode="url"
+          aria-label="Link"
+          placeholder="https://"
+          value={url}
+          onChange={e => {
+            setUrl(e.target.value)
+            setErr(null)
+          }}
+        />
+        <Button type="submit" tone="solid" disabled={busy || !url.trim()}>
+          {busy ? 'Saving…' : 'Save'}
+        </Button>
+      </form>
+      <Alert>{err}</Alert>
+      <footer className="onboarding-foot">
+        <Button tone="ghost" size="lg" onClick={onDone}>
+          Go to your library
+        </Button>
+      </footer>
+    </Screen>
+  )
+}

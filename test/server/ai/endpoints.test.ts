@@ -1,6 +1,6 @@
 // The catalogue is what turns "type a model id" into "click OpenAI". It is
 // pure data, so the tests are about internal consistency — a malformed entry
-// would surface as a broken wizard tile, which no server test would catch.
+// would surface as a service that cannot be connected, which no server test would catch.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { ENDPOINTS, findEndpoint } from '../../../apps/server/ai/endpoints.ts'
@@ -10,7 +10,7 @@ test('every entry has a unique id', () => {
   assert.equal(new Set(ids).size, ids.length)
 })
 
-test('every entry is one click — a tile with no URL is a form, not a choice', () => {
+test('every entry is one click ', () => {
   for (const e of ENDPOINTS) assert.ok(e.baseUrl, `${e.id} has no base URL`)
 })
 
@@ -36,18 +36,19 @@ test('a provider that serves embeddings offers a language and an embedding defau
   }
 })
 
-// A tile is a recommendation, and an endpoint that cannot do semantic search
-// is half of one. Claude is the one deliberate exception: first run follows
-// its tile with a second step that picks a provider for embeddings
-// (views/SetupWizard.tsx), so the half it cannot do is still asked for.
+// Claude is the one deliberate exception: first run follows its key with an
+// offer of a second one, for search by meaning.
 test('every offered provider can do the whole job, except Claude', () => {
-  for (const e of ENDPOINTS.filter(x => x.id !== 'claude')) {
-    assert.equal(e.servesEmbeddings, true, `${e.id} would leave search half-working`)
-  }
-  const claude = findEndpoint('claude')
-  assert.ok(claude, 'claude must be in the catalogue')
-  assert.equal(claude.servesEmbeddings, false)
-  assert.match(claude.note, /embeddings/, 'its tile says search by meaning needs a second provider')
+  assert.deepEqual(
+    ENDPOINTS.filter(e => !e.servesEmbeddings).map(e => e.id),
+    ['claude'],
+  )
+})
+
+// OpenAI switches both off on 2027-01-14, and they were the defaults.
+test('no default is a model that is being switched off', () => {
+  for (const e of ENDPOINTS)
+    for (const m of Object.values(e.defaults)) assert.doesNotMatch(m, /gpt-4o-mini|gpt-4\.1-mini/, e.id)
 })
 
 // First in the list because it is the one that needs no account and no bill.
@@ -69,13 +70,6 @@ test('every provider that needs a key links to where one is made', () => {
   for (const e of ENDPOINTS.filter(x => x.needsKey)) {
     assert.equal(new URL(e.keyUrl || 'missing:').protocol, 'https:', `${e.id} has no https key link`)
   }
-})
-
-// gpt-4o-mini bills an image at 2,833 tokens plus 5,667 per 512px tile, so a
-// 540×960 reel cover cost ~25.5k tokens: a 1,800-post Instagram import spent
-// ~$4 of a $5 cap on cover frames alone and stopped part-way.
-test('no preset describes images with gpt-4o-mini', () => {
-  for (const e of ENDPOINTS) assert.doesNotMatch(e.defaults.vision, /gpt-4o-mini/, e.id)
 })
 
 test('findEndpoint returns null for an unknown id rather than throwing', () => {

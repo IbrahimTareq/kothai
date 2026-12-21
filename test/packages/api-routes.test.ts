@@ -18,7 +18,6 @@ const fetch = (async (url: string, init?: RequestInit) => {
 }) as typeof globalThis.fetch
 const api = createClient({ baseUrl: 'http://h', fetch })
 
-const endpoint = { baseUrl: 'http://x' }
 const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> = {
   info: () => api.info(),
   items: () => api.items(),
@@ -44,10 +43,9 @@ const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> 
   status: () => api.status(),
   settings: () => api.settings(),
   saveSettings: () => api.saveSettings({ models: {} }),
-  setup: () => api.setup({ skip: true }),
-  connectAi: () => api.connectAi({ endpoint }),
+  connectAi: () => api.connectAi({ key: 'k' }),
   disconnectAi: () => api.disconnectAi(),
-  testAi: () => api.testAi(endpoint),
+  findOllama: () => api.findOllama(),
   telegram: () => api.telegram(),
   connectTelegram: () => api.connectTelegram('t'),
   disconnectTelegram: () => api.disconnectTelegram(),

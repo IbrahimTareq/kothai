@@ -33,6 +33,23 @@ export function save(userId: string, { models = {}, configured, backups }: Setti
   })
 }
 
+// The defaults before 2.0, which OpenAI switches off on 2027-01-14. An install
+// that never chose its models would have every save fail from that day.
+const RETIRED: Record<string, string> = {
+  'gpt-4o-mini': 'gpt-6-luna',
+  'gpt-4.1-mini': 'gpt-6-luna',
+  'openai/gpt-4o-mini': 'openai/gpt-6-luna',
+  'openai/gpt-4.1-mini': 'openai/gpt-6-luna',
+}
+
+// At start, before the provider reads the names.
+export function replaceRetired(userId: string): void {
+  const stored = get(userId)
+  const models: SettingsPatch['models'] = {}
+  for (const role of ROLES) if (stored[role] in RETIRED) models[role] = RETIRED[stored[role]]
+  if (Object.keys(models).length) save(userId, { models })
+}
+
 // The library came from an install whose AI ran on the device, which has since
 // been removed (move.ts). Without saying so, that install would just go quiet.
 export const wasOnDevice = (): boolean =>

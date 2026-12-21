@@ -3,15 +3,13 @@
 // block, and <SettingsRow> for one action inside a bordered row list (both in
 // components/settings/SettingsRow.tsx, so per-section components can use them too —
 // Import is one, see components/settings/ImportSection.tsx).
-// Model Cores is a group: each model role (language / embedding / vision) is a
-// row whose header shows the role, its purpose, and the model it is set to,
-// above the field that names it. Naming applies via /api/v1/settings. Everything
-// below it — export, backup, import,
-// re-tag, erase — is one row list, each row a title + explanation on the left
-// and its control on the right, expanding in place when a step needs confirming.
+// Which AI service, and its models, are components/settings/ConnectionPanel.tsx
+// and AdvancedAi.tsx. Everything below them — export, backup, import, re-tag,
+// erase — is one row list, each row a title + explanation on the left and its
+// control on the right, expanding in place when a step needs confirming.
 import { useState, useEffect } from 'react'
-import { RemoteModelField, ROLE_META, type Role } from '../components/settings/ModelPicker'
 import { SettingsGroup, SettingsRow, RowStatus } from '../components/settings/SettingsRow'
+import { AdvancedAi } from '../components/settings/AdvancedAi'
 import { ConnectionPanel } from '../components/settings/ConnectionPanel'
 import { ImportSection } from '../components/settings/ImportSection'
 import { TelegramSection } from '../components/settings/TelegramSection'
@@ -36,7 +34,6 @@ export function SettingsView({
   setTheme: (t: 'dark' | 'light') => void
 }) {
   const [cfg, setCfg] = useState<SettingsData | null>(null)
-  const [busyRole, setBusyRole] = useState<Role | null>(null)
   // Bumped after anything here queues enrichment, so the Enrichment row
   // re-reads at once rather than waiting for a poll it isn't running.
   const [enrichNudge, setEnrichNudge] = useState(0)
@@ -61,28 +58,6 @@ export function SettingsView({
       .then(s => setNoteCount(s.count))
       .catch(() => {})
   }, [])
-
-  // Mark the role busy, move the UI before the server answers, and on failure
-  // re-read the server rather than trying to undo the optimistic edit by hand.
-  const pickRemote = async (role: Role, name: string) => {
-    if (!cfg || busyRole || cfg.models[role] === name) return
-    // A blank name is the role off, so naming one turns it on.
-    const waking = !cfg.models[role] && Boolean(name)
-    setBusyRole(role)
-    setCfg(c => (c ? { ...c, models: { ...c.models, [role]: name } } : c))
-    try {
-      await API.saveSettings({ models: { [role]: name } })
-      // Only once the name actually stuck: a role now on may have notes to
-      // fill, and the Enrichment row should count them straight away.
-      if (waking) setEnrichNudge(n => n + 1)
-    } catch {
-      API.settings()
-        .then(setCfg)
-        .catch(() => {}) // revert to server truth
-    } finally {
-      setBusyRole(null)
-    }
-  }
 
   // Re-tag everything. Deliberately two-step: it re-runs the language model
   // over every saved note, which on a real library is hours of background work
@@ -141,8 +116,6 @@ export function SettingsView({
     return `${parts.join(', ')}. Your models and settings are untouched.`
   }
 
-  const roles = Object.keys(ROLE_META) as Role[]
-
   return (
     <div className="settings-view">
       <PageHeader title="Settings" />
@@ -153,37 +126,7 @@ export function SettingsView({
         <div className="settings-body">
           <ConnectionPanel cfg={cfg} onChanged={setCfg} />
 
-          {/* Not while nothing is connected: three fields with no catalogue
-              under copy saying inference runs on an endpoint was false, and the
-              Connection panel above already says what to do. */}
-          {cfg.endpoint.configured && (
-            <SettingsGroup
-              label="Model cores"
-              sub={`Inference runs on a remote endpoint${cfg.endpoint.host ? ` (${cfg.endpoint.host})` : ''}. ${cfg.source === 'env' ? 'It is set by KOTHAI_AI_* environment variables.' : 'The endpoint and its key are stored on this machine only; KOTHAI_AI_* environment variables override them.'}`}
-            >
-              {roles.map(role => (
-                <div key={role} className="role-acc open">
-                  <div className="role-acc-head">
-                    <span className="role-acc-info">
-                      <span className="role-acc-title">{ROLE_META[role].title}</span>
-                      <span className="role-acc-sub">{ROLE_META[role].sub}</span>
-                    </span>
-                    <span className="role-acc-current">{cfg.envModels[role] || cfg.models[role] || '—'}</span>
-                  </div>
-                  <div className="model-list">
-                    <RemoteModelField
-                      role={role}
-                      value={cfg.models[role]}
-                      options={cfg.presets[role]}
-                      busy={busyRole === role}
-                      envSet={cfg.envModels[role]}
-                      onCommit={v => pickRemote(role, v)}
-                    />
-                  </div>
-                </div>
-              ))}
-            </SettingsGroup>
-          )}
+          <AdvancedAi cfg={cfg} onChanged={setCfg} onWoke={() => setEnrichNudge(n => n + 1)} />
 
           <ImportSection />
 

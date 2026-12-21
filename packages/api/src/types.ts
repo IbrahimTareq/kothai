@@ -12,6 +12,7 @@ export interface Info {
   apiVersion: number
   minClientVersion: number
   signIn: 'password'[]
+  setupNeeded: boolean // nobody has created the account yet
   cloud: boolean
 }
 
@@ -189,7 +190,7 @@ export interface RoleStatus {
 export interface Status {
   roles: { llm: RoleStatus; embed: RoleStatus; vision: RoleStatus }
   aggregate: { state: 'loading' | 'ready' | 'error'; progress: number; message: string }
-  configured: boolean // false until the first-run model picker is completed
+  configured: boolean // false until first run has connected a service or skipped
   count: number
   // upgradeNeeded: a library from when AI ran on the device, first run done, no
   // role with an endpoint. keywordOnly: Ask finds by words, not by meaning.
@@ -212,16 +213,21 @@ export interface EndpointInfo {
 }
 
 // One entry in the server's catalogue of known endpoints (apps/server/ai/endpoints.ts).
-// `defaults` are seeds for the model fields, not a promise that those ids exist.
 export interface EndpointOption {
   id: string
   label: string
-  baseUrl: string
   needsKey: boolean
   servesEmbeddings: boolean
   note: string
   keyUrl?: string
-  defaults: { llm: string; embed: string; vision: string }
+}
+
+// What works now that a service is connected. Reading and labelling always does.
+export interface Connected {
+  provider: string
+  pictures: boolean
+  search: boolean // by meaning
+  missing: string[] // models an Ollama could be given to do the rest
 }
 
 export interface Settings {
@@ -235,11 +241,8 @@ export interface Settings {
   envModels: Partial<Record<'llm' | 'embed' | 'vision', string>>
   // 'env' when KOTHAI_AI_*_BASE_URL is set: the endpoint routes all refuse then.
   source: 'env' | 'file' | 'none'
-  // The known services the wizard and Settings offer as tiles.
+  // The known services: where to get a key, and whose one is.
   catalogue: EndpointOption[]
-  // Which provider the installer already asked about — an id from `catalogue`,
-  // or null when the install did not go through the installer.
-  setup: { providerId: string | null }
 }
 
 // Every /settings/telegram route answers with this, never the bot token itself

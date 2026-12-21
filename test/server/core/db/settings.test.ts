@@ -39,3 +39,11 @@ test('another user has their own', () => {
   assert.equal(settings.isConfigured('other'), false)
   assert.equal(settings.get('other').llm, '')
 })
+
+// OpenAI switches both off on 2027-01-14. Only the exact old defaults move: a
+// name someone typed for their own endpoint is theirs.
+test('stored models that are being switched off are replaced, and no others', () => {
+  settings.save(u, { models: { llm: 'gpt-4o-mini', vision: 'openai/gpt-4.1-mini', embed: 'my-gpt-4o-mini' } })
+  settings.replaceRetired(u)
+  assert.deepEqual(settings.get(u), { llm: 'gpt-6-luna', vision: 'openai/gpt-6-luna', embed: 'my-gpt-4o-mini' })
+})

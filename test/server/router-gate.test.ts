@@ -34,7 +34,7 @@ test('a save-only key opens saving and no other route', async () => {
 test('only the ways in sit in front of the gate', () => {
   assert.deepEqual(
     open.map(([method, path]) => `${method} ${path}`),
-    ['POST /api/v1/sessions', 'POST /api/v1/password', 'GET /reset'],
+    ['POST /api/v1/setup', 'POST /api/v1/sessions', 'POST /api/v1/password', 'GET /reset'],
   )
 })
 

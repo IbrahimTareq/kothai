@@ -5,7 +5,7 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { initProvider, roleEnabled, _reset } from '../../../apps/server/ai/index.ts'
-import { handleGetSettings, handleSaveSettings, handleSetup } from '../../../apps/server/routes/settings.ts'
+import { handleGetSettings, handleSaveSettings } from '../../../apps/server/routes/settings.ts'
 import { _validateModels } from '../../../apps/server/routes/model-selection.ts'
 import { handleStatus } from '../../../apps/server/routes/status.ts'
 import { setAiCredentials } from '../../../apps/server/config.ts'
@@ -56,54 +56,6 @@ test('GET /api/v1/status leaves first run open on a fresh install', async () => 
   const { res, sent } = mockRes()
   handleStatus(me(), res)
   assert.equal(sent.json().configured, false)
-})
-
-// The setup wizard seeds endpoint model names partway through first run, so
-// that the embedding role resolves before the model picker is drawn. While the
-// gate inferred completion from "are there names?", that seeding ended first
-// run early and Save & start came back 409 "already configured".
-test('names written DURING first run leave it open', async () => {
-  await initProvider({})
-  settings.save(u, { models: { llm: 'gpt-oss:120b' } })
-  const { res, sent } = mockRes()
-  handleStatus(me(), res)
-  assert.equal(sent.json().configured, false, 'first run is not over until the user says so')
-})
-
-// Setup used to refuse outright for a provider that downloads nothing, and to
-// persist only the local half of a patch. On a pure-remote install that meant
-// the one thing worth collecting — the endpoint's model ids — had nowhere to
-// go. They must land in the remote store, which is the only one the remote
-// provider reads back.
-test('POST /api/v1/setup stores endpoint ids', async () => {
-  await initProvider({})
-  const req = mockReq({
-    body: JSON.stringify({ models: { llm: 'gpt-oss:120b', embed: 'nomic-embed-text', vision: 'llava' } }),
-  })
-  const { res, sent } = mockRes()
-  await handleSetup(me(), req, res)
-  assert.equal(sent.code, 200)
-  assert.deepEqual(settings.get(u), {
-    llm: 'gpt-oss:120b',
-    embed: 'nomic-embed-text',
-    vision: 'llava',
-  })
-
-  const status = mockRes()
-  handleStatus(me(), status.res)
-  assert.equal(status.sent.json().configured, true)
-})
-
-test('POST /api/v1/setup refuses once first run is already closed', async () => {
-  // Closed the way it actually closes: the flag, set by a completed setup or
-  // an explicit skip. Names alone no longer mean anything here.
-  settings.save(u, { models: { llm: 'gpt-oss:120b' }, configured: true })
-  await initProvider({})
-  const req = mockReq({ body: JSON.stringify({ models: { llm: 'other' } }) })
-  const { res, sent } = mockRes()
-  await handleSetup(me(), req, res)
-  assert.equal(sent.code, 409)
-  assert.equal(settings.get(u).llm, 'gpt-oss:120b')
 })
 
 // Regression. Sending untouched blanks once blocked first run entirely,

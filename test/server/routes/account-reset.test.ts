@@ -1,5 +1,4 @@
-// A link to set a password: from the command line, from KOTHAI_RESET_PASSWORD,
-// and, on an install nobody has claimed, the way the account is created.
+// A link to set a password: from the command line or from KOTHAI_RESET_PASSWORD.
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-reset-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
 delete process.env.KOTHAI_PASSWORD
@@ -78,26 +77,17 @@ test('a password too short is refused without using up the link', async () => {
 test("a claimed account's email is not changed by a link", async () => {
   await claim()
   const token = tokenOf(resetLink(ownerId(), 'http://x'))
-  assert.equal((await setPassword({ token, password: 'a new password', email: 'thief@example.com' })).status, 400)
+  assert.equal((await setPassword({ token, password: 'a new password', email: 'thief@example.com' })).status, 200)
   assert.equal(accounts.userByEmail('thief@example.com'), null)
-})
-
-test('on an unclaimed install the link creates the account, and needs an email to', async () => {
-  const token = tokenOf(resetLink(ownerId(), 'http://x'))
-  assert.equal((await setPassword({ token, password: 'a new password' })).status, 400)
-  assert.equal((await setPassword({ token, password: 'a new password', email: 'Me@Example.com' })).status, 200)
   assert.equal(accounts.userByEmail('me@example.com')?.id, ownerId())
-  assert.equal((await signIn('me@example.com', 'a new password')).status, 200)
 })
 
-test('the link page reads the token from after #, and asks for an email only when unclaimed', async () => {
-  const unclaimed = await (await fetch(`${BASE}/reset`)).text()
-  assert.match(unclaimed, /location\.hash/)
-  assert.match(unclaimed, /name="email"/)
+test('the link page reads the token from after #, and asks only for a password', async () => {
   await claim()
-  const claimed = await (await fetch(`${BASE}/reset`)).text()
-  assert.doesNotMatch(claimed, /name="email"/)
-  assert.match(claimed, /name="password"/)
+  const page = await (await fetch(`${BASE}/reset`)).text()
+  assert.match(page, /location\.hash/)
+  assert.doesNotMatch(page, /name="email"/)
+  assert.match(page, /name="password"/)
 })
 
 test('no reset link is ever kept in plain text', () => {
@@ -112,7 +102,7 @@ test('a made-up token is refused before any password is hashed', async () => {
   await claim()
   const { setPasswordWithLink } = await import('../../../apps/server/accounts/index.ts')
   const t0 = performance.now()
-  for (let i = 0; i < 10; i++) await setPasswordWithLink(`made-up-${i}`, 'a long password', undefined)
+  for (let i = 0; i < 10; i++) await setPasswordWithLink(`made-up-${i}`, 'a long password')
   const bad = performance.now() - t0
   const t1 = performance.now()
   for (let i = 0; i < 3; i++) await hashPassword('a long password')

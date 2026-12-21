@@ -11,7 +11,7 @@ import { useChat } from '../data/useChat'
 import { isPlaceholder } from '../data/pager'
 import { ExpandedView } from '../views/Expanded'
 import { SettingsView } from '../views/Settings'
-import { Onboarding } from '../views/Onboarding'
+import { FirstRun } from '../views/FirstRun'
 import { CaptureModal } from '../components/Capture'
 import { pathToRoute, routeToPath, chatPath } from './router'
 import { applyTheme } from './theme'
@@ -321,14 +321,14 @@ export default function App() {
   if (tabIndex >= 0) lastTab.current = tabIndex
 
   // Hold the app behind the first-run gate: a brief splash until we know the
-  // configured state, then the model picker on a fresh install.
+  // configured state, then first run on a fresh install.
   if (needsSetup === null)
     return (
       <div className="app app-splash">
         <span>Starting…</span>
       </div>
     )
-  if (needsSetup) return <Onboarding onComplete={() => setNeedsSetup(false)} />
+  if (needsSetup) return <FirstRun onSave={saveCapture} onDone={() => setNeedsSetup(false)} />
 
   return (
     <div className="app">

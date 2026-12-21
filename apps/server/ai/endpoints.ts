@@ -1,24 +1,13 @@
-// Known OpenAI-compatible endpoints — pure data, no imports, in the spirit of
-// presets.ts. This is what lets first-run offer "OpenAI" as a tile instead of
-// asking for a base URL and three model ids.
-//
-// `defaults` are SEEDS, not assertions. The endpoint's own /v1/models is the
-// source of truth and the wizard fills the fields from it where it can; a
-// stale default surfaces as validateModel's existing warning rather than a
-// rejection, so a model id that ages out never blocks setup.
+// The AI services Kothai knows — pure data. This is what lets someone paste a key
+// instead of typing a base URL and three model ids: `keyPrefixes` says whose key
+// it is, and `defaults` which models to use with it (ai/connect.ts).
 //
 // `servesEmbeddings` is the one field with teeth. Some hosted endpoints expose
 // no /embeddings route at all, and semantic search needs one — so an embedding
 // role borrowing such an endpoint resolves to no endpoint at all (see
-// ai/endpoint-config.ts), and the wizard asks for a second provider.
-//
-// A tile on the first-run screen is a recommendation, and recommending an
-// endpoint that cannot do half the job is not one — which is why every entry
-// served embeddings until Claude. Claude is the deliberate exception: picking
-// a `servesEmbeddings: false` tile makes the wizard ask a second question, a
-// provider for search by meaning, saved as the embedding role's own endpoint
-// (views/SetupWizard.tsx). Other chat-only services still work by --endpoint,
-// KOTHAI_AI_BASE_URL, or typing the model names in Settings; they are not tiles.
+// ai/endpoint-config.ts), and first run offers a second key for search by meaning.
+// Claude is the one such entry. Other chat-only services still work as a custom
+// address in Settings or by KOTHAI_AI_BASE_URL.
 //
 // It is a claim about somebody else's product, so check it rather than assume,
 // and check the RIGHT list: a provider's chat-model catalogue says nothing
@@ -43,16 +32,16 @@ export interface Endpoint {
   fallbackUrl?: string
   needsKey: boolean
   servesEmbeddings: boolean
+  // How its keys start. Only prefixes that belong to nobody else: a plain `sk-`
+  // is OpenAI's old form and DeepSeek's too, so it is left out and the person asked.
+  keyPrefixes: string[]
   note: string
   // Where the key is made. The key field is where first run stalls for
-  // anyone who has not got one yet, so the tile says where to go.
+  // anyone who has not got one yet, so it lists where to go.
   keyUrl?: string
   // Only the endpoints whose embedding catalogue lives off /v1/models carry
   // this — see the OpenRouter entry below.
   embeddingsPath?: string
-  // A route that answers only to a valid key, for an endpoint whose /models
-  // answers anyone — without it the connection check passes any key at all.
-  keyCheckPath?: string
   defaults: Record<Role, string>
 }
 
@@ -66,8 +55,8 @@ export const ENDPOINTS: Endpoint[] = [
   {
     id: 'ollama-local',
     label: 'Ollama on this machine',
-    // Two places an Ollama can be, tried in this order by the connection check
-    // (routes/ai-test.ts) and saved as whichever answers, so nobody types a
+    // Two places an Ollama can be, tried in this order by findOllama
+    // (ai/connect.ts) and saved as whichever answers, so nobody types a
     // URL: the compose profile's `ollama` service, then an Ollama on the host.
     // Hard-wired to the host alone, the tile never reached the profile's
     // Ollama, which publishes no port. host.docker.internal is the host from
@@ -77,6 +66,7 @@ export const ENDPOINTS: Endpoint[] = [
     fallbackUrl: 'http://host.docker.internal:11434/v1',
     needsKey: false,
     servesEmbeddings: true,
+    keyPrefixes: [],
     note: 'Nothing leaves your machine, and you manage the models in Ollama.',
     defaults: { llm: 'llama3.2:3b', embed: 'nomic-embed-text', vision: 'llama3.2-vision' },
   },
@@ -86,13 +76,15 @@ export const ENDPOINTS: Endpoint[] = [
     baseUrl: 'https://api.openai.com/v1',
     needsKey: true,
     servesEmbeddings: true,
+    keyPrefixes: ['sk-proj-', 'sk-svcacct-'],
     note: 'Needs API credit — a ChatGPT subscription is a different thing.',
     keyUrl: 'https://platform.openai.com/api-keys',
-    // Vision is gpt-4.1-mini, not the llm's gpt-4o-mini: 4o-mini bills an
-    // image at 2,833 tokens plus 5,667 per 512px tile, ~25.5k for a 540×960
-    // reel cover, and a 1,800-post Instagram import spent ~$4 of a $5 cap on
-    // cover frames alone. 4.1-mini bills 32px patches ×1.62: ~830 tokens.
-    defaults: { llm: 'gpt-4o-mini', embed: 'text-embedding-3-small', vision: 'gpt-4.1-mini' },
+    // Check a new default for what it bills an image, not only per token:
+    // gpt-4o-mini cost ~25.5k tokens for a 540×960 reel cover, and a 1,800-post
+    // Instagram import spent ~$4 of a $5 cap on cover frames alone. It and
+    // gpt-4.1-mini, the defaults until 2.0, are switched off on 2027-01-14;
+    // OpenAI names gpt-6-luna as the replacement for both (core/db/settings.ts moves installs over).
+    defaults: { llm: 'gpt-6-luna', embed: 'text-embedding-3-small', vision: 'gpt-6-luna' },
   },
   {
     id: 'openrouter',
@@ -100,6 +92,7 @@ export const ENDPOINTS: Endpoint[] = [
     baseUrl: 'https://openrouter.ai/api/v1',
     needsKey: true,
     servesEmbeddings: true,
+    keyPrefixes: ['sk-or-'],
     note: 'One key for models from many companies, billed in one place.',
     keyUrl: 'https://openrouter.ai/settings/keys',
     // Its embedding models are NOT in GET /v1/models, which lists chat models
@@ -108,11 +101,20 @@ export const ENDPOINTS: Endpoint[] = [
     // four hundred wrong ones. Verify with:
     //   curl -s https://openrouter.ai/api/v1/embeddings/models | jq '.data[].id'
     embeddingsPath: '/embeddings/models',
-    // /models answers a made-up key with 200; /key answers it with 401.
-    //   curl -s -o /dev/null -w '%{http_code}' -H 'Authorization: Bearer x' https://openrouter.ai/api/v1/key
-    keyCheckPath: '/key',
-    // Vision for the same reason as OpenAI's entry above.
-    defaults: { llm: 'openai/gpt-4o-mini', embed: 'openai/text-embedding-3-small', vision: 'openai/gpt-4.1-mini' },
+    defaults: { llm: 'openai/gpt-6-luna', embed: 'openai/text-embedding-3-small', vision: 'openai/gpt-6-luna' },
+  },
+  {
+    id: 'gemini',
+    label: 'Google Gemini',
+    baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
+    needsKey: true,
+    servesEmbeddings: true,
+    // AI Studio has made only the second kind since 2026-05-28. Google's page
+    // does not give its prefix; its users' reports do.
+    keyPrefixes: ['AIza', 'AQ.'],
+    note: 'Has a free allowance.',
+    keyUrl: 'https://aistudio.google.com/api-keys',
+    defaults: { llm: 'gemini-3.5-flash-lite', embed: 'gemini-embedding-2', vision: 'gemini-3.5-flash-lite' },
   },
   {
     id: 'claude',
@@ -121,7 +123,8 @@ export const ENDPOINTS: Endpoint[] = [
     needsKey: true,
     servesEmbeddings: false,
     keyUrl: 'https://console.anthropic.com/settings/keys',
-    note: 'Chat and images only. Search by meaning needs a second provider for embeddings.',
+    keyPrefixes: ['sk-ant-'],
+    note: 'Max, Ultra and Team plans include monthly API credits. Claim them on claude.ai, in Settings, Billing.',
     defaults: { llm: 'claude-haiku-5-5', vision: 'claude-haiku-5-5', embed: '' },
   },
 ]
@@ -132,3 +135,6 @@ export const ENDPOINTS: Endpoint[] = [
 export function findEndpoint(id: string | null | undefined): Endpoint | null {
   return ENDPOINTS.find(e => e.id === id) || null
 }
+
+export const endpointAt = (baseUrl: string | null): Endpoint | null =>
+  ENDPOINTS.find(e => e.baseUrl === baseUrl || (e.fallbackUrl && e.fallbackUrl === baseUrl)) ?? null

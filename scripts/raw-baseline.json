@@ -19,9 +19,6 @@
     "buttons": 2,
     "fields": 1
   },
-  "apps/web/components/settings/EndpointPicker.tsx": {
-    "buttons": 1
-  },
   "apps/web/components/settings/ImportSection.tsx": {
     "fields": 1
   },
@@ -59,7 +56,7 @@
     "sizes": 5
   },
   "apps/web/styles/views/settings.css": {
-    "sizes": 13
+    "sizes": 7
   },
   "apps/web/styles/views/shell.css": {
     "sizes": 4
@@ -77,12 +74,6 @@
   },
   "apps/web/views/Gallery.tsx": {
     "fields": 1
-  },
-  "apps/web/views/Onboarding.tsx": {
-    "buttons": 1
-  },
-  "apps/web/views/SetupWizard.tsx": {
-    "buttons": 1
   },
   "apps/web/views/Space.tsx": {
     "buttons": 2,

@@ -17,7 +17,7 @@ try {
 }
 
 const { createServer } = await import('./router.ts')
-const { moveCaptureToken, resetLink } = await import('./accounts/index.ts')
+const { moveCaptureToken, resetLink, setupCode } = await import('./accounts/index.ts')
 const { endExpired, isClaimed } = await import('./core/db/accounts.ts')
 const ai = await import('./ai/index.ts')
 const { startUsageLog } = await import('./ai/usage.ts')
@@ -54,6 +54,7 @@ tryTo('keep the capture token as a key', () => moveCaptureToken(ownerId(), DATA_
 // Before the provider starts: it reads each role's endpoint from config at
 // init, so loading the credential later would boot every role with none.
 setAiCredentials(readCredentials())
+settings.replaceRetired(ownerId())
 await ai.initProvider(settings.get(ownerId()))
 // Before the first model call. Off until here, so tests and scripts never write
 // usage rows.
@@ -85,17 +86,22 @@ server.listen(PORT, () => {
   const at = server.address()
   const base = `http://localhost:${typeof at === 'object' && at ? at.port : PORT}`
   console.log(`\n  📒 Kothai running at  ${base}\n`)
-  // Until piece 6's setup code, the way into an install nobody has claimed:
-  // a new link at every start, since each lasts an hour. KOTHAI_RESET_PASSWORD
-  // is for hosts with no shell to run cli.ts in (Railway).
   const claimed = isClaimed(ownerId())
-  if (!claimed || RESET_PASSWORD)
+  const elsewhere = `(use your own address for Kothai in place of ${base} if it differs)\n`
+  if (!claimed) {
+    const code = setupCode()
     console.log(
-      `  ${claimed ? 'To set a new password' : 'No account yet. To create one'}, open within the hour:\n  ${resetLink(ownerId(), base)}\n  (use your own address for Kothai in place of ${base} if it differs)\n`,
+      code
+        ? `  No account yet. To create one, open:\n  ${base}/#setup=${encodeURIComponent(code)}\n  ${elsewhere}  Setup code: ${code}\n`
+        : '  No account yet. Open Kothai and enter an email and the password in KOTHAI_PASSWORD.\n',
     )
+  } else if (RESET_PASSWORD) {
+    // For hosts with no shell to run cli.ts in (Railway).
+    console.log(`  To set a new password, open within the hour:\n  ${resetLink(ownerId(), base)}\n  ${elsewhere}`)
+  }
   // Left set after an upgrade it does nothing, and someone reading the
   // environment would think it still guards the install.
-  if (LEGACY_PASSWORD && isClaimed(ownerId()))
+  if (LEGACY_PASSWORD && claimed)
     console.log('  KOTHAI_PASSWORD is no longer used: sign in with your email. You can remove it.\n')
   if (telegramActive) console.log('  Telegram capture: on\n')
 })

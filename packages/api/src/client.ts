@@ -9,6 +9,7 @@ import type {
   Chat,
   ChatsPage,
   ChatSummary,
+  Connected,
   Duplicates,
   ImportResult,
   Info,
@@ -156,19 +157,15 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     status: () => get<Status>('/status'),
     settings: () => get<Settings>('/settings'),
     saveSettings: (patch: Body<'settings'>) => call<{ ok: true }>('PATCH', '/settings', { body: patch }),
-    // Ends first run: the models to use, or { skip: true } to go without AI.
-    setup: (req: Body<'setup'>) => post<{ ok: true }>('/setup', req),
-    // `models` are the service's suggested ids, sent with it so that its roles
-    // come up named. With `role`, the service is that role's own and the shared
-    // one is untouched.
-    connectAi: (req: Body<'connectAi'>) => call<{ ok: true }>('PUT', '/settings/ai', { body: req }),
+    // Finds out whose key it is, tries it once, saves it and picks its models.
+    // Fails with `unknown_key` when it has to be told. With `role`, the service is
+    // that role's own and the shared one is untouched.
+    connectAi: (req: Body<'connectAi'>) => call<Connected>('PUT', '/settings/ai', { body: req }),
+    findOllama: () => get<{ found: boolean }>('/settings/ai/ollama'),
     // Forgets the key, which leaves AI off. The model names are kept, so
     // reconnecting the same service is one paste. With `role`, only that role's
     // own service goes, and it is back on the shared one.
     disconnectAi: (req: Body<'disconnectAi'> = {}) => del<{ ok: true }>('/settings/ai', req),
-    // A refused key is an answer, not an error. `baseUrl` is the address that
-    // answered, the one to save: the Ollama entry has two.
-    testAi: (req: Body<'testAi'>) => post<{ ok: boolean; error?: string; baseUrl?: string }>('/settings/ai/test', req),
     telegram: () => get<TelegramState>('/settings/telegram'),
     connectTelegram: (botToken: string) =>
       call<TelegramState>('PUT', '/settings/telegram', { body: { botToken } satisfies Body<'telegram'> }),

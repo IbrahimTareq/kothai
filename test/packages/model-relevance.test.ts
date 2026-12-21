@@ -5,7 +5,7 @@
 // what made the old datalist useless.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { relevantModels } from '../../apps/web/domain/modelRelevance.ts'
+import { relevantModels } from '@kothai/api/models'
 
 // A realistic slice of what OpenAI actually lists.
 const OPENAI = [

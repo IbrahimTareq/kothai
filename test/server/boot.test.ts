@@ -188,27 +188,36 @@ test('a server killed in the middle of an import finishes it at the next start, 
   assert.ok(calls.length - 2 * COUNT <= 8, `${calls.length - 2 * COUNT} calls repeated`)
 })
 
-// Until first run has a setup code, the link in the log is the way into an
-// install nobody has claimed. Once claimed, a link is printed only when asked.
-test('a link to set a password is printed while unclaimed, or when KOTHAI_RESET_PASSWORD asks', async () => {
+// The way into an install nobody has claimed, and nothing once somebody has. A
+// link to set a new password is printed only when asked for.
+test('the setup link is in the log while unclaimed, and a reset link only on request', async () => {
   const dir = folder()
-  const says = async (extra: Record<string, string> = {}) => {
+  const log = async (extra: Record<string, string> = {}) => {
     const server = serve(dir, extra)
     try {
       await server.says('running at')
       await new Promise(r => setTimeout(r, 50))
-      return /\/reset#[\w-]{43}/.test(server.text())
+      return server.text()
     } finally {
       server.child.kill()
       await server.gone
     }
   }
-  assert.equal(await says(), true, 'unclaimed')
+  const setup = /\/#setup=(\S+)/
+  const made = setup.exec(await log())?.[1]
+  assert.match(made ?? '', /^[a-z2-9]{12}$/)
+  assert.notEqual(setup.exec(await log())?.[1], made, 'a new one each start, stored nowhere')
+  assert.equal(setup.exec(await log({ KOTHAI_SETUP_CODE: 'from the installer' }))?.[1], 'from%20the%20installer')
+  // The old password is the code then. It is a password, so it stays out of the log.
+  const upgrading = await log({ KOTHAI_PASSWORD: 'old pw', KOTHAI_RESET_PASSWORD: '1' })
+  assert.doesNotMatch(upgrading, /#setup=|old pw|\/reset#/)
+  assert.match(upgrading, /KOTHAI_PASSWORD/)
+
   const { openLibrary, ownerId, db } = await import('../../apps/server/core/db/open.ts')
   const { setPassword } = await import('../../apps/server/core/db/accounts.ts')
   openLibrary(path.join(dir, 'library.db'))
   setPassword(ownerId(), 'scrypt$x', 'me@example.com')
   db().close()
-  assert.equal(await says(), false, 'claimed')
-  assert.equal(await says({ KOTHAI_RESET_PASSWORD: '1' }), true, 'asked for')
+  assert.doesNotMatch(await log({ KOTHAI_SETUP_CODE: 'c' }), /#setup=|\/reset#/)
+  assert.match(await log({ KOTHAI_RESET_PASSWORD: '1' }), /\/reset#[\w-]{43}/)
 })

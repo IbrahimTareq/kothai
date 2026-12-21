@@ -12,7 +12,7 @@
 // `rest`, and a catalogue it recognises nothing in returns everything as
 // `matched` rather than an empty list. It narrows; it never hides.
 
-export type Role = 'llm' | 'embed' | 'vision'
+type Role = 'llm' | 'embed' | 'vision'
 
 // Never a sensible answer for any of our three roles, whatever the provider.
 const NEVER = [
@@ -46,7 +46,9 @@ const VISION = [
 
 const anyOf = (patterns: RegExp[], id: string) => patterns.some(re => re.test(id))
 
-function isCandidate(role: Role, id: string): boolean {
+// Whether a name looks right for a role. The server picks from an Ollama's
+// models with it (ai/connect.ts); Settings narrows its suggestions with it.
+export function suits(role: Role, id: string): boolean {
   if (anyOf(NEVER, id)) return false
   const embedding = anyOf(EMBED, id)
   if (role === 'embed') return embedding
@@ -66,7 +68,7 @@ function isCandidate(role: Role, id: string): boolean {
 export function relevantModels(role: Role, ids: string[]): { matched: string[]; rest: string[] } {
   const matched: string[] = []
   const rest: string[] = []
-  for (const id of ids) (isCandidate(role, id) ? matched : rest).push(id)
+  for (const id of ids) (suits(role, id) ? matched : rest).push(id)
   // Nothing recognised: the catalogue uses names this rule knows nothing
   // about, so offering all of it beats offering none of it.
   if (!matched.length) return { matched: [...ids], rest: [] }

@@ -20,10 +20,10 @@ export interface StatusPoll {
   llmWarming: string
   upgradeNeeded: boolean
   keywordOnly: boolean
-  // First-run gate: null until the first poll resolves; true shows the model
-  // picker (fresh install), false enters the normal app.
+  // First-run gate: null until the first poll resolves; true shows first
+  // run (fresh install), false enters the normal app.
   needsSetup: boolean | null
-  // Onboarding flips the gate false itself, once first run is saved — which
+  // FirstRun flips the gate false itself, after its last screen — which
   // is why this is handed out rather than kept private.
   setNeedsSetup: (v: boolean) => void
 }
@@ -39,7 +39,7 @@ export function useStatusPoll(): StatusPoll {
     const tick = async () => {
       try {
         const s = await API.status()
-        // Decided once, from the first successful poll — afterwards Onboarding
+        // Decided once, from the first successful poll — afterwards FirstRun
         // owns the gate.
         setNeedsSetup(v => (v === null ? !s.configured : v))
         // Field by field, or a fresh object every poll re-renders the shell.

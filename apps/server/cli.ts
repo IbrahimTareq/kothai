@@ -22,7 +22,12 @@ if (!existsSync(file)) {
 }
 const { openLibrary, ownerId } = await import('./core/db/open.ts')
 const { resetLink } = await import('./accounts/index.ts')
+const { isClaimed } = await import('./core/db/accounts.ts')
 openLibrary(file)
+if (!isClaimed(ownerId())) {
+  console.error('There is no account yet, so no password to reset. The link that creates one is in Kothai’s log.')
+  process.exit(1)
+}
 console.log(
   `\n  Open this within the hour to set a password:\n\n  ${resetLink(ownerId(), `http://localhost:${PORT}`)}\n`,
 )

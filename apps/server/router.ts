@@ -2,8 +2,7 @@ import type { IncomingMessage, Server, ServerResponse } from 'node:http'
 import http from 'node:http'
 import path from 'node:path'
 import { BadBody, fail, json, serveStatic } from './lib/http.ts'
-import { LEGACY_PASSWORD } from './config.ts'
-import { whoIs } from './accounts/index.ts'
+import { setupCode, whoIs } from './accounts/index.ts'
 import { signInPage } from './accounts/pages.ts'
 import type { Door } from './accounts/pages.ts'
 import { isClaimed } from './core/db/accounts.ts'
@@ -13,6 +12,7 @@ import {
   handleKeys,
   handleRemoveKey,
   handleSetPassword,
+  handleSetup,
   handleSignIn,
   handleSignOut,
 } from './routes/account.ts'
@@ -49,24 +49,24 @@ import { handleInfo, handleStatus } from './routes/status.ts'
 import {
   handleGetSettings,
   handleSaveSettings,
-  handleSetup,
-  handleSaveEndpoint,
+  handleConnectAi,
+  handleFindOllama,
   handleClearEndpoint,
 } from './routes/settings.ts'
 import { handleJobs, handlePrioritize, handleReadSaved, handleRelabelAll, handleRetryFailed } from './routes/jobs.ts'
 import { match } from './routes/match.ts'
 import type { OpenRoute, Route } from './routes/match.ts'
-import { handleSetupTest } from './routes/ai-test.ts'
 import { handleGetTelegram, handleSaveTelegram, handleClearTelegram } from './routes/telegram.ts'
 
 // The ways in, answered with nobody signed in. Kept short on purpose:
 // test/server/router-gate.test.ts fixes what is here, so nothing joins it by accident.
 export const open: OpenRoute[] = [
+  ['POST', '/api/v1/setup', c => handleSetup(c.req, c.res)],
   ['POST', '/api/v1/sessions', c => handleSignIn(c.req, c.res)],
   ['POST', '/api/v1/password', c => handleSetPassword(c.req, c.res)],
   // Signed in or not: a reset link opened in a browser that is still signed in
   // must still set the password.
-  ['GET', '/reset', c => page(c.res, isClaimed(ownerId()) ? 'reset' : 'claim')],
+  ['GET', '/reset', c => page(c.res, isClaimed(ownerId()) ? 'reset' : door())],
 ]
 
 // Every other route, behind the gate (below).
@@ -109,13 +109,12 @@ export const routes: Route[] = [
   ['GET', '/api/v1/status', c => handleStatus(c.userId, c.res)],
   ['GET', '/api/v1/settings', c => handleGetSettings(c.userId, c.res)],
   ['PATCH', '/api/v1/settings', c => handleSaveSettings(c.userId, c.req, c.res)],
-  ['PUT', '/api/v1/settings/ai', c => handleSaveEndpoint(c.userId, c.req, c.res)],
+  ['PUT', '/api/v1/settings/ai', c => handleConnectAi(c.userId, c.req, c.res)],
   ['DELETE', '/api/v1/settings/ai', c => handleClearEndpoint(c.userId, c.req, c.res)],
-  ['POST', '/api/v1/settings/ai/test', c => handleSetupTest(c.req, c.res)],
+  ['GET', '/api/v1/settings/ai/ollama', c => handleFindOllama(c.res)],
   ['GET', '/api/v1/settings/telegram', c => handleGetTelegram(c.res)],
   ['PUT', '/api/v1/settings/telegram', c => handleSaveTelegram(c.req, c.res)],
   ['DELETE', '/api/v1/settings/telegram', c => handleClearTelegram(c.res)],
-  ['POST', '/api/v1/setup', c => handleSetup(c.userId, c.req, c.res)],
   ['GET', '/api/v1/usage', c => handleUsage(c.userId, c.res, c.url)],
 
   ['GET', '/api/v1/jobs', c => handleJobs(c.userId, c.res)],
@@ -156,8 +155,10 @@ const isNavigation = (p: string) => !p.startsWith('/api/') && !path.extname(p)
 async function refuse(req: IncomingMessage, res: ServerResponse, p: string): Promise<void> {
   if (req.method === 'GET' && PUBLIC_ASSET.test(p)) return serveStatic(req, res, p)
   if (req.method !== 'GET' || !isNavigation(p)) return fail(res, 401, 'auth_required', 'Sign in to continue.')
-  page(res, isClaimed(ownerId()) ? 'sign-in' : LEGACY_PASSWORD ? 'upgrade' : 'unclaimed')
+  page(res, door())
 }
+
+const door = (): Door => (isClaimed(ownerId()) ? 'sign-in' : setupCode() ? 'setup' : 'upgrade')
 
 function page(res: ServerResponse, door: Door): void {
   res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8', 'Cache-Control': 'no-store' })

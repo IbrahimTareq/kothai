@@ -4,11 +4,12 @@
 //
 // Phase 1 has one account. Claiming it (giving the unclaimed user an email and a
 // password) is how an install is first opened.
-import { createHash, timingSafeEqual } from 'node:crypto'
+import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
 import { readFileSync, unlinkSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import path from 'node:path'
 import type { Key, KeyScope } from '@kothai/api'
+import { LEGACY_PASSWORD, SETUP_CODE } from '../config.ts'
 import * as store from '../core/db/accounts.ts'
 import type { Kind, Scope, Session } from '../core/db/accounts.ts'
 import { ownerId } from '../core/db/open.ts'
@@ -16,6 +17,7 @@ import {
   COOKIE_NAME,
   bearerToken,
   checkPassword,
+  createThrottle,
   hashPassword,
   hashToken,
   isSecureRequest,
@@ -92,25 +94,78 @@ export function createKey(userId: string, name: string, scope: KeyScope): { key:
 export const normalEmail = (email: string): string => email.trim().toLowerCase()
 const isEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
 
-const digest = (s: string) => createHash('sha256').update(s).digest()
 // A hash nobody's password matches, checked when the email is unknown so that a
 // wrong email takes as long as a wrong password: otherwise the time an answer
 // takes says which emails have accounts.
 const nobody = hashPassword('')
 
-// The user the email and password belong to, or null. On an install that has
-// not been claimed and still sets KOTHAI_PASSWORD, that password with any email
-// claims the account, keeping the password: the upgrade asks only for an email.
-export async function signIn(email: string, password: string, legacy: string | null): Promise<string | null> {
+// The user the email and password belong to, or null.
+export async function signIn(email: string, password: string): Promise<string | null> {
   const user = store.userByEmail(email)
   if (user) return (await checkPassword(password, user.passwordHash)) ? user.id : null
-  const u = ownerId()
-  // Compared as digests so the lengths match and nothing about the old password
-  // leaks through the time taken.
-  if (legacy && !store.isClaimed(u) && isEmail(email) && timingSafeEqual(digest(password), digest(legacy)))
-    return store.setPassword(u, await hashPassword(password), email) ? u : null
   await checkPassword(password, await nobody)
   return null
+}
+
+// ---- creating the account -----------------------------------------------------
+
+// No 0/o, 1/i/l: it is read off a log and typed on hosts where the link does not fit.
+const LETTERS = 'abcdefghjkmnpqrstuvwxyz23456789'
+let made: string | null = null
+
+// What to print for whoever opens this install first. Made at each start and
+// kept nowhere: a stored one would have to be kept out of every backup. Null when
+// KOTHAI_PASSWORD is the way in; that is a password, and stays out of the log.
+export function setupCode(): string | null {
+  if (SETUP_CODE) return SETUP_CODE
+  if (LEGACY_PASSWORD) return null
+  made ??= Array.from({ length: 12 }, () => LETTERS[randomInt(LETTERS.length)]).join('')
+  return made
+}
+
+const digest = (s: string) => createHash('sha256').update(s).digest()
+// Compared as digests so the lengths match and nothing about the secret leaks
+// through the time taken.
+const same = (a: string, b: string | null) => b !== null && timingSafeEqual(digest(a), digest(b))
+
+// One lock for the whole install, not one per address: a guesser with many
+// addresses would never meet theirs. The cost is that a stranger can keep an
+// unclaimed install locked; a restart clears it.
+const tries = createThrottle({ max: 5 })
+
+const MIN_PASSWORD = 8
+const tooShort = { code: 'invalid_input', error: `Choose a password of at least ${MIN_PASSWORD} characters.` }
+
+// Gives the install its one account. With KOTHAI_PASSWORD set, that password is
+// also the code, and may stay the password however short it is: the upgrade then
+// asks only for an email.
+export async function claimInstall(
+  { code, email, password }: { code: string; email: string; password: string },
+  now: number = Date.now(),
+): Promise<{ userId: string } | { error: string; code: string; retryAfterSec?: number }> {
+  const u = ownerId()
+  const taken = { code: 'already_set_up', error: 'This Kothai has an account already. Sign in instead.' }
+  // Before the code is looked at: KOTHAI_PASSWORD may be the account's password
+  // now, and an answer that depended on it would be a second way to guess it.
+  if (store.isClaimed(u)) return taken
+  const lock = tries.check(u, now)
+  if (!lock.allowed)
+    return {
+      code: 'rate_limited',
+      error: 'Too many wrong codes. Wait 15 minutes, or restart Kothai.',
+      retryAfterSec: lock.retryAfterSec,
+    }
+  const old = same(code, LEGACY_PASSWORD)
+  // Counted before anything is awaited, so guesses sent all at once count too.
+  if (!old && !same(code.trim(), setupCode())) {
+    tries.fail(u, now)
+    return { code: 'bad_code', error: 'That is not the code. The newest one is at the end of Kothai’s log.' }
+  }
+  const address = normalEmail(email)
+  if (!isEmail(address)) return { code: 'invalid_input', error: 'Enter the email you will sign in with.' }
+  if (password.length < MIN_PASSWORD && !(old && password === code)) return tooShort
+  // False when someone else got there during the hashing.
+  return store.setPassword(u, await hashPassword(password), address) ? { userId: u } : taken
 }
 
 const SHA256_HEX = /^[0-9a-f]{64}$/
@@ -138,10 +193,9 @@ export function moveCaptureToken(userId: string, dataDir: string): void {
   unlinkSync(file)
 }
 
-// A one-time link to set a password, good for an hour: from `cli.ts
-// reset-password`, from KOTHAI_RESET_PASSWORD, and at every start while nobody
-// has claimed the install. The token is after `#`, so it never reaches a
-// server log or a Referer header.
+// A one-time link to set a new password, good for an hour: from `cli.ts
+// reset-password` or KOTHAI_RESET_PASSWORD. The token is after `#`, so it never
+// reaches a server log or a Referer header.
 export function resetLink(userId: string, base: string, now: Date = new Date()): string {
   const token = newToken()
   store.addSession(userId, {
@@ -155,31 +209,21 @@ export function resetLink(userId: string, base: string, now: Date = new Date()):
   return `${base.replace(/\/+$/, '')}/reset#${token}`
 }
 
-const MIN_PASSWORD = 8
-
-// Sets the password a link was made for, and on an unclaimed install the email
-// too: the same link claims it. The fields are checked before the link is used
-// up, so a password too short does not cost the person their link; the link
+// Sets the password a link was made for. The length is checked before the link is
+// used up, so a password too short does not cost the person their link; the link
 // before the password is hashed, since this route is open and a made-up token
 // otherwise cost a 32 MiB scrypt each. Every browser is signed out; keys stay.
 export async function setPasswordWithLink(
   token: string,
   password: string,
-  email: string | undefined,
 ): Promise<{ userId: string } | { error: string; code: string }> {
-  const claiming = !store.isClaimed(ownerId())
-  const address = email === undefined ? undefined : normalEmail(email)
-  if (claiming && !(address && isEmail(address)))
-    return { code: 'invalid_input', error: 'Enter the email you will sign in with.' }
-  if (!claiming && address !== undefined)
-    return { code: 'invalid_input', error: 'This Kothai has an account already; its email stays as it is.' }
-  if (password.length < MIN_PASSWORD)
-    return { code: 'invalid_input', error: `Choose a password of at least ${MIN_PASSWORD} characters.` }
-  const link = store.takeResetLink(hashToken(token), new Date().toISOString())
+  if (password.length < MIN_PASSWORD) return tooShort
+  // On an install nobody has claimed a link opens nothing: it signs its browser
+  // in, which would be a way round the setup code.
+  const link = store.isClaimed(ownerId()) && store.takeResetLink(hashToken(token), new Date().toISOString())
   if (!link)
     return { code: 'bad_link', error: 'This link has been used or is more than an hour old. Ask for a new one.' }
-  if (!store.setPassword(link.userId, await hashPassword(password), claiming ? address : undefined))
-    return { code: 'bad_link', error: 'This link is for an account that has changed. Ask for a new one.' }
+  store.setPassword(link.userId, await hashPassword(password))
   store.endBrowserSessions(link.userId)
   return { userId: link.userId }
 }

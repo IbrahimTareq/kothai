@@ -4,7 +4,10 @@
 // Its own data dir so routes past the gate never touch ./data.
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-v1-info-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
+const { _useMemoryDb } = await import('../../../apps/server/core/db/open.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
+
+_useMemoryDb()
 
 import test, { after } from 'node:test'
 import assert from 'node:assert/strict'
@@ -34,7 +37,7 @@ test('info answers without a session', async () => {
 
 test('info never carries counts', async () => {
   const body = (await (await fetch(`${BASE}/api/v1/info`)).json()) as object
-  assert.deepEqual(Object.keys(body).sort(), ['apiVersion', 'cloud', 'minClientVersion', 'signIn'])
+  assert.deepEqual(Object.keys(body).sort(), ['apiVersion', 'cloud', 'minClientVersion', 'setupNeeded', 'signIn'])
 })
 
 test('the auth gate still answers 401 for /api/v1/notes without a session', async () => {

@@ -82,13 +82,6 @@ test('/api/health answers without a session — the container healthcheck has no
   assert.equal((await jsonBody(res)).ok, true)
 })
 
-test('an install nobody has claimed says where the way in is, and offers no form', async () => {
-  _useMemoryDb()
-  const page = await (await fetch(`${BASE}/`)).text()
-  assert.match(page, /no account yet/)
-  assert.doesNotMatch(page, /name="password"/)
-})
-
 // ---- signing in ---------------------------------------------------------
 
 test('the right email and password give a hardened session cookie that opens the API', async () => {

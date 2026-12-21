@@ -60,22 +60,8 @@ export function apiError(e: unknown, fallback: string, byCode: Record<string, st
   return err?.message || fallback
 }
 
-interface Endpoint {
-  providerId: string
-  baseUrl: string
-  apiKey: string
-}
-
 export const API = {
   ...api,
-  // Throws if the service refuses the key, and answers the address to save: a
-  // service can have two (see testAi). The id lets the server check a key that
-  // the service's model list would take from anyone.
-  async checkEndpoint({ providerId, baseUrl, apiKey }: Endpoint): Promise<string> {
-    const r = await api.testAi({ providerId, baseUrl, apiKey })
-    if (!r.ok) throw new Error(r.error || 'Could not reach that service.')
-    return r.baseUrl || baseUrl
-  },
   async items(query: ItemsQuery): Promise<ItemsPage> {
     const page = await api.items(query)
     return { ...page, items: page.items.map(mapItem) }

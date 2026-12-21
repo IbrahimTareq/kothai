@@ -4,7 +4,9 @@ import { API_VERSION } from '@kothai/api'
 import type { Info, Status } from '@kothai/api'
 import * as ai from '../ai/index.ts'
 import { ROLES } from '../ai/roles.ts'
+import { isClaimed } from '../core/db/accounts.ts'
 import { countItems } from '../core/db/items.ts'
+import { ownerId } from '../core/db/open.ts'
 import { isConfigured, wasOnDevice } from '../core/db/settings.ts'
 import { json } from '../lib/http.ts'
 import { searchKey } from '../understand/embed-key.ts'
@@ -41,6 +43,9 @@ export function handleInfo(res: ServerResponse): void {
     apiVersion: API_VERSION,
     minClientVersion: MIN_CLIENT_VERSION,
     signIn: ['password'],
+    // Lets the installer print the setup link only where it is wanted. A stranger
+    // learns no more than the page they would be shown.
+    setupNeeded: !isClaimed(ownerId()),
     cloud: false,
   }
   json(res, 200, info)

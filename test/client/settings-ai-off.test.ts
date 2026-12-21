@@ -8,11 +8,8 @@ import { readFileSync } from 'node:fs'
 
 const src = (path: string) => readFileSync(new URL(`../../apps/web/${path}`, import.meta.url), 'utf8')
 
-test('Settings shows the model fields only once an endpoint is connected', () => {
-  const view = src('views/Settings.tsx')
-  const at = view.indexOf('label="Model cores"')
-  assert.ok(at >= 0, 'Settings renders no Model cores group')
-  assert.match(view.slice(at - 200, at), /cfg\.endpoint\.configured && \(\s*<SettingsGroup/)
+test('Settings shows a model field only for a role with a service', () => {
+  assert.match(src('components/settings/AdvancedAi.tsx'), /\.filter\(role => cfg\.endpoints\[role\]\.configured\)/)
 })
 
 test('the usage panel no longer speaks of local model calls', () => {

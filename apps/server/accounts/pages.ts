@@ -1,8 +1,8 @@
-// The pages shown to someone not signed in: signing in, the first sign-in after
-// an upgrade, an install nobody has claimed yet, and a link to set a password. Served by the server rather
-// than from ./dist so the gate needs no exception for hashed Vite assets: these
-// depend on nothing but the font. Piece 6's first run replaces the last two.
-export type Door = 'sign-in' | 'upgrade' | 'unclaimed' | 'reset' | 'claim'
+// The pages shown to someone not signed in: signing in, creating the account on a
+// new install or after an upgrade, and a link to set a password. Served by the
+// server rather than from ./dist so the gate needs no exception for hashed Vite
+// assets: these depend on nothing but the font.
+export type Door = 'sign-in' | 'setup' | 'upgrade' | 'reset'
 
 const HEAD = `<!doctype html>
 <html lang="en">
@@ -31,74 +31,55 @@ button{width:100%;margin-top:12px;padding:11px;border:0;border-radius:9px;backgr
 button:disabled{opacity:.5;cursor:default}
 .err{min-height:20px;margin-top:12px;font-size:13px;color:#ef4444}
 code{font-family:ui-monospace,monospace;font-size:13px}
+form>div:not(.err):not([hidden]){margin-bottom:16px}
+.hint{margin:-8px 0 16px;font-size:13px}
 </style>
 </head>
 `
 
-const FORM = (intro: string, button: string) => `<form id="f">
-  <h1>Kothai</h1>
-  <p>${intro}</p>
-  <label for="email">Email</label>
-  <input id="email" name="email" type="email" autocomplete="username" autofocus required>
-  <label for="password" style="margin-top:16px">Password</label>
-  <input id="password" name="password" type="password" autocomplete="current-password" required>
-  <button type="submit">${button}</button>
-  <div class="err" id="err" role="alert"></div>
-</form>
-<script>
-const f = document.getElementById('f'), err = document.getElementById('err')
-f.addEventListener('submit', async (e) => {
-  e.preventDefault()
-  const btn = f.querySelector('button')
-  btn.disabled = true
-  err.textContent = ''
-  try {
-    const r = await fetch('/api/v1/sessions', {
-      method: 'POST',
-      headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify({ email: f.email.value, password: f.password.value }),
-    })
-    if (r.ok) { location.replace(location.pathname + location.search) ; return }
-    const d = await r.json().catch(() => ({}))
-    err.textContent = d.error || 'Sign in failed.'
-  } catch {
-    err.textContent = 'Could not reach the server.'
-  }
-  btn.disabled = false
-  f.password.select()
-})
-</script>`
+const field = (name: string, label: string, attrs: string) =>
+  `<div id="${name}-field"><label for="${name}">${label}</label>
+  <input id="${name}" name="${name}" ${attrs} required></div>`
+const email = field('email', 'Email', 'type="email" autocomplete="username" autofocus')
+const newPassword = (label: string, more = '') =>
+  field('password', label, `type="password" autocomplete="new-password" minlength="8"${more}`)
 
-// The token is after `#` in the link, so only this page ever sees it.
-const RESET = (claim: boolean) => `<form id="f">
+// `body` and `done` are JavaScript for the page: what to send, and where to go
+// once it is taken. `more` runs first, or after a refusal in `refused(code)`.
+const form = (p: {
+  intro: string
+  fields: string[]
+  button: string
+  post: string
+  body: string
+  done: string
+  more?: string
+}) => `<form id="f">
   <h1>Kothai</h1>
-  <p>${claim ? 'Choose the email and password you will sign in with.' : 'Choose a new password. Every browser signed in is signed out; keys keep working.'}</p>
-  ${claim ? '<label for="email">Email</label>\n  <input id="email" name="email" type="email" autocomplete="username" autofocus required>' : ''}
-  <label for="password"${claim ? ' style="margin-top:16px"' : ''}>New password</label>
-  <input id="password" name="password" type="password" autocomplete="new-password" minlength="8" required${claim ? '' : ' autofocus'}>
-  <button type="submit">${claim ? 'Create account' : 'Set password'}</button>
+  <p>${p.intro}</p>
+  ${p.fields.join('\n  ')}
+  <button type="submit">${p.button}</button>
   <div class="err" id="err" role="alert"></div>
 </form>
 <script>
 const f = document.getElementById('f'), err = document.getElementById('err')
-const token = location.hash.slice(1)
-if (!token) err.textContent = 'This page needs the whole link, including what follows #.'
+let refused = () => {}
+${p.more ?? ''}
 f.addEventListener('submit', async (e) => {
   e.preventDefault()
   const btn = f.querySelector('button')
   btn.disabled = true
   err.textContent = ''
   try {
-    const body = { token, password: f.password.value }
-    if (f.email) body.email = f.email.value
-    const r = await fetch('/api/v1/password', {
+    const r = await fetch('/api/v1/${p.post}', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
-      body: JSON.stringify(body),
+      body: JSON.stringify(${p.body}),
     })
-    if (r.ok) { location.replace('/') ; return }
+    if (r.ok) { location.replace(${p.done}) ; return }
     const d = await r.json().catch(() => ({}))
     err.textContent = d.error || 'That did not work.'
+    refused(d.code)
   } catch {
     err.textContent = 'Could not reach the server.'
   }
@@ -106,17 +87,59 @@ f.addEventListener('submit', async (e) => {
 })
 </script>`
 
+const oldPassword = field('password', 'Password', 'type="password" autocomplete="current-password"')
+
 const BODY: Record<Door, string> = {
-  reset: RESET(false),
-  claim: RESET(true),
-  'sign-in': FORM('Sign in to continue.', 'Sign in'),
-  // KOTHAI_PASSWORD is still set and nobody has signed in since the upgrade.
-  upgrade: FORM('Kothai now signs in with an email. Choose one, and enter the password you use now.', 'Continue'),
-  unclaimed: `<div style="max-width:320px">
-  <h1>Kothai</h1>
-  <p>This Kothai has no account yet. Open the link printed in its log, or run <code>kothai reset-password</code>
-  and open the link it prints.</p>
-</div>`,
+  'sign-in': form({
+    intro: 'Sign in to continue.',
+    fields: [email, oldPassword],
+    button: 'Sign in',
+    post: 'sessions',
+    body: '{ email: f.email.value, password: f.password.value }',
+    done: 'location.pathname + location.search',
+    more: 'refused = () => f.password.select()',
+  }),
+  // The code comes in the link, after `#`, so it reaches no log. The field shows
+  // only without one, or when the link is from before a restart.
+  setup: form({
+    intro: 'Create your account. You will sign in with this on every device.',
+    fields: [
+      field('code', 'Setup code', 'autocomplete="off" autocapitalize="none" spellcheck="false"') +
+        '<p class="hint" id="code-hint">It is at the end of Kothai’s log: run <code>kothai logs</code>, or look at the log where Kothai is hosted.</p>',
+      email,
+      newPassword('Password'),
+    ],
+    button: 'Create account',
+    post: 'setup',
+    body: '{ code: f.code.value, email: f.email.value, password: f.password.value }',
+    done: "'/'",
+    more: `const showCode = (on) => { for (const id of ['code-field', 'code-hint']) document.getElementById(id).hidden = !on }
+const sent = /^#setup=(.+)$/.exec(location.hash)
+if (sent) { try { f.code.value = decodeURIComponent(sent[1]) } catch {} }
+showCode(!f.code.value)
+refused = (code) => { if (code === 'bad_code') { showCode(true); f.code.select() } }`,
+  }),
+  // KOTHAI_PASSWORD is set, so it is the code, and it stays the password.
+  upgrade: form({
+    intro: 'Kothai now signs in with an email. Choose one, and enter the password you use now (KOTHAI_PASSWORD).',
+    fields: [email, oldPassword],
+    button: 'Continue',
+    post: 'setup',
+    body: '{ code: f.password.value, email: f.email.value, password: f.password.value }',
+    done: "'/'",
+    more: 'refused = () => f.password.select()',
+  }),
+  // The token is after `#` in the link, so only this page ever sees it.
+  reset: form({
+    intro: 'Choose a new password. Every browser signed in is signed out; keys keep working.',
+    fields: [newPassword('New password', ' autofocus')],
+    button: 'Set password',
+    post: 'password',
+    body: '{ token, password: f.password.value }',
+    done: "'/'",
+    more: `const token = location.hash.slice(1)
+if (!token) err.textContent = 'This page needs the whole link, including what follows #.'`,
+  }),
 }
 
 export const signInPage = (door: Door): string => `${HEAD}<body>\n${BODY[door]}\n</body>\n</html>`

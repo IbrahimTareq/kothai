@@ -34,9 +34,16 @@ function modelIds(payload: unknown): string[] {
   const ids: string[] = []
   for (const row of data) {
     const id = isRecord(row) ? row.id : null
-    if (typeof id === 'string' && id) ids.push(id)
+    // Gemini lists `models/<name>` and takes the bare name, which is what is stored.
+    if (typeof id === 'string' && id) ids.push(id.replace(/^models\//, ''))
   }
   return ids
+}
+
+// One look at what an address serves, for connecting it. Someone is watching, so
+// no retries.
+export async function listModels(baseUrl: string, apiKey: string | null): Promise<string[]> {
+  return modelIds(await getJson(baseUrl, '/models', { apiKey, timeoutMs: TIMEOUTS.probe, retries: 0 }))
 }
 
 export function createEndpoint({ baseUrl, apiKey, embeddingsPath = '' }: RemoteEndpoint) {

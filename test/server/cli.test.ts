@@ -6,8 +6,8 @@ import { existsSync, mkdtempSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { setPasswordWithLink } from '../../apps/server/accounts/index.ts'
-import { userByEmail } from '../../apps/server/core/db/accounts.ts'
-import { db, openLibrary } from '../../apps/server/core/db/open.ts'
+import { setPassword } from '../../apps/server/core/db/accounts.ts'
+import { db, openLibrary, ownerId } from '../../apps/server/core/db/open.ts'
 
 const ROOT = mkdtempSync(path.join(os.tmpdir(), 'kothai-cli-'))
 after(() => rmSync(ROOT, { recursive: true, force: true }))
@@ -36,13 +36,22 @@ test('an unknown command is refused with the usage', () => {
 test('it prints a link that sets the password', async () => {
   const dir = mkdtempSync(path.join(ROOT, 'lib-'))
   openLibrary(path.join(dir, 'library.db'))
+  setPassword(ownerId(), 'scrypt$x', 'me@example.com')
   const r = cli(dir, 'reset-password')
   assert.equal(r.status, 0, r.stderr)
   const token = /\/reset#([\w-]+)/.exec(r.stdout)?.[1]
   assert.ok(token, r.stdout)
-  // Unclaimed here, so the link creates the account.
-  assert.deepEqual(await setPasswordWithLink(token, 'a long password', 'me@example.com'), {
-    userId: userByEmail('me@example.com')?.id,
-  })
+  assert.deepEqual(await setPasswordWithLink(token, 'a long password'), { userId: ownerId() })
   db().close()
+})
+
+test('with no account yet there is nothing to reset, and it says where setup is', () => {
+  const dir = mkdtempSync(path.join(ROOT, 'new-'))
+  openLibrary(path.join(dir, 'library.db'))
+  ownerId()
+  db().close()
+  const r = cli(dir, 'reset-password')
+  assert.equal(r.status, 1)
+  assert.equal(r.stdout, '')
+  assert.match(r.stderr, /no account yet.*log/is)
 })

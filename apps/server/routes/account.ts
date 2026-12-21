@@ -1,10 +1,17 @@
-// Signing in and out, and named keys. Signing in is answered with nobody signed
-// in (router.ts's `open` table); the rest need a session.
+// Creating the account, signing in and out, and named keys. The ways in are
+// answered with nobody signed in (router.ts's `open` table); the rest need a session.
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import { createKey, normalEmail, setPasswordWithLink, signIn, startSession, toKey } from '../accounts/index.ts'
+import {
+  claimInstall,
+  createKey,
+  normalEmail,
+  setPasswordWithLink,
+  signIn,
+  startSession,
+  toKey,
+} from '../accounts/index.ts'
 import type { Who } from '../accounts/index.ts'
-import { LEGACY_PASSWORD } from '../config.ts'
 import { endSession, keys } from '../core/db/accounts.ts'
 import { clearedCookie, createThrottle, isSecureRequest, sessionCookie } from '../lib/auth.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
@@ -26,6 +33,23 @@ const byAccount = createThrottle()
 // above makes no worse.
 const clientKey = (req: IncomingMessage) => req.socket?.remoteAddress || 'unknown'
 
+const STATUS: Record<string, number> = { bad_code: 403, already_set_up: 409, rate_limited: 429, bad_link: 410 }
+
+export async function handleSetup(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const done = await claimInstall(await readBodyAs(req, bodies.setup, SIGN_IN_LIMIT))
+  if ('error' in done) {
+    if (done.retryAfterSec) res.setHeader('Retry-After', String(done.retryAfterSec))
+    return fail(res, STATUS[done.code] ?? 400, done.code, done.error)
+  }
+  welcome(req, res, done.userId)
+}
+
+// Signs this browser in.
+function welcome(req: IncomingMessage, res: ServerResponse, userId: string): void {
+  res.setHeader('Set-Cookie', sessionCookie(startSession(userId), { secure: isSecureRequest(req) }))
+  json(res, 200, { ok: true })
+}
+
 export async function handleSignIn(req: IncomingMessage, res: ServerResponse): Promise<void> {
   // A body that is not an email and a password is just a failed attempt.
   const body = await readBodyAs(req, bodies.signIn, SIGN_IN_LIMIT).catch(() => ({ email: '', password: '' }))
@@ -40,22 +64,20 @@ export async function handleSignIn(req: IncomingMessage, res: ServerResponse): P
   // above: 60 in parallel let the last, right one in.
   byAddress.fail(clientKey(req))
   byAccount.fail(email)
-  const userId = await signIn(email, body.password, LEGACY_PASSWORD)
+  const userId = await signIn(email, body.password)
   // One answer for an unknown email and a wrong password alike.
   if (!userId) return fail(res, 401, 'bad_credentials', 'Wrong email or password.')
   byAddress.succeed(clientKey(req))
   byAccount.succeed(email)
-  res.setHeader('Set-Cookie', sessionCookie(startSession(userId), { secure: isSecureRequest(req) }))
-  json(res, 200, { ok: true })
+  welcome(req, res, userId)
 }
 
 // The link's page, then the new password, which also signs this browser in.
 export async function handleSetPassword(req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const { token, password, email } = await readBodyAs(req, bodies.setPassword, SIGN_IN_LIMIT)
-  const done = await setPasswordWithLink(token, password, email)
-  if ('error' in done) return fail(res, done.code === 'bad_link' ? 410 : 400, done.code, done.error)
-  res.setHeader('Set-Cookie', sessionCookie(startSession(done.userId), { secure: isSecureRequest(req) }))
-  json(res, 200, { ok: true })
+  const { token, password } = await readBodyAs(req, bodies.setPassword, SIGN_IN_LIMIT)
+  const done = await setPasswordWithLink(token, password)
+  if ('error' in done) return fail(res, STATUS[done.code] ?? 400, done.code, done.error)
+  welcome(req, res, done.userId)
 }
 
 export function handleSignOut(who: Who, req: IncomingMessage, res: ServerResponse): void {

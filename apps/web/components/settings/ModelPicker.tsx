@@ -1,9 +1,9 @@
-// ModelPicker.tsx — the model-name field shared by the Settings tab and the
-// first-run Onboarding flow, and the copy each role is introduced with.
+// ModelPicker.tsx — the model-name field in Settings, and the copy each role is
+// introduced with.
 import { useState, useEffect } from 'react'
 import { Icon } from '../icons'
 import type { ModelOption } from '@kothai/api'
-import { relevantModels } from '../../domain/modelRelevance'
+import { relevantModels } from '@kothai/api/models'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
 import { Popover } from '../../ui/Popover'
@@ -19,9 +19,9 @@ export const ROLE_META: Record<Role, { title: string; sub: string }> = {
 // A role-shaped example beats a generic one: the placeholder is the only hint
 // on the screen about what an id for THIS role looks like.
 const ROLE_PLACEHOLDER: Record<Role, string> = {
-  llm: 'e.g. gpt-4o-mini',
+  llm: 'e.g. gpt-6-luna',
   embed: 'e.g. text-embedding-3-small',
-  vision: 'e.g. gpt-4.1-mini',
+  vision: 'e.g. gpt-6-luna',
 }
 
 // Model names are endpoint-defined ids, not a curated catalogue, so this is a
@@ -96,7 +96,7 @@ export function RemoteModelField({
           readOnly
           className="remote-model-input mono"
           aria-label={`${role} model`}
-          value={`Set by KOTHAI_AI_${role.toUpperCase()}_MODEL`}
+          value={`${envSet} (set by KOTHAI_AI_${role.toUpperCase()}_MODEL)`}
         />
       </div>
     )

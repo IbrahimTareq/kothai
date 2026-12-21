@@ -10,20 +10,13 @@ import { z } from 'zod'
 
 const role = z.enum(['embed', 'vision'])
 const models = z.object({ llm: z.string(), embed: z.string(), vision: z.string() }).partial()
-const endpoint = z.object({
-  baseUrl: z.string(),
-  apiKey: z.string().nullish(),
-  providerId: z.string().nullish(),
-})
 const upload = z.object({ name: z.string().optional(), data: z.string().optional() })
 
 export const bodies = {
   signIn: z.object({ email: z.string().max(320), password: z.string().max(1024) }),
-  setPassword: z.object({
-    token: z.string().max(100),
-    password: z.string().max(1024),
-    email: z.string().max(320).optional(),
-  }),
+  // Creates the account, with the code from the server's log.
+  setup: z.object({ code: z.string().max(1024), email: z.string().max(320), password: z.string().max(1024) }),
+  setPassword: z.object({ token: z.string().max(100), password: z.string().max(1024) }),
   createKey: z.object({ name: z.string().trim().min(1).max(100), scope: z.enum(['save', 'full']) }),
   saveItem: z.object({ url: z.string(), note: z.string().nullish() }),
   updateItem: z.object({ tags: z.array(z.string()), note: z.string() }).partial(),
@@ -39,11 +32,12 @@ export const bodies = {
     .partial(),
   renameChat: z.object({ title: z.string() }),
   ask: z.object({ question: z.string(), image: z.string().nullable(), chatId: z.string().nullable() }).partial(),
-  settings: z.object({ models }),
-  connectAi: z.object({ endpoint, models: models.optional(), role: role.optional() }),
+  // `configured` ends first run without connecting anything.
+  settings: z.object({ models, configured: z.literal(true) }).partial(),
+  // A key alone is enough when it says whose it is. `providerId` when the person
+  // said, or for Ollama; `baseUrl` for an address of their own.
+  connectAi: z.object({ key: z.string().max(1000), providerId: z.string(), baseUrl: z.string(), role }).partial(),
   disconnectAi: z.object({ role: role.optional() }),
-  testAi: endpoint,
-  setup: z.object({ skip: z.boolean(), endpoint, models }).partial(),
   telegram: z.object({ botToken: z.string() }),
   backups: z.object({ enabled: z.boolean() }),
   prioritize: z.object({ ids: z.array(z.string()) }),

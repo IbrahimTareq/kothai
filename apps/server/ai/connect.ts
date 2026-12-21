@@ -1,0 +1,107 @@
+// Pasting an AI key: whose it is, whether it works, and which models to use
+// with it. First run and Settings both go through here.
+import { suits } from '@kothai/api/models'
+import { ENDPOINTS } from './endpoints.ts'
+import type { Endpoint } from './endpoints.ts'
+import { listModels } from './providers/remote-endpoint.ts'
+import { postJson, RemoteError, TIMEOUTS } from './providers/remote-http.ts'
+import type { Role } from './roles.ts'
+
+// Null for a key that could be from more than one service. The person is asked
+// then; the key is never tried around to see who takes it, which would hand it
+// to companies it does not belong to.
+export function providerOf(key: string): Endpoint | null {
+  const k = key.trim()
+  return ENDPOINTS.find(e => e.keyPrefixes.some(p => k.startsWith(p))) ?? null
+}
+
+// A hosted service's models are the built-in ones: its list runs to hundreds.
+// An Ollama, or an address someone typed, has only what is there, so a role
+// nothing there suits is left off rather than pointed at a model it lacks.
+export function pickModels(entry: Endpoint | null, listed: string[]): Record<Role, string> {
+  if (entry?.needsKey) return entry.defaults
+  const pick = (role: Role) => {
+    const usual = entry?.defaults[role]
+    // Ollama lists a model pulled without a tag as `name:latest`.
+    return listed.find(id => usual && (id === usual || id === `${usual}:latest`)) ?? listed.find(id => suits(role, id))
+  }
+  return { llm: pick('llm') ?? '', embed: pick('embed') ?? '', vision: pick('vision') ?? '' }
+}
+
+export async function findOllama(entry: Endpoint): Promise<{ baseUrl: string; models: string[] } | null> {
+  for (const baseUrl of [entry.baseUrl, entry.fallbackUrl]) {
+    if (!baseUrl) continue
+    try {
+      return { baseUrl, models: await listModels(baseUrl, null) }
+    } catch {
+      // Not at this address.
+    }
+  }
+  return null
+}
+
+export interface Refusal {
+  code: 'key_refused' | 'no_credit' | 'model_missing' | 'unreachable'
+  error: string
+}
+
+// The same words from three companies for an account that cannot pay. Google
+// also says "quota" when its free allowance is used up for now.
+const NO_CREDIT = /insufficient_quota|exceeded your current quota|credit balance|insufficient credits/i
+
+// One small real call, with the model that will be used. Listing the models
+// proves too little: it works on an account with no credit, and OpenRouter
+// answers it to a made-up key. Null when it worked. No retries: someone is
+// watching. (A model that refuses the reasoning field is asked again without
+// it, in postJson; those refusals are not billed.)
+export async function tryKey(t: {
+  entry: Endpoint | null
+  baseUrl: string
+  apiKey: string | null
+  model: string
+  role: Role
+}): Promise<Refusal | null> {
+  const [path, body, field] =
+    t.role === 'embed'
+      ? ['/embeddings', { model: t.model, input: 'ok' }, 'data']
+      : [
+          '/chat/completions',
+          { model: t.model, messages: [{ role: 'user', content: 'Reply with: ok' }], reasoning_effort: 'none' },
+          'choices',
+        ]
+  try {
+    // As long as a real read gets: an Ollama loads the model on its first call.
+    const res = await postJson(t.baseUrl, path, body, { apiKey: t.apiKey, timeoutMs: TIMEOUTS.classify, retries: 0 })
+    if (typeof res === 'object' && res !== null && Array.isArray((res as Record<string, unknown>)[field])) return null
+    return { code: 'unreachable', error: `${nameOf(t.entry)} answered, but not the way an AI service does.` }
+  } catch (e) {
+    return refusalOf(e, t.entry, t.model)
+  }
+}
+
+const nameOf = (entry: Endpoint | null) => entry?.label ?? 'That address'
+
+// Written for the person at the key field. The messages in remote-http.ts are
+// for whoever set the container's environment, and name variables to check.
+export function refusalOf(e: unknown, entry: Endpoint | null, model: string): Refusal {
+  if (!(e instanceof RemoteError)) throw e
+  const name = nameOf(entry)
+  if (e.status === 402 || NO_CREDIT.test(e.message))
+    return {
+      code: 'no_credit',
+      error: `The key is right, but ${name} says the account is out of credit or over its limit. Sort that out there, then try again.`,
+    }
+  if (e.code === 'auth_failed')
+    return {
+      code: 'key_refused',
+      error: `${name} refused that key. Check it was copied whole.${entry?.id === 'gemini' ? ' A key you have just made can take a minute to start working.' : ''}`,
+    }
+  if (e.code === 'model_not_found')
+    return { code: 'model_missing', error: `${name} has no model called ${model} for this key.` }
+  if (e.code === 'rate_limited')
+    return { code: 'unreachable', error: `${name} is busy or limiting requests. Try again in a minute.` }
+  return {
+    code: 'unreachable',
+    error: `${name} did not answer. Check that it is running and can be reached from Kothai.`,
+  }
+}

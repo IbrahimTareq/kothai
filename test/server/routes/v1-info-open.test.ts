@@ -16,8 +16,3 @@ test('the router catch-all 500 carries code internal', async () => {
   assert.equal(res.status, 500)
   assert.equal(((await res.json()) as { code: string }).code, 'internal')
 })
-
-test('info answers even so: it reads nothing from the library', async () => {
-  const body = (await (await fetch(`${BASE}/api/v1/info`)).json()) as { signIn: string[] }
-  assert.deepEqual(body.signIn, ['password'])
-})

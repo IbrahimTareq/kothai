@@ -18,8 +18,8 @@ interface Config {
   PORT: number
   DATA_DIR: string
   UPLOAD_DIR: string
-  SETUP_PROVIDER: string | null
   ALLOW_PRIVATE_FETCH: boolean
+  SETUP_CODE: string | null
   LEGACY_PASSWORD: string | null
   RESET_PASSWORD: boolean
 }
@@ -39,22 +39,19 @@ export function resolveConfig(env: NodeJS.ProcessEnv = process.env, root: string
     PORT: /^\d+$/.test(env.PORT ?? '') ? Number(env.PORT) : 5173,
     DATA_DIR,
     UPLOAD_DIR: path.join(DATA_DIR, 'uploads'),
-    // Which provider the INSTALLER already asked about, so the first-run
-    // screen does not ask again. An id from ai/endpoints.ts; an older
-    // installer's 'local' (the removed on-device provider) matches none, so
-    // first run asks as if nobody had. Never
-    // a credential — the installer deliberately collects none, because a key
-    // typed on a command line lands in shell history.
-    SETUP_PROVIDER: env.KOTHAI_SETUP_PROVIDER || null,
     // Escape hatch for the outbound-fetch guard (apps/server/lib/ssrf.ts): lets link
     // previews reach private/loopback addresses again, for people stashing
     // intranet links on a trusted LAN. Opt-in only, and the allowed spellings
     // are deliberately narrow — a typo must fail closed, since anything that
     // silently disables an SSRF guard is worse than no guard at all.
     ALLOW_PRIVATE_FETCH: ['1', 'true'].includes((env.KOTHAI_ALLOW_PRIVATE_FETCH || '').toLowerCase()),
+    // Creates the account on a new install. The installer makes one, so the link
+    // it prints is ready to click; without it a code is made at each start and
+    // printed in the log (accounts/index.ts).
+    SETUP_CODE: env.KOTHAI_SETUP_CODE?.trim() || null,
     // Retired: before accounts, one shared password gated the whole app. It is
-    // read only to claim an unclaimed account (apps/server/accounts/), so an
-    // install that set it signs in with an email and the password it already
+    // read only to claim an unclaimed account (apps/server/accounts/), in place of the
+    // setup code, so an install that set it adds an email to the password it already
     // uses, without hunting for anything. Ignored once the account exists.
     LEGACY_PASSWORD: env.KOTHAI_PASSWORD || null,
     // Prints a one-time link to set a new password at every start, for hosts
@@ -68,8 +65,8 @@ const config = Object.freeze(resolveConfig())
 export const PORT: number = config.PORT
 export const DATA_DIR: string = config.DATA_DIR
 export const UPLOAD_DIR: string = config.UPLOAD_DIR
-export const SETUP_PROVIDER: string | null = config.SETUP_PROVIDER
 export const ALLOW_PRIVATE_FETCH: boolean = config.ALLOW_PRIVATE_FETCH
+export const SETUP_CODE: string | null = config.SETUP_CODE
 export const LEGACY_PASSWORD: string | null = config.LEGACY_PASSWORD
 export const RESET_PASSWORD: boolean = config.RESET_PASSWORD
 

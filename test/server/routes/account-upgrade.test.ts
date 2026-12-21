@@ -3,7 +3,9 @@
 // Its own file because config.ts freezes the environment at import time.
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-upgrade-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
-process.env.KOTHAI_PASSWORD = 'old shared password'
+// Shorter than a new password may be: it is kept as it is.
+process.env.KOTHAI_PASSWORD = 'old pw'
+delete process.env.KOTHAI_SETUP_CODE
 const { createServer } = await import('../../../apps/server/router.ts')
 const accounts = await import('../../../apps/server/core/db/accounts.ts')
 const { _useMemoryDb, ownerId } = await import('../../../apps/server/core/db/open.ts')
@@ -23,6 +25,13 @@ after(() => {
 })
 beforeEach(() => _useMemoryDb())
 
+// What the page sends: the password in use is the code, and stays the password.
+const claim = (email: string, password: string) =>
+  fetch(`${BASE}/api/v1/setup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: password, email, password }),
+  })
 const signIn = (email: string, password: string) =>
   fetch(`${BASE}/api/v1/sessions`, {
     method: 'POST',
@@ -37,16 +46,29 @@ test('the page says what changed, and asks for an email and the password in use'
 })
 
 test('the old password with an email claims the account, once', async () => {
-  assert.equal((await signIn('Me@Example.com', 'old shared password')).status, 200)
+  assert.equal((await claim('Me@Example.com', 'old pw')).status, 200)
   assert.equal(accounts.userByEmail('me@example.com')?.id, ownerId())
-  // A second email with the same password is now just a wrong email.
-  assert.equal((await signIn('other@example.com', 'old shared password')).status, 401)
-  assert.equal(accounts.userByEmail('other@example.com'), null)
-  assert.equal((await signIn('me@example.com', 'old shared password')).status, 200)
+  assert.equal((await claim('other@example.com', 'old pw')).status, 409)
+  assert.equal((await signIn('other@example.com', 'old pw')).status, 401)
+  assert.equal((await signIn('me@example.com', 'old pw')).status, 200)
 })
 
 test('any other password claims nothing, and neither does something that is not an email', async () => {
-  assert.equal((await signIn('me@example.com', 'guess')).status, 401)
-  assert.equal((await signIn('not an email', 'old shared password')).status, 401)
+  assert.equal((await claim('me@example.com', 'a long guess')).status, 403)
+  assert.equal((await claim('not an email', 'old pw')).status, 400)
   assert.equal(accounts.isClaimed(ownerId()), false)
+})
+
+test('signing in claims nothing: there is one way to', async () => {
+  assert.equal((await signIn('me@example.com', 'old pw')).status, 401)
+  assert.equal(accounts.isClaimed(ownerId()), false)
+})
+
+test('a different password chosen with the old one as the code has to be long enough', async () => {
+  const res = await fetch(`${BASE}/api/v1/setup`, {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ code: 'old pw', email: 'me@example.com', password: 'short' }),
+  })
+  assert.equal(res.status, 400)
 })
