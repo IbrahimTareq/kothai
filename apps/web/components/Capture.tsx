@@ -43,7 +43,8 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
     setSaving(false)
     if (err)
       setError(err) // on failure, keep the modal + input so nothing is lost
-    else close()
+    // A file saved beside typed text leaves the text to be saved too.
+    else if (typeof input === 'string' || !text.trim()) close()
   }
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {

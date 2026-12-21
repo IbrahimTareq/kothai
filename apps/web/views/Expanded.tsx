@@ -4,7 +4,7 @@
 // actions) on the right.
 import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
-import { Icon } from '../components/icons'
+import { Icon, CAT } from '../components/icons'
 import { Carousel } from '../components/Carousel'
 import { OwnPanel } from './OwnPanel'
 import { relTime, imgGradient } from '../util/format'
@@ -352,7 +352,7 @@ export function ExpandedView({
   // brand glyph + label, shared by the linked and unlinked forms below
   const srcInner = (
     <>
-      {brand ? <Icon name={brand} size={12} /> : <Icon name="external" size={12} />}
+      <Icon name={brand || (item.url ? 'external' : CAT[item.type].glyph)} size={12} />
       {sourceLabel(item)}
     </>
   )
@@ -440,10 +440,10 @@ export function ExpandedView({
           </section>
 
           <section className="exp-sec">
-            <div className="exp-sec-h eyebrow">Notes</div>
+            <div className="exp-sec-h eyebrow">{item.type === 'note' ? 'Text' : 'Notes'}</div>
             <Textarea
               className="exp-note"
-              placeholder="Type here to add a note…"
+              placeholder={item.type === 'note' ? 'Type the note…' : 'Type here to add a note…'}
               value={note}
               onChange={e => setNote(e.target.value)}
               onBlur={commitNote}
@@ -493,9 +493,12 @@ export function ExpandedView({
         <div className="exp-side-actions">
           {/* Tips hang on a wrapper: a disabled button fires no pointer events,
                 and while a retag runs "Retagging…" is the only sign it took. */}
+          {/* Left out, not left dead, where there is nothing to copy or open (a note). */}
           {[
-            { label: copyLabel, icon: 'copy', onClick: copyLink },
-            { label: 'Open original', icon: 'external', onClick: () => openUrl(item.url ?? item.file) },
+            ...(item.url ? [{ label: copyLabel, icon: 'copy', onClick: copyLink }] : []),
+            ...(item.url || item.file
+              ? [{ label: 'Open original', icon: 'external', onClick: () => openUrl(item.url ?? item.file) }]
+              : []),
             {
               label: item.pending ? 'Retagging…' : 'Re-tag',
               icon: 'retag',

@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { SOURCES, isAwaitingContent } from '../../apps/web/domain/source.ts'
+import { SOURCES, isAwaitingContent, sourceLabel } from '../../apps/web/domain/source.ts'
 import { sourceKey } from '../../apps/server/data/query.ts'
 import type { ItemType } from '@kothai/api'
 import type { UIItem } from '../../apps/web/types.ts'
@@ -54,4 +54,15 @@ test('a note that already has a picture is never a skeleton, even while pending'
 
 test('a settled note is never a skeleton', () => {
   assert.equal(isAwaitingContent({ pending: false, fetched: false, thumb: null }), false)
+})
+
+// A note, an image or a PDF came from nowhere: the item view named its source
+// "Web" beside an external-link icon, for something that was never on the web.
+test('something saved as itself is named by its kind, not as the web', () => {
+  const own = (type: ItemType): UIItem => ({ id: 'x', ts: 0, type, tags: [], pending: false, url: null, host: '' })
+  assert.deepEqual(
+    (['note', 'image', 'pdf'] as const).map(t => sourceLabel(own(t))),
+    ['Note', 'Image', 'PDF'],
+  )
+  assert.equal(sourceLabel({ ...own('link'), url: 'https://example.com', host: 'example.com' }), 'example.com')
 })

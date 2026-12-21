@@ -41,11 +41,17 @@ const LABELS: Record<Brand, string> = {
   tiktok: 'TikTok',
 }
 
-// Human label for the item's source (brand name, else the bare host, else 'Web').
+// What was saved as itself came from nowhere, and is named by what it is. The
+// singulars of CAT's labels (components/icons.tsx), which this module, kept
+// free of JSX for its tests, cannot import.
+const OWN: Record<string, string> = { image: 'Image', pdf: 'PDF', note: 'Note' }
+
+// Human label for the item's source (brand name, else the bare host, else the
+// kind of a thing saved as itself, else 'Web').
 export function sourceLabel(item: UIItem): string {
   const brand = sourceGlyph(item)
   if (brand) return LABELS[brand]
-  return item.host || 'Web'
+  return item.host || (!item.url && OWN[item.type]) || 'Web'
 }
 
 // Parse "owner" / "repo" from a github URL (best-effort; either may be empty).
