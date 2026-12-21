@@ -71,6 +71,10 @@ COPY --from=client /app/dist ./dist
 
 RUN chown node:node /app
 
+# glibc gives each thread its own pool and hands little back, so the memory of
+# every decoded picture stayed: 50 to 90 MB on a 1,900-item library.
+ENV MALLOC_ARENA_MAX=2
+
 ENV PORT=5173
 EXPOSE 5173
 

@@ -37,3 +37,9 @@ test('build:client is the bundler alone', () => {
 test('build is still the full gate locally', () => {
   assert.match(pkg.scripts.build, /biome check .*lint-tokens.*typecheck.*build:client/)
 })
+
+// Without it glibc keeps the memory of every picture sharp has decoded: 326 MB
+// after ordinary use of a 1,900-item library, against 274 MB with it.
+test('the runtime stage caps malloc arenas', () => {
+  assert.match(dockerfile.slice(dockerfile.indexOf('AS runtime')), /^ENV MALLOC_ARENA_MAX=2$/m)
+})
