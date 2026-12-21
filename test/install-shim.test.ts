@@ -51,7 +51,9 @@ else if (a[0] === 'inspect') {
   else if (t.includes('range .Mounts')) process.stdout.write(range(t, mounts))
   else if (t.includes('range .Config.Env')) process.stdout.write(range(t, env))
   else if (t.includes('Config.Image')) process.stdout.write('ghcr.io/ibrahimtareq/kothai:latest\\n')
-  else if (t.includes('HostPort')) process.stdout.write('5173\\n')
+  // Docker lists published ports under NetworkSettings only while it runs.
+  else if (t.includes('NetworkSettings')) process.exit(1)
+  else if (t.includes('HostPort')) process.stdout.write('8123\\n')
   else if (t.includes('RestartPolicy')) process.stdout.write('unless-stopped\\n')
   else if (t.includes('State.Running')) process.stdout.write('true\\n')
 } else if (a[0] === 'run') fs.writeFileSync(process.env.RUN_LOG, JSON.stringify(a))
@@ -77,6 +79,8 @@ test('kothai update carries mounts and env through intact, spaces and all', () =
   assert.deepEqual(pairs('-v'), ['/Users/me/My Stuff/models:/app/models', '/Users/me/My Stuff/data:/app/data'])
   assert.deepEqual(pairs('-e'), ['KOTHAI_PASSWORD=two words here', 'KOTHAI_SETUP_CODE=abc'])
   assert.equal(run.at(-1), 'ghcr.io/ibrahimtareq/kothai:latest')
+  // Updating a stopped install moved it to 5173, whatever port it was made on.
+  assert.deepEqual(pairs('-p'), ['8123:5173'])
   // A container made before the installer added it gets it on its next update.
   assert.ok(run.includes(ADD_HOST), 'the recreated container must reach an Ollama on the host')
 })

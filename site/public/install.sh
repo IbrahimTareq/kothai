@@ -147,7 +147,9 @@ IMAGE=ghcr.io/ibrahimtareq/kothai
 die() { printf '\n  %s\n\n' "$1" >&2; exit 1; }
 exists() { docker ps -a --format '{{.Names}}' | grep -qx "$NAME"; }
 running() { [ "$(docker inspect -f '{{.State.Running}}' "$NAME" 2>/dev/null || echo false)" = true ]; }
-port() { docker inspect -f '{{(index (index .NetworkSettings.Ports "5173/tcp") 0).HostPort}}' "$NAME" 2>/dev/null || echo 5173; }
+# HostConfig, not NetworkSettings: that one is empty while the container is
+# stopped, and `kothai update` then moved an install on another port to 5173.
+port() { docker inspect -f '{{(index (index .HostConfig.PortBindings "5173/tcp") 0).HostPort}}' "$NAME" 2>/dev/null || echo 5173; }
 # Matched on destination, never on position: Docker lists the mounts in its own
 # order, and containers from before v2 also carry a models mount — taking the
 # first one calls the weights directory your data.
