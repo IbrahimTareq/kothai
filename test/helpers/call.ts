@@ -1,5 +1,5 @@
 // One request through the real router, for tests about what a client sees. A
-// string body goes as it is, to send something that is not JSON.
+// string or a Buffer body goes as it is, to send something that is not JSON.
 //
 // Signed in as the library's user, unless the test sends its own `cookie` or
 // `authorization` (an empty one is nobody).
@@ -34,7 +34,9 @@ export async function call(
         ...('cookie' in headers || 'authorization' in headers ? {} : signedIn()),
         ...headers,
       },
-      ...(body === undefined ? {} : { body: typeof body === 'string' ? body : JSON.stringify(body) }),
+      ...(body === undefined
+        ? {}
+        : { body: typeof body === 'string' || body instanceof Uint8Array ? body : JSON.stringify(body) }),
     })
     const text = await res.text()
     const isJson = (res.headers.get('content-type') ?? '').startsWith('application/json')

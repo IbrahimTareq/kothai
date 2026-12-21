@@ -35,8 +35,9 @@ export async function saveLink(
 ): Promise<SaveOutcome> {
   try {
     const { item } = await createClient({ ...settings, fetch }).saveItem({ url })
-    // An item still being enriched may have no title yet.
-    return { kind: 'saved', title: item.title || item.url || url }
+    // An item still being enriched may have no title yet, and a save-only key
+    // gets no item back at all.
+    return { kind: 'saved', title: item?.title || item?.url || url }
   } catch (e) {
     if (e instanceof ApiRequestError) return { kind: 'failed', code: e.code, message: e.message }
     return { kind: 'failed', code: 'unknown', message: String(e) }

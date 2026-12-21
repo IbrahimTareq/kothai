@@ -1,8 +1,10 @@
-import type { ItemDetail, ItemsPage } from '@kothai/api'
+import type { ItemDetail, ItemsPage, Saved } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
+import type { Who } from '../accounts/index.ts'
 import { saveCapture } from '../capture.ts'
+import type { SaveInput } from '../capture.ts'
 import { boardRows, cardsFor, countPending } from '../core/db/board.ts'
 import type { BoardRow } from '../core/db/board.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
@@ -15,7 +17,8 @@ import { removeItem } from '../core/remove-item.ts'
 import * as query from '../data/query.ts'
 import { normalizeTags } from '../data/tags.ts'
 import { searchBoard } from '../find/board.ts'
-import { fail, json, readBodyAs } from '../lib/http.ts'
+import { BadBody, fail, json, readBodyAs } from '../lib/http.ts'
+import { receiveFile } from '../lib/upload.ts'
 import { isInstagramPost } from '../links/instagram.ts'
 import { relabel } from '../understand/requests.ts'
 import { writeWords } from '../understand/words.ts'
@@ -102,15 +105,55 @@ const answer = (res: ServerResponse, item: Item | null) => {
 // title). The page is fetched, labelled and indexed in the background, and the
 // card updates as each lands (`pending` flags it). A failure anywhere just
 // leaves the heuristic version; the item itself is never lost.
-export async function handleSaveItem(userId: string, req: IncomingMessage, res: ServerResponse) {
-  const { url, note } = await readBodyAs(req, bodies.saveItem)
-  const link = url.trim()
+//
+// JSON is a link or a note; octet-stream is an image or a PDF, the file itself
+// as the body (the router lets nothing else change data).
+export async function handleSaveItem(who: Who, req: IncomingMessage, res: ServerResponse) {
+  const clientId = String(req.headers['x-kothai-client-id'] ?? '') || undefined
+  if (clientId && clientId.length > 100)
+    throw new BadBody('invalid_input', 'X-Kothai-Client-Id: at most 100 characters')
+  const input = isFile(req) ? await fileOf(req) : await jsonOf(req)
+  if (typeof input === 'string') return fail(res, 400, input, REFUSED[input])
+  const { item, alreadySaved } = await saveCapture(who.userId, input, { clientId })
+  // A save-only key gets no card: a leaked one must not read a note, tags or a
+  // summary, nor learn whether a link was already saved.
+  const body: Saved =
+    who.scope === 'save' ? { id: item.id, alreadySaved } : { id: item.id, alreadySaved, item: toDetail(item) }
+  json(res, 200, body)
+}
+
+const REFUSED = {
   // Links only. The client's detect chip applies this same test, so this is
   // reached only by a client that skipped it.
-  if (!ai.isLikelyUrl(link)) {
-    return fail(res, 400, 'links_only', 'Kothai saves links: paste one starting with https://')
+  links_only: 'Kothai saves links: paste one starting with https://',
+  empty: 'Write something to save.',
+}
+
+const isFile = (req: IncomingMessage) =>
+  (req.headers['content-type'] || '').toLowerCase().startsWith('application/octet-stream')
+
+async function jsonOf(req: IncomingMessage): Promise<SaveInput | keyof typeof REFUSED> {
+  const body = await readBodyAs(req, bodies.saveItem)
+  if ('text' in body) return body.text.trim() ? { kind: 'note', text: body.text } : 'empty'
+  const url = body.url.trim()
+  return ai.isLikelyUrl(url) ? { kind: 'link', url, note: body.note ?? '' } : 'links_only'
+}
+
+async function fileOf(req: IncomingMessage): Promise<SaveInput> {
+  const { path, sniffed } = await receiveFile(req)
+  // The name is only ever a title: the file is stored as orig-<id>.<ext>.
+  const raw = String(req.headers['x-kothai-filename'] ?? '')
+  return { kind: 'file', type: sniffed.type, path, name: decoded(raw).slice(0, 200) }
+}
+
+// Percent-encoded, since a header carries no UTF-8. A name that is not (a bare
+// "100%.png") is taken as it came.
+function decoded(name: string): string {
+  try {
+    return decodeURIComponent(name)
+  } catch {
+    return name
   }
-  answer(res, (await saveCapture(userId, { kind: 'link', url: link, note: note ?? '' })).item)
 }
 
 // The client's deep-linked expanded view (/item/<id>) opens before any page of

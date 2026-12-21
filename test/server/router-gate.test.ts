@@ -8,6 +8,11 @@ const { call } = await import('../helpers/call.ts')
 const { fresh, u } = await import('../helpers/library.ts')
 const { createKey } = await import('../../apps/server/accounts/index.ts')
 const lib = await import('../helpers/library.ts')
+const { initProvider } = await import('../../apps/server/ai/index.ts')
+const { provider } = await import('../helpers/providers.ts')
+
+// A save asks which models are on, as the server does before it listens. None is.
+await initProvider({}, { load: () => provider() })
 
 const tryEach = async (headers: Record<string, string>, skip: (method: string, path: string) => boolean) => {
   for (const [method, path] of routes) {
@@ -27,6 +32,20 @@ test('a save-only key opens saving and no other route', async () => {
   fresh()
   const { token } = createKey(lib.u || u, 'Shortcut', 'save')
   await tryEach({ authorization: `Bearer ${token}` }, (m, p) => m === 'POST' && p === '/api/v1/items')
+})
+
+// A leaked save key must not tell whether a link is saved, nor read the card
+// it saved: its note, tags or summary.
+test('a save-only key gets back an id and nothing it could read', async () => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Shortcut', 'save')
+  const key = { authorization: `Bearer ${token}`, 'X-Kothai-Client-Id': 'shortcut-1' }
+  for (const alreadySaved of [false, true]) {
+    const r = await call('POST', '/api/v1/items', { url: 'https://example.com/a', note: 'private' }, key)
+    assert.equal(r.status, 200)
+    assert.deepEqual(Object.keys(r.body).sort(), ['alreadySaved', 'id'])
+    assert.equal(r.body.alreadySaved, alreadySaved)
+  }
 })
 
 // The ways in are the only rows answered with nobody signed in. Adding one is a

@@ -18,7 +18,8 @@ export const bodies = {
   setup: z.object({ code: z.string().max(1024), email: z.string().max(320), password: z.string().max(1024) }),
   setPassword: z.object({ token: z.string().max(100), password: z.string().max(1024) }),
   createKey: z.object({ name: z.string().trim().min(1).max(100), scope: z.enum(['save', 'full']) }),
-  saveItem: z.object({ url: z.string(), note: z.string().nullish() }),
+  // A link, or a note's text. A file is not JSON: it is sent as the body itself.
+  saveItem: z.union([z.object({ url: z.string(), note: z.string().nullish() }), z.object({ text: z.string() })]),
   updateItem: z.object({ tags: z.array(z.string()), note: z.string() }).partial(),
   createSpace: z.object({ name: z.string(), tags: z.array(z.string()).optional(), parentId: z.string().optional() }),
   updateSpace: z

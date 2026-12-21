@@ -67,7 +67,13 @@ export const API = {
     return { ...page, items: page.items.map(mapItem) }
   },
   item: (id: string) => one(api.item(id)),
-  saveItem: (url: string) => one(api.saveItem({ url })),
+  async saveItem(url: string): Promise<UIItem> {
+    const { item } = await api.saveItem({ url })
+    // Only a save-only key is answered without the card, and this app is a
+    // person signed in.
+    if (!item) throw new Error('Saved, but the server sent back no card.')
+    return mapItem(item)
+  },
   updateItem: (id: string, patch: { tags?: string[]; note?: string }) => one(api.updateItem(id, patch)),
   relabelItem: (id: string) => one(api.relabelItem(id)),
   loadSlides: (id: string) => one(api.loadSlides(id)),

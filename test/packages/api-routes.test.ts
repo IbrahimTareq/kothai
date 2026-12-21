@@ -23,6 +23,7 @@ const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> 
   items: () => api.items(),
   item: () => api.item('a/b'),
   saveItem: () => api.saveItem({ url: 'https://x.test' }),
+  saveFile: () => api.saveFile(new Blob(['x']), 'x.png'),
   updateItem: () => api.updateItem('a', {}),
   deleteItem: () => api.deleteItem('a'),
   relabelItem: () => api.relabelItem('a'),

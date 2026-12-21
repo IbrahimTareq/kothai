@@ -20,6 +20,7 @@ import type {
   Jobs,
   NewKey,
   RestoreResult,
+  Saved,
   Settings,
   Space,
   Status,
@@ -40,6 +41,7 @@ export class ApiRequestError extends Error {
 }
 
 type OneItem = { item: ItemDetail }
+const saveHeaders = (clientId?: string): Record<string, string> => (clientId ? { 'x-kothai-client-id': clientId } : {})
 type OneSpace = { space: Space }
 const at = encodeURIComponent
 
@@ -49,6 +51,7 @@ interface CallOptions {
   accept?: string
   signal?: AbortSignal
   keepalive?: boolean
+  headers?: Record<string, string>
 }
 
 // Only global fetch, URL and URLSearchParams: this runs in the browser and in
@@ -60,7 +63,7 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
   async function send(method: string, path: string, o: CallOptions): Promise<Response> {
     const qs = new URLSearchParams()
     for (const [k, v] of Object.entries(o.query ?? {})) if (v !== undefined) qs.set(k, String(v))
-    const headers: Record<string, string> = {}
+    const headers: Record<string, string> = { ...o.headers }
     if (opts.token) headers.authorization = `Bearer ${opts.token}`
     if (o.accept) headers.accept = o.accept
     const file = typeof Blob !== 'undefined' && o.body instanceof Blob
@@ -110,8 +113,17 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
 
     items: (query: ItemsQuery = {}) => get<ItemsPage>('/items', { ...query }),
     item: (id: string) => get<OneItem>(`/items/${at(id)}`),
-    // Not idempotent: sent again after a timeout, it saves a second item.
-    saveItem: (req: Body<'saveItem'>) => post<OneItem>('/items', req),
+    // A link or a note. Sent again with the same `clientId` (a retry after a
+    // timeout), it answers with the first item instead of saving a second.
+    // `item` comes back only to a caller that may read the library.
+    saveItem: (req: Body<'saveItem'>, clientId?: string) =>
+      call<Saved>('POST', '/items', { body: req, headers: saveHeaders(clientId) }),
+    // An image or a PDF, as the body itself. `name` only titles the card.
+    saveFile: (file: Blob, name: string, clientId?: string) =>
+      call<Saved>('POST', '/items', {
+        body: file,
+        headers: { 'x-kothai-filename': encodeURIComponent(name), ...saveHeaders(clientId) },
+      }),
     updateItem: (id: string, patch: Body<'updateItem'>) => call<OneItem>('PATCH', `/items/${at(id)}`, { body: patch }),
     // keepalive: a delete held for Undo is sent as the page closes.
     deleteItem: (id: string) => call<{ ok: true }>('DELETE', `/items/${at(id)}`, { keepalive: true }),

@@ -75,7 +75,7 @@ export const routes: Route[] = [
   ['DELETE', '/api/v1/keys/:id', c => handleRemoveKey(c.userId, c.res, c.params.id)],
 
   ['GET', '/api/v1/items', c => handleItems(c.userId, c.res, c.url)],
-  ['POST', '/api/v1/items', c => handleSaveItem(c.userId, c.req, c.res)],
+  ['POST', '/api/v1/items', c => handleSaveItem(c.who, c.req, c.res)],
   ['GET', '/api/v1/items/duplicates', c => handleDuplicates(c.userId, c.res)],
   ['GET', '/api/v1/items/:id', c => handleItem(c.userId, c.res, c.params.id)],
   ['PATCH', '/api/v1/items/:id', c => handleUpdateItem(c.userId, c.req, c.res, c.params.id)],
@@ -134,6 +134,9 @@ export const routes: Route[] = [
   ['POST', '/api/v1/restore', c => handleRestore(c.userId, c.req, c.res)],
   ['POST', '/api/v1/wipe', c => handleWipe(c.userId, c.req, c.res)],
 ]
+
+// A refused body is a 400 unless it has a status of its own.
+const STATUS: Partial<Record<BadBody['code'], number>> = { too_large: 413, heic: 415, unsupported_file: 415 }
 
 const MUTATIONS = new Set(['POST', 'PUT', 'PATCH', 'DELETE'])
 const PREFLIGHTED = ['application/json', 'application/octet-stream']
@@ -222,7 +225,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     // Too late to say anything: a download given up halfway, or a stream that
     // broke. Writing a second status line threw from in here and ended the process.
     if (res.headersSent) return res.destroy()
-    if (err instanceof BadBody) return fail(res, err.code === 'too_large' ? 413 : 400, err.code, err.message)
+    if (err instanceof BadBody) return fail(res, STATUS[err.code] ?? 400, err.code, err.message)
     console.error('[server] error:', err)
     fail(res, 500, 'internal', (err instanceof Error && err.message) || 'internal error')
   }

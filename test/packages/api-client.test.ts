@@ -33,6 +33,23 @@ test('a query leaves out what is not set, and an id cannot change the path', asy
   assert.equal(calls[2].init?.body, JSON.stringify({ url: 'https://x.test', note: 'hi' }))
 })
 
+// The file goes as the body, its name as a header a non-ASCII name survives,
+// and a retry carries the same id as the first try.
+test('a file is sent as itself, its name and the retry id beside it', async () => {
+  const { calls, fetch } = fake(200, { id: 'a', alreadySaved: false })
+  const api = createClient({ baseUrl: 'http://h', fetch })
+  const file = new Blob(['%PDF-'])
+  await api.saveFile(file, 'রবি.pdf', 'share-1')
+  await api.saveItem({ text: 'a thought' }, 'share-2')
+  const [sent, note] = calls.map(c => new Headers(c.init?.headers))
+  assert.equal(calls[0].init?.body, file)
+  assert.deepEqual(
+    [sent.get('content-type'), decodeURIComponent(sent.get('x-kothai-filename') ?? ''), sent.get('x-kothai-client-id')],
+    ['application/octet-stream', 'রবি.pdf', 'share-1'],
+  )
+  assert.deepEqual([note.get('content-type'), note.get('x-kothai-client-id')], ['application/json', 'share-2'])
+})
+
 // Every frame cut at every byte: a network splits a stream where it likes,
 // the middle of a Bengali letter included.
 test('an answer is read however its stream is cut', async () => {

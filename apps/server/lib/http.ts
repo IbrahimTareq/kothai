@@ -65,7 +65,8 @@ function readBody(req: IncomingMessage, limit = 25 * 1024 * 1024): Promise<unkno
 
 // A body the router refuses by itself (its catch), so that no handler has to.
 export class BadBody extends Error {
-  code: 'bad_json' | 'invalid_input' | 'too_large'
+  // The last three are a file's, refused by lib/upload.ts.
+  code: 'bad_json' | 'invalid_input' | 'too_large' | 'empty' | 'heic' | 'unsupported_file'
   constructor(code: BadBody['code'], message: string) {
     super(message)
     this.code = code

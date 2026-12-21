@@ -69,7 +69,7 @@ export async function saveCapture(
   const u = userId
   // A retry from the phone after a timeout: the first try got through, so
   // saving again would duplicate the item, and its file is a second copy.
-  const [known] = clientId ? selectItems(u, 'AND i.client_id = ?', clientId) : []
+  const known = clientId && byClient(u, clientId)
   if (known) {
     if (input.kind === 'file') await rm(input.path, { force: true })
     return { item: known, alreadySaved: true }
@@ -96,9 +96,16 @@ export async function saveCapture(
   } catch (e) {
     // Settled, not all: a removal that fails must not hide why the save did.
     await Promise.allSettled(written.map(f => rm(f, { force: true })))
+    // Two tries of one share at the same moment both got past the look-up
+    // above, and the items_client index let only one in: this is the other.
+    const first = clientId && byClient(u, clientId)
+    if (first) return { item: first, alreadySaved: true }
     throw e
   }
 }
+
+const byClient = (userId: string, clientId: string): Item | undefined =>
+  selectItems(userId, 'AND i.client_id = ?', clientId)[0]
 
 function found(userId: string, id: string): Item {
   const item = getItem(userId, id)
