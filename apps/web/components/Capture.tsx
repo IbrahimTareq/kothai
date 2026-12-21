@@ -1,8 +1,9 @@
 // Capture.tsx — Kothai's global quick-capture modal. Owns its own input state so
 // it's fully decoupled from the Ask composer; calls onSave to persist, and closes
 // on success, Esc, or backdrop click. Success is confirmed by the capture button
-// underneath (App.tsx's `captured`), so the only thing this reports is failure —
-// inline, over the input the user still has to retry from.
+// underneath (App.tsx's `captured`), so this reports failure — inline, over the
+// input the user still has to retry from — and a file saved while typed text
+// keeps the box open.
 import { useRef, useState } from 'react'
 import { Icon, CAT } from './icons'
 import { captureKind, detectType, enterSaves } from '../domain/detect'
@@ -21,6 +22,7 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
   const [closing, setClosing] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const [saved, setSaved] = useState<string | null>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
   // A lone link is a link (detectType applies the server's own test, so it is
@@ -39,12 +41,20 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
     if ((!kind && typeof input === 'string') || saving) return
     setSaving(true)
     setError(null)
+    setSaved(null)
     const err = await onSave(input)
     setSaving(false)
     if (err)
       setError(err) // on failure, keep the modal + input so nothing is lost
-    // A file saved beside typed text leaves the text to be saved too.
     else if (typeof input === 'string' || !text.trim()) close()
+    // A file saved beside typed text leaves the text to be saved too, so the
+    // box stays open, and says so: with no word, the file looked unsaved and
+    // was picked again. Focus goes back to the text: the picker, disabled
+    // while saving, had dropped it on the page.
+    else {
+      setSaved(input.name)
+      taRef.current?.focus()
+    }
   }
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -90,6 +100,11 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
       {error && (
         <div className="cap-error" role="alert">
           {error}
+        </div>
+      )}
+      {saved && (
+        <div className="cap-saved" role="status">
+          Saved {saved}
         </div>
       )}
       {/* A label round a hidden input, as Settings' import picker is: the

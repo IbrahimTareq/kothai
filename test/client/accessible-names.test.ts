@@ -90,3 +90,11 @@ test('only the × of a removable chip removes it', () => {
     assert.match(s, /<Chip[^>]*onRemove=/)
   }
 })
+
+// A file saved while typed text kept the Capture box open closed nothing and
+// said nothing, so it looked unsaved and was picked again.
+test('a file saved beside typed text is confirmed in the box, and announced', () => {
+  const capture = src('components/Capture.tsx')
+  assert.match(capture, /setSaved\(input\.name\)/)
+  assert.match(capture, /<div className="cap-saved" role="status">\s*Saved \{saved\}/)
+})

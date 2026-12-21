@@ -43,6 +43,9 @@
    the modal stays open on failure, so the message belongs next to the retry. */
 .cap-error{align-self:flex-start;margin-top:-10px;font-size:var(--text-xs);
   color:var(--danger)}
+/* A file saved while typed text keeps the modal open: said where the error
+   would be, so it is not picked again. */
+.cap-saved{align-self:flex-start;margin-top:-10px;font-size:var(--text-xs);color:var(--ink-mute)}
 /* The picker's input is .sr-only: still focusable, so the ring shows on the
    label round it. */
 .cap-file{align-self:flex-start;margin-top:-10px}
