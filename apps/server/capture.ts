@@ -94,7 +94,8 @@ export async function saveCapture(
     })
     return { item: saved, alreadySaved: false }
   } catch (e) {
-    await Promise.all(written.map(f => rm(f, { force: true })))
+    // Settled, not all: a removal that fails must not hide why the save did.
+    await Promise.allSettled(written.map(f => rm(f, { force: true })))
     throw e
   }
 }
