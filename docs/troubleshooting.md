@@ -31,7 +31,7 @@ or `docker logs kothai`. On Railway, look at the deploy log. A restart prints a 
 `localhost` inside the Kothai container is the container itself, not your machine. Kothai looks for Ollama at two addresses and uses whichever answers:
 
 - `http://ollama:11434/v1`, the service `docker compose --profile ollama` starts.
-- `http://host.docker.internal:11434/v1`, an Ollama on the host. The installer and both compose files map this name on Linux. If you start the container with your own `docker run`, add `--add-host=host.docker.internal:host-gateway`. Ollama must also listen beyond loopback (`OLLAMA_HOST=0.0.0.0`).
+- `http://host.docker.internal:11434/v1`, an Ollama on the host. The installer and both compose files map this name on Linux. If you start the container with your own `docker run`, add `--add-host=host.docker.internal:host-gateway`. On Linux, Ollama must also listen beyond loopback (`OLLAMA_HOST=0.0.0.0`). On a Mac with Colima it needs nothing.
 
 Running Kothai without Docker, neither address exists. Enter `http://localhost:11434/v1` in **Settings → Advanced** instead.
 </Accordion>

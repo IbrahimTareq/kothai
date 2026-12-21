@@ -8,12 +8,15 @@ curl -fsSL https://getkothai.com/install.sh | sh
 
 The script asks nothing. It starts the container, waits until it serves, then prints and opens a link. The link already holds the setup code, so what is left is an email and password, an AI key (or **Skip for now**), and your first link. Run with `--help` to see all flags. It also installs a `kothai` command into `/usr/local/bin` (or `~/.local/bin` when that's not writable) with subcommands like `start`, `stop`, `restart`, `status`, `logs`, `reset-password`, `update`, and `uninstall`. Pass `--no-shim` to skip it. You choose the password in the browser; `--password` is ignored. `kothai update` reads the port, mounts and environment back off the running container, so an API key you passed to `--key` is never copied into a file on your PATH.
 
+On a Mac, [Colima](https://github.com/abiosoft/colima) works as well as Docker Desktop: `colima start`, then the command above. Colima shares only your home folder with its containers, so install from a folder inside it. The installer stops if Docker can't see the folder you picked; with plain `docker run` or compose nothing checks, and a library outside your home folder ends up inside Colima's virtual machine.
+
 Everything below is what the script does, if you'd rather do it yourself.
 
 ```bash
 docker run -d --name kothai \
   -p 5173:5173 \
   -v ./data:/app/data \
+  --add-host=host.docker.internal:host-gateway \
   --restart unless-stopped \
   ghcr.io/ibrahimtareq/kothai:latest
 ```

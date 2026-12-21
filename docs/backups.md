@@ -81,4 +81,12 @@ docker compose pull
 docker compose up -d
 ```
 
-Your data is untouched.
+If you used the installer, run `kothai update` instead. Either way your data is untouched.
+
+**From 1.4 to 2.0**, the first start copies your library into a new database and leaves the old `kothai.db` as it was. A library of 1,900 items took eight seconds. Kothai then asks for an email and password: with `KOTHAI_PASSWORD` set, that password lets you in; without it, the setup code is at the end of `kothai logs`. For a minute or two after that first start it also shrinks old thumbnails and can use up to 750 MB of memory. A restart afterwards brings it back to normal.
+
+`kothai update` replaces the container, not the `kothai` command itself, so a command installed with 1.4 has no `reset-password`. This does the same:
+
+```bash
+docker exec kothai node apps/server/cli.ts reset-password
+```

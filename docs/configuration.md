@@ -25,7 +25,7 @@ If any `*_BASE_URL` variable is set, the credential file is ignored entirely, an
 
 ## RAM usage
 
-Kothai itself needs about 300 MB. Models run on whatever endpoint you point it at, so their memory is that host's, not Kothai's. Saving works with every role off. Choose **Skip for now** on the first screen to run Kothai as a plain bookmark manager and connect an endpoint later. See [Models & inference](models.md).
+Kothai itself needs about 300 MB: in Docker, a library of 1,900 items sits at 130 to 250 MB, and goes above 400 MB for a moment while it is indexed. Models run on whatever endpoint you point it at, so their memory is that host's, not Kothai's. Saving works with every role off. Choose **Skip for now** on the first screen to run Kothai as a plain bookmark manager and connect an endpoint later. See [Models & inference](models.md).
 
 ## What lives where
 
