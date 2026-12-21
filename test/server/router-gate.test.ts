@@ -34,6 +34,17 @@ test('a save-only key opens saving and no other route', async () => {
   await tryEach({ authorization: `Bearer ${token}` }, (m, p) => m === 'POST' && p === '/api/v1/items')
 })
 
+// It said the key saved links only after it saved notes, images and PDFs too.
+test('a save-only key refused elsewhere is told what it can do', async () => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Shortcut', 'save')
+  const r = await call('GET', '/api/v1/items', undefined, { authorization: `Bearer ${token}` })
+  assert.equal(
+    r.body.error,
+    'This key can only save links, notes, images and PDFs, with POST /api/v1/items. It cannot read anything.',
+  )
+})
+
 // A leaked save key must not tell whether a link is saved, nor read the card
 // it saved: its note, tags or summary.
 test('a save-only key gets back an id and nothing it could read', async () => {

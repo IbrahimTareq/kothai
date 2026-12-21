@@ -15,7 +15,7 @@ import { Input } from '../../ui/Input'
 import { Segmented } from '../../ui/Segmented'
 
 const SCOPES: { value: KeyScope; label: string }[] = [
-  { value: 'save', label: 'Save links only' },
+  { value: 'save', label: 'Save only' },
   { value: 'full', label: 'Full access' },
 ]
 const scopeName = (scope: KeyScope) => SCOPES.find(s => s.value === scope)?.label ?? scope
@@ -37,7 +37,7 @@ function KeysSection() {
   return (
     <SettingsGroup
       label="Keys"
-      sub="For an iOS Shortcut, a script or the phone. A save-only key can save links and nothing else: it cannot read, change or delete anything in your library."
+      sub="For an iOS Shortcut, a script or the phone. A save-only key can save links, notes, images and PDFs and nothing else: it cannot read, change or delete anything in your library."
     >
       <div className="settings-rows">
         {keys?.map(k => (

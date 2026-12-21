@@ -204,12 +204,18 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     if (!who) return refuse(req, res, p)
     if (who.renew) res.setHeader('Set-Cookie', who.renew)
     // A save-only key opens this one route and no other. A key pasted into a
-    // Shortcut or a script can leak, and a leak should cost junk links in the
-    // library, not the library itself — so it cannot read, export, wipe, or
-    // reach /api/v1/keys to mint a full one. One fixed route, not an allowlist:
-    // a list is what goes stale when a route is added.
+    // Shortcut or a script can leak, and a leak should cost junk items and
+    // disk — up to 50 MB a request since files are saved, for as long as the
+    // key is not deleted — not the library itself: it cannot read, export,
+    // wipe, or reach /api/v1/keys to mint a full one. One fixed route, not an
+    // allowlist: a list is what goes stale when a route is added.
     if (who.scope === 'save' && !(method === 'POST' && p === '/api/v1/items'))
-      return fail(res, 401, 'auth_required', 'This key only saves links, with POST /api/v1/items.')
+      return fail(
+        res,
+        401,
+        'auth_required',
+        'This key can only save links, notes, images and PDFs, with POST /api/v1/items. It cannot read anything.',
+      )
 
     const route = match(routes, method, p)
     if (route && route !== 'method')
