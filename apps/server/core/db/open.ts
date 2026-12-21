@@ -19,19 +19,31 @@ const migrations = () =>
 
 // Each step is one transaction with its own schema number, so a step that
 // fails leaves the library exactly as the last good one left it.
+//
+// A step that rebuilds a table to change a CHECK (SQLite cannot alter one)
+// starts with `-- foreign_keys: off`: with enforcement on, dropping the old
+// items table cascades into every tag, passage, space entry and job of every
+// item. The pragma does nothing inside a transaction, so it is set before
+// BEGIN, and the references are checked by hand before the step commits.
 export function migrate(d: DatabaseSync, steps: string[] = migrations()): void {
   const hasMeta = d.prepare("SELECT 1 FROM sqlite_master WHERE name = 'meta'").get()
   const at = hasMeta ? Number(d.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value) : 0
   if (at > steps.length) throw new Error('This library was written by a newer version of Kothai. Update Kothai first.')
   for (let n = at; n < steps.length; n++) {
+    const keysOff = steps[n].startsWith('-- foreign_keys: off')
+    if (keysOff) d.exec('PRAGMA foreign_keys = OFF')
     d.exec('BEGIN IMMEDIATE')
     try {
       d.exec(steps[n])
+      if (keysOff && d.prepare('PRAGMA foreign_key_check').get())
+        throw new Error(`migration ${n + 1} left a broken foreign key`)
       d.prepare("UPDATE meta SET value = ? WHERE key = 'schema'").run(String(n + 1))
       d.exec('COMMIT')
     } catch (e) {
       if (d.isTransaction) d.exec('ROLLBACK')
       throw e
+    } finally {
+      if (keysOff) d.exec('PRAGMA foreign_keys = ON')
     }
   }
 }
