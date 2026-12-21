@@ -5,7 +5,7 @@
 // inline, over the input the user still has to retry from.
 import { useRef, useState } from 'react'
 import { Icon, CAT } from './icons'
-import { captureKind, detectType } from '../domain/detect'
+import { captureKind, detectType, enterSaves } from '../domain/detect'
 import type { ItemType } from '@kothai/api'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
@@ -48,7 +48,7 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
   }
 
   const onKey = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
-    if (e.key === 'Enter' && !e.shiftKey) {
+    if (e.key === 'Enter' && enterSaves(text, e)) {
       e.preventDefault()
       save()
     }

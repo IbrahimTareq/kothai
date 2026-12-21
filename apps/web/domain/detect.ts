@@ -27,3 +27,11 @@ export function captureKind(text: string): 'link' | 'note' | null {
   if (!text.trim()) return null
   return detectType(text) ? 'link' : 'note'
 }
+
+// Whether Enter in the capture box saves. It saved whatever was typed, so a
+// note could never have a second line: in a note Enter is a new line and
+// Cmd/Ctrl+Enter saves. A lone link has no second line to write.
+export function enterSaves(text: string, key: { shiftKey: boolean; metaKey: boolean; ctrlKey: boolean }): boolean {
+  if (key.metaKey || key.ctrlKey) return true
+  return !key.shiftKey && captureKind(text) !== 'note'
+}
