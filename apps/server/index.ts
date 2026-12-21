@@ -30,6 +30,7 @@ const telegram = await import('./telegram/index.ts')
 const { startWork } = await import('./understand/index.ts')
 const { indexIfNeeded } = await import('./understand/requests.ts')
 const { writeMissingWords } = await import('./understand/words.ts')
+const { sweepUploads } = await import('./lib/upload.ts')
 
 const server = createServer()
 
@@ -49,6 +50,7 @@ const purge = () => {
 }
 
 purge()
+tryTo('clear out unfinished uploads', sweepUploads)
 // Before the first request, so a Shortcut holding the old capture token never
 // meets a gate that does not know it yet.
 tryTo('keep the capture token as a key', () => moveCaptureToken(ownerId(), DATA_DIR))
@@ -87,6 +89,7 @@ setTimeout(backupIfDue, 60_000).unref()
 setInterval(
   () => {
     purge()
+tryTo('clear out unfinished uploads', sweepUploads)
     return backupIfDue()
   },
   60 * 60 * 1000,

@@ -24,7 +24,7 @@ const kinds = (id: string) =>
     .map(j => j.kind)
 // What the route will hand over: a file it streamed into uploads.
 const upload = (bytes: Buffer) => {
-  const file = path.join(UPLOADS, `tmp-${randomUUID()}`)
+  const file = path.join(UPLOADS, `.tmp-${randomUUID()}`)
   writeFileSync(file, bytes)
   return file
 }

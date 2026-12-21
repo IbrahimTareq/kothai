@@ -4,7 +4,7 @@
 // What it is comes from its first bytes. Content-Type and the file name are the
 // sender's word and are never asked.
 import { randomUUID } from 'node:crypto'
-import { createWriteStream } from 'node:fs'
+import { createWriteStream, readdirSync, rmSync } from 'node:fs'
 import { rm } from 'node:fs/promises'
 import path from 'node:path'
 import type { Readable } from 'node:stream'
@@ -49,11 +49,22 @@ const refuse = {
 }
 const refused = (code: keyof typeof refuse) => new BadBody(code, refuse[code])
 
+// A dot-file, which backups and the library move pass over: as `tmp-<uuid>`,
+// a half-arrived upload went into the next backup like any stored file.
+const TEMP = '.tmp-'
+
+// At start, before any request: a server killed mid-upload left its temp file
+// in uploads for good, as nothing else ever names it.
+export function sweepUploads(): void {
+  for (const name of readdirSync(UPLOAD_DIR))
+    if (name.startsWith(TEMP)) rmSync(path.join(UPLOAD_DIR, name), { force: true })
+}
+
 // The temp file is the caller's once this answers (saveCapture takes it over).
 export async function receiveFile(
   body: Readable,
 ): Promise<{ path: string; sniffed: Exclude<Sniffed, null | { type: 'heic' }> }> {
-  const file = path.join(UPLOAD_DIR, `tmp-${randomUUID()}`)
+  const file = path.join(UPLOAD_DIR, `${TEMP}${randomUUID()}`)
   let size = 0
   let head = Buffer.alloc(0)
   // A PDF's cap until the first bytes say it is an image, then an image's.

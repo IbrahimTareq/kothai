@@ -2,7 +2,7 @@
 // bytes, and how much of it is read before the server stops listening.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -13,7 +13,7 @@ const DATA = mkdtempSync(path.join(os.tmpdir(), 'kothai-upload-'))
 process.env.KOTHAI_DATA_DIR = DATA
 const UPLOADS = path.join(DATA, 'uploads')
 mkdirSync(UPLOADS)
-const { receiveFile } = await import('../../../apps/server/lib/upload.ts')
+const { receiveFile, sweepUploads } = await import('../../../apps/server/lib/upload.ts')
 const { shrinkThumb } = await import('../../../apps/server/links/fetch.ts')
 
 const MB = 1024 * 1024
@@ -94,7 +94,17 @@ test('a file within its cap is kept as a temp file in uploads', async () => {
   const { path: file, sniffed } = await receiveFile(Readable.from([bytes('%PD'), bytes('F-1.7\n')]))
   assert.deepEqual(sniffed, { type: 'pdf', ext: 'pdf' })
   assert.equal(path.dirname(file), UPLOADS)
-  assert.match(path.basename(file), /^tmp-[\w-]+$/)
+  // A dot-file: backups and the library move pass over it while it arrives.
+  assert.match(path.basename(file), /^\.tmp-[\w-]+$/)
+})
+
+// A server killed mid-upload left its temp file in uploads for good.
+test('temp files a stopped server left are cleared at start, and nothing else', () => {
+  const kept = readdirSync(UPLOADS).filter(f => !f.startsWith('.tmp-'))
+  writeFileSync(path.join(UPLOADS, '.tmp-left-behind'), 'half a file')
+  writeFileSync(path.join(UPLOADS, 'orig-kept.pdf'), '%PDF')
+  sweepUploads()
+  assert.deepEqual(readdirSync(UPLOADS).sort(), [...kept, 'orig-kept.pdf'].sort())
 })
 
 // Every image is decoded on the save request to make its thumb. A 1 MB PNG of

@@ -134,7 +134,7 @@ const png = () =>
     .toBuffer()
 const send = (body: Buffer, headers: Record<string, string> = {}) =>
   call('POST', '/api/v1/items', body, { 'Content-Type': 'application/octet-stream', ...headers })
-const left = () => readdirSync(UPLOADS).filter(f => f.startsWith('tmp-'))
+const left = () => readdirSync(UPLOADS).filter(f => f.startsWith('.tmp-'))
 
 test('a note is saved from { text }', async () => {
   fresh()
