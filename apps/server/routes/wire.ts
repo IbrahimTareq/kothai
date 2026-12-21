@@ -47,6 +47,7 @@ export const toDetail = (i: Item): ItemDetail => ({
   imageText: i.imageText,
   tagsEdited: i.tagsEdited,
   importedAt: i.importedAt,
+  problem: i.problem,
 })
 
 export const toSpace = ({ covers, ...space }: SpaceWithCovers): Space => ({ ...space, covers: covers.map(toItem) })

@@ -1,7 +1,7 @@
 // The one client the web app uses, and what a saved item becomes on its way to
 // a card.
 import { createClient } from '@kothai/api'
-import type { Chat, Item, ItemsQuery, Space as SentSpace } from '@kothai/api'
+import type { Chat, Item, ItemDetail, ItemsQuery, Space as SentSpace } from '@kothai/api'
 import { captureKind } from '../domain/detect.ts'
 import type { Space, UIItem } from '../types'
 import type { ItemsPage } from './pager'
@@ -51,7 +51,10 @@ export function mapItem(i: Item): UIItem {
 }
 
 const mapSpace = (s: SentSpace): Space => ({ ...s, covers: s.covers.map(mapItem) })
-const one = async (answer: Promise<{ item: Item }>): Promise<UIItem> => mapItem((await answer).item)
+const one = async (answer: Promise<{ item: ItemDetail }>): Promise<UIItem> => {
+  const { item } = await answer
+  return { ...mapItem(item), problem: item.problem }
+}
 
 // The message to show for a failed call. `byCode` maps a server code to the
 // sentence for it; anything not listed falls through to the server's own

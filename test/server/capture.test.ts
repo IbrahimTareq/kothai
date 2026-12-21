@@ -148,3 +148,19 @@ test('a save that fails part-way leaves no file behind', async () => {
   assert.equal(countItems(u), 0)
   assert.deepEqual(readdirSync(UPLOADS).sort(), kept)
 })
+
+// Its header decodes, so the upload let it through; its pixels do not, and the
+// thumb is where that showed, as a 500 with sharp's own message.
+test('an image whose pixels do not decode is refused, not a 500', async () => {
+  const kept = readdirSync(UPLOADS).sort()
+  const good = await png()
+  const ihdrEnd = 8 + 25 // the signature, then IHDR's length, type, 13 bytes and CRC
+  const idat = Buffer.from('0000000a49444154deadbeefdeadbeefdead00000000', 'hex')
+  const file = upload(Buffer.concat([good.subarray(0, ihdrEnd), idat, good.subarray(-12)]))
+  await assert.rejects(save(u, { kind: 'file', type: 'image', ext: 'png', path: file, name: 'a.png' }), {
+    code: 'unsupported_file',
+    message: 'Kothai saves images (JPEG, PNG, WebP, GIF) and PDFs.',
+  })
+  assert.equal(countItems(u), 0)
+  assert.deepEqual(readdirSync(UPLOADS).sort(), kept)
+})

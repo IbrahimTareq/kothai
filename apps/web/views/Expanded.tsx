@@ -493,10 +493,10 @@ export function ExpandedView({
         <div className="exp-side-actions">
           {/* Tips hang on a wrapper: a disabled button fires no pointer events,
                 and while a retag runs "Retagging…" is the only sign it took. */}
-          {/* Left out, not left dead, where there is nothing to copy or open (a note). */}
+          {/* Left out, not left dead, where there is nothing to copy or open (a note) or the stage opens it (a PDF). */}
           {[
             ...(item.url ? [{ label: copyLabel, icon: 'copy', onClick: copyLink }] : []),
-            ...(item.url || item.file
+            ...(item.url || (item.file && item.type !== 'pdf')
               ? [{ label: 'Open original', icon: 'external', onClick: () => openUrl(item.url ?? item.file) }]
               : []),
             {

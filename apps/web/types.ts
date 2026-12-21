@@ -26,6 +26,7 @@ export interface UIItem {
   thumb?: string | null
   thumbRatio?: number | null
   file?: string | null // the original image or PDF, an address on this server
+  problem?: string | null // why its PDF could not be read; only on an item fetched whole
   slides?: string[]
   siteName?: string | null
   seed?: number

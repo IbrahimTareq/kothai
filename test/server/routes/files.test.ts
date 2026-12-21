@@ -13,7 +13,7 @@ const { call } = await import('../../helpers/call.ts')
 const { record, records } = await import('../../helpers/http.ts')
 const library = await import('../../helpers/library.ts')
 const { fresh, save } = library
-const { setThumb } = await import('../../../apps/server/core/db/files.ts')
+const { setOriginal, setThumb } = await import('../../../apps/server/core/db/files.ts')
 const { db } = await import('../../../apps/server/core/db/open.ts')
 const chats = await import('../../../apps/server/core/db/chats.ts')
 
@@ -59,6 +59,34 @@ test('a file that is not a picture is never opened as a page', async () => {
     assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'application/octet-stream'], name)
     assert.equal(r.headers.get('x-content-type-options'), 'nosniff')
   }
+})
+
+// Shown in the browser's own viewer, sandboxed so a script inside it runs as
+// nobody. A restored backup brings its own files rows, roles included, so the
+// role and the name prove nothing on their own: the bytes are looked at too.
+test('only an original whose bytes are a PDF is shown inline', async () => {
+  fresh()
+  const served = async (name: string, bytes: string, role: 'original' | 'thumb' = 'original') => {
+    put(name, bytes)
+    const { id } = save({ type: 'pdf', url: null })
+    if (role === 'original') setOriginal(library.u, id, name)
+    else setThumb(library.u, id, { name, ratio: null })
+    const item = record((await call('GET', `/api/v1/items/${id}`)).body.item)
+    const r = await call('GET', String(role === 'original' ? item.file : item.thumb))
+    assert.equal(r.status, 200, name)
+    assert.equal(r.headers.get('x-content-type-options'), 'nosniff', name)
+    return [
+      r.headers.get('content-type'),
+      r.headers.get('content-disposition'),
+      r.headers.get('content-security-policy'),
+    ]
+  }
+  const pdf = '%PDF-1.4\n%%EOF\n'
+  assert.deepEqual(await served('orig-a.pdf', pdf), ['application/pdf', 'inline', 'sandbox'])
+  const download = ['application/octet-stream', null, null]
+  assert.deepEqual(await served('x.pdf', pdf, 'thumb'), download, 'a thumb')
+  assert.deepEqual(await served('orig-b.html', pdf), download, 'not named a PDF')
+  assert.deepEqual(await served('orig-c.pdf', '<script>alert(1)</script>'), download, 'not a PDF inside')
 })
 
 test('another person’s picture, an unknown one and one lost from the disk are all a 404', async () => {

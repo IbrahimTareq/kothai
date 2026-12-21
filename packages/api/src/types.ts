@@ -57,6 +57,9 @@ export interface ItemDetail extends Item {
   imageText: string | null // what a model saw in the picture
   tagsEdited: boolean
   importedAt: string | null
+  // Why its PDF could not be read, in words for the person. Gone once it is
+  // tried again.
+  problem: string | null
 }
 
 // What a save answers. `alreadySaved` when the client's id for it was seen

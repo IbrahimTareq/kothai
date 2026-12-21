@@ -64,6 +64,7 @@ export interface ItemCard extends Columns {
 // What one item needs: the card, and its whole text.
 export interface Item extends ItemCard {
   content: { source: ContentSource; text: string } | null
+  problem: string | null // why its PDF could not be read
 }
 
 export type NewItem = Pick<Columns, 'type' | 'url' | 'title'> &
@@ -108,7 +109,9 @@ const CARD = `SELECT i.*, c.source AS content_source, c.text AS content_text, t.
   (SELECT json_group_array(json_object('id', id, 'name', name, 'ratio', ratio))
      FROM (SELECT * FROM files WHERE item_id = i.id AND role = 'slide' ORDER BY pos)) AS slides,
   EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND kind IN ('fetch', 'read', 'describe', 'label') AND attempts = 0
-    AND run_after = 0) AS pending
+    AND run_after = 0) AS pending,
+  CASE WHEN :whole THEN (SELECT error FROM jobs WHERE item_id = i.id AND kind = 'read' AND state = 'failed'
+    ORDER BY id DESC LIMIT 1) END AS problem
   FROM items i LEFT JOIN files t ON t.item_id = i.id AND t.role = 'thumb'
     LEFT JOIN files o ON o.item_id = i.id AND o.role = 'original'
     LEFT JOIN contents c ON c.item_id = i.id AND (c.source = 'typed' OR :whole)
@@ -158,7 +161,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
 
 function toItem(r: Record<string, SQLOutputValue>): Item {
   const source = r.content_source as ContentSource | null
-  return { ...toCard(r), content: source && { source, text: text(r.content_text) } }
+  return { ...toCard(r), content: source && { source, text: text(r.content_text) }, problem: maybe(r.problem) }
 }
 
 const query = (userId: string, whole: boolean, rest: string, args: SQLInputValue[]) =>

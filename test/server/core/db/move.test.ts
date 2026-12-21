@@ -136,6 +136,7 @@ test('every field of a note arrives', () => {
     pending: false,
     clientId: null,
     original: null,
+    problem: null,
   })
   assert.ok(fetchedAt && describedAt && labelledAt && slidesCheckedAt && updatedAt && rev)
   assert.deepEqual([thumb?.name, thumb?.ratio], ['meta-full.jpg', 1.5])

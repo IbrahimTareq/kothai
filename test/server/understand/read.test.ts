@@ -25,6 +25,8 @@ const { queueMissing } = await import('../../../apps/server/core/db/library.ts')
 const { indexed, jobs } = await import('../../helpers/library.ts')
 const { countPending } = await import('../../../apps/server/core/db/board.ts')
 const { itemsWithWork } = await import('../../../apps/server/core/db/job-progress.ts')
+const { retryFailed } = await import('../../../apps/server/core/db/jobs.ts')
+const { toDetail } = await import('../../../apps/server/routes/wire.ts')
 
 beforeEach(async () => {
   await reset()
@@ -168,4 +170,20 @@ test('a restored library reads the PDFs it never read', async () => {
     .filter(j => j.kind === 'read')
     .map(j => j.item)
   assert.deepEqual(reads, [unread.id])
+})
+
+// A PDF that stays unread had no word on why: its card looked like any other.
+test('why a PDF could not be read is on the item until it is tried again', async () => {
+  reader.read = async () => {
+    throw new real.PdfUnreadable('timeout')
+  }
+  const { id } = await savePdf({ pages: ['x'] })
+  assert.equal(toDetail(get(id)).problem, null, 'not while it is being read')
+  await work()
+  assert.equal(toDetail(get(id)).problem, 'This PDF took too long to read.')
+  reader.read = real.readPdf
+  retryFailed(w.u)
+  assert.equal(toDetail(get(id)).problem, null, 'not once it is tried again')
+  await work()
+  assert.equal(toDetail(get(id)).problem, null, 'not once it has been read')
 })

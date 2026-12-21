@@ -12,6 +12,7 @@ import { addItem, getItem, selectItems } from './core/db/items.ts'
 import type { Item, NewItem } from './core/db/items.ts'
 import { PRIORITY, queue } from './core/db/jobs.ts'
 import { transaction } from './core/db/open.ts'
+import { BadBody } from './lib/http.ts'
 import { shrinkThumb } from './links/fetch.ts'
 import { nextSteps, rolesOn } from './understand/next-step.ts'
 import { writeWords } from './understand/words.ts'
@@ -52,7 +53,11 @@ async function moveIn(id: string, input: FileInput, written: string[]) {
   written.push(at)
   await rename(input.path, at)
   if (input.type === 'pdf') return { original, thumb: null }
-  const { data, ext, width, height } = await shrinkThumb(await readFile(at))
+  // The upload decoded only its header: pixels behind it that do not decode
+  // showed here, as a 500 with sharp's own message.
+  const { data, ext, width, height } = await shrinkThumb(await readFile(at)).catch(() => {
+    throw new BadBody('unsupported_file', 'Kothai saves images (JPEG, PNG, WebP, GIF) and PDFs.')
+  })
   const thumb = `meta-${id}.${ext}`
   written.push(path.join(UPLOAD_DIR, thumb))
   await writeFile(path.join(UPLOAD_DIR, thumb), data)

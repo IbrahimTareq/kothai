@@ -45,9 +45,11 @@ export function setSlides(userId: string, itemId: string, names: string[]): void
   })
 }
 
-export function fileFor(userId: string, id: string): StoredFile | null {
-  const r = db().prepare('SELECT id, name, ratio FROM files WHERE id = ? AND user_id = ?').get(id, userId)
-  return r ? { id: String(r.id), name: String(r.name), ratio: r.ratio === null ? null : Number(r.ratio) } : null
+export function fileFor(userId: string, id: string): (StoredFile & { role: string }) | null {
+  const r = db().prepare('SELECT id, name, ratio, role FROM files WHERE id = ? AND user_id = ?').get(id, userId)
+  return r
+    ? { id: String(r.id), name: String(r.name), ratio: r.ratio === null ? null : Number(r.ratio), role: String(r.role) }
+    : null
 }
 
 export const fileNames = (userId: string, itemId: string): string[] =>

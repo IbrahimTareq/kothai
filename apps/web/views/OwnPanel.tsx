@@ -1,9 +1,10 @@
 // OwnPanel.tsx — the expanded stage for what was saved as itself rather than
 // linked: an image, a PDF or a note. Each has no page to go back to, so the
 // stage is the thing itself.
-import { Fragment } from 'react'
+import { Fragment, useEffect, useState } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { Icon } from '../components/icons'
+import { API } from '../data/api'
 import { parseMarkdown, type Inline } from '../util/markdown'
 import type { UIItem } from '../types'
 
@@ -67,7 +68,24 @@ export function OwnPanel({ item }: { item: UIItem }): ReactElement {
       </div>
     )
   if (item.type === 'note') return <NoteBody text={item.note || ''} />
-  // A PDF. Served as a download until it can be read in place.
+  return <PdfPanel item={item} title={title} />
+}
+
+// Why a PDF could not be read is on the item in full, not on its card, so it
+// is asked for whenever the reading stops.
+function PdfPanel({ item, title }: { item: UIItem; title: string }): ReactElement {
+  const [problem, setProblem] = useState<string | null>(null)
+  useEffect(() => {
+    setProblem(null)
+    if (item.pending) return
+    let live = true
+    API.item(item.id)
+      .then(fresh => live && setProblem(fresh.problem ?? null))
+      .catch(() => {})
+    return () => {
+      live = false
+    }
+  }, [item.id, item.pending])
   return (
     <div className="exp-article">
       <div className="exp-article-src">
@@ -75,10 +93,11 @@ export function OwnPanel({ item }: { item: UIItem }): ReactElement {
       </div>
       <h1 className="exp-article-title">{title}</h1>
       {item.file && (
-        <a className="exp-article-cta" href={item.file} target="_blank" rel="noreferrer">
+        <a className="exp-article-cta" href={item.file} target="_blank" rel="noopener noreferrer">
           <Icon name="article" size={14} /> Open PDF
         </a>
       )}
+      {problem && <p className="exp-article-problem">{problem}</p>}
     </div>
   )
 }
