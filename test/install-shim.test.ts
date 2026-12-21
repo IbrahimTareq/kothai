@@ -89,7 +89,11 @@ test('kothai update carries mounts and env through intact, spaces and all', () =
 // it must say so instead of starting a container that can do nothing.
 const installerPath = fileURLToPath(new URL('../site/public/install.sh', import.meta.url))
 
-async function runInstaller(args: string[], setupNeeded = true, { shared = true, cwd = '.' } = {}) {
+async function runInstaller(
+  args: string[],
+  setupNeeded = true,
+  { shared = true, cwd = '', old = '', dir: withDir = true } = {},
+) {
   const dir = mkdtempSync(join(tmpdir(), 'kothai-install-'))
   const log = join(dir, 'run.json')
   writeFileSync(
@@ -98,6 +102,9 @@ async function runInstaller(args: string[], setupNeeded = true, { shared = true,
 const fs = require('fs')
 const a = process.argv.slice(2)
 if (a[0] === 'run') fs.writeFileSync(process.env.RUN_LOG, JSON.stringify(a))
+// An install that is there already, with its library in the folder \`old\`.
+if (a[0] === 'ps' && ${old !== ''}) console.log('kothai')
+if (a[0] === 'inspect') console.log(${JSON.stringify(old === 'volume' ? '' : old)})
 if (a[0] === 'rm') fs.writeFileSync(process.env.RUN_LOG + '.removed', a.at(-1))
 // What the container writes in /app/data shows up in the folder it was given.
 if (a[0] === 'exec' && ${shared}) {
@@ -114,10 +121,11 @@ if (a[0] === 'exec' && ${shared}) {
   )
   for (const name of ['open', 'xdg-open']) writeFileSync(join(dir, name), '#!/bin/sh\necho "$1" > "$RUN_LOG.opened"\n')
   for (const f of ['docker', 'curl', 'open', 'xdg-open']) chmodSync(join(dir, f), 0o755)
-  const child = spawn('sh', [installerPath, '--no-shim', '--dir', join(dir, 'home'), ...args], {
+  const child = spawn('sh', [installerPath, '--no-shim', ...(withDir ? ['--dir', join(dir, 'home')] : []), ...args], {
     env: { PATH: `${dir}:/usr/bin:/bin`, RUN_LOG: log, HOME: dir, LANG: 'C' },
     stdio: ['pipe', 'pipe', 'pipe'],
-    cwd,
+    // Never the checkout: with no --dir its own data/ would be the library.
+    cwd: cwd || dir,
   })
   let output = ''
   child.stdout.on('data', d => {
@@ -255,4 +263,22 @@ test('--dir may be relative', async () => {
   const { run } = await runInstaller(['--dir', 'my kothai'], true, { cwd })
   assert.ok(run)
   assert.equal(run[run.indexOf('-v') + 1], `${realpathSync(cwd)}/my kothai/data:/app/data`)
+})
+
+// It used the folder it was run from: replacing from anywhere else started an
+// empty library, which looks like losing the old one.
+test('--replace keeps the folder the old container used', async () => {
+  const old = join(mkdtempSync(join(tmpdir(), 'kothai-old-')), 'my library')
+  const mount = ({ run }: { run: string[] | null }) => run?.[run.indexOf('-v') + 1]
+  assert.equal(mount(await runInstaller(['--replace'], false, { old, dir: false })), `${old}:/app/data`)
+  const moved = await runInstaller(['--replace'], false, { old })
+  assert.equal(mount(moved), `${join(moved.dir, 'home')}/data:/app/data`, 'unless --dir says otherwise')
+})
+
+test('--replace stops before removing anything when it cannot tell where the library is', async () => {
+  const r = await runInstaller(['--replace'], false, { old: 'volume', dir: false })
+  assert.notEqual(r.status, 0)
+  assert.match(r.output, /--dir/)
+  assert.equal(r.removed, false)
+  assert.equal(r.run, null)
 })

@@ -17,7 +17,8 @@ IMAGE=ghcr.io/ibrahimtareq/kothai
 TAG=latest
 NAME=kothai
 PORT=5173
-DIR=$(pwd)
+DIR=
+DATA=
 LOCAL=0
 REPLACE=0
 SHIM=1
@@ -33,7 +34,8 @@ usage() {
   Kothai installer
 
     --port N          host port to serve on (default 5173)
-    --dir PATH        where your data lives (default: current directory)
+    --dir PATH        where your data lives (default: current directory,
+                      or with --replace the folder already in use)
     --name NAME       container name (default kothai)
     --lite            accepted and ignored: there is one image now
     --endpoint URL    OpenAI-compatible endpoint (Ollama, OpenAI, OpenRouter...)
@@ -105,8 +107,15 @@ command -v docker >/dev/null 2>&1 || die "Docker is not installed — https://do
 docker info >/dev/null 2>&1 || die "Docker is installed but not running — start it and try again."
 
 if docker ps -a --format '{{.Names}}' | grep -qx "$NAME"; then
-  [ "$REPLACE" = 1 ] || die "A container named '$NAME' already exists. Re-run with --replace to recreate it (your data in $DIR is untouched), or use --name for a second install."
-  say "Removing the existing '$NAME' container — data in $DIR is left alone."
+  [ "$REPLACE" = 1 ] || die "A container named '$NAME' already exists. Re-run with --replace to recreate it (your data is left alone), or use --name for a second install."
+  # The folder it was run from used to be taken instead, and replacing from
+  # anywhere else started an empty library. Only a folder on this machine counts:
+  # with none, stop before the old container is gone.
+  if [ -z "$DIR" ]; then
+    DATA=$(docker inspect -f '{{range .Mounts}}{{if eq .Destination "/app/data"}}{{if eq .Type "bind"}}{{.Source}}{{end}}{{end}}{{end}}' "$NAME")
+    [ -n "$DATA" ] || die "Cannot tell which folder '$NAME' keeps its library in, so nothing was changed. 'kothai update' keeps it as it is; to start in another folder, add --dir."
+  fi
+  say "Removing the existing '$NAME' container — your data is left alone."
   docker rm -f "$NAME" >/dev/null
 fi
 
@@ -114,13 +123,14 @@ fi
 # container and put in the link below, so nobody has to find it in a log.
 CODE=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 
-mkdir -p "$DIR/data" || die "Cannot write to $DIR"
+[ -n "$DATA" ] || DATA=${DIR:-$(pwd)}/data
+mkdir -p "$DATA" || die "Cannot write to $DATA"
 # Docker takes a relative path for the name of a volume, and refuses it.
-DIR=$(cd "$DIR" && pwd)
+DATA=$(cd "$DATA" && pwd)
 
 # host.docker.internal is the host on Docker Desktop already; on Linux only this
 # makes it so, and without it Kothai could not reach a host Ollama.
-set -- run -d --name "$NAME" --restart unless-stopped -p "$PORT:5173" -v "$DIR/data:/app/data" \
+set -- run -d --name "$NAME" --restart unless-stopped -p "$PORT:5173" -v "$DATA:/app/data" \
   --add-host=host.docker.internal:host-gateway
 [ -z "$ENDPOINT" ] || set -- "$@" -e "KOTHAI_AI_BASE_URL=$ENDPOINT"
 [ -z "$APIKEY" ] || set -- "$@" -e "KOTHAI_AI_API_KEY=$APIKEY"
@@ -135,11 +145,11 @@ docker "$@" >/dev/null || die "docker run failed. If the port is taken, try --po
 # gets an empty folder of the same name in there: Kothai runs, and the library is
 # not where you were told it is, not in your backups, and gone with Colima.
 if docker exec "$NAME" touch /app/data/.install-check 2>/dev/null; then
-  if [ -e "$DIR/data/.install-check" ]; then
+  if [ -e "$DATA/.install-check" ]; then
     docker exec "$NAME" rm /app/data/.install-check
   else
     docker rm -f "$NAME" >/dev/null
-    die "Docker cannot see $DIR/data on this machine, so your library would not be saved there. Run this again from a folder in your home folder, or with --dir $HOME/kothai"
+    die "Docker cannot see $DATA on this machine, so your library would not be saved there. Run this again from a folder in your home folder, or with --dir $HOME/kothai"
   fi
 fi
 
