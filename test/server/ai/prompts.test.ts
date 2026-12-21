@@ -40,10 +40,11 @@ test('classifySystemPrompt includes the candidate-hashtag line only when candida
   assert.ok(with_.includes("item's own hashtags"))
 })
 
-test('classifyUserPrompt says the item is a link and truncates long text', () => {
-  const p = classifyUserPrompt({ text: 'https://example.com' })
-  assert.ok(p.includes('is (or contains) a URL'))
-  assert.ok(p.includes('https://example.com'))
+// It told the model every item was a URL, a note and a PDF included.
+test('classifyUserPrompt does not call every item a link, and truncates long text', () => {
+  const p = classifyUserPrompt({ text: 'Shopping\n- eggs' })
+  assert.ok(!p.includes('is (or contains) a URL'))
+  assert.ok(p.includes('Shopping\n- eggs'))
   const long = classifyUserPrompt({ text: 'x'.repeat(5000) })
   assert.ok(long.length < 3200, 'text should be capped at 3000 chars')
 })

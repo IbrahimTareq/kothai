@@ -94,7 +94,8 @@ export function classifySystemPrompt({
 }
 
 export function classifyUserPrompt({ text }: { text: string }): string {
-  return `The text is (or contains) a URL.\n\nITEM:\n${text.slice(0, 3000)}`
+  // It said every item was a URL, so a note or a PDF was read as a link to one.
+  return `The item is a saved link (its address comes first), a note the person wrote, or text read from an image or document.\n\nITEM:\n${text.slice(0, 3000)}`
 }
 
 // ---- embedding input -----------------------------------------------------

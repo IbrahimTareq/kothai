@@ -68,6 +68,16 @@ test('nothing but the index is owed once every step has run', () => {
   )
 })
 
-test('an old text note has nothing to fetch', () => {
-  assert.deepEqual(nextSteps(item({ url: null }), ALL), ['label', 'index'])
+test('a note has nothing to fetch, and is labelled from what it says', () => {
+  assert.deepEqual(nextSteps(item({ type: 'note', url: null, note: 'Shopping' }), ALL), ['label', 'index'])
+})
+
+// With nothing to read, the model was handed an empty string and made a title,
+// summary and tags up from it.
+test('an item with nothing to read is not labelled', () => {
+  const llm = { ...OFF, llm: true }
+  assert.deepEqual(nextSteps(item({ type: 'pdf', url: null }), llm), ['index'], 'a PDF before its text is read')
+  assert.deepEqual(nextSteps(item({ type: 'image', url: null, thumb: true }), llm), ['index'], 'an image, no vision')
+  assert.deepEqual(nextSteps(item({ type: 'note', url: null, note: '' }), llm), ['index'])
+  assert.deepEqual(nextSteps(item({ type: 'image', url: null, imageText: 'a sign' }), llm), ['label', 'index'])
 })

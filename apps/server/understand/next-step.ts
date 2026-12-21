@@ -33,12 +33,25 @@ function needsThumbVision(item: Item): boolean {
   return words.length < CAPTION_WORDS
 }
 
+// All a model is given to label an item from. A note's own text is the note:
+// left out, the model was handed an empty string for every note and made a
+// title, summary and tags up from nothing.
+export const readable = (i: Item): string =>
+  [i.url, i.type === 'note' ? i.note : null, i.siteTitle, i.siteText, i.content?.text, i.imageText]
+    .filter(Boolean)
+    .join('\n\n')
+
+// With nothing to read, nothing is labelled: a PDF before its text is read and
+// an image no vision model has looked at were labelled from an empty string.
+//
 // An Instagram address says nothing: given `instagram.com/reel/…` alone, the
 // model invented `platform, view, web` for 80 posts of a real import, and
 // those tags then fed every later item's suggestions. It waits for a caption,
 // or for its picture to be described.
 const hasEvidence = (item: Item): boolean =>
-  !(item.url && isInstagramPost(item.url)) || Boolean(item.siteTitle || item.siteText || item.imageText || item.content)
+  item.url && isInstagramPost(item.url)
+    ? Boolean(item.siteTitle || item.siteText || item.imageText || item.content)
+    : readable(item) !== ''
 
 // Every step still owed, in order. A fetch that has been tried and failed is
 // not owed: its own job is trying again, and the rest goes on without it.

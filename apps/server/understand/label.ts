@@ -2,18 +2,14 @@
 // item carries by now.
 import * as ai from '../ai/index.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
-import type { Item } from '../core/db/items.ts'
 import type { Job } from '../core/db/jobs.ts'
 import * as spaces from '../core/db/spaces.ts'
 import { topTags } from '../core/db/tags.ts'
 import { extractHashtags, withAccountTag } from '../data/tags.ts'
 import { isInstagramPost } from '../links/instagram.ts'
 import { embedKey } from './embed-key.ts'
-import { complete } from './next-step.ts'
+import { complete, readable } from './next-step.ts'
 import { matchTags } from './tag-match.ts'
-
-const readable = (i: Item): string =>
-  [i.url, i.siteTitle, i.siteText, i.content?.text, i.imageText].filter(Boolean).join('\n\n')
 
 export async function label(job: Job): Promise<void> {
   const { userId } = job
@@ -39,7 +35,9 @@ export async function label(job: Job): Promise<void> {
     // The model only tells a link from a video. A note, an image or a PDF is
     // what it was saved as: taking the model's word made each one a link.
     const retype = now.type === 'link' || now.type === 'video' ? { type } : {}
-    patchItem(userId, item.id, { title, summary, category, ...retype, labelledAt })
+    // A note's title is its first line, as the person wrote it (spec §3).
+    const retitle = now.type === 'note' ? {} : { title }
+    patchItem(userId, item.id, { ...retitle, summary, category, ...retype, labelledAt })
     // As it is now: an edit made while the model was thinking wins, as every
     // hand edit does. An import's Instagram queue gave people minutes to make
     // one, and the model's tags then replaced it.
