@@ -195,16 +195,26 @@ test('a failure is told to the caller, who may queue what comes next', async () 
 })
 
 test('stopJobs waits for what is running and starts nothing more', async () => {
+  // Held on a promise, not a timer: a 20ms job against a 5ms wait let a loaded
+  // machine finish the first four and start the rest before stopJobs (8 !== 4).
+  let started = 0
   let finished = 0
+  let release = () => {}
+  const held = new Promise<void>(r => {
+    release = r
+  })
   const slow = async (job: Job) => {
-    await tick(20)
+    started++
+    await held
     finished++
     done(job)
   }
   for (let i = 0; i < 8; i++) queue('fetch')
   startJobs(handlers({ fetch: slow }))
-  await tick(5)
-  await stopJobs()
+  await until(() => started === 4, 'four running')
+  const stopped = stopJobs()
+  release()
+  await stopped
   assert.equal(finished, 4)
   assert.deepEqual(progress(u), { waiting: 4, running: 0, failed: 0 })
 })
