@@ -12,7 +12,7 @@ Everything is under `/api/v1`, except the health check at `/api/health`.
 
 ## Authentication
 
-Every route needs the session cookie from [`POST /sessions`](/docs/reference/api/api-auth) or a key sent as `Authorization: Bearer …`, except `/api/health`, `/api/v1/info` and the ways in ([signing in, and a link to set a password](/docs/reference/api/api-auth)). A `save` key opens `POST /items` alone; a `full` key opens everything.
+Every route needs the session cookie from [`POST /sessions`](/docs/reference/api/api-auth) or a key sent as `Authorization: Bearer …`, except `/api/health`, `/api/v1/info` and the ways in ([creating the account, signing in, and a link to set a password](/docs/reference/api/api-auth)). A `save` key opens `POST /items` alone; a `full` key opens everything.
 
 ## Content types
 
@@ -36,10 +36,13 @@ Every failure is `{ "error": "<message>", "code": "<code>" }`. Branch on `code`;
 | 404 | `not_found` | No such address, item, space, chat, picture or backup |
 | 405 | `method_not_allowed` | The address exists, but not for this method |
 | 409 | `llm_off`, `vision_off` | The model this needs is off |
-| 409 | `env_managed`, `already_configured` | Set by environment variables, or first run is over |
+| 400 | `unknown_key`, `key_refused`, `no_credit`, `model_missing`, `unreachable` | Connecting an AI service: [what each means](/docs/reference/api/api-settings) |
+| 403 | `bad_code` | The wrong setup code |
+| 409 | `env_managed` | Set by environment variables |
+| 409 | `already_set_up` | This install has its account |
 | 409 | `backup_in_progress`, `restore_in_progress` | One is already running |
 | 415 | `content_type_required` | See Content types |
-| 429 | `rate_limited` | Too many wrong passwords, from one address or for one account. `Retry-After` says how long |
+| 429 | `rate_limited` | Too many wrong passwords, from one address or for one account, or too many wrong setup codes. `Retry-After` says how long |
 | 500 | `internal`, `model_failed`, `import_rolled_back`, `backup_failed` | Something went wrong here |
 | 503 | `provider_unavailable` | The AI service cannot be reached |
 
@@ -51,7 +54,7 @@ Ignore fields, types and codes you don't know. New ones are added without a new 
 
 <Cards>
   <Card title="Auth" href="/docs/reference/api/api-auth">
-    Sign in and out, keys, a forgotten password, health
+    Create the account, sign in and out, keys, a forgotten password, health
   </Card>
   <Card title="Items" href="/docs/reference/api/api-items">
     Save, list, search, change, delete

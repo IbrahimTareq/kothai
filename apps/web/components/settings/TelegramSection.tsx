@@ -85,7 +85,7 @@ export function TelegramSection() {
               <span className="telegram-connect">
                 <Input
                   type="password"
-                  className="wizard-input mono"
+                  className="settings-input mono"
                   value={token}
                   placeholder="123456:ABC-DEF…"
                   aria-label="Bot token"

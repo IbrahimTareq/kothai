@@ -72,7 +72,7 @@ export function createEndpoint({ baseUrl, apiKey, embeddingsPath = '' }: RemoteE
     async probe() {
       try {
         // retries:0 — a probe is a question about right now, and something is
-        // waiting on the answer (boot, or the wizard's Test connection button).
+        // waiting on the answer (boot, or Settings opening).
         const res = await getJson(baseUrl, '/models', { apiKey, timeoutMs: TIMEOUTS.probe, retries: 0 })
         state.catalogue = modelIds(res)
         state.recordSuccess()

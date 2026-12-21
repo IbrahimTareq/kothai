@@ -58,7 +58,7 @@ export const ENDPOINTS: Endpoint[] = [
     // Two places an Ollama can be, tried in this order by findOllama
     // (ai/connect.ts) and saved as whichever answers, so nobody types a
     // URL: the compose profile's `ollama` service, then an Ollama on the host.
-    // Hard-wired to the host alone, the tile never reached the profile's
+    // With the host's alone, Kothai never reached the profile's
     // Ollama, which publishes no port. host.docker.internal is the host from
     // inside the container on Docker Desktop, and on Linux because the
     // installer passes --add-host and both compose files set extra_hosts for it.
@@ -130,7 +130,7 @@ export const ENDPOINTS: Endpoint[] = [
 ]
 
 // Nullable on purpose: getAiConfig() reports providerId: null whenever the
-// endpoint came from KOTHAI_AI_BASE_URL rather than the first-run wizard, and
+// endpoint came from KOTHAI_AI_BASE_URL or was typed in Settings, and
 // that path must resolve to "no catalogue entry", not throw.
 export function findEndpoint(id: string | null | undefined): Endpoint | null {
   return ENDPOINTS.find(e => e.id === id) || null

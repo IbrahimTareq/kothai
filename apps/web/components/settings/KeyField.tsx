@@ -35,14 +35,14 @@ export function KeyField({
 
   return (
     <form
-      className="wizard-field"
+      className="key-field"
       onSubmit={e => {
         e.preventDefault()
         if (key.trim()) connect()
       }}
     >
-      <div className="wizard-field-head">
-        <label className="wizard-field-label" htmlFor={id}>
+      <div className="key-head">
+        <label className="key-label" htmlFor={id}>
           AI key
         </label>
         <Popover
@@ -68,7 +68,7 @@ export function KeyField({
       <div className="key-row">
         <Input
           id={id}
-          className="wizard-input mono"
+          className="settings-input mono"
           type="password"
           autoComplete="off"
           value={key}
@@ -92,7 +92,7 @@ export function KeyField({
           <p>For any other service, add its address in Settings, under Advanced.</p>
         </div>
       ) : (
-        <p className="wizard-field-hint">
+        <p className="key-hint">
           Kept on this machine only. It is never in a backup or an export, and goes only to the service it is from.
         </p>
       )}

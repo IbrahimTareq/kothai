@@ -68,7 +68,7 @@ function KeysSection() {
               <div className="settings-row-extra keys-new">
                 <Input
                   readOnly
-                  className="wizard-input mono"
+                  className="settings-input mono"
                   value={shown.token}
                   aria-label={`Key ${k.name}`}
                   onFocus={e => e.currentTarget.select()}
@@ -95,7 +95,7 @@ function KeysSection() {
         >
           <div className="settings-row-extra keys-new">
             <Input
-              className="wizard-input"
+              className="settings-input"
               value={name}
               placeholder="iPhone Shortcut"
               aria-label="Key name"

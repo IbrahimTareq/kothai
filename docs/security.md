@@ -2,6 +2,12 @@
 
 Kothai is a **single-account, self-hosted** app. Every device signs in once.
 
+## Creating the account
+
+Until someone creates the account, Kothai shows only the setup page, which needs the setup code. The code is `KOTHAI_SETUP_CODE`, or one made at each start and printed in the log. It is never stored, and does nothing once the account exists. Five wrong codes lock setup for 15 minutes, for everyone: a stranger can keep an unclaimed public install locked, and a restart clears it.
+
+An install that set `KOTHAI_PASSWORD` before 2.0 uses that password in place of the code, and it stays the password.
+
 ## Signing in
 
 An email and a password. The password is hashed with scrypt. A browser's session is a random token kept in an HttpOnly, SameSite=Lax cookie (Secure over https) and lasts a year from its last use. Only a SHA-256 hash of each token is stored, so a copy of `data/` signs nobody in.
@@ -10,7 +16,7 @@ Signing in is throttled: ten failures in 15 minutes per address, and per account
 
 Every request that changes data must be sent as `application/json` (a restore as `application/octet-stream`). SameSite ignores the port, so without this a page on another port of `localhost` could post with your cookie; neither type can be sent by a form or without the browser asking first.
 
-A forgotten password is reset with a one-time link from `kothai reset-password` or `KOTHAI_RESET_PASSWORD=1` ([auth](api-auth.md#forgotten-password)). It signs every browser out.
+A forgotten password is reset with a one-time link from `kothai reset-password` or `KOTHAI_RESET_PASSWORD=1` ([auth](api-auth.md#forgotten-password)). It signs every browser out. On an install with no account it opens nothing.
 
 ## Keys
 
@@ -26,7 +32,7 @@ Every URL Kothai fetches for a link preview is attacker-influenced. The SSRF gua
 
 A backup holds the library, never the way in: no email, password hash, session or key.
 
-An inference endpoint and key entered in the app go to `data/credentials.json`, never into the database. The file is plain text, so treat a backup of `data/` as holding your key.
+An inference endpoint and key entered in the app go to `data/credentials.json`, never into the database. The file is plain text, so treat a backup of `data/` as holding your key. A key goes only to the service it belongs to: one Kothai doesn't recognise is sent nowhere until you say whose it is.
 
 ## Deployment guidance
 
@@ -37,4 +43,4 @@ An inference endpoint and key entered in the app go to `data/credentials.json`, 
 | **Public hostname** | Put TLS in front. |
 
 > [!CAUTION]
-> Until an account exists, the link Kothai prints in its log creates it. Create the account before Kothai is reachable by anyone else.
+> Until an account exists, anyone who can read Kothai's log can create it. Create the account before others can reach Kothai.

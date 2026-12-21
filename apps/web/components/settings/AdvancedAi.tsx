@@ -25,14 +25,14 @@ function AddressForm({ onConnected }: { onConnected: () => Promise<void> }) {
       }}
     >
       <Input
-        className="wizard-input mono"
+        className="settings-input mono"
         aria-label="Address"
         placeholder="http://192.168.1.20:8000/v1"
         value={url}
         onChange={e => setUrl(e.target.value)}
       />
       <Input
-        className="wizard-input mono"
+        className="settings-input mono"
         type="password"
         autoComplete="off"
         aria-label="Key, if it needs one"

@@ -14,7 +14,8 @@ All settings are optional. The defaults are what the image ships with.
 | `KOTHAI_AI_VISION_BASE_URL`, `KOTHAI_AI_VISION_API_KEY` | *(unset)* | A separate endpoint and key for vision. |
 | `KOTHAI_AI_EMBED_BASE_URL`, `KOTHAI_AI_EMBED_API_KEY` | *(unset)* | A separate endpoint and key for embeddings. |
 | `KOTHAI_AI_LLM_MODEL`, `KOTHAI_AI_VISION_MODEL`, `KOTHAI_AI_EMBED_MODEL` | *(unset)* | Pin a role's model name. Wins over Settings. |
-| `KOTHAI_PASSWORD` | *(unset)* | Retired. An install that set it before 2.0 signs in the first time with any email and this password, which creates the account; after that it is ignored. |
+| `KOTHAI_SETUP_CODE` | *(made at each start)* | The code that creates the account on a new install. The installer sets one. Without it, a code is made at each start and printed in the log. Does nothing once the account exists. |
+| `KOTHAI_PASSWORD` | *(unset)* | Retired. On an install that set it before 2.0, it takes the place of the setup code: enter an email and this password. After that it is ignored. |
 | `KOTHAI_RESET_PASSWORD` | *(unset)* | `1` prints a one-time link to set a new password in the log at every start. For hosts with no shell; remove it once used. |
 | `KOTHAI_ALLOW_PRIVATE_FETCH` | *(unset)* | Set to `1` to let link previews reach private/loopback addresses. Off by default as an SSRF guard. Enable only on a trusted network where you stash intranet links. |
 
@@ -24,7 +25,7 @@ If any `*_BASE_URL` variable is set, the credential file is ignored entirely, an
 
 ## RAM usage
 
-Kothai itself needs about 300 MB. Models run on whatever endpoint you point it at, so their memory is that host's, not Kothai's. Saving works with every role off. Pick "Skip for now" during setup to run Kothai as a plain bookmark manager and connect an endpoint later. See [Models & inference](models.md).
+Kothai itself needs about 300 MB. Models run on whatever endpoint you point it at, so their memory is that host's, not Kothai's. Saving works with every role off. Choose **Skip for now** on the first screen to run Kothai as a plain bookmark manager and connect an endpoint later. See [Models & inference](models.md).
 
 ## What lives where
 

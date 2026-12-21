@@ -4,7 +4,7 @@ Model selection, status, and first-run configuration.
 
 ## GET /api/v1/status
 
-Returns AI state. If `configured: false`, show the first-run model picker.
+Returns AI state. `configured` is false until first run has connected an AI service or skipped it.
 
 `ai.keywordOnly` is true when the embedding role is off, or while the whole library is being indexed for a new embedding model. Ask then finds by words only. The board always does. `ai.upgradeNeeded` is true on an install upgraded from on-device models that has no endpoint connected yet.
 
@@ -35,7 +35,7 @@ Returns the current model selection and endpoints.
       type: "'env' | 'file' | 'none'",
     },
     catalogue: {
-      description: 'The provider tiles offered in the picker.',
+      description: 'The services Kothai knows, with where to get a key for each.',
       type: 'array',
     },
   }}
@@ -43,11 +43,30 @@ Returns the current model selection and endpoints.
 
 ## PATCH /api/v1/settings
 
-Names the models: `{ "models": { "llm": "…" } }`. A role left out keeps its model; an empty name turns it off.
+Names the models: `{ "models": { "llm": "…" } }`. A role left out keeps its model; an empty name turns it off. `{ "configured": true }` ends first run without connecting anything.
 
 ## PUT /api/v1/settings/ai
 
-Connects a service: `{ endpoint: { baseUrl, apiKey?, providerId? }, models?, role? }`. Pass `role` (`embed` or `vision`) to give that role a service of its own; leave it out for the shared one.
+Connects a service. Finds out whose key it is, picks the models, makes one small test call, and only then saves.
+
+| Send | To connect |
+|---|---|
+| `{ key }` | The service the key belongs to |
+| `{ key, providerId }` | A key Kothai can't place: say whose it is (`openai`, `openrouter`, `gemini`, `claude`) |
+| `{ providerId: "ollama-local" }` | Ollama |
+| `{ baseUrl, key? }` | An OpenAI-compatible address of your own |
+
+Add `role` (`embed` or `vision`) to give that role a service of its own; leave it out for the shared one.
+
+Answers `{ provider, pictures, search, missing }`: whether pictures are described, whether Ask can search by meaning, and the models an Ollama lacks. Or `400`, with nothing saved:
+
+| Code | Meaning |
+|---|---|
+| `unknown_key` | Kothai can't tell whose key it is, and has sent it nowhere. Send it again with `providerId` |
+| `key_refused` | The service said no |
+| `no_credit` | The key is right, but the account is out of credit or over its limit |
+| `model_missing` | The service doesn't have the model |
+| `unreachable` | No proper answer |
 
 ## DELETE /api/v1/settings/ai
 
@@ -55,13 +74,9 @@ Forgets the key. With `role`, forgets only that role's own service, and it goes 
 
 Both return `409 env_managed` when environment variables set the service.
 
-## POST /api/v1/settings/ai/test
+## GET /api/v1/settings/ai/ollama
 
-Tries `{ baseUrl, apiKey?, providerId? }` without saving it. Answers `{ ok, models, baseUrl }`, where `baseUrl` is the address that answered, or `{ ok: false, error }`.
-
-## POST /api/v1/setup
-
-Ends first run. Send `{ "skip": true }` to go without AI, or `{ "models": { … } }`. Returns `409 already_configured` afterwards.
+Answers `{ found }`: whether an Ollama answers at either address Kothai looks at. Saves nothing.
 
 ## Telegram
 

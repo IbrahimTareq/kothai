@@ -1,6 +1,20 @@
 # Auth
 
-Every route needs a signed-in browser or a key, except `GET /api/health`, `GET /api/v1/info`, and the three ways in below.
+Every route needs a signed-in browser or a key, except `GET /api/health`, `GET /api/v1/info`, and the four ways in below.
+
+## POST /api/v1/setup
+
+Creates the account on an install that has none, and signs this browser in: `{ code, email, password }`. `code` is `KOTHAI_SETUP_CODE`, or the one in the server's log. The password needs 8 characters at least.
+
+| Answer | When |
+|---|---|
+| `403 bad_code` | The wrong code. Five lock setup for 15 minutes |
+| `429 rate_limited` | Setup is locked. `Retry-After` says for how long |
+| `409 already_set_up` | There is an account already |
+
+`GET /api/v1/info` answers `setupNeeded: true` until then. It also gives `apiVersion`, `minClientVersion` and `signIn`, to anyone.
+
+**Upgrading from 1.x with `KOTHAI_PASSWORD` set:** that password is accepted as the code, and may stay the password. The page asks only for an email.
 
 ## POST /api/v1/sessions
 
@@ -22,8 +36,6 @@ Signs in. Sets a session cookie on success, which lasts a year from its last use
 />
 
 A wrong email and a wrong password get the same answer, `401 bad_credentials`. Ten failures in 15 minutes from one address, or for one account, answer `429 rate_limited` with `Retry-After`.
-
-**Upgrading from 1.x with `KOTHAI_PASSWORD` set:** the first sign-in takes any email with the password you already use. That creates the account, keeping the password, and from then on `KOTHAI_PASSWORD` is ignored.
 
 From a script, use a key instead of signing in.
 
@@ -83,11 +95,11 @@ Or, where there is no shell (Railway), set `KOTHAI_RESET_PASSWORD=1` and restart
 
 The link opens `/reset`, which asks for a new password. Setting it signs every browser out; keys keep working.
 
-While nobody has created an account, Kothai prints such a link at every start, and its page also asks for the email. That is how a new install is opened.
+While nobody has created an account there is nothing to reset: the command says so, and the setup link is in the log.
 
 ### POST /api/v1/password
 
-What the link's page sends: `{ token, password, email? }`. `token` is the part of the link after `#`. `email` is required while there is no account, and refused once there is. The password needs 8 characters at least. A used or expired link answers `410 bad_link`. Signs this browser in.
+What the link's page sends: `{ token, password }`. `token` is the part of the link after `#`. The password needs 8 characters at least. A used or expired link answers `410 bad_link`. Signs this browser in.
 
 ## GET /api/health
 

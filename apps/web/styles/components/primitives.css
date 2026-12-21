@@ -68,7 +68,7 @@
    says nothing about box — so they compose: .btn.btn--xs.btn--solid.
 
    There was a fourth rung, --sm: .btn's box at .btn--xs's type size. Its two
-   named sources — the Connection panel and the wizard's test control — are
+   named sources — the Connection panel and the old setup wizard — are
    plain .btn now, which left one caller differing from .btn by type size
    alone. A scale with a rung that says "the default, but smaller text" is how
    buttons drift, so it went; --xs covers compact.

@@ -75,7 +75,7 @@ interface OembedResponse {
 // The two narrowings the JSON boundary needs. Deliberately local rather than
 // lifted into apps/server/lib/: that directory is the security floor, and a change
 // there needs a test that fails without it (CLAUDE.md) — which a type-only
-// migration has no business writing. apps/server/routes/ai-test.ts
+// migration has no business writing. apps/server/ai/providers/remote-endpoint.ts
 // carries its own isRecord for the same reason; apps/server/import/untrusted.ts exports the fourth.
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null

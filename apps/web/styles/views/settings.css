@@ -33,8 +33,8 @@
 .settings-row-desc,
 .conn-sub,
 .conn-warn,
-.wizard-field-label,
-.wizard-field-hint,
+.key-label,
+.key-hint,
 .remote-model-desc {
   font-size: var(--text-xs);
   color: var(--ink-dim);
@@ -50,7 +50,7 @@
 /* Every field here is an <Input> (apps/web/ui/Input.tsx) — the box this surface
    first defined. What is left is layout: the danger confirm's field focuses
    red and the combobox is compact, both as props, not as rules here. */
-.wizard-input{width:100%}
+.settings-input{width:100%}
 
 .settings-loading{color:var(--ink-mute);font-size:var(--text-xs);padding:var(--space-32) 0}
 /* modular settings group — one reusable block, drop in a new group to extend */
@@ -144,7 +144,7 @@
   .settings-row-action .seg { width: 100%; }
   .settings-row-action .seg-btn { flex: 1; }
   .settings-row-action .telegram-connect { flex-direction: column; align-items: stretch; }
-  .settings-row-action .telegram-connect .wizard-input { width: 100%; }
+  .settings-row-action .telegram-connect .settings-input { width: 100%; }
 }
 
 .row-result {
@@ -317,8 +317,8 @@
 /* ---- the AI key field ---------------------------------------------------- */
 /* Spacing tokens are literal pixels (--space-12 is 12px), and the house style
    in this file is compact single-line declarations — match both. */
-.wizard-field{margin-bottom:var(--space-14)}
-.wizard-field-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-12);
+.key-field{margin-bottom:var(--space-14)}
+.key-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-12);
   margin-bottom:var(--space-6)}
 /* The field and its button are one control, so they share a line at any width. */
 .key-row{display:flex;gap:var(--space-8);align-items:center}
@@ -332,7 +332,7 @@
 .key-sources{display:flex;flex-direction:column;gap:var(--space-12);margin:0;padding:0;list-style:none;max-width:32ch}
 .key-sources a{display:block;font-size:var(--text-sm);color:var(--ink)}
 .key-sources span{font-size:var(--text-xs);color:var(--ink-dim)}
-.wizard-field-hint{margin:var(--space-6) 0 0;color:var(--ink-mute)}
+.key-hint{margin:var(--space-6) 0 0;color:var(--ink-mute)}
 
 /* ---- connection panel ---------------------------------------------------- */
 .conn{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-16);
@@ -344,7 +344,7 @@
 .conn-edit{display:flex;flex-direction:column;gap:var(--space-16);
   margin-top:var(--space-16);padding:var(--space-16);
   background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg)}
-.conn-edit > .wizard-field,
+.conn-edit > .key-field,
 .conn-edit > .conn-warn{margin:0}
 /* Reads as the panel's footer rather than another line of its body — the same
    move the settings rows make with their own divider. */
@@ -360,7 +360,7 @@
    read as belonging to the row below. */
 .telegram-connect,
 .telegram-actions{display:flex;gap:var(--space-8);align-items:center}
-.telegram-connect .wizard-input{width:15rem}
+.telegram-connect .settings-input{width:15rem}
 /* Pairing is the one thing left to do, so it sits in its own inset panel
    under the row instead of trailing the description as more grey text. */
 .telegram-pair{display:flex;flex-direction:column;gap:var(--space-12);padding:var(--space-14) var(--space-16);
@@ -381,4 +381,4 @@
 .telegram-waiting > span::before{background:var(--ink-mute);animation:slides-dot 1.4s ease-in-out infinite}
 .telegram-live::before{background:var(--ok)}
 .keys-new{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8)}
-.keys-new .wizard-input{flex:1;width:auto;min-width:12rem}
+.keys-new .settings-input{flex:1;width:auto;min-width:12rem}

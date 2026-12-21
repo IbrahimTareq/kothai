@@ -1,6 +1,6 @@
 # Models & inference
 
-Kothai runs no models itself. Every role calls an OpenAI-compatible endpoint: a hosted one (OpenAI, OpenRouter) or one you run (Ollama, llama.cpp, vLLM).
+Kothai runs no models itself. Every role calls an OpenAI-compatible endpoint: a hosted one (OpenAI, Gemini, OpenRouter, Claude) or one you run (Ollama, llama.cpp, vLLM).
 
 ## The three roles
 
@@ -14,7 +14,21 @@ All three are optional. With every role off, Kothai is a working bookmark manage
 
 ## Connecting an endpoint
 
-Pick a provider during setup or in Settings and paste the key there. Model names are picked in Settings; clear one to switch that role off. A key entered in the app is kept in `data/credentials.json`, outside the database but in plain text, so any backup of `data/` carries it.
+Paste a key on the first screen, or later in **Settings → Connection**. Kothai knows whose key it is by how it starts, makes one small test call, picks the models and says what works:
+
+| Key starts with | Service | Search by meaning |
+|---|---|---|
+| `sk-proj-`, `sk-svcacct-` | OpenAI | Yes |
+| `AIza`, `AQ.` | Google Gemini | Yes |
+| `sk-or-` | OpenRouter | Yes |
+| `sk-ant-` | Claude | No, see [Claude](#claude) |
+| anything else | Kothai asks which service | |
+
+A key Kothai doesn't recognise is sent nowhere until you say whose it is. If a key is refused or its account is out of credit, nothing is saved and the service you had keeps working.
+
+**Settings → Advanced** has the rest: an address of your own (llama.cpp, vLLM, LM Studio), a separate service for search or pictures, and the model names. Clear a name to switch that role off. A new key for the same service keeps the names you chose.
+
+A key entered in the app is kept in `data/credentials.json`, outside the database but in plain text, so any backup of `data/` carries it.
 
 Or set it by environment variable:
 
@@ -44,19 +58,25 @@ When the environment sets the endpoint, Settings shows it but can't change it. C
 
 ## Claude
 
-Anthropic has no embeddings endpoint. Pick Claude for chat and Kothai needs a separate embeddings provider (OpenAI, OpenRouter, Ollama) for the embedding role. Until one is set, Ask finds by words only. The same holds when `KOTHAI_AI_BASE_URL` is `https://api.anthropic.com/v1`: embeddings stay off until `KOTHAI_AI_EMBED_BASE_URL` is set.
+Claude reads, labels and describes, but Anthropic has no embeddings endpoint, so it can't search by meaning. Ask finds by words only until you add a key from another service for just that part. Kothai offers this right after you connect Claude, and in Settings. The same holds when `KOTHAI_AI_BASE_URL` is `https://api.anthropic.com/v1`: embeddings stay off until `KOTHAI_AI_EMBED_BASE_URL` is set.
+
+Claude Max, Ultra and Team plans include monthly API credits, which a key can use. Claim them on claude.ai under **Settings → Billing**, then make the key in the Console organisation you linked. Pro has none.
 
 ## Remote defaults
 
-When you pick a provider during setup, Kothai pre-fills models known to work on it. You can change them at any time in Settings.
+The models Kothai picks for each service. You can change them in **Settings → Advanced**.
 
 | Provider | Language | Embedding | Vision |
 |---|---|---|---|
-| **OpenAI** | gpt-4o-mini | text-embedding-3-small | gpt-4.1-mini |
-| **OpenRouter** | openai/gpt-4o-mini | openai/text-embedding-3-small | openai/gpt-4.1-mini |
-| **Ollama (local)** | llama3.2:3b | nomic-embed-text | llama3.2-vision |
+| **OpenAI** | gpt-6-luna | text-embedding-3-small | gpt-6-luna |
+| **OpenRouter** | openai/gpt-6-luna | openai/text-embedding-3-small | openai/gpt-6-luna |
+| **Google Gemini** | gemini-3.5-flash-lite | gemini-embedding-2 | gemini-3.5-flash-lite |
+| **Claude** | claude-haiku-5-5 | none | claude-haiku-5-5 |
+| **Ollama** | llama3.2:3b | nomic-embed-text | llama3.2-vision |
 
-These defaults favour the cheapest models that cover the roles the endpoint can fill. Cheapest means per job, not per token: gpt-4o-mini costs less per word but bills a reel cover at roughly 25,000 tokens, so vision uses gpt-4.1-mini, which reads the same cover for about 830. Any model it serves can be used instead.
+Each is a small, cheap model of its service. With an Ollama that doesn't have these, Kothai uses suitable models it does have, and names the `ollama pull` command for what is missing.
+
+OpenAI switches off gpt-4o-mini and gpt-4.1-mini, the defaults before 2.0, on 14 January 2027. An install still using them is moved to gpt-6-luna when it starts. A name pinned by an environment variable is yours to change.
 
 ## Ollama
 
@@ -68,7 +88,7 @@ docker compose exec ollama ollama pull llama3.2:3b
 docker compose exec ollama ollama pull nomic-embed-text
 ```
 
-Then pick Ollama during setup. Kothai tries `http://ollama:11434/v1`, the compose service, then `http://host.docker.internal:11434/v1`, an Ollama on the host, and saves whichever answers. There is no URL to type. The installer's `--local` flag no longer installs anything: it exits and points here. Install Ollama yourself, or use the compose profile above, and pick it during setup. Ollama runs on CPU as it stands; for an NVIDIA GPU add a device reservation, per Ollama's Docker docs. If Kothai can't reach it, see [Troubleshooting](troubleshooting.md).
+Then choose **Use Ollama** on the first screen, or in Settings. Kothai tries `http://ollama:11434/v1`, the compose service, then `http://host.docker.internal:11434/v1`, an Ollama on the host, and uses whichever answers. For an Ollama anywhere else, enter its address in **Settings → Advanced**. The installer's `--local` flag no longer installs anything: it exits and points here. Install Ollama yourself, or use the compose profile above. Ollama runs on CPU as it stands; for an NVIDIA GPU add a device reservation, per Ollama's Docker docs. If Kothai can't reach it, see [Troubleshooting](troubleshooting.md).
 
 ## Railway
 
