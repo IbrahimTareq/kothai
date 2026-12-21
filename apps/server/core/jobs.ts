@@ -1,6 +1,6 @@
-// Runs the stored job list (db/jobs.ts). Three lanes: web pages four at a time,
+// Runs the stored job list (db/jobs.ts). Four lanes: web pages four at a time,
 // Instagram one at a time (links/instagram.ts spaces the requests), AI four at
-// a time.
+// a time, and file reading one at a time (a PDF is held whole in memory).
 import { getAiConfig } from '../config.ts'
 import { isTransient } from '../links/fetch.ts'
 import { withTrigger } from '../ai/usage.ts'
@@ -36,7 +36,7 @@ export function aiLimit(): number {
   return local ? 1 : 4
 }
 
-const LIMIT: Record<Lane, () => number> = { web: () => 4, instagram: () => 1, ai: aiLimit }
+const LIMIT: Record<Lane, () => number> = { web: () => 4, instagram: () => 1, ai: aiLimit, file: () => 1 }
 
 let stopping = true
 let lanes: Promise<void>[] = []
@@ -133,7 +133,7 @@ export function startJobs(
     }
     await Promise.all(running)
   }
-  lanes = (['web', 'instagram', 'ai'] as const).map(lane)
+  lanes = (['web', 'instagram', 'ai', 'file'] as const).map(lane)
 }
 
 // Starts nothing more, and waits for what is running.

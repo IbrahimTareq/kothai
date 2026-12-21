@@ -54,7 +54,7 @@ const indexes = (d: DatabaseSync) =>
 
 function at4(): DatabaseSync {
   const d = atSchema3()
-  migrate(d, steps)
+  migrate(d, steps.slice(0, 4))
   return d
 }
 
@@ -63,7 +63,7 @@ test('a library with items, tags, files, passages, spaces and jobs keeps every r
   const before = counts(d)
   const beforeIndexes = indexes(d)
   const seq = d.prepare("SELECT seq FROM sqlite_sequence WHERE name = 'items'").get()?.seq
-  migrate(d, steps)
+  migrate(d, steps.slice(0, 4))
   assert.equal(d.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value, '4')
   assert.deepEqual(counts(d), before)
   assert.deepEqual(d.prepare('PRAGMA foreign_key_check').all(), [])

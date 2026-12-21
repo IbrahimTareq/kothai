@@ -30,6 +30,7 @@ const handlers = (over: Partial<Handlers>): Handlers => ({
   describe: async job => done(job),
   label: async job => done(job),
   index: async job => done(job),
+  read: async job => done(job),
   ...over,
 })
 let n = 0
@@ -259,4 +260,17 @@ test('waiting for a job whose item is deleted first does not wait for ever', asy
   const waiting = settled(id, 'slides')
   deleteItem(u, id)
   await waiting
+})
+
+// The PDF reader holds a whole document in memory: one at a time.
+test('a read job goes to the file lane and only one runs at a time', async () => {
+  assert.equal(await mostAtOnce('read', 4), 1)
+  queue('read')
+  assert.deepEqual(
+    db()
+      .prepare("SELECT lane FROM jobs WHERE kind = 'read'")
+      .all()
+      .map(r => r.lane),
+    ['file'],
+  )
 })

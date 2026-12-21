@@ -40,7 +40,7 @@ test('migrations apply once, and the file reopens with what it held', () => {
     openLibrary(file)
     assert.equal(libraryId(), id)
     assert.equal(db().prepare('SELECT count(*) AS n FROM users').get()?.n, 1)
-    assert.equal(db().prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value, '4')
+    assert.equal(db().prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value, '5')
     db().close()
   })
 })
