@@ -89,7 +89,6 @@ setTimeout(backupIfDue, 60_000).unref()
 setInterval(
   () => {
     purge()
-tryTo('clear out unfinished uploads', sweepUploads)
     return backupIfDue()
   },
   60 * 60 * 1000,
