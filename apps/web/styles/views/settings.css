@@ -145,6 +145,8 @@
   .settings-row-action .seg-btn { flex: 1; }
   .settings-row-action .telegram-connect { flex-direction: column; align-items: stretch; }
   .settings-row-action .telegram-connect .settings-input { width: 100%; }
+  /* Beside its buttons the sentence had a third of the card. */
+  .conn { flex-direction: column; }
 }
 
 .row-result {

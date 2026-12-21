@@ -69,7 +69,7 @@ function ConnectAi({ onNext }: { onNext: () => void }) {
 
   if (done)
     return (
-      <Screen title={`${done.provider} is connected`} lede={whatWorks(done)}>
+      <Screen title="AI is connected" lede={whatWorks(done)}>
         {done.missing.length > 0 && (
           <p className="onboarding-note">
             Ollama can do the rest with {done.missing.length > 1 ? 'these models' : 'this model'}. Run this where Ollama

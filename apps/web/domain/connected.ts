@@ -7,6 +7,6 @@ export function whatWorks({ provider, pictures, search }: Connected): string {
   if (pictures) does.push('describes pictures')
   if (search) does.push('finds things by meaning when you ask')
   const list = does.length > 1 ? `${does.slice(0, -1).join(', ')} and ${does[does.length - 1]}` : does[0]
-  const limit = search ? '' : ' Ask finds things by their words only, until something does search by meaning.'
+  const limit = search ? '' : ' Ask finds things by their words only, until another service does search by meaning.'
   return `${provider} ${list}.${limit}`
 }

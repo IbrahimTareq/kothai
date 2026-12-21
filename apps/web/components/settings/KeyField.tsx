@@ -103,7 +103,8 @@ export function KeyField({
       )}
       {ollama && (
         <div className="key-ollama">
-          <span>Ollama is running on this machine. With it, nothing you save is sent anywhere.</span>
+          {/* With a job, everything else still goes to the main service. */}
+          <span>Ollama is running on this machine.{!job && ' With it, nothing you save goes to an AI company.'}</span>
           <Button type="button" disabled={busy} onClick={() => connect({ providerId: 'ollama-local' })}>
             Use Ollama
           </Button>

@@ -117,6 +117,7 @@ const BODY: Record<Door, string> = {
 const sent = /^#setup=(.+)$/.exec(location.hash)
 if (sent) { try { f.code.value = decodeURIComponent(sent[1]) } catch {} }
 showCode(!f.code.value)
+if (!f.code.value) f.code.focus()
 refused = (code) => { if (code === 'bad_code') { showCode(true); f.code.select() } }`,
   }),
   // KOTHAI_PASSWORD is set, so it is the code, and it stays the password.

@@ -81,6 +81,11 @@ export function ConnectionPanel({
               just that part.
             </span>
           )}
+          {configured && !env && !cfg.endpoints.embed.inherited && (
+            <span className="conn-sub">
+              Search by meaning is done by {cfg.endpoints.embed.host || 'a service of its own'}.
+            </span>
+          )}
           {done && (
             <span className="conn-sub" role="status">
               {whatWorks(done)}
