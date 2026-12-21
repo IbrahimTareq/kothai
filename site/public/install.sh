@@ -1,19 +1,10 @@
 #!/bin/sh
 # Kothai installer — https://github.com/IbrahimTareq/kothai
 #
-# Runs the container, waits until it actually serves, opens the browser.
-#
-# Asks at most one question: which hosted service, if any, so the first-run
-# screen can open on it. There is one image for every install, so nothing asked
-# here changes what gets pulled. Everything else — the endpoint URL, the API
-# key, the model names — is collected in the browser, where a pasted key does
-# not end up in your shell history.
-#
-# The questions are read from /dev/tty, not stdin: the script's own stdin is
-# the script when it arrives through a pipe, but the terminal is still there.
-# With no terminal at all (CI, a Dockerfile, a NAS UI) it asks nothing and
-# behaves exactly as it did before. So does any run that passes a flag which
-# already answers a question.
+# Runs the container, waits until it actually serves, opens the browser on a link
+# that already holds the setup code. It asks nothing: the account and the AI key
+# are entered in the browser, where a pasted key does not end up in your shell
+# history.
 #
 # What it will not do is guess about your data — an existing container is
 # reported, never replaced, unless you say --replace.
@@ -29,11 +20,10 @@ PORT=5173
 DIR=$(pwd)
 LOCAL=0
 REPLACE=0
-PROVIDER=
 SHIM=1
 ENDPOINT=
 APIKEY=
-PASSWORD=
+IGNORED=0
 
 die() { printf '\n  %s\n\n' "$1" >&2; exit 1; }
 say() { printf '  %s\n' "$1"; }
@@ -48,15 +38,14 @@ usage() {
     --lite            accepted and ignored: there is one image now
     --endpoint URL    OpenAI-compatible endpoint (Ollama, OpenAI, OpenRouter...)
     --key KEY         API key for that endpoint, if it needs one
-    --password VALUE  require a password before anything is served
+    --password VALUE  accepted and ignored: you choose one in the browser
     --replace         remove an existing container of the same name first
     --no-shim         skip installing the `kothai` command
     --tag TAG         image tag (default latest)
     -h, --help        this
 
-  Passing --endpoint answers the question up front, so nothing is asked.
-  Running models on this machine means Ollama: install it and pick it during
-  setup in the browser.
+  Running models on this machine means Ollama: install it, and the first screen
+  offers it.
 USAGE
   exit 0
 }
@@ -69,7 +58,7 @@ while [ $# -gt 0 ]; do
     --tag) TAG=${2:?--tag needs a value}; shift 2 ;;
     --endpoint) ENDPOINT=${2:?--endpoint needs a value}; shift 2 ;;
     --key) APIKEY=${2:?--key needs a value}; shift 2 ;;
-    --password) PASSWORD=${2:?--password needs a value}; shift 2 ;;
+    --password) : "${2:?--password needs a value}"; IGNORED=1; shift 2 ;;
     --lite) shift ;;
     --local) LOCAL=1; shift ;;
     --replace) REPLACE=1; shift ;;
@@ -91,8 +80,8 @@ esac
 # request for decoration is a second thing that can hang, 404 or arrive empty.
 #
 # The blocks are U+2593, so this only prints where the locale says the terminal
-# can render them. Everywhere else it prints nothing — a wall of mojibake above
-# the first question is worse than no banner at all.
+# can render them. Everywhere else it prints nothing — a wall of mojibake is worse
+# than no banner at all.
 banner() {
   case ${LC_ALL:-${LC_CTYPE:-${LANG:-}}} in
     *[Uu][Tt][Ff]8*|*[Uu][Tt][Ff]-8*) ;;
@@ -110,48 +99,7 @@ ART
 
 banner
 
-# ---- the question ---------------------------------------------------------
-# Read from /dev/tty rather than stdin, because stdin is the script itself when
-# this arrives through a pipe. Anything that makes asking impossible — no
-# terminal, or a flag that already answers — falls through silently and leaves
-# the historical behaviour exactly as it was.
-#
-# The endpoint URL and the API key are not asked for on purpose: a key typed on
-# a command line lands in shell history, and the browser is two seconds away.
-ask() {
-  printf '%s' "$1" > /dev/tty
-  read -r REPLY < /dev/tty || REPLY=
-  printf '%s' "$REPLY"
-}
-
-choose_setup() {
-  # Already answered by a flag.
-  [ -n "$ENDPOINT" ] && return 0
-  # Nowhere to ask. Not an error: this is CI, a Dockerfile, or a NAS UI.
-  #
-  # Tested by actually OPENING it, in a subshell so a failure cannot take this
-  # shell down with it. `[ -r /dev/tty ]` is not enough — on macOS the device
-  # node exists and looks readable even when no terminal is attached, so the
-  # test passes and the first prompt then dies on a redirect.
-  ( : < /dev/tty ) 2>/dev/null || return 0
-
-  printf '\n  Search in Kothai needs AI. Which service will you use?\n\n' > /dev/tty
-  printf '    1) OpenAI\n' > /dev/tty
-  printf '    2) OpenRouter — many models behind one key\n' > /dev/tty
-  printf '    3) Something else, or Ollama on this machine — set it up in the browser\n\n' > /dev/tty
-  which=$(ask '  > ')
-
-  # Anything unrecognised leaves the provider unset, so the browser asks. There
-  # is no on-machine default to fall back to any more: Ollama is an endpoint
-  # like any other, and is picked there.
-  case $which in
-    1) PROVIDER=openai ;;
-    2) PROVIDER=openrouter ;;
-  esac
-  return 0
-}
-
-choose_setup
+[ "$IGNORED" = 0 ] || say "--password is ignored now: you choose an email and password in the browser."
 
 command -v docker >/dev/null 2>&1 || die "Docker is not installed — https://docs.docker.com/get-docker/"
 docker info >/dev/null 2>&1 || die "Docker is installed but not running — start it and try again."
@@ -162,18 +110,19 @@ if docker ps -a --format '{{.Names}}' | grep -qx "$NAME"; then
   docker rm -f "$NAME" >/dev/null
 fi
 
+# Until someone creates the account, whoever has this code can. Passed to the
+# container and put in the link below, so nobody has to find it in a log.
+CODE=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
+
 mkdir -p "$DIR/data" || die "Cannot write to $DIR"
 
 # host.docker.internal is the host on Docker Desktop already; on Linux only this
-# makes it so, and without it the Ollama tile could not reach a host Ollama.
+# makes it so, and without it Kothai could not reach a host Ollama.
 set -- run -d --name "$NAME" --restart unless-stopped -p "$PORT:5173" -v "$DIR/data:/app/data" \
   --add-host=host.docker.internal:host-gateway
 [ -z "$ENDPOINT" ] || set -- "$@" -e "KOTHAI_AI_BASE_URL=$ENDPOINT"
 [ -z "$APIKEY" ] || set -- "$@" -e "KOTHAI_AI_API_KEY=$APIKEY"
-[ -z "$PASSWORD" ] || set -- "$@" -e "KOTHAI_PASSWORD=$PASSWORD"
-# An id, never a credential: it only tells the first-run screen which questions
-# have already been answered here.
-[ -z "$PROVIDER" ] || set -- "$@" -e "KOTHAI_SETUP_PROVIDER=$PROVIDER"
+set -- "$@" -e "KOTHAI_SETUP_CODE=$CODE"
 set -- "$@" "$IMAGE:$TAG"
 
 say ""
@@ -345,15 +294,18 @@ say "Waiting for it to come up…"
 i=0
 while [ "$i" -lt 60 ]; do
   if curl -fsS "http://127.0.0.1:$PORT/api/health" >/dev/null 2>&1; then
+    url="http://localhost:$PORT"
     say ""
-    say "Ready — http://localhost:$PORT"
-    [ -z "$PASSWORD" ] || say "Password: the one you passed to --password."
-    case $PROVIDER in
-      '') say "Open it to choose where the AI runs." ;;
-      *) say "Open it to paste your API key — that is the last step." ;;
-    esac
+    # --replace over a library that has its account needs no code.
+    if curl -fsS "http://127.0.0.1:$PORT/api/v1/info" 2>/dev/null | grep -q '"setupNeeded":true'; then
+      url="$url/#setup=$CODE"
+      say "Ready. Open this to create your account:"
+      say "$url"
+    else
+      say "Ready — $url"
+    fi
     install_shim || true
-    open_browser "http://localhost:$PORT"
+    open_browser "$url"
     say ""
     exit 0
   fi

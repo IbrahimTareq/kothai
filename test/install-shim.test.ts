@@ -35,7 +35,7 @@ const mounts = [
   { Source: '/Users/me/My Stuff/models', Destination: '/app/models' },
   { Source: '/Users/me/My Stuff/data', Destination: '/app/data' },
 ]
-const env = ['KOTHAI_PASSWORD=two words here', 'KOTHAI_SETUP_PROVIDER=openai', 'PATH=/usr/bin']
+const env = ['KOTHAI_PASSWORD=two words here', 'KOTHAI_SETUP_CODE=abc', 'PATH=/usr/bin']
 const range = (t, items) => {
   const b = t.match(/\\{\\{range [^}]+\\}\\}([\\s\\S]*)\\{\\{end\\}\\}$/)[1]
   return items.map(i => b
@@ -75,19 +75,17 @@ test('kothai update carries mounts and env through intact, spaces and all', () =
 
   const pairs = (flag: string) => run.flatMap((v, i) => (v === flag ? [run[i + 1]] : []))
   assert.deepEqual(pairs('-v'), ['/Users/me/My Stuff/models:/app/models', '/Users/me/My Stuff/data:/app/data'])
-  assert.deepEqual(pairs('-e'), ['KOTHAI_PASSWORD=two words here', 'KOTHAI_SETUP_PROVIDER=openai'])
+  assert.deepEqual(pairs('-e'), ['KOTHAI_PASSWORD=two words here', 'KOTHAI_SETUP_CODE=abc'])
   assert.equal(run.at(-1), 'ghcr.io/ibrahimtareq/kothai:latest')
   // A container made before the installer added it gets it on its next update.
   assert.ok(run.includes(ADD_HOST), 'the recreated container must reach an Ollama on the host')
 })
 
-// The installer used to offer an on-device models option and pass
-// KOTHAI_SETUP_PROVIDER=local for it. On-device models are gone, so a fresh
-// install must never claim that provider, and --local must say why it is dead
-// instead of silently starting a container that can do nothing.
+// The installer used to offer on-device models with --local. They are gone, and
+// it must say so instead of starting a container that can do nothing.
 const installerPath = fileURLToPath(new URL('../site/public/install.sh', import.meta.url))
 
-async function runInstaller(args: string[]) {
+async function runInstaller(args: string[], setupNeeded = true) {
   const dir = mkdtempSync(join(tmpdir(), 'kothai-install-'))
   const log = join(dir, 'run.json')
   writeFileSync(
@@ -97,14 +95,14 @@ const a = process.argv.slice(2)
 if (a[0] === 'run') require('fs').writeFileSync(process.env.RUN_LOG, JSON.stringify(a))
 `,
   )
-  for (const name of ['curl', 'open', 'xdg-open']) writeFileSync(join(dir, name), '#!/bin/sh\nexit 0\n')
+  writeFileSync(
+    join(dir, 'curl'),
+    `#!/bin/sh\ncase "$*" in *api/v1/info*) printf '{"apiVersion":1,"setupNeeded":${setupNeeded}}' ;; esac\n`,
+  )
+  for (const name of ['open', 'xdg-open']) writeFileSync(join(dir, name), '#!/bin/sh\necho "$1" > "$RUN_LOG.opened"\n')
   for (const f of ['docker', 'curl', 'open', 'xdg-open']) chmodSync(join(dir, f), 0o755)
-  // Async spawn, not spawnSync: only spawn types `detached`, which makes the
-  // child a session leader with no controlling terminal, so a developer's tty
-  // cannot make the installer stop and ask a question mid-test.
   const child = spawn('sh', [installerPath, '--no-shim', '--dir', join(dir, 'home'), ...args], {
     env: { PATH: `${dir}:/usr/bin:/bin`, RUN_LOG: log, HOME: dir, LANG: 'C' },
-    detached: true,
     stdio: ['pipe', 'pipe', 'pipe'],
   })
   let output = ''
@@ -117,7 +115,10 @@ if (a[0] === 'run') require('fs').writeFileSync(process.env.RUN_LOG, JSON.string
   child.stdin.end()
   const status = await new Promise<number | null>(resolve => child.on('close', resolve))
   const run: string[] | null = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : null
-  return { status, output, run }
+  // Opened in the background, so it can land just after the installer has gone.
+  for (let i = 0; i < 100 && run && !existsSync(`${log}.opened`); i++) await new Promise(r => setTimeout(r, 10))
+  const opened = existsSync(`${log}.opened`) ? readFileSync(`${log}.opened`, 'utf8').trim() : null
+  return { status, output, run, opened, code: run?.find(v => v.startsWith('KOTHAI_SETUP_CODE='))?.split('=')[1] }
 }
 
 test('--local exits non-zero and points at Ollama', async () => {
@@ -135,20 +136,42 @@ test('--lite is an accepted no-op: same container as no flag', async () => {
   const lite = await runInstaller(['--lite'])
   assert.equal(lite.status, 0)
   assert.equal(plain.status, 0)
-  // The temp --dir differs per run, so compare the argv with it masked out.
-  const mask = (run: string[] | null) => run?.map(v => v.replace(/^.*\/home\//, '<dir>/'))
+  // The temp --dir and the setup code differ per run, so both are masked out.
+  const mask = (run: string[] | null) =>
+    run?.map(v => v.replace(/^.*\/home\//, '<dir>/').replace(/(SETUP_CODE=).*/, '$1'))
   assert.deepEqual(mask(lite.run), mask(plain.run))
 })
 
-test('a fresh install never emits KOTHAI_SETUP_PROVIDER=local', async () => {
-  // The prompt only runs on a terminal, which the runs below cannot have, so
-  // the source is checked for the one path that could still set it.
-  assert.ok(!/PROVIDER=local/.test(installer), 'install.sh can still set PROVIDER=local')
-  for (const args of [[], ['--lite'], ['--endpoint', 'http://ollama:11434/v1']]) {
-    const { run } = await runInstaller(args)
-    assert.ok(run, 'installer should have run docker')
-    assert.ok(!run.some(v => v.includes('KOTHAI_SETUP_PROVIDER=local')), `${args} emitted provider=local`)
-  }
+// One link, ready to click: nobody should have to look for a code in a log.
+test('the link it prints and opens holds the setup code the container was given', async () => {
+  const r = await runInstaller(['--port', '8099'])
+  assert.equal(r.status, 0, r.output)
+  assert.match(r.code ?? '', /^[0-9a-f]{16}$/)
+  const link = `http://localhost:8099/#setup=${r.code}`
+  assert.ok(r.output.includes(link), r.output)
+  assert.equal(r.opened, link)
+  assert.notEqual((await runInstaller([])).code, r.code)
+})
+
+// --replace over a library that has its account: the code would do nothing.
+test('an install that has an account already gets the plain address', async () => {
+  const r = await runInstaller([], false)
+  assert.doesNotMatch(r.output, /setup=/)
+  assert.equal(r.opened, 'http://localhost:5173')
+})
+
+test('--password is ignored and says so, without printing or passing it', async () => {
+  const r = await runInstaller(['--password', 'hunter22'])
+  assert.equal(r.status, 0)
+  assert.match(r.output, /--password is ignored/)
+  assert.ok(!r.output.includes('hunter22'))
+  assert.ok(!r.run?.some(v => v.includes('hunter22')))
+})
+
+// The first screen takes any service's key and knows whose it is, so there is
+// nothing left to ask here.
+test('the installer asks nothing', () => {
+  assert.doesNotMatch(installer, /\/dev\/tty|KOTHAI_SETUP_PROVIDER/)
 })
 
 test('the installer no longer mounts a models directory or sets the provider env', async () => {

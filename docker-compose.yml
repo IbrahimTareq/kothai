@@ -1,9 +1,10 @@
 # Kothai — one container. AI is optional and goes to any OpenAI-compatible endpoint.
-#   docker compose up -d     then open http://localhost:5173
+#   docker compose up -d
+#   docker compose logs kothai     shows the link that creates your account
 # Want models on this machine? Add Ollama alongside it:
 #   docker compose --profile ollama up -d
-# then pick Ollama during setup. The tile finds it at http://ollama:11434/v1,
-# or at an Ollama on the host if the profile is not running.
+# The first screen finds it at http://ollama:11434/v1, or finds an Ollama on the
+# host if the profile is not running.
 # Full guide: docs/self-hosting.md
 services:
   kothai:
@@ -19,8 +20,8 @@ services:
       # Your notes, uploads and settings. THIS is the directory to back up.
       - ./data:/app/data
     # The host, from inside the container. Docker Desktop resolves this name by
-    # itself; Linux only with this line, and without it the Ollama tile cannot
-    # reach an Ollama installed on the machine.
+    # itself; Linux only with this line, and without it Kothai cannot reach
+    # an Ollama installed on the machine.
     extra_hosts: ["host.docker.internal:host-gateway"]
     # Reads .env if present; safe to run without one too — the values below are
     # the built-in defaults.
@@ -29,6 +30,9 @@ services:
         required: false
     # environment:
     #   PORT: "5173"
+    #   # The code that creates the account, instead of one made at each start and
+    #   # printed in the log.
+    #   KOTHAI_SETUP_CODE: "something-long"
     #   # Prints a one-time link to set a new password at every start, for a
     #   # forgotten one where you cannot run `kothai reset-password`.
     #   KOTHAI_RESET_PASSWORD: "1"

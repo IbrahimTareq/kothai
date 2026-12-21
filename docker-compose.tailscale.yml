@@ -44,7 +44,7 @@ services:
     cap_add: [NET_ADMIN, SYS_MODULE]
     # Here rather than on kothai: Docker refuses extra_hosts beside
     # network_mode: service:…, and kothai shares this container's /etc/hosts.
-    # Linux needs it for the Ollama tile to reach an Ollama on the host.
+    # Linux needs it to reach an Ollama on the host.
     extra_hosts: ["host.docker.internal:host-gateway"]
     restart: unless-stopped
 
@@ -60,10 +60,10 @@ services:
       # Your notes, uploads and settings. THIS is the directory to back up.
       - ./data:/app/data
     environment:
-      # Optional on a tailnet and worth setting anyway: it means one borrowed or
-      # compromised peer does not hand over the whole archive. Unset or empty
-      # leaves the gate off. Rotating it invalidates every session everywhere,
-      # including your own, because the signing key is derived from it.
-      KOTHAI_PASSWORD: ${KOTHAI_PASSWORD:-}
+      # Creates your account the first time you open Kothai. Leave it unset and
+      # Kothai prints a link with a code in its log instead:
+      #   docker compose -f docker-compose.tailscale.yml logs kothai
+      # It does nothing once the account exists.
+      KOTHAI_SETUP_CODE: ${KOTHAI_SETUP_CODE:-}
     restart: unless-stopped
     depends_on: [tailscale]
