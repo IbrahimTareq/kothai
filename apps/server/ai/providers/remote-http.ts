@@ -136,10 +136,10 @@ export async function postJson(
 // 'none' turns it off on OpenAI's gpt-5.1-and-later, OpenRouter, Ollama,
 // Gemini 2.5 Flash, llama.cpp and vLLM; the gpt-5 originals reject it and
 // want 'minimal'; Gemini 3 bottoms out at 'low'; and gpt-4o-mini and
-// gpt-4.1-mini — the OpenAI defaults — reject the field with any value. So
+// gpt-4.1-mini — the OpenAI defaults before 2.0 — reject the field with any value. So
 // each 400 that names reasoning steps down a rung, ending with the field
-// gone, and the rung that worked is remembered per model: an install on the
-// defaults pays three unbilled 400s per model per boot, then nothing. Any
+// gone, and the rung that worked is remembered per model: an install on
+// those pays three unbilled 400s per model per boot, then nothing. Any
 // other failure is not this one's to handle and is thrown as it was.
 const EFFORTS = ['none', 'minimal', 'low', null]
 const effortRung = new Map<string, number>()

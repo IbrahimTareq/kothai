@@ -25,23 +25,34 @@ const NEVER = [
   /^stable-diffusion/i,
   /(^|[-/])rerank/i,
   /audio|realtime|transcribe|speech/i,
+  /(^|[-/])guard(-|\d|:|$)/i, // answers whether text is safe, and nothing else
 ]
 
-const EMBED = [/embed/i, /^text-embedding/i, /(^|[-/])bge(-|$)/i, /(^|[-/])gte(-|$)/i, /e5-(small|base|large)/i]
+const EMBED = [
+  /embed/i,
+  /^text-embedding/i,
+  /(^|[-/])bge(-|$)/i,
+  /(^|[-/])gte(-|$)/i,
+  /e5-(small|base|large)/i,
+  /minilm/i,
+]
 
 // Vision is the hardest to infer: most providers fold it into their general
 // chat models and say so nowhere in the id. An explicit marker is trusted, and
 // otherwise the model families that are multimodal across the board.
 const VISION = [
   /vision/i,
-  /(^|[-/])vl(-|:|$)/i,
+  /vl(-|:|$)/i, // qwen2.5vl as well as qwen-vl
   /multimodal/i,
   /llava/i,
   /gpt-4o/i,
   /gpt-4\.1/i,
-  /claude-3/i,
+  /gpt-[5-9]/i,
+  /claude/i,
   /gemini/i,
   /pixtral/i,
+  /minicpm-v/i,
+  /gemma-?3(?!:(1b|270m))/i, // its two smallest read text only
 ]
 
 const anyOf = (patterns: RegExp[], id: string) => patterns.some(re => re.test(id))

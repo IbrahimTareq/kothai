@@ -155,14 +155,19 @@ export async function claimInstall(
   if (!lock.allowed)
     return {
       code: 'rate_limited',
-      error: 'Too many wrong codes. Wait 15 minutes, or restart Kothai.',
+      error: 'Too many wrong tries. Wait 15 minutes, or restart Kothai.',
       retryAfterSec: lock.retryAfterSec,
     }
   const old = same(code, LEGACY_PASSWORD)
   // Counted before anything is awaited, so guesses sent all at once count too.
   if (!old && !same(code.trim(), setupCode())) {
     tries.fail(u, now)
-    return { code: 'bad_code', error: 'That is not the code. The newest one is at the end of Kothai’s log.' }
+    return {
+      code: 'bad_code',
+      error: setupCode()
+        ? 'That is not the code. The newest one is at the end of Kothai’s log.'
+        : 'That is not the password in KOTHAI_PASSWORD.',
+    }
   }
   const address = normalEmail(email)
   if (!isEmail(address)) return { code: 'invalid_input', error: 'Enter the email you will sign in with.' }

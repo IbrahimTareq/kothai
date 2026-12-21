@@ -8,14 +8,15 @@ import { fail, json, readBodyAs } from '../lib/http.ts'
 import { _validateModels } from './model-selection.ts'
 import { getAiConfig, setAiCredentials } from '../config.ts'
 import { writeCredentials, writeRoleCredentials, clearCredentials } from '../data/credentials.ts'
-import { findOllama, pickModels, providerOf, refusalOf, tryKey } from '../ai/connect.ts'
+import { suits } from '@kothai/api/models'
+import { findOllama, modelsForEnv, pickModels, providerOf, refusalOf, tryKey } from '../ai/connect.ts'
+import type { Refusal } from '../ai/connect.ts'
 import { listModels } from '../ai/providers/remote-endpoint.ts'
 import { ENDPOINTS, endpointAt, findEndpoint } from '../ai/endpoints.ts'
 import type { Endpoint } from '../ai/endpoints.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Body } from '@kothai/api/requests'
 import type { Role } from '../ai/roles.ts'
-import type { ModelSelection } from '../ai/providers/types.ts'
 
 // The endpoint routes' own options object. `dir` and `load` are both test
 // seams: the credential directory and the provider loader, forwarded
@@ -89,17 +90,27 @@ export async function handleConnectAi(
   if ('code' in target) return fail(res, 400, target.code, target.error)
   const { entry, baseUrl, apiKey, listed } = target
 
-  // The same service again is a new key: the models chosen since stay.
+  const main = role ?? 'llm'
   const { roles, envModels } = getAiConfig()
-  const now = roles[role ?? 'llm']
   const models = pickModels(entry, listed)
-  if (now.baseUrl === baseUrl) {
+  // The same service again is a new key: the models chosen since stay, and so
+  // does a role switched off. Except where the list is what is installed there:
+  // a blank meant it lacked a model, which may have been pulled since.
+  if (roles[main].baseUrl === baseUrl) {
     const stored = settings.get(userId)
-    for (const r of ROLES) if (r !== (role ?? 'llm') || stored[r]) models[r] = stored[r]
+    for (const r of ROLES) if (stored[r] || (entry?.needsKey && r !== main)) models[r] = stored[r]
   }
-  const model = envModels[role ?? 'llm'] ?? models[role ?? 'llm']
-  if (!model) return fail(res, 400, 'model_missing', nothingFor(role ?? 'llm', entry))
-  const refusal = await tryKey({ entry, baseUrl, apiKey, model, role: role ?? 'llm' })
+  const named = envModels[main] ?? models[main]
+  if (!named) return fail(res, 400, 'model_missing', nothingFor(main, entry))
+  // Names say little about what a model can do, so where they came from a list
+  // the next few are tried too. A hosted service's are known.
+  const others = entry?.needsKey || envModels[main] ? [] : listed.filter(id => id !== named && suits(main, id))
+  let refusal: Refusal | null = null
+  for (const model of [named, ...others].slice(0, 3)) {
+    models[main] = model
+    refusal = await tryKey({ entry, baseUrl, apiKey, model, role: main })
+    if (refusal?.code !== 'model_missing') break
+  }
   if (refusal) return fail(res, 400, refusal.code, refusal.error)
 
   const endpoint = { baseUrl, apiKey, providerId: entry?.id ?? null }
@@ -110,8 +121,8 @@ export async function handleConnectAi(
   // service's model name, and re-embedded the library with a model Ollama lacks.
   const after = getAiConfig().roles
   const own = (r: Role) => r !== 'llm' && after[r] !== after.llm && after[r].baseUrl !== null
-  const named = role ? [role] : ROLES.filter(r => !own(r))
-  settings.save(userId, { configured: true, models: Object.fromEntries(named.map(r => [r, models[r]])) })
+  const its = role ? [role] : ROLES.filter(r => !own(r))
+  settings.save(userId, { configured: true, models: Object.fromEntries(its.map(r => [r, models[r]])) })
   await ai.reconfigure(settings.get(userId), { load: opts.load })
   // Vectors are named after the model and address that made them, so a move is
   // noticed here whichever of the two changed.
@@ -119,7 +130,8 @@ export async function handleConnectAi(
 
   const off = ROLES.filter(r => !ai.roleEnabled(r))
   const body: Connected = {
-    provider: entry?.label ?? new URL(baseUrl).hostname,
+    // With a role, the main service still does the rest.
+    provider: [...new Set([label(after.llm.baseUrl), label(baseUrl)])].filter(Boolean).join(' with '),
     pictures: !off.includes('vision'),
     search: !off.includes('embed'),
     // What an Ollama could be given to do the rest.
@@ -127,6 +139,8 @@ export async function handleConnectAi(
   }
   json(res, 200, body)
 }
+
+const label = (baseUrl: string | null) => baseUrl && (endpointAt(baseUrl)?.label ?? new URL(baseUrl).hostname)
 
 type Target = { entry: Endpoint | null; baseUrl: string; apiKey: string | null; listed: string[] }
 
@@ -136,6 +150,9 @@ async function locate(
 ): Promise<Target | { code: string; error: string }> {
   const invalid = (error: string) => ({ code: 'invalid_input', error })
   const apiKey = fields.key?.trim() || null
+  // Usually `…`, from copying a key a page had shortened. It cannot even be sent.
+  if (apiKey && /[^\x21-\x7e]/.test(apiKey))
+    return invalid('That key has a character no key has. It may have been shortened on screen: copy it whole.')
   if (fields.baseUrl) {
     const baseUrl = fields.baseUrl.trim().replace(/\/+$/, '')
     if (!/^https?:$/.test(URL.parse(baseUrl)?.protocol ?? ''))
@@ -145,7 +162,7 @@ async function locate(
     try {
       return { entry, baseUrl, apiKey, listed: await listModels(baseUrl, apiKey) }
     } catch (e) {
-      return refusalOf(e, entry, '')
+      return refusalOf(e, { entry, apiKey, model: '' })
     }
   }
   const entry = fields.providerId ? findEndpoint(fields.providerId) : apiKey ? providerOf(apiKey) : null
@@ -175,9 +192,8 @@ export async function handleFindOllama(res: ServerResponse): Promise<void> {
 // on-device provider to fall back on any more. With { role }, forget only that
 // role's own endpoint; it falls back to the shared one.
 //
-// The endpoint's model names are deliberately kept. They cost nothing while
-// unused, and keeping them means reconnecting the same service later does not
-// mean typing three ids again. What does NOT survive is the key.
+// The model names are left where they are: they do nothing with no service, and
+// connecting one names its own.
 export async function handleClearEndpoint(
   userId: string,
   req: IncomingMessage,
@@ -209,7 +225,7 @@ export async function handleSaveSettings(userId: string, req: IncomingMessage, r
   if (!fields.configured && !Object.keys(models.remote).length)
     return fail(res, 400, 'nothing_to_update', 'nothing to change')
 
-  const patch = fields.configured ? { ...(await modelsForEnv(userId)), ...models.remote } : models.remote
+  const patch = fields.configured ? { ...(await modelsForEnv(settings.get(userId))), ...models.remote } : models.remote
   settings.save(userId, { models: patch, configured: fields.configured })
   // Role-keyed { llm, embed, vision }, the shape the provider takes.
   await ai.applySettings(settings.get(userId))
@@ -217,19 +233,4 @@ export async function handleSaveSettings(userId: string, req: IncomingMessage, r
   // model's vectors, search would compare two that have nothing in common.
   indexIfNeeded(userId)
   json(res, 200, { ok: true, models: settings.get(userId), warnings: models.warnings })
-}
-
-// An endpoint set by environment, for the roles nothing has named a model for.
-// First run used to ask; without this they would stay off.
-async function modelsForEnv(userId: string): Promise<ModelSelection> {
-  const { source, roles, envModels } = getAiConfig()
-  if (source !== 'env') return {}
-  const stored = settings.get(userId)
-  const picked: ModelSelection = {}
-  for (const role of ROLES) {
-    const { baseUrl, apiKey } = roles[role]
-    if (!baseUrl || envModels[role] || stored[role]) continue
-    picked[role] = pickModels(endpointAt(baseUrl), await listModels(baseUrl, apiKey).catch(() => []))[role]
-  }
-  return picked
 }

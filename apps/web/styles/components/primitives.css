@@ -61,7 +61,7 @@
 /* ── button sizes ─────────────────────────────────────────────────────────
    Three boxes, each lifted from a button that already existed rather than
    invented: --xs from the chat row's confirm pair, --sm from the Connection
-   panel and the wizard's test control, --lg from the onboarding start button.
+   panel and the old setup wizard, --lg from its start button.
    The scale describes the app instead of asking it to move.
 
    Size and tone are orthogonal — .btn--xs says nothing about fill, .btn--solid

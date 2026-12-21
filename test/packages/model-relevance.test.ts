@@ -82,3 +82,9 @@ test('an empty catalogue is empty, not a crash', () => {
   assert.deepEqual(r.matched, [])
   assert.deepEqual(r.rest, [])
 })
+
+// Settings offered OpenAI's two retiring models for pictures and hid the default.
+test('the models Kothai picks for pictures are among those suggested for them', () => {
+  const { matched } = relevantModels('vision', ['gpt-6-luna', 'claude-haiku-5-5', 'gemini-3.5-flash-lite', 'qwen3:8b'])
+  assert.deepEqual(matched, ['gpt-6-luna', 'claude-haiku-5-5', 'gemini-3.5-flash-lite'])
+})

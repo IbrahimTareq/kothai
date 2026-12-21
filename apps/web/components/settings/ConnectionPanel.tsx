@@ -33,11 +33,14 @@ export function ConnectionPanel({
   }, [])
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
-  const [done, setDone] = useState<Connected | null>(null)
+  // What works, said until anything here or under Advanced changes it.
+  const [said, setSaid] = useState<{ done: Connected | null; of: Settings } | null>(null)
+  const done = said?.of === cfg ? said.done : null
 
   const adopt = async (c: Connected | null) => {
-    onChanged(await API.settings())
-    setDone(c)
+    const next = await API.settings()
+    onChanged(next)
+    setSaid({ done: c, of: next })
     setOpen(null)
   }
   const disconnect = async () => {

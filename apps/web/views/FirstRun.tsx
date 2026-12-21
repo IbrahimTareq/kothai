@@ -47,6 +47,7 @@ function ConnectAi({ onNext }: { onNext: () => void }) {
   const [done, setDone] = useState<Connected | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
+  const [warned, setWarned] = useState(false)
   useEffect(() => {
     API.settings()
       .then(setCfg)
@@ -57,10 +58,17 @@ function ConnectAi({ onNext }: { onNext: () => void }) {
   // does not bring this one back. Going without has to say so.
   const goOn = async () => {
     setBusy(true)
-    setErr(null)
     try {
-      await API.saveSettings({ configured: true })
-      onNext()
+      const { models } = await API.saveSettings({ configured: true })
+      // Set up by the installer, and nothing there to read with: said once, since
+      // the next screens would never show it.
+      if (cfg?.source === 'env' && !cfg.envModels.llm && !models.llm && !warned) {
+        setWarned(true)
+        setErr(
+          'It has no model Kothai can use, or did not answer, so AI is off for now. Restart Kothai once it is ready, or name a model in Settings, under Advanced.',
+        )
+        setBusy(false)
+      } else onNext()
     } catch (e) {
       setErr(apiError(e, 'That did not work. Try again.'))
       setBusy(false)
@@ -82,12 +90,7 @@ function ConnectAi({ onNext }: { onNext: () => void }) {
         {!done.search && !done.missing.length && cfg && (
           <>
             <p className="onboarding-note">Another service can do just the search by meaning. This is optional.</p>
-            <KeyField
-              services={cfg.catalogue}
-              job="embed"
-              // Two services now, so the sentence is about both.
-              onConnected={c => setDone({ ...c, provider: `${done.provider} with ${c.provider}` })}
-            />
+            <KeyField services={cfg.catalogue} job="embed" onConnected={setDone} />
           </>
         )}
         <footer className="onboarding-foot">

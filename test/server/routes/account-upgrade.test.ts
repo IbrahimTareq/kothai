@@ -54,7 +54,12 @@ test('the old password with an email claims the account, once', async () => {
 })
 
 test('any other password claims nothing, and neither does something that is not an email', async () => {
-  assert.equal((await claim('me@example.com', 'a long guess')).status, 403)
+  const wrong = await claim('me@example.com', 'a long guess')
+  assert.equal(wrong.status, 403)
+  // No code is printed here, so it must not send anyone to look for one.
+  const { error } = (await wrong.json()) as { error: string }
+  assert.match(error, /password/)
+  assert.doesNotMatch(error, /log/)
   assert.equal((await claim('not an email', 'old pw')).status, 400)
   assert.equal(accounts.isClaimed(ownerId()), false)
 })

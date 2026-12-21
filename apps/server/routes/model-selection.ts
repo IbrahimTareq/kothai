@@ -1,5 +1,5 @@
 // The model ids a settings request carries. Split out of routes/settings.ts,
-// past its shape budget; setup and the settings save both validate through
+// past its shape budget; the settings save validates through
 // this one function.
 import * as ai from '../ai/index.ts'
 import { ROLES } from '../ai/roles.ts'

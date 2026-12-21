@@ -1,6 +1,6 @@
 // Kothai backend entry — opens the library, then starts the AI provider, the
 // background work and the HTTP server.
-import { DATA_DIR, LEGACY_PASSWORD, PORT, RESET_PASSWORD, setAiCredentials } from './config.ts'
+import { DATA_DIR, LEGACY_PASSWORD, PORT, RESET_PASSWORD, getAiConfig, setAiCredentials } from './config.ts'
 import { readCredentials } from './data/credentials.ts'
 import { MoveError } from './core/db/move.ts'
 import { openOrMoveLibrary } from './core/open-library.ts'
@@ -20,6 +20,7 @@ const { createServer } = await import('./router.ts')
 const { moveCaptureToken, resetLink, setupCode } = await import('./accounts/index.ts')
 const { endExpired, isClaimed } = await import('./core/db/accounts.ts')
 const ai = await import('./ai/index.ts')
+const { modelsForEnv } = await import('./ai/connect.ts')
 const { startUsageLog } = await import('./ai/usage.ts')
 const { purgeDeleted } = await import('./core/db/changes.ts')
 const { ownerId } = await import('./core/db/open.ts')
@@ -54,7 +55,7 @@ tryTo('keep the capture token as a key', () => moveCaptureToken(ownerId(), DATA_
 // Before the provider starts: it reads each role's endpoint from config at
 // init, so loading the credential later would boot every role with none.
 setAiCredentials(readCredentials())
-settings.replaceRetired(ownerId())
+settings.replaceRetired(ownerId(), getAiConfig().roles)
 await ai.initProvider(settings.get(ownerId()))
 // Before the first model call. Off until here, so tests and scripts never write
 // usage rows.
@@ -67,6 +68,15 @@ tryTo('index the library again', () => indexIfNeeded(ownerId()))
 // After the provider: a job asks which roles are on, and that throws until
 // initProvider has run. Picks up whatever the last run left unfinished.
 startWork()
+// Not waited for: the endpoint may be down, and Kothai starts without it.
+modelsForEnv(settings.get(ownerId()))
+  .then(async models => {
+    if (!Object.values(models).some(Boolean)) return
+    settings.save(ownerId(), { models })
+    await ai.applySettings(models)
+    indexIfNeeded(ownerId())
+  })
+  .catch(e => console.error('[ai] could not pick models:', e))
 const telegramActive = telegram.startTelegramCapture()
 // In the background, one file at a time: a first run on a big library takes a while.
 shrinkStoredThumbs().catch(e => console.error('[thumb] stored-thumbnail sweep failed:', e))

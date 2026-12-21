@@ -117,6 +117,7 @@ export function RemoteModelField({
               value={draft}
               disabled={busy}
               role="combobox"
+              aria-label={`${ROLE_META[role].title} model`}
               aria-expanded={open}
               aria-controls={`models-${role}`}
               placeholder={ROLE_PLACEHOLDER[role]}

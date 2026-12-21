@@ -44,6 +44,12 @@ test('another user has their own', () => {
 // name someone typed for their own endpoint is theirs.
 test('stored models that are being switched off are replaced, and no others', () => {
   settings.save(u, { models: { llm: 'gpt-4o-mini', vision: 'openai/gpt-4.1-mini', embed: 'my-gpt-4o-mini' } })
-  settings.replaceRetired(u)
+  const at = (baseUrl: string) => ({ baseUrl, apiKey: null, providerId: null })
+  const openai = at('https://api.openai.com/v1')
+  const mine = at('http://10.0.0.5:8000/v1')
+  // A gateway of the person's own may serve anything under that name, for ever.
+  settings.replaceRetired(u, { llm: mine, vision: mine, embed: mine })
+  assert.equal(settings.get(u).llm, 'gpt-4o-mini')
+  settings.replaceRetired(u, { llm: openai, vision: at('https://openrouter.ai/api/v1'), embed: openai })
   assert.deepEqual(settings.get(u), { llm: 'gpt-6-luna', vision: 'openai/gpt-6-luna', embed: 'my-gpt-4o-mini' })
 })

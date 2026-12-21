@@ -1,10 +1,13 @@
 // Pasting an AI key: whose it is, whether it works, and which models to use
 // with it. First run and Settings both go through here.
 import { suits } from '@kothai/api/models'
-import { ENDPOINTS } from './endpoints.ts'
+import { getAiConfig } from '../config.ts'
+import { ENDPOINTS, endpointAt } from './endpoints.ts'
 import type { Endpoint } from './endpoints.ts'
 import { listModels } from './providers/remote-endpoint.ts'
 import { postJson, RemoteError, TIMEOUTS } from './providers/remote-http.ts'
+import type { ModelSelection } from './providers/types.ts'
+import { ROLES } from './roles.ts'
 import type { Role } from './roles.ts'
 
 // Null for a key that could be from more than one service. The person is asked
@@ -26,6 +29,22 @@ export function pickModels(entry: Endpoint | null, listed: string[]): Record<Rol
     return listed.find(id => usual && (id === usual || id === `${usual}:latest`)) ?? listed.find(id => suits(role, id))
   }
   return { llm: pick('llm') ?? '', embed: pick('embed') ?? '', vision: pick('vision') ?? '' }
+}
+
+// Models for an endpoint set by environment, when nothing at all has been named:
+// the installer's --endpoint gives an address and no more. Asked as first run
+// ends, and at each start in case it was down then. A blank beside a name is a
+// role someone switched off, so it stays off.
+export async function modelsForEnv(stored: Record<Role, string>): Promise<ModelSelection> {
+  const { source, roles, envModels } = getAiConfig()
+  if (source !== 'env' || ROLES.some(r => stored[r])) return {}
+  const picked: ModelSelection = {}
+  for (const role of ROLES) {
+    const { baseUrl, apiKey } = roles[role]
+    if (!baseUrl || envModels[role]) continue
+    picked[role] = pickModels(endpointAt(baseUrl), await listModels(baseUrl, apiKey).catch(() => []))[role]
+  }
+  return picked
 }
 
 export async function findOllama(entry: Endpoint): Promise<{ baseUrl: string; models: string[] } | null> {
@@ -75,15 +94,20 @@ export async function tryKey(t: {
     if (typeof res === 'object' && res !== null && Array.isArray((res as Record<string, unknown>)[field])) return null
     return { code: 'unreachable', error: `${nameOf(t.entry)} answered, but not the way an AI service does.` }
   } catch (e) {
-    return refusalOf(e, t.entry, t.model)
+    return refusalOf(e, t)
   }
 }
 
 const nameOf = (entry: Endpoint | null) => entry?.label ?? 'That address'
 
+const BAD_KEY = /api key not valid|invalid api key|incorrect api key/i
+
 // Written for the person at the key field. The messages in remote-http.ts are
 // for whoever set the container's environment, and name variables to check.
-export function refusalOf(e: unknown, entry: Endpoint | null, model: string): Refusal {
+export function refusalOf(
+  e: unknown,
+  { entry, apiKey, model }: { entry: Endpoint | null; apiKey: string | null; model: string },
+): Refusal {
   if (!(e instanceof RemoteError)) throw e
   const name = nameOf(entry)
   if (e.status === 402 || NO_CREDIT.test(e.message))
@@ -91,17 +115,29 @@ export function refusalOf(e: unknown, entry: Endpoint | null, model: string): Re
       code: 'no_credit',
       error: `The key is right, but ${name} says the account is out of credit or over its limit. Sort that out there, then try again.`,
     }
-  if (e.code === 'auth_failed')
+  // Google answers a bad key with a 400.
+  if (e.code === 'auth_failed' || BAD_KEY.test(e.message))
     return {
       code: 'key_refused',
       error: `${name} refused that key. Check it was copied whole.${entry?.id === 'gemini' ? ' A key you have just made can take a minute to start working.' : ''}`,
     }
   if (e.code === 'model_not_found')
-    return { code: 'model_missing', error: `${name} has no model called ${model} for this key.` }
+    return model
+      ? { code: 'model_missing', error: `${name} has no model called ${model} for this key.` }
+      : { code: 'unreachable', error: 'There is no AI service at that address. Most of them end in /v1.' }
   if (e.code === 'rate_limited')
     return { code: 'unreachable', error: `${name} is busy or limiting requests. Try again in a minute.` }
+  if (!e.status)
+    return {
+      code: 'unreachable',
+      error: `${name} did not answer. Check that it is running and can be reached from Kothai.`,
+    }
+  // It answered and said why, which is the only clue there is. In case it
+  // repeated the key, that is taken out.
+  const why = /"(?:message|error)"\s*:\s*"((?:[^"\\]|\\.)*)/.exec(e.message)?.[1]
+  const said = apiKey ? why?.replaceAll(apiKey, '…') : why
   return {
-    code: 'unreachable',
-    error: `${name} did not answer. Check that it is running and can be reached from Kothai.`,
+    code: e.code === 'bad_request' ? 'model_missing' : 'unreachable',
+    error: said ? `${name} said: ${said}` : `${name} answered with an error (${e.status}). Try again in a minute.`,
   }
 }

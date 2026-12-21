@@ -27,13 +27,14 @@ import { setAiCredentials, getAiConfig } from '../../../apps/server/config.ts'
 import { readCredentials, writeCredentials } from '../../../apps/server/data/credentials.ts'
 import { mockReq, mockRes, record, records } from '../../helpers/http.ts'
 import { provider } from '../../helpers/providers.ts'
+import { modelsForEnv } from '../../../apps/server/ai/connect.ts'
 
 const dir = () => mkdtempSync(path.join(tmpdir(), 'kothai-ai-'))
 
 // Every request that left, and who answers. By default every service works.
 const sent: { url: string; key: string | null; model: string | null }[] = []
 let listed: Record<string, string[] | null> = {} // address → its models; null when nobody is there
-let refuse: { status: number; body: unknown } | null = null
+let refuse: { status: number; body: unknown; only?: string } | null = null
 globalThis.fetch = (async (input: string, init?: RequestInit) => {
   const body = init?.body ? JSON.parse(String(init.body)) : {}
   const auth = new Headers(init?.headers).get('authorization')
@@ -41,7 +42,8 @@ globalThis.fetch = (async (input: string, init?: RequestInit) => {
   const [, base, route] = /^(.*?)(\/models|\/embeddings\/models|\/embeddings|\/chat\/completions)$/.exec(input) ?? []
   if (base === undefined || listed[base] === null) throw new TypeError('fetch failed')
   if (route.endsWith('/models')) return Response.json({ data: (listed[base] ?? []).map(id => ({ id })) })
-  if (refuse) return Response.json(refuse.body, { status: refuse.status })
+  if (refuse && (!refuse.only || refuse.only === body.model))
+    return Response.json(refuse.body, { status: refuse.status })
   return Response.json(
     route === '/embeddings' ? { data: [{ embedding: [1] }] } : { choices: [{ message: { content: 'ok' } }] },
   )
@@ -168,6 +170,21 @@ test('skipping ends first run with every role off', async () => {
   assert.deepEqual(sent, [])
 })
 
+// It said "AI is set up already" and left every role off, with nothing to say so.
+test('an endpoint set by the environment that is down is picked for later, and said', async t => {
+  process.env.KOTHAI_AI_BASE_URL = MINE
+  t.after(() => delete process.env.KOTHAI_AI_BASE_URL)
+  listed[MINE] = null
+  await initProvider({}, { load })
+  const r = await send(handleSaveSettings, { configured: true }, dir())
+  assert.deepEqual(r.body.models, { llm: '', embed: '', vision: '' }, 'first run can see that AI is off')
+  // At the next start it is asked again.
+  listed[MINE] = ['qwen3:8b']
+  assert.deepEqual(await modelsForEnv(settings.get(u)), { llm: 'qwen3:8b', embed: '', vision: '' })
+  // Not once anything is named: a blank beside a name is a role switched off.
+  assert.deepEqual(await modelsForEnv({ llm: 'x', embed: '', vision: '' }), {})
+})
+
 // The installer's --endpoint, with no model names. The first-run pickers named
 // them; without this every role stayed off on an install that had asked for AI.
 test('an endpoint set by the environment gets models when first run ends', async t => {
@@ -197,6 +214,8 @@ test('Claude says there is no search by meaning, and a second key adds it', asyn
   const first = await connect({ key: 'sk-ant-abc' }, d)
   assert.deepEqual(first.body, { provider: 'Claude', pictures: true, search: false, missing: [] })
   const second = await connect({ key: 'sk-or-abc', role: 'embed' }, d)
+  // Not "OpenRouter reads what you save": Claude still does.
+  assert.equal(second.body.provider, 'Claude with OpenRouter')
   assert.equal(second.body.search, true)
   assert.deepEqual(tried().at(-1), {
     url: `${OPENROUTER}/embeddings`,
@@ -254,6 +273,51 @@ test('Ollama is found where it answers, and what it lacks is named', async () =>
     missing: ['nomic-embed-text', 'llama3.2-vision'],
   })
   assert.equal(readCredentials(d)?.baseUrl, HOST_OLLAMA, 'the address that answered')
+})
+
+// First run names the `ollama pull` commands and says to connect again. The blank
+// kept from the first time then won over the model just pulled.
+test('connecting Ollama again turns on what has been pulled since', async () => {
+  const d = dir()
+  listed[OLLAMA] = ['llama3.2:3b']
+  await initProvider({}, { load })
+  await connect({ providerId: 'ollama-local' }, d)
+  listed[OLLAMA] = ['llama3.2:3b', 'nomic-embed-text:latest', 'llama3.2-vision:latest']
+  const again = await connect({ providerId: 'ollama-local' }, d)
+  assert.deepEqual([again.body.search, again.body.pictures, again.body.missing], [true, true, []])
+})
+
+// Names say little about what a model can do, and nobody can pick another here.
+test('when the first model an address lists cannot chat, the next is tried', async () => {
+  const d = dir()
+  listed[MINE] = ['odd-one', 'qwen3']
+  refuse = { status: 400, body: { error: { message: 'odd-one does not support chat' } }, only: 'odd-one' }
+  await initProvider({}, { load })
+  assert.equal((await connect({ baseUrl: MINE }, d)).status, 200)
+  assert.equal(settings.get(u).llm, 'qwen3')
+  // A key that is refused is refused for every model.
+  sent.length = 0
+  refuse = { status: 401, body: {} }
+  assert.equal((await connect({ baseUrl: 'http://10.0.0.6/v1', key: 'k' }, d)).status, 400)
+  assert.ok(tried().length <= 1)
+})
+
+test('an address with no model list says what is probably missing from it', async () => {
+  await initProvider({}, { load })
+  const real = globalThis.fetch
+  globalThis.fetch = (async () => new Response('nope', { status: 404 })) as typeof fetch
+  const r = await connect({ baseUrl: 'http://10.0.0.5:8000' }, dir())
+  globalThis.fetch = real
+  assert.match(String(r.body.error), /\/v1/)
+})
+
+// Copied from a page that shortens it on screen. It cannot even be sent.
+test('a key with a character no key has is said to be cut short', async () => {
+  const d = await onOpenAi()
+  const r = await connect({ key: 'sk-proj-abc…' }, d)
+  assert.equal(r.body.code, 'invalid_input')
+  assert.match(String(r.body.error), /whole/)
+  assert.deepEqual(sent, [])
 })
 
 test('an Ollama that is not there, or has nothing to read with, says so', async () => {

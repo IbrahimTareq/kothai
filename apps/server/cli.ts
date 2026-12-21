@@ -25,7 +25,7 @@ const { resetLink } = await import('./accounts/index.ts')
 const { isClaimed } = await import('./core/db/accounts.ts')
 openLibrary(file)
 if (!isClaimed(ownerId())) {
-  console.error('There is no account yet, so no password to reset. The link that creates one is in Kothai’s log.')
+  console.error('There is no account yet, so no password to reset. Kothai’s log says how to create one.')
   process.exit(1)
 }
 console.log(

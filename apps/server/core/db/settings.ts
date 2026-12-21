@@ -1,6 +1,8 @@
 // A user's settings: the model name for each AI role, whether first run is
 // done, and whether the daily backup is on. The provider's address and key are
 // not here but in data/credentials.ts, outside the database and its backups.
+import { endpointAt } from '../../ai/endpoints.ts'
+import type { RoleEndpoint } from '../../ai/endpoint-config.ts'
 import { ROLES } from '../../ai/roles.ts'
 import type { Role } from '../../ai/roles.ts'
 import { db, transaction } from './open.ts'
@@ -42,11 +44,13 @@ const RETIRED: Record<string, string> = {
   'openai/gpt-4.1-mini': 'openai/gpt-6-luna',
 }
 
-// At start, before the provider reads the names.
-export function replaceRetired(userId: string): void {
+// At start, before the provider reads the names. Only for a role on a service
+// Kothai knows: a gateway of the person's own may serve anything under that name.
+export function replaceRetired(userId: string, on: Record<Role, RoleEndpoint>): void {
   const stored = get(userId)
   const models: SettingsPatch['models'] = {}
-  for (const role of ROLES) if (stored[role] in RETIRED) models[role] = RETIRED[stored[role]]
+  for (const role of ROLES)
+    if (stored[role] in RETIRED && endpointAt(on[role].baseUrl)) models[role] = RETIRED[stored[role]]
   if (Object.keys(models).length) save(userId, { models })
 }
 

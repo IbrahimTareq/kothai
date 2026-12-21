@@ -47,6 +47,10 @@ test('an Ollama gets the usual models if it has them, else ones it has, else non
     embed: 'mxbai-embed-large',
     vision: 'llava:7b',
   })
+  // An embedding model with nothing in its name to say so.
+  assert.equal(pickModels(ollama, ['all-minilm:latest', 'qwen3:8b']).llm, 'qwen3:8b')
+  assert.equal(pickModels(ollama, ['qwen3:8b', 'qwen2.5vl:7b']).vision, 'qwen2.5vl:7b')
+  assert.equal(pickModels(ollama, ['gemma3:4b']).vision, 'gemma3:4b')
   assert.deepEqual(pickModels(ollama, []), { llm: '', embed: '', vision: '' })
   assert.deepEqual(pickModels(null, ['some-model']), { llm: 'some-model', embed: '', vision: '' })
 })
@@ -103,6 +107,21 @@ test('what went wrong is said in words, with no variable to go and set', async (
   assert.equal(await code(429, error('Slow down')), 'unreachable')
   assert.equal(await code(404, error('no such model')), 'model_missing')
   assert.equal(await code(503, error('down')), 'unreachable')
+})
+
+// These all read "did not answer. Check that it is running", of a service that had
+// answered and said why.
+test('when a service says why, its words are passed on', async () => {
+  const said = async (status: number, message: string) => attempt(status, { error: { message } })
+  const memory = await said(500, 'model requires more system memory (5.6 GiB) than is available')
+  assert.match(memory?.error ?? '', /OpenAI said: model requires more system memory/)
+  assert.match((await said(400, 'm does not support chat'))?.error ?? '', /does not support chat/)
+  // Google answers a bad key with 400.
+  assert.equal((await said(400, 'API key not valid. Please pass a valid API key.'))?.code, 'key_refused')
+  // A service that repeats the key back must not put it on the screen.
+  answer = [400, { error: { message: 'no good: secret-key' } }]
+  const r = await tryKey({ entry: null, baseUrl: base, apiKey: 'secret-key', model: 'm', role: 'llm' })
+  assert.ok(r && !r.error.includes('secret-key'))
 })
 
 test('an address that answers something else is not connected', async () => {

@@ -156,14 +156,14 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
 
     status: () => get<Status>('/status'),
     settings: () => get<Settings>('/settings'),
-    saveSettings: (patch: Body<'settings'>) => call<{ ok: true }>('PATCH', '/settings', { body: patch }),
+    saveSettings: (patch: Body<'settings'>) =>
+      call<{ ok: true; models: Settings['models'] }>('PATCH', '/settings', { body: patch }),
     // Finds out whose key it is, tries it once, saves it and picks its models.
     // Fails with `unknown_key` when it has to be told. With `role`, the service is
     // that role's own and the shared one is untouched.
     connectAi: (req: Body<'connectAi'>) => call<Connected>('PUT', '/settings/ai', { body: req }),
     findOllama: () => get<{ found: boolean }>('/settings/ai/ollama'),
-    // Forgets the key, which leaves AI off. The model names are kept, so
-    // reconnecting the same service is one paste. With `role`, only that role's
+    // Forgets the key, which leaves AI off. With `role`, only that role's
     // own service goes, and it is back on the shared one.
     disconnectAi: (req: Body<'disconnectAi'> = {}) => del<{ ok: true }>('/settings/ai', req),
     telegram: () => get<TelegramState>('/settings/telegram'),

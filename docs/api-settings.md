@@ -43,7 +43,7 @@ Returns the current model selection and endpoints.
 
 ## PATCH /api/v1/settings
 
-Names the models: `{ "models": { "llm": "…" } }`. A role left out keeps its model; an empty name turns it off. `{ "configured": true }` ends first run without connecting anything.
+Names the models: `{ "models": { "llm": "…" } }`. A role left out keeps its model; an empty name turns it off. `{ "configured": true }` ends first run without connecting anything. When the environment sets the service and no model has been named, it also picks them; Kothai does the same at each start.
 
 ## PUT /api/v1/settings/ai
 
@@ -65,7 +65,7 @@ Answers `{ provider, pictures, search, missing }`: whether pictures are describe
 | `unknown_key` | Kothai can't tell whose key it is, and has sent it nowhere. Send it again with `providerId` |
 | `key_refused` | The service said no |
 | `no_credit` | The key is right, but the account is out of credit or over its limit |
-| `model_missing` | The service doesn't have the model |
+| `model_missing` | The service doesn't have the model, or won't use it for this. Up to three are tried at an Ollama or an address of your own |
 | `unreachable` | No proper answer |
 
 ## DELETE /api/v1/settings/ai
