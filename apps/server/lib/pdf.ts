@@ -34,6 +34,7 @@ const reasons: unknown[] = ['timeout', 'memory', 'password', 'broken']
 const POLL_MS = 100
 
 // /proc first: the runtime image (node:24-bookworm-slim) has it but may lack ps.
+// ps is only the fallback for development hosts without /proc.
 async function residentMb(pid: number): Promise<number> {
   try {
     const status = await readFile(`/proc/${pid}/status`, 'utf8')
@@ -55,11 +56,13 @@ function answer(m: unknown): PdfText | Reason {
   return { title, text, pages }
 }
 
-// Reads the file at `path` in a child process. `child` and `limits` exist for tests only.
+// Reads the file at `path` in a child process. `child`, `limits` and
+// `residentMb` exist for tests only.
 export function readPdf(
   path: string,
-  opts: { child?: string; limits?: Partial<typeof PDF_LIMITS> } = {},
+  opts: { child?: string; limits?: Partial<typeof PDF_LIMITS>; residentMb?: (pid: number) => Promise<number> } = {},
 ): Promise<PdfText> {
+  const readMb = opts.residentMb ?? residentMb
   const limits = { ...PDF_LIMITS, ...opts.limits }
   const { pages, chars } = limits
   const child = fork(
@@ -83,12 +86,31 @@ export function readPdf(
       child.kill('SIGKILL')
     }
     const timer = setTimeout(() => kill('timeout'), limits.deadlineMs)
+    // Fails closed: a review found that in the runtime image (no procps) a
+    // /proc that cannot be read left every poll failing in silence and the
+    // child uncapped. One failed read may be a child that has just exited;
+    // two in a row while it still runs means the cap is off, so it dies.
+    let reading = false
+    let failures = 0
+    const running = () => child.exitCode === null && child.signalCode === null
     const watchdog = setInterval(() => {
-      // A read that fails is a child that has just exited; its exit settles it.
-      residentMb(child.pid ?? 0).then(
-        mb => mb > limits.rssMb && kill('memory'),
-        () => {},
-      )
+      if (reading) return
+      reading = true
+      readMb(child.pid ?? 0)
+        .then(mb => {
+          // NaN > rssMb is false: a reading of nothing would pass every check.
+          if (Number.isNaN(mb)) throw new Error('memory read as NaN')
+          failures = 0
+          if (mb > limits.rssMb) kill('memory')
+        })
+        .catch((e: unknown) => {
+          if (++failures < 2 || !running() || killedFor) return
+          console.error(`[pdf] could not check the reader's memory, so it was stopped: ${e}`)
+          kill('broken')
+        })
+        .finally(() => {
+          reading = false
+        })
     }, POLL_MS)
     const stop = () => {
       clearTimeout(timer)

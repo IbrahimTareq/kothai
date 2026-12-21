@@ -68,6 +68,20 @@ test('a reader whose memory outgrows its cap off the heap is killed', async () =
   await assert.rejects(readPdf(bomb, { limits: { rssMb: 160 } }), unreadable('memory'))
 })
 
+// The runtime image has no ps; a /proc that cannot be read left the cap off
+// in silence. A reader whose memory cannot be checked is stopped.
+test('a reader whose memory cannot be checked is stopped, not left uncapped', async () => {
+  const unread = [async () => Number.NaN, async () => Promise.reject(new Error('no /proc'))]
+  for (const residentMb of unread) {
+    const start = Date.now()
+    await assert.rejects(
+      readPdf(file(''), { child: fixture('hang'), limits: { deadlineMs: 10_000 }, residentMb }),
+      unreadable('broken'),
+    )
+    assert.ok(Date.now() - start < 3_000, 'long before the deadline')
+  }
+})
+
 test('a file that is not a PDF is reported broken, not thrown raw', async () => {
   await assert.rejects(readPdf(file('just some words')), unreadable('broken'))
   await assert.rejects(readPdf(join(dir, 'missing.pdf')), unreadable('broken'))
