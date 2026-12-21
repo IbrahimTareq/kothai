@@ -9,7 +9,7 @@ export interface Route {
 }
 
 // Storable types get their own filtered gallery at /type/<type>.
-const TYPES = ['link', 'video']
+const TYPES = ['link', 'video', 'image', 'pdf', 'note']
 
 // URL path → app state. Home and any unknown path land on Everything.
 export function pathToRoute(pathname: string): Route {

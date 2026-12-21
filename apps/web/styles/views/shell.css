@@ -15,6 +15,9 @@
 .undo-bar:empty{display:none}
 /* A failure notice has no Undo to sit against the right edge. */
 .undo-bar:not(:has(button)){padding-right:var(--space-16)}
+/* and is the whole message, so it wraps rather than clip: a refused file's
+   reason ("Kothai can't read HEIC photos yet…") ran past 48ch. */
+.undo-bar:not(:has(button)) .undo-bar-text{white-space:normal}
 .undo-bar-text{min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .undo-bar-text b{color:var(--ink)}
 @keyframes undo-in{from{opacity:0}}

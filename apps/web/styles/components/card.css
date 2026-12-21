@@ -68,6 +68,9 @@
   color:var(--ink);display:-webkit-box;-webkit-line-clamp:4;
   -webkit-box-orient:vertical;overflow:hidden}
 .lt-label{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+/* a note's first lines after its title */
+.lt-text{margin:0;font-size:var(--text-sm);line-height:var(--leading-normal);color:var(--ink-dim);
+  white-space:pre-line;display:-webkit-box;-webkit-line-clamp:6;-webkit-box-orient:vertical;overflow:hidden}
 /* On a tile with no preview image .lt-body is the last child, so .card-actions
    — absolutely positioned into the bottom-right corner — lands on the label's
    own line and squeezes it to an ellipsis in a narrow column. This clears a

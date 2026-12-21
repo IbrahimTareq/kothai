@@ -19,3 +19,11 @@ export function detectType(raw: string): Detection | null {
   if (/(youtube\.com|youtu\.be|vimeo\.com|\.mp4|\.mov|\.webm)/i.test(url)) return { type: 'video', url, host }
   return { type: 'link', url, host }
 }
+
+// What the capture box saves text as. Only what detectType reads as a link is
+// one: anything else written, a link with words round it included, is a note,
+// so nothing typed is refused.
+export function captureKind(text: string): 'link' | 'note' | null {
+  if (!text.trim()) return null
+  return detectType(text) ? 'link' : 'note'
+}

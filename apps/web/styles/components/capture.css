@@ -43,7 +43,13 @@
    the modal stays open on failure, so the message belongs next to the retry. */
 .cap-error{align-self:flex-start;margin-top:-10px;font-size:var(--text-xs);
   color:var(--danger)}
-/* Where .cap-error sits, but not an error: why this input cannot be saved. */
-.cap-hint{align-self:flex-start;margin-top:-10px;font-size:var(--text-xs);
-  color:var(--ink-mute)}
+/* The picker's input is .sr-only: still focusable, so the ring shows on the
+   label round it. */
+.cap-file{align-self:flex-start;margin-top:-10px}
+.cap-file:has(input:focus-visible){outline:var(--focus-ring);outline-offset:2px}
+/* Files dragged over the app. Never a target itself: the drop has to reach
+   whatever is under it, so an import row in Settings still takes its own. */
+.drop-overlay{position:fixed;inset:var(--space-16);z-index:var(--z-overlay);display:grid;place-items:center;
+  pointer-events:none;border:2px dashed var(--line-focus);border-radius:var(--radius-lg);
+  background:color-mix(in srgb,var(--bg) 85%,transparent);color:var(--ink);font-size:var(--text-xl);animation:exp-fade var(--dur-fast) ease}
 @media (max-width:720px){ .cap-overlay{padding:var(--space-16)} }

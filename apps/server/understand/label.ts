@@ -36,7 +36,10 @@ export async function label(job: Job): Promise<void> {
     // Its page arrived while the model was reading the bare address: still owed
     // a label, from what there is to read now.
     const labelledAt = readable(now) === text ? new Date().toISOString() : null
-    patchItem(userId, item.id, { title, summary, category, type, labelledAt })
+    // The model only tells a link from a video. A note, an image or a PDF is
+    // what it was saved as: taking the model's word made each one a link.
+    const retype = now.type === 'link' || now.type === 'video' ? { type } : {}
+    patchItem(userId, item.id, { title, summary, category, ...retype, labelledAt })
     // As it is now: an edit made while the model was thinking wins, as every
     // hand edit does. An import's Instagram queue gave people minutes to make
     // one, and the model's tags then replaced it.

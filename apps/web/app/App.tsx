@@ -7,6 +7,7 @@ import { boardQuery } from '../domain/boardQuery'
 import { useSpaces } from '../data/useSpaces'
 import { useStatusPoll } from '../data/useStatusPoll'
 import { useItemWrites } from './useItemWrites'
+import { useDropAndPaste } from './useDropAndPaste'
 import { useChat } from '../data/useChat'
 import { isPlaceholder } from '../data/pager'
 import { ExpandedView } from '../views/Expanded'
@@ -168,9 +169,9 @@ export default function App() {
   // null on success (the modal closes and the button flashes "Added") or to
   // the failure message, which the modal shows inline over the still-filled
   // input — the one place the user can actually retry from.
-  const saveCapture = async (raw: string): Promise<string | null> => {
+  const saveCapture = async (raw: string | File): Promise<string | null> => {
     try {
-      notes.insertLocal(await API.saveItem(raw))
+      notes.insertLocal(await API.save(raw))
       notes.refreshCounts()
       flashCaptured()
       return null
@@ -178,6 +179,10 @@ export default function App() {
       return (e as Error).message || 'Could not save that.'
     }
   }
+  // One after another, so cards land in order. No form stays open, so a failure goes to the bar.
+  const dropping = useDropAndPaste(async files => {
+    for (const f of files) await saveCapture(f).then(err => err && writes.fail(err))
+  })
 
   // ---- spaces (Spaces) ----------------------------------------------
   // Central navigation: update state and push a matching URL so the back/forward
@@ -487,7 +492,7 @@ export default function App() {
       </button>
 
       {writes.bar}
-
+      {dropping && <div className="drop-overlay">Drop to save</div>}
       {expanded && (
         <ExpandedView
           item={expanded}

@@ -2,6 +2,7 @@
 // a card.
 import { createClient } from '@kothai/api'
 import type { Chat, Item, ItemsQuery, Space as SentSpace } from '@kothai/api'
+import { captureKind } from '../domain/detect.ts'
 import type { Space, UIItem } from '../types'
 import type { ItemsPage } from './pager'
 
@@ -42,6 +43,7 @@ export function mapItem(i: Item): UIItem {
     siteText: i.siteText || '',
     thumb: i.thumb,
     thumbRatio: i.thumbRatio,
+    file: i.file,
     // Absent until there are some: what tells App to go and ask for them.
     slides: i.slides.length ? i.slides : undefined,
     siteName: i.siteName,
@@ -67,8 +69,11 @@ export const API = {
     return { ...page, items: page.items.map(mapItem) }
   },
   item: (id: string) => one(api.item(id)),
-  async saveItem(url: string): Promise<UIItem> {
-    const { item } = await api.saveItem({ url })
+  // A lone link saves as a link, any other text as a note, a file as itself.
+  async save(input: string | File): Promise<UIItem> {
+    const { item } = await (typeof input !== 'string'
+      ? api.saveFile(input, input.name)
+      : api.saveItem(captureKind(input) === 'link' ? { url: input } : { text: input }))
     // Only a save-only key is answered without the card, and this app is a
     // person signed in.
     if (!item) throw new Error('Saved, but the server sent back no card.')

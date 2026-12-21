@@ -5,14 +5,15 @@
 // inline, over the input the user still has to retry from.
 import { useRef, useState } from 'react'
 import { Icon, CAT } from './icons'
-import { detectType } from '../domain/detect'
-import type { Detection } from '../types'
+import { captureKind, detectType } from '../domain/detect'
+import type { ItemType } from '@kothai/api'
+import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
 
 interface CaptureModalProps {
   onClose: () => void
   // Resolves to null on success, or the failure message to show inline.
-  onSave: (text: string) => Promise<string | null>
+  onSave: (input: string | File) => Promise<string | null>
 }
 
 export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
@@ -22,12 +23,11 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
   const [error, setError] = useState<string | null>(null)
   const taRef = useRef<HTMLTextAreaElement>(null)
 
-  // detectType applies the server's own link test, so a chip here is exactly
-  // what the server will accept — Save is never offered for input it refuses.
-  const chip: Detection | null = detectType(text)
-
-  const hint = text.trim() && !chip ? 'Kothai saves links: paste one starting with https://' : null
-  const canSave = !!chip && !hint
+  // A lone link is a link (detectType applies the server's own test, so it is
+  // exactly what the server takes as one) and any other text a note. Only
+  // blank input cannot be saved.
+  const kind = captureKind(text)
+  const chip: ItemType | null = kind === 'link' ? (detectType(text)?.type ?? 'link') : kind
 
   // Play the exit animation, then unmount. Matches the .16s cap-out CSS duration.
   const close = () => {
@@ -35,12 +35,11 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
     window.setTimeout(onClose, 160)
   }
 
-  const save = async () => {
-    const raw = text.trim()
-    if (!canSave || saving) return
+  const save = async (input: string | File = text.trim()) => {
+    if ((!kind && typeof input === 'string') || saving) return
     setSaving(true)
     setError(null)
-    const err = await onSave(raw)
+    const err = await onSave(input)
     setSaving(false)
     if (err)
       setError(err) // on failure, keep the modal + input so nothing is lost
@@ -69,7 +68,7 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
           ref={taRef}
           rows={1}
           value={text}
-          placeholder="Paste a link…"
+          placeholder="Paste a link or write a note…"
           onChange={e => {
             setText(e.target.value)
             if (error) setError(null)
@@ -78,12 +77,12 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
         />
         {chip && (
           <span className="detect-chip">
-            <Icon name={CAT[chip.type].glyph} size={12} /> {CAT[chip.type].label.replace(/s$/, '')}
+            <Icon name={CAT[chip].glyph} size={12} /> {CAT[chip].label.replace(/s$/, '')}
           </span>
         )}
         {/* Named as Ask's is: it is icon-only, and had no name at all, so a
               screen reader announced a bare "button". */}
-        <button className="send-btn" aria-label="Save" title="Save" disabled={!canSave || saving} onClick={save}>
+        <button className="send-btn" aria-label="Save" title="Save" disabled={!kind || saving} onClick={() => save()}>
           <Icon name="send" size={18} />
         </button>
       </div>
@@ -92,7 +91,24 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
           {error}
         </div>
       )}
-      {!error && hint && <div className="cap-hint">{hint}</div>}
+      {/* A label round a hidden input, as Settings' import picker is: the
+          picker opens from the label, and Button gives it the button's box. */}
+      <Button asChild size="xs" tone="ghost" className="cap-file" aria-disabled={saving}>
+        <label>
+          <Icon name="plus" size={12} /> Add a file
+          <input
+            className="sr-only"
+            type="file"
+            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+            disabled={saving}
+            onChange={e => {
+              const file = e.target.files?.[0]
+              e.target.value = '' // the same file can be picked again after a failure
+              if (file) save(file)
+            }}
+          />
+        </label>
+      </Button>
     </Dialog>
   )
 }

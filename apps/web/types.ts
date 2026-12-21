@@ -25,6 +25,7 @@ export interface UIItem {
   siteText?: string // what the page says of itself
   thumb?: string | null
   thumbRatio?: number | null
+  file?: string | null // the original image or PDF, an address on this server
   slides?: string[]
   siteName?: string | null
   seed?: number

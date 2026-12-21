@@ -277,6 +277,17 @@ test('a tag edit made while the model was reading wins over the model’s tags',
   assert.deepEqual([item.tags, item.title, item.type], [['mine'], 'Better title', 'video'])
 })
 
+// The model only tells a link from a video. Its answer made every saved note,
+// image and PDF a link the moment it was labelled, and its card with it.
+test('a note, an image or a PDF keeps its type through labelling', async () => {
+  for (const type of ['note', 'image', 'pdf'] as const) {
+    const { id } = add({ type, url: null })
+    queue(id, 'label')
+    await work()
+    assert.deepEqual([get(id).type, get(id).title], [type, 'Labelled title'], type)
+  }
+})
+
 test('tags an import brought are the person’s own and are kept', async () => {
   const item = await process1({ tags: ['mine'], tagsEdited: true })
   assert.deepEqual(item.tags, ['mine'])

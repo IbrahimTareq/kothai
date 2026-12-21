@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../components/icons'
 import { Carousel } from '../components/Carousel'
+import { OwnPanel } from './OwnPanel'
 import { relTime, imgGradient } from '../util/format'
 import { isMediaFirst, sourceGlyph, sourceLabel, githubParts } from '../domain/source'
 import { byPath, spaceLabel } from '../domain/spaceTree'
@@ -175,6 +176,7 @@ function Field({ label, value, big }: { label: string; value: string; big?: bool
 }
 
 function MainPanel({ item, slidesLoading }: { item: UIItem; slidesLoading?: boolean }): ReactElement {
+  if (item.type === 'image' || item.type === 'pdf' || item.type === 'note') return <OwnPanel item={item} />
   const brand = sourceGlyph(item)
   if (brand === 'github') return <GithubPanel item={item} />
   if (brand === 'reddit') return <RedditPanel item={item} />
@@ -493,7 +495,7 @@ export function ExpandedView({
                 and while a retag runs "Retagging…" is the only sign it took. */}
           {[
             { label: copyLabel, icon: 'copy', onClick: copyLink },
-            { label: 'Open original', icon: 'external', onClick: () => openUrl(item.url) },
+            { label: 'Open original', icon: 'external', onClick: () => openUrl(item.url ?? item.file) },
             {
               label: item.pending ? 'Retagging…' : 'Re-tag',
               icon: 'retag',

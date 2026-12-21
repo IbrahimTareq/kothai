@@ -7,7 +7,7 @@
   },
   "apps/web/components/Capture.tsx": {
     "buttons": 1,
-    "fields": 1
+    "fields": 2
   },
   "apps/web/components/Cards.tsx": {
     "buttons": 3

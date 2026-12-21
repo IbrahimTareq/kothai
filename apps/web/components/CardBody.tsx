@@ -3,7 +3,7 @@
 // canvas card (Canvas.tsx) both wrap it in their own chrome.
 import { Fragment } from 'react'
 import type { ReactElement } from 'react'
-import { Icon } from './icons'
+import { Icon, CAT } from './icons'
 import { imgGradient } from '../util/format'
 import { isMediaFirst, isAwaitingContent, sourceGlyph, sourceLabel } from '../domain/source'
 import type { UIItem } from '../types'
@@ -162,9 +162,41 @@ export function CardInner({ item, overlay }: { item: UIItem; overlay?: ReactElem
           </div>
         </Fragment>
       )
-    // Images, PDFs and notes are saved before the web app draws cards of their
-    // own for them; until it does, each shows as a plain tile.
-    default:
-      return <LinkTile item={it} overlay={overlay} />
+    // A saved picture is all picture: there is no headline or source to name.
+    case 'image':
+      return (
+        <div className="link-thumb">
+          <img src={it.thumb || it.file || undefined} alt="" loading="lazy" style={shape(it)} />
+          {overlay}
+        </div>
+      )
+    case 'pdf':
+    case 'note':
+      return <OwnTile item={it} overlay={overlay} />
   }
+}
+
+// A PDF or a note, in the headline tile's shell (Cards.tsx gives both the
+// .linktile class), marked by what it is since it came from nowhere. A note's
+// title is its own first line, so what follows the title is what is shown.
+function OwnTile({ item, overlay }: { item: UIItem; overlay?: ReactElement }): ReactElement {
+  const kind = CAT[item.type]
+  const title = item.title || kind.label.replace(/s$/, '')
+  const note = item.type === 'note' ? (item.note || '').trim() : ''
+  const rest = (note.startsWith(title) ? note.slice(title.length) : note).trim()
+  return (
+    <Fragment>
+      {overlay}
+      <div className="lt-body">
+        <span className="lt-mark">
+          <Icon name={kind.glyph} size={20} />
+        </span>
+        <div className="lt-cap">
+          <div className="lt-title">{title}</div>
+          {rest && <p className="lt-text">{rest}</p>}
+          <div className="lt-label eyebrow">{kind.label.replace(/s$/, '')}</div>
+        </div>
+      </div>
+    </Fragment>
+  )
 }

@@ -34,8 +34,8 @@ export function ItemCard({
   const openable = !!onExpand
   const brand = sourceGlyph(item)
   // The headline tile draws its own source mark inline, so the floating corner
-  // badge would be a second copy of the same glyph.
-  const headline = item.type === 'link' && !isMediaFirst(item)
+  // badge would be a second copy of the same glyph. PDFs and notes use its shell.
+  const headline = (item.type === 'link' && !isMediaFirst(item)) || item.type === 'pdf' || item.type === 'note'
   const canCollect = !!(spaces && onAddTo && onRemoveFrom)
   // Inside a space the corner never deletes: trash there read as "take it out
   // of here" and took the item out of everything (test/client/space-card-action).
