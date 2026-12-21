@@ -30,12 +30,15 @@ const MAX_FETCH_TRIES = 5
 // Everything a library that has just arrived still needs, whether moved from
 // the old database or restored from a backup. Part of the same transaction as
 // its arrival, so a server killed right after still knows what is left.
-// Indexing is for all of it; a fetch only for what was never fetched. No model
-// reads any of it: that costs money, and waits for the person to ask.
+// Indexing is for all of it; a fetch, or a PDF's read, only for what never had
+// one. No model reads any of it: that costs money, and waits for the person to
+// ask.
 export function queueMissing(userId: string): void {
   const opts = { priority: PRIORITY.bulk, reason: 'boot' as const }
   for (const item of listItems(userId)) {
     if (item.url && !item.fetchedAt && item.fetchTries < MAX_FETCH_TRIES) queue(userId, item.id, 'fetch', opts)
+    if (item.type === 'pdf' && !item.fetchedAt && item.fetchTries < MAX_FETCH_TRIES)
+      queue(userId, item.id, 'read', opts)
     if (item.imageSource && !item.thumb) queue(userId, item.id, 'image', opts)
     queue(userId, item.id, 'index', opts)
   }

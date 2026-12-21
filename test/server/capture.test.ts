@@ -96,7 +96,7 @@ test('a PDF is kept as its original and titled from its file name', async () => 
   assert.equal(item.original?.name, `orig-${item.id}.pdf`)
   assert.ok(existsSync(path.join(UPLOADS, item.original.name)))
   assert.equal(existsSync(file), false)
-  assert.deepEqual(kinds(item.id), ['index'], 'nothing to read until its text is')
+  assert.deepEqual(kinds(item.id), ['read'], 'its text is read first')
 })
 
 test('a file with no name to go by is called what it is', async () => {

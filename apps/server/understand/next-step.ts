@@ -1,6 +1,6 @@
 // What an item needs next: one answer, from what it already carries and which
-// AI roles are on. A save runs fetch, describe, label, index, each queued when
-// the one before it ends.
+// AI roles are on. A save runs fetch (or read, for a PDF), describe, label,
+// index, each queued when the one before it ends.
 import * as ai from '../ai/index.ts'
 import type { Role } from '../ai/roles.ts'
 import { getItem, setTags } from '../core/db/items.ts'
@@ -54,11 +54,13 @@ const hasEvidence = (item: Item): boolean =>
     : readable(item) !== ''
 
 // Every step still owed, in order. A fetch that has been tried and failed is
-// not owed: its own job is trying again, and the rest goes on without it.
+// not owed: its own job is trying again, and the rest goes on without it. A
+// PDF's read is its fetch: `fetchedAt` says its text has been got.
 // Indexing is always owed, because this is asked when something has changed.
 export function nextSteps(item: Item, on: Record<Role, boolean>): Kind[] {
   const steps: Kind[] = []
   if (item.url && !item.fetchedAt && !item.fetchTries) steps.push('fetch')
+  if (item.type === 'pdf' && !item.fetchedAt && !item.fetchTries) steps.push('read')
   if (on.vision && needsThumbVision(item)) steps.push('describe')
   if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
   steps.push('index')

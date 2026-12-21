@@ -76,8 +76,17 @@ test('a note has nothing to fetch, and is labelled from what it says', () => {
 // summary and tags up from it.
 test('an item with nothing to read is not labelled', () => {
   const llm = { ...OFF, llm: true }
-  assert.deepEqual(nextSteps(item({ type: 'pdf', url: null }), llm), ['index'], 'a PDF before its text is read')
+  assert.deepEqual(nextSteps(item({ type: 'pdf', url: null, fetchedAt: AT }), llm), ['index'], 'a PDF with no text')
   assert.deepEqual(nextSteps(item({ type: 'image', url: null, thumb: true }), llm), ['index'], 'an image, no vision')
   assert.deepEqual(nextSteps(item({ type: 'note', url: null, note: '' }), llm), ['index'])
   assert.deepEqual(nextSteps(item({ type: 'image', url: null, imageText: 'a sign' }), llm), ['label', 'index'])
+})
+
+// A PDF's text is read before anything is decided from it; one that has been
+// read, or failed to be, is not owed another.
+test('a PDF is read first, once', () => {
+  const pdf = { type: 'pdf', url: null } as const
+  assert.deepEqual(nextSteps(item(pdf), ALL), ['read', 'index'])
+  assert.deepEqual(nextSteps(item({ ...pdf, fetchedAt: AT }), ALL), ['index'])
+  assert.deepEqual(nextSteps(item({ ...pdf, fetchTries: 1 }), ALL), ['index'])
 })

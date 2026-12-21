@@ -158,7 +158,8 @@ export function fail(job: Job, error: unknown, { transient }: { transient: boole
     if (transient && job.attempts < BACKOFF_MS.length)
       putBack(job, job.attempts + 1, now + BACKOFF_MS[job.attempts], message)
     else giveUp(job, message)
-    if (job.kind === 'fetch')
+    // A failed read is a PDF's failed fetch: not owed again.
+    if (job.kind === 'fetch' || job.kind === 'read')
       db().prepare('UPDATE items SET fetch_tries = fetch_tries + 1 WHERE id = ?').run(job.itemId)
     // The item has stopped being pending, and only a new rev tells a client.
     touchItem(job.userId, job.itemId)

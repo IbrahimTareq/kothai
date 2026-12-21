@@ -1,0 +1,146 @@
+// A saved PDF read in the background: its text made searchable, its own title
+// used when it is a real one, and a file that cannot be read failed once, with
+// the reason the person sees.
+import { test, beforeEach, mock } from 'node:test'
+import assert from 'node:assert/strict'
+import { randomUUID } from 'node:crypto'
+import { existsSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { pdfBytes } from '../../helpers/pdf.ts'
+
+// The real reader, unless a test stands in for it.
+const real = await import('../../../apps/server/lib/pdf.ts')
+const reader = { read: real.readPdf }
+mock.module('../../../apps/server/lib/pdf.ts', {
+  namedExports: { ...real, readPdf: (p: string) => reader.read(p) },
+})
+
+// A namespace, not destructured: `u` changes at every reset.
+const w = await import('../../helpers/work.ts')
+const { get, reset, UPLOADS, work } = w
+const { saveCapture } = await import('../../../apps/server/capture.ts')
+const { patchItem } = await import('../../../apps/server/core/db/items.ts')
+const { db } = await import('../../../apps/server/core/db/open.ts')
+const { queueMissing } = await import('../../../apps/server/core/db/library.ts')
+const { indexed, jobs } = await import('../../helpers/library.ts')
+
+beforeEach(async () => {
+  await reset()
+  reader.read = real.readPdf
+})
+
+async function savePdf(o: Parameters<typeof pdfBytes>[0], name = 'Scan 0042.pdf') {
+  const file = path.join(UPLOADS, `.tmp-${randomUUID()}`)
+  writeFileSync(file, pdfBytes(o))
+  return (await saveCapture(w.u, { kind: 'file', type: 'pdf', ext: 'pdf', path: file, name })).item
+}
+const failed = () =>
+  db()
+    .prepare("SELECT kind, attempts, error FROM jobs WHERE state = 'failed'")
+    .all()
+    .map(r => ({ kind: String(r.kind), attempts: Number(r.attempts), error: String(r.error) }))
+
+test('a saved PDF is read first, then found by a word inside it', async () => {
+  const { id } = await savePdf({ pages: ['A week in ouagadougou'] })
+  assert.deepEqual(
+    jobs().map(j => j.kind),
+    ['read'],
+  )
+  await work()
+  assert.ok(indexed('text:ouagadougou').includes(id))
+  const item = get(id)
+  assert.equal(item.content?.source, 'file')
+  assert.ok(item.fetchedAt)
+})
+
+// With a language model on, its title would replace either.
+test('a good PDF title replaces the file name; a labelled item keeps its title', async () => {
+  w.model.on.llm = false
+  const good = await savePdf({ title: 'Annual Report 2026', pages: ['x'] })
+  const labelled = await savePdf({ title: 'Annual Report 2026', pages: ['x'] })
+  patchItem(w.u, labelled.id, { title: 'Chosen', labelledAt: new Date().toISOString() })
+  await work()
+  assert.equal(get(good.id).title, 'Annual Report 2026')
+  assert.equal(get(labelled.id).title, 'Chosen')
+})
+
+test('a junk PDF title never replaces the file name', async () => {
+  for (const title of ['Microsoft Word - draft.docx', 'untitled', '  ', 'scan.pdf', 'ab', 'x'.repeat(201)]) {
+    await reset()
+    w.model.on.llm = false
+    const { id } = await savePdf({ title, pages: ['x'] })
+    await work()
+    assert.equal(get(id).title, 'Scan 0042', title)
+  }
+})
+
+test('a PDF with no text is read once and not labelled', async () => {
+  const { id } = await savePdf({ pages: [''] })
+  const kinds: string[] = []
+  db().function('seen', (kind: unknown) => {
+    kinds.push(String(kind))
+    return null
+  })
+  db().exec('CREATE TEMP TRIGGER seen AFTER INSERT ON jobs BEGIN SELECT seen(NEW.kind); END')
+  await work()
+  const item = get(id)
+  assert.ok(item.fetchedAt)
+  assert.equal(item.content, null)
+  assert.deepEqual(kinds, ['index'])
+})
+
+// Completed without being marked read, it was owed a read again at once, and
+// the job list never emptied.
+test('a PDF whose file is gone is read once, as having nothing in it', async () => {
+  const { id } = w.add({ type: 'pdf', url: null })
+  w.queue(id, 'read')
+  await work()
+  assert.ok(get(id).fetchedAt)
+  assert.deepEqual(jobs(), [])
+})
+
+test('a PDF that cannot be read fails once with its reason and keeps its card and file', async () => {
+  reader.read = async () => {
+    throw new real.PdfUnreadable('password')
+  }
+  const { id } = await savePdf({ pages: ['x'] })
+  await work()
+  assert.deepEqual(failed(), [{ kind: 'read', attempts: 1, error: 'This PDF is password-protected.' }])
+  const item = get(id)
+  assert.equal(item.fetchTries, 1)
+  assert.ok(item.original && existsSync(path.join(UPLOADS, item.original.name)))
+})
+
+test('each reason a PDF cannot be read has its own words', async () => {
+  const words = {
+    timeout: 'This PDF took too long to read.',
+    memory: 'This PDF is too large to read.',
+    broken: 'This PDF could not be read.',
+  } as const
+  for (const [reason, error] of Object.entries(words)) {
+    await reset()
+    reader.read = async () => {
+      throw new real.PdfUnreadable(reason as keyof typeof words)
+    }
+    await savePdf({ pages: ['x'] })
+    await work()
+    assert.deepEqual(
+      failed().map(f => f.error),
+      [error],
+    )
+  }
+})
+
+test('a restored library reads the PDFs it never read', async () => {
+  const unread = await savePdf({ pages: ['x'] })
+  const read = await savePdf({ pages: ['x'] })
+  const given = await savePdf({ pages: ['x'] })
+  patchItem(w.u, read.id, { fetchedAt: new Date().toISOString() })
+  patchItem(w.u, given.id, { fetchTries: 5 })
+  db().exec('DELETE FROM jobs')
+  queueMissing(w.u)
+  const reads = jobs()
+    .filter(j => j.kind === 'read')
+    .map(j => j.item)
+  assert.deepEqual(reads, [unread.id])
+})
