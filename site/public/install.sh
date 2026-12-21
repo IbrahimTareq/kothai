@@ -129,6 +129,18 @@ say ""
 say "Pulling $IMAGE:$TAG"
 docker "$@" >/dev/null || die "docker run failed. If the port is taken, try --port with a different number."
 
+# Colima shares only the home folder with its machine. Elsewhere the container
+# gets an empty folder of the same name in there: Kothai runs, and the library is
+# not where you were told it is, not in your backups, and gone with Colima.
+if docker exec "$NAME" touch /app/data/.install-check 2>/dev/null; then
+  if [ -e "$DIR/data/.install-check" ]; then
+    docker exec "$NAME" rm /app/data/.install-check
+  else
+    docker rm -f "$NAME" >/dev/null
+    die "Docker cannot see $DIR/data on this machine, so your library would not be saved there. Run this again from a folder in your home folder, or with --dir $HOME/kothai"
+  fi
+fi
+
 # ---- the `kothai` command -------------------------------------------------
 # Generated rather than downloaded, so it carries this install's container name
 # and nothing else. Deliberately no credentials: `kothai update` recovers the

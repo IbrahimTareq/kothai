@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { execFileSync, spawn } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, readdirSync, realpathSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { test } from 'node:test'
@@ -89,14 +89,23 @@ test('kothai update carries mounts and env through intact, spaces and all', () =
 // it must say so instead of starting a container that can do nothing.
 const installerPath = fileURLToPath(new URL('../site/public/install.sh', import.meta.url))
 
-async function runInstaller(args: string[], setupNeeded = true) {
+async function runInstaller(args: string[], setupNeeded = true, { shared = true, cwd = '.' } = {}) {
   const dir = mkdtempSync(join(tmpdir(), 'kothai-install-'))
   const log = join(dir, 'run.json')
   writeFileSync(
     join(dir, 'docker'),
     `#!${process.execPath}
+const fs = require('fs')
 const a = process.argv.slice(2)
-if (a[0] === 'run') require('fs').writeFileSync(process.env.RUN_LOG, JSON.stringify(a))
+if (a[0] === 'run') fs.writeFileSync(process.env.RUN_LOG, JSON.stringify(a))
+if (a[0] === 'rm') fs.writeFileSync(process.env.RUN_LOG + '.removed', a.at(-1))
+// What the container writes in /app/data shows up in the folder it was given.
+if (a[0] === 'exec' && ${shared}) {
+  const run = JSON.parse(fs.readFileSync(process.env.RUN_LOG, 'utf8'))
+  const file = a.at(-1).replace('/app/data', run[run.indexOf('-v') + 1].replace(':/app/data', ''))
+  if (a.includes('touch')) fs.writeFileSync(file, '')
+  if (a.includes('rm')) fs.rmSync(file)
+}
 `,
   )
   writeFileSync(
@@ -108,6 +117,7 @@ if (a[0] === 'run') require('fs').writeFileSync(process.env.RUN_LOG, JSON.string
   const child = spawn('sh', [installerPath, '--no-shim', '--dir', join(dir, 'home'), ...args], {
     env: { PATH: `${dir}:/usr/bin:/bin`, RUN_LOG: log, HOME: dir, LANG: 'C' },
     stdio: ['pipe', 'pipe', 'pipe'],
+    cwd,
   })
   let output = ''
   child.stdout.on('data', d => {
@@ -120,9 +130,19 @@ if (a[0] === 'run') require('fs').writeFileSync(process.env.RUN_LOG, JSON.string
   const status = await new Promise<number | null>(resolve => child.on('close', resolve))
   const run: string[] | null = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : null
   // Opened in the background, so it can land just after the installer has gone.
-  for (let i = 0; i < 100 && run && !existsSync(`${log}.opened`); i++) await new Promise(r => setTimeout(r, 10))
+  for (let i = 0; i < 100 && status === 0 && run && !existsSync(`${log}.opened`); i++)
+    await new Promise(r => setTimeout(r, 10))
   const opened = existsSync(`${log}.opened`) ? readFileSync(`${log}.opened`, 'utf8').trim() : null
-  return { status, output, run, opened, code: run?.find(v => v.startsWith('KOTHAI_SETUP_CODE='))?.split('=')[1] }
+  const removed = existsSync(`${log}.removed`)
+  return {
+    status,
+    output,
+    run,
+    opened,
+    removed,
+    dir,
+    code: run?.find(v => v.startsWith('KOTHAI_SETUP_CODE='))?.split('=')[1],
+  }
 }
 
 test('--local exits non-zero and points at Ollama', async () => {
@@ -211,4 +231,20 @@ else if (a[0] === 'exec') process.stdout.write(JSON.stringify(a) + ' http://loca
   const out = execFileSync('sh', [shim, 'reset-password'], { env: { PATH: `${dir}:/usr/bin:/bin`, HOME: dir } })
   assert.match(String(out), /\["exec","kothai","node","apps\/server\/cli.ts","reset-password"\]/)
   assert.match(String(out), /http:\/\/localhost:8080\/reset#tok/)
+})
+
+// Colima shares only the home folder. Installed anywhere else, Kothai said it was
+// ready while the library sat inside Colima's machine and the folder stayed empty.
+test('a data folder Docker cannot really see stops the install', async () => {
+  const r = await runInstaller([], true, { shared: false })
+  assert.notEqual(r.status, 0)
+  assert.match(r.output, /Docker cannot see .*home\/data/)
+  assert.doesNotMatch(r.output, /Ready/)
+  assert.equal(r.removed, true, 'the container that would lose it is gone')
+})
+
+test('a data folder Docker can see is left with nothing of ours in it', async () => {
+  const r = await runInstaller([])
+  assert.equal(r.status, 0, r.output)
+  assert.deepEqual(readdirSync(join(r.dir, 'home', 'data')), [])
 })
