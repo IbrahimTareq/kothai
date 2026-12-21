@@ -107,7 +107,7 @@ const CARD = `SELECT i.*, c.source AS content_source, c.text AS content_text, t.
   (SELECT json_group_array(tag) FROM (SELECT tag FROM item_tags WHERE item_id = i.id ORDER BY pos)) AS tags,
   (SELECT json_group_array(json_object('id', id, 'name', name, 'ratio', ratio))
      FROM (SELECT * FROM files WHERE item_id = i.id AND role = 'slide' ORDER BY pos)) AS slides,
-  EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND kind IN ('fetch', 'describe', 'label') AND attempts = 0
+  EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND kind IN ('fetch', 'read', 'describe', 'label') AND attempts = 0
     AND run_after = 0) AS pending
   FROM items i LEFT JOIN files t ON t.item_id = i.id AND t.role = 'thumb'
     LEFT JOIN files o ON o.item_id = i.id AND o.role = 'original'

@@ -27,7 +27,7 @@ export function progress(userId: string): { waiting: number; running: number; fa
 export const itemsWithWork = (userId: string): Set<string> =>
   new Set(
     db()
-      .prepare("SELECT DISTINCT item_id FROM jobs WHERE user_id = ? AND kind IN ('fetch', 'describe', 'label')")
+      .prepare("SELECT DISTINCT item_id FROM jobs WHERE user_id = ? AND kind IN ('fetch', 'read', 'describe', 'label')")
       .all(userId)
       .map(r => String(r.item_id)),
   )

@@ -23,6 +23,8 @@ const { patchItem } = await import('../../../apps/server/core/db/items.ts')
 const { db } = await import('../../../apps/server/core/db/open.ts')
 const { queueMissing } = await import('../../../apps/server/core/db/library.ts')
 const { indexed, jobs } = await import('../../helpers/library.ts')
+const { countPending } = await import('../../../apps/server/core/db/board.ts')
+const { itemsWithWork } = await import('../../../apps/server/core/db/job-progress.ts')
 
 beforeEach(async () => {
   await reset()
@@ -54,6 +56,29 @@ test('a saved PDF is read first, then found by a word inside it', async () => {
 })
 
 // With a language model on, its title would replace either.
+// Not pending, the web client never watched a PDF being read, and its title
+// and text turned up only at the next 15 s poll.
+test('a PDF being read is pending until it has been', async () => {
+  const item = await savePdf({ pages: ['x'] })
+  assert.equal(item.pending, true)
+  assert.equal(countPending(w.u), 1)
+  assert.deepEqual([...itemsWithWork(w.u)], [item.id])
+  await work()
+  assert.equal(get(item.id).pending, false)
+  assert.equal(countPending(w.u), 0)
+})
+
+// A restored or moved library's titles are settled, and may be the person's.
+test('a PDF read for a restored library keeps its title', async () => {
+  w.model.on.llm = false
+  const { id } = await savePdf({ title: 'Annual Report 2026', pages: ['x'] })
+  db().exec('DELETE FROM jobs')
+  w.queue(id, 'read', 'boot')
+  await work()
+  assert.ok(get(id).fetchedAt)
+  assert.equal(get(id).title, 'Scan 0042')
+})
+
 test('a good PDF title replaces the file name; a labelled item keeps its title', async () => {
   w.model.on.llm = false
   const good = await savePdf({ title: 'Annual Report 2026', pages: ['x'] })

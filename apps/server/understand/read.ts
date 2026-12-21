@@ -41,8 +41,9 @@ export async function readPdfJob(job: Job): Promise<void> {
   complete(job, () => {
     if (pdf.text.trim()) setContent(job.userId, job.itemId, 'file', pdf.text)
     // Read again now, not as it was before the read: it may have been labelled
-    // meanwhile, and a model's title outranks the file's.
-    const labelled = Boolean(getItem(job.userId, job.itemId)?.labelledAt)
-    markRead(job, (!labelled && realTitle(pdf.title)) || undefined)
+    // meanwhile, and a model's title outranks the file's. Nor on a restored or
+    // moved library ('boot'), whose titles are settled and may be the person's.
+    const keep = job.reason === 'boot' || Boolean(getItem(job.userId, job.itemId)?.labelledAt)
+    markRead(job, (!keep && realTitle(pdf.title)) || undefined)
   })
 }

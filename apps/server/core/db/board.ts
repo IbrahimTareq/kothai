@@ -41,7 +41,7 @@ export const countPending = (userId: string, except: string[] = []): number =>
   Number(
     db()
       .prepare(
-        `SELECT count(DISTINCT item_id) AS n FROM jobs WHERE user_id = ? AND kind IN ('fetch', 'describe', 'label')
+        `SELECT count(DISTINCT item_id) AS n FROM jobs WHERE user_id = ? AND kind IN ('fetch', 'read', 'describe', 'label')
            AND attempts = 0 AND run_after = 0 AND item_id NOT IN (SELECT value FROM json_each(?))`,
       )
       .get(userId, JSON.stringify(except))?.n,
