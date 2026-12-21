@@ -117,8 +117,11 @@ server.listen(PORT, () => {
 })
 
 // Nothing to wait for: work cut off here is picked up at the next start.
-process.on('SIGINT', async () => {
-  console.log('\nShutting down…')
-  await ai.shutdown()
-  process.exit(0)
-})
+// SIGTERM is what `docker stop` sends: process 1 ignores a signal it has no
+// handler for, so every stop and restart took ten seconds and ended in a kill.
+for (const signal of ['SIGINT', 'SIGTERM'] as const)
+  process.on(signal, async () => {
+    console.log('\nShutting down…')
+    await ai.shutdown()
+    process.exit(0)
+  })

@@ -93,6 +93,16 @@ test('a library from 1.4 is moved at the first start, served, and not moved agai
   assert.deepEqual(readFileSync(file), before, 'the old database is as it was')
 })
 
+// As process 1 in a container a signal nobody handles is ignored, so every
+// `docker stop` and `kothai restart` waited ten seconds and then killed it.
+test('it ends by itself when asked to stop', async () => {
+  const server = serve(folder())
+  await server.says('running at')
+  server.child.kill('SIGTERM')
+  // Null when the signal ended it instead.
+  assert.equal(await server.gone, 0)
+})
+
 // A full disk is the likely cause. Ending there would be a restart loop, and
 // nobody could open Kothai to free some space.
 test('a database that refuses writes does not stop the server from starting', async () => {
