@@ -1,11 +1,14 @@
 // Small text PDFs for tests: one line of Helvetica per page, an /Info title,
 // and a real xref table so pdf.js reads them without falling back to repair.
+// `inflatesTo` FlateDecodes each page's content stream, padded with spaces to
+// that many bytes: a small file that pdf.js decodes into a huge buffer.
+import { deflateSync } from 'node:zlib'
 
 const literal = (s: string) => s.replace(/[\\()]/g, c => `\\${c}`)
 
-export function pdfBytes(o: { title?: string; pages: string[] }): Buffer {
-  const objects: string[] = []
-  const add = (body: string) => objects.push(body)
+export function pdfBytes(o: { title?: string; pages: string[]; inflatesTo?: number }): Buffer {
+  const objects: Buffer[] = []
+  const add = (body: string | Buffer) => objects.push(Buffer.isBuffer(body) ? body : Buffer.from(body, 'latin1'))
   const pageIds = o.pages.map((_, i) => 5 + i * 2)
   add('<< /Type /Catalog /Pages 2 0 R >>')
   add(`<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${o.pages.length} >>`)
@@ -16,17 +19,32 @@ export function pdfBytes(o: { title?: string; pages: string[] }): Buffer {
     add(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageIds[i] + 1} 0 R >>`,
     )
-    add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`)
+    if (o.inflatesTo === undefined) {
+      add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`)
+      continue
+    }
+    const raw = Buffer.alloc(o.inflatesTo, ' ')
+    raw.write(stream, 'latin1')
+    const z = deflateSync(raw)
+    add(
+      Buffer.concat([
+        Buffer.from(`<< /Length ${z.length} /Filter /FlateDecode >>\nstream\n`, 'latin1'),
+        z,
+        Buffer.from('\nendstream', 'latin1'),
+      ]),
+    )
   }
-  let out = '%PDF-1.4\n'
+  const parts = [Buffer.from('%PDF-1.4\n', 'latin1')]
+  let at = parts[0].length
   const offsets = objects.map((body, i) => {
-    const at = Buffer.byteLength(out, 'latin1')
-    out += `${i + 1} 0 obj\n${body}\nendobj\n`
-    return at
+    const start = at
+    const obj = Buffer.concat([Buffer.from(`${i + 1} 0 obj\n`, 'latin1'), body, Buffer.from('\nendobj\n', 'latin1')])
+    parts.push(obj)
+    at += obj.length
+    return start
   })
-  const xref = Buffer.byteLength(out, 'latin1')
-  out += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
-  for (const at of offsets) out += `${String(at).padStart(10, '0')} 00000 n \n`
-  out += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 4 0 R >>\nstartxref\n${xref}\n%%EOF\n`
-  return Buffer.from(out, 'latin1')
+  let tail = `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`
+  for (const offset of offsets) tail += `${String(offset).padStart(10, '0')} 00000 n \n`
+  tail += `trailer\n<< /Size ${objects.length + 1} /Root 1 0 R /Info 4 0 R >>\nstartxref\n${at}\n%%EOF\n`
+  return Buffer.concat([...parts, Buffer.from(tail, 'latin1')])
 }

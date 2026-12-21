@@ -2,9 +2,15 @@
 //
 // pdf.js runs on the main thread and does not stop when a timeout wins a race,
 // so a hostile or merely huge PDF could hold the server's CPU or exhaust its
-// heap. A worker's resourceLimits cap only the JS heap, not what pdf.js
-// allocates outside it; a child with --max-old-space-size dies alone instead.
-import { fork } from 'node:child_process'
+// memory. A worker's resourceLimits cap only the JS heap, hence a child.
+// --max-old-space-size alone is not enough either: pdf.js decodes streams into
+// ArrayBuffers off the heap, and a review's 760 KB file whose page inflates to
+// 800 MB was read at 1.7 GB resident under a 256 MB heap cap. So the parent
+// also watches the child's resident memory and kills it past rssMb.
+import { execFile, fork } from 'node:child_process'
+import { readFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 
 export interface PdfText {
   title: string | null
@@ -12,7 +18,7 @@ export interface PdfText {
   pages: number
 }
 
-export const PDF_LIMITS = { heapMb: 256, deadlineMs: 60_000, pages: 2_000, chars: 1_000_000, maxImageSize: 16_777_216 }
+export const PDF_LIMITS = { heapMb: 256, rssMb: 512, deadlineMs: 60_000, pages: 2_000, chars: 1_000_000 }
 
 type Reason = 'timeout' | 'memory' | 'password' | 'broken'
 
@@ -24,7 +30,30 @@ export class PdfUnreadable extends Error {
   }
 }
 
-type Answer = ({ ok: true } & PdfText) | { ok: false; reason: Reason }
+const reasons: unknown[] = ['timeout', 'memory', 'password', 'broken']
+const POLL_MS = 100
+
+// /proc first: the runtime image (node:24-bookworm-slim) has it but may lack ps.
+async function residentMb(pid: number): Promise<number> {
+  try {
+    const status = await readFile(`/proc/${pid}/status`, 'utf8')
+    return Number(/VmRSS:\s+(\d+)/.exec(status)?.[1]) / 1024
+  } catch {
+    const { stdout } = await promisify(execFile)('ps', ['-o', 'rss=', '-p', String(pid)])
+    return Number(stdout.trim()) / 1024
+  }
+}
+
+// The child's answer crosses a process boundary from code reading untrusted
+// input: anything not shaped like one is a broken read.
+function answer(m: unknown): PdfText | Reason {
+  if (typeof m !== 'object' || m === null) return 'broken'
+  const { ok, title, text, pages, reason } = m as Record<string, unknown>
+  if (ok === false) return reasons.includes(reason) ? (reason as Reason) : 'broken'
+  if (ok !== true || typeof text !== 'string' || typeof pages !== 'number') return 'broken'
+  if (title !== null && typeof title !== 'string') return 'broken'
+  return { title, text, pages }
+}
 
 // Reads the file at `path` in a child process. `child` and `limits` exist for tests only.
 export function readPdf(
@@ -32,10 +61,10 @@ export function readPdf(
   opts: { child?: string; limits?: Partial<typeof PDF_LIMITS> } = {},
 ): Promise<PdfText> {
   const limits = { ...PDF_LIMITS, ...opts.limits }
-  const { pages, chars, maxImageSize } = limits
+  const { pages, chars } = limits
   const child = fork(
-    opts.child ?? new URL('./pdf-child.ts', import.meta.url).pathname,
-    [path, JSON.stringify({ pages, chars, maxImageSize })],
+    opts.child ?? fileURLToPath(new URL('./pdf-child.ts', import.meta.url)),
+    [path, JSON.stringify({ pages, chars })],
     {
       execArgv: [`--max-old-space-size=${limits.heapMb}`],
       serialization: 'json',
@@ -48,21 +77,38 @@ export function readPdf(
   // Drained so a chatty child never blocks on a full pipe.
   child.stderr?.resume()
   return new Promise((resolve, reject) => {
-    let timedOut = false
-    const timer = setTimeout(() => {
-      timedOut = true
+    let killedFor: Reason | null = null
+    const kill = (reason: Reason) => {
+      killedFor ??= reason
       child.kill('SIGKILL')
-    }, limits.deadlineMs)
-    child.on('message', (m: Answer) => {
-      if (m.ok) resolve({ title: m.title, text: m.text, pages: m.pages })
-      else reject(new PdfUnreadable(m.reason))
-    })
-    child.on('error', () => reject(new PdfUnreadable('broken')))
-    child.on('exit', (code, signal) => {
+    }
+    const timer = setTimeout(() => kill('timeout'), limits.deadlineMs)
+    const watchdog = setInterval(() => {
+      // A read that fails is a child that has just exited; its exit settles it.
+      residentMb(child.pid ?? 0).then(
+        mb => mb > limits.rssMb && kill('memory'),
+        () => {},
+      )
+    }, POLL_MS)
+    const stop = () => {
       clearTimeout(timer)
+      clearInterval(watchdog)
+    }
+    child.on('message', (m: unknown) => {
+      const got = answer(m)
+      if (typeof got === 'string') reject(new PdfUnreadable(got))
+      else resolve(got)
+    })
+    child.on('error', () => {
+      stop()
+      child.kill('SIGKILL')
+      reject(new PdfUnreadable('broken'))
+    })
+    child.on('exit', (code, signal) => {
+      stop()
       // Reached only when no answer came: a settled promise ignores this.
       // V8 aborts on heap exhaustion: exit code 134, or SIGABRT as a signal.
-      if (timedOut) reject(new PdfUnreadable('timeout'))
+      if (killedFor) reject(new PdfUnreadable(killedFor))
       else if (code === 134 || signal === 'SIGABRT') reject(new PdfUnreadable('memory'))
       else reject(new PdfUnreadable('broken'))
     })

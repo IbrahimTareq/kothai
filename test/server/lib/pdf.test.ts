@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
 import { PdfUnreadable, readPdf } from '../../../apps/server/lib/pdf.ts'
 import { pdfBytes } from '../../helpers/pdf.ts'
 
@@ -14,7 +15,7 @@ function file(bytes: Buffer | string) {
   writeFileSync(path, bytes)
   return path
 }
-const fixture = (name: string) => new URL(`../../fixtures/pdf-child-${name}.ts`, import.meta.url).pathname
+const fixture = (name: string) => fileURLToPath(new URL(`../../fixtures/pdf-child-${name}.ts`, import.meta.url))
 const lease = file(pdfBytes({ title: 'Lease agreement', pages: ['ouagadougou clause', 'second page'] }))
 const unreadable = (reason: string) => (e: unknown) => e instanceof PdfUnreadable && e.reason === reason
 
@@ -43,9 +44,15 @@ test('only the first pages are read, and the text is cut at its limit', async ()
 test('a reader that runs past its deadline is killed and the job fails', async () => {
   const pidFile = file('')
   const start = Date.now()
-  await assert.rejects(readPdf(pidFile, { child: fixture('hang'), limits: { deadlineMs: 200 } }), unreadable('timeout'))
-  assert.ok(Date.now() - start < 1_000, 'within a second')
+  await assert.rejects(
+    readPdf(pidFile, { child: fixture('hang'), limits: { deadlineMs: 1_000 } }),
+    unreadable('timeout'),
+  )
+  assert.ok(Date.now() - start < 3_000, 'soon after the deadline')
+  // A child killed before it wrote its pid leaves 0, and kill(0) signals this
+  // whole process group and succeeds: a false 'child left behind'.
   const pid = Number(readFileSync(pidFile, 'utf8'))
+  assert.ok(pid > 0, 'the child started')
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'no child left')
 })
 
@@ -54,9 +61,20 @@ test('a reader that runs out of memory dies alone', async () => {
   assert.equal((await readPdf(lease)).pages, 2, 'and this process still answers')
 })
 
+// pdf.js decodes streams into buffers the heap cap does not count: a review
+// found a 760 KB file whose page inflates to 800 MB read fine at 1.7 GB.
+test('a reader whose memory outgrows its cap off the heap is killed', async () => {
+  const bomb = file(pdfBytes({ pages: ['boom'], inflatesTo: 300_000_000 }))
+  await assert.rejects(readPdf(bomb, { limits: { rssMb: 160 } }), unreadable('memory'))
+})
+
 test('a file that is not a PDF is reported broken, not thrown raw', async () => {
   await assert.rejects(readPdf(file('just some words')), unreadable('broken'))
   await assert.rejects(readPdf(join(dir, 'missing.pdf')), unreadable('broken'))
+})
+
+test('an answer not shaped like one is broken, not passed on', async () => {
+  await assert.rejects(readPdf(lease, { child: fixture('odd') }), unreadable('broken'))
 })
 
 test('the child never sees the server’s environment', async () => {

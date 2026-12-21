@@ -3,11 +3,11 @@ import { readFile } from 'node:fs/promises'
 import { extractText, getDocumentProxy, getMeta } from 'unpdf'
 
 const [path, json] = process.argv.slice(2)
-const limits: { pages: number; chars: number; maxImageSize: number } = JSON.parse(json)
+const limits: { pages: number; chars: number } = JSON.parse(json)
 
 async function read() {
   const buf = await readFile(path)
-  const pdf = await getDocumentProxy(new Uint8Array(buf), { maxImageSize: limits.maxImageSize })
+  const pdf = await getDocumentProxy(new Uint8Array(buf))
   const { info } = await getMeta(pdf)
   const first = Array.from({ length: Math.min(pdf.numPages, limits.pages) }, (_, i) => i + 1)
   const { totalPages, text } = await extractText(pdf, { mergePages: true, pages: first })
