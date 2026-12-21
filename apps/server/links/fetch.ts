@@ -8,6 +8,7 @@ import path from 'node:path'
 import sharp from 'sharp'
 import { UPLOAD_DIR } from '../config.ts'
 import { safeFetch } from '../lib/ssrf.ts'
+import { MAX_PIXELS } from '../lib/upload.ts'
 
 const FETCH_TIMEOUT_MS = 8000
 export const MAX_HTML = 1024 * 1024 // only scan the first 1 MB for meta tags
@@ -148,7 +149,10 @@ export async function shrinkStoredThumbs() {
 // here too (capture.ts).
 export async function shrinkThumb(buf: Buffer) {
   const { hasAlpha } = await sharp(buf).metadata()
-  const img = sharp(buf).rotate().resize(THUMB_EDGE, THUMB_EDGE, { fit: 'inside', withoutEnlargement: true })
+  // A link's picture is decoded here without passing lib/upload.ts.
+  const img = sharp(buf, { limitInputPixels: MAX_PIXELS })
+    .rotate()
+    .resize(THUMB_EDGE, THUMB_EDGE, { fit: 'inside', withoutEnlargement: true })
   const png = hasAlpha && !(await img.clone().stats()).isOpaque
   const { data, info } = await (png ? img.png() : img.jpeg({ quality: 80, mozjpeg: true })).toBuffer({
     resolveWithObject: true,

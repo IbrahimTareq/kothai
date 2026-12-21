@@ -6,25 +6,57 @@ import { mkdirSync, mkdtempSync, readdirSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
+import { crc32, deflateSync } from 'node:zlib'
+import sharp from 'sharp'
 
 const DATA = mkdtempSync(path.join(os.tmpdir(), 'kothai-upload-'))
 process.env.KOTHAI_DATA_DIR = DATA
 const UPLOADS = path.join(DATA, 'uploads')
 mkdirSync(UPLOADS)
 const { receiveFile } = await import('../../../apps/server/lib/upload.ts')
+const { shrinkThumb } = await import('../../../apps/server/links/fetch.ts')
 
 const MB = 1024 * 1024
 const bytes = (...parts: (string | number[])[]) =>
   Buffer.concat(parts.map(p => (typeof p === 'string' ? Buffer.from(p, 'latin1') : Buffer.from(p))))
 const kindOf = async (head: Buffer) => (await receiveFile(Readable.from([head]))).sniffed
+const picture = (format: 'jpeg' | 'png' | 'webp' | 'gif') =>
+  sharp({ create: { width: 4, height: 4, channels: 3, background: '#c33' } })
+    .toFormat(format)
+    .toBuffer()
+
+// A real PNG of `side`×`side` pixels in a few KB: one bit a pixel, all zero.
+function bigPng(side: number): Buffer {
+  const chunk = (type: string, data: Buffer) => {
+    const length = Buffer.alloc(4)
+    length.writeUInt32BE(data.length)
+    const body = Buffer.concat([Buffer.from(type, 'latin1'), data])
+    const crc = Buffer.alloc(4)
+    crc.writeUInt32BE(crc32(body))
+    return Buffer.concat([length, body, crc])
+  }
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(side, 0)
+  header.writeUInt32BE(side, 4)
+  header[8] = 1 // bit depth; colour type 0, grey
+  const rows = Buffer.alloc((1 + Math.ceil(side / 8)) * side)
+  return Buffer.concat([
+    bytes([0x89], 'PNG\r\n\x1a\n'),
+    chunk('IHDR', header),
+    chunk('IDAT', deflateSync(rows)),
+    chunk('IEND', Buffer.alloc(0)),
+  ])
+}
 
 test('the kind comes from the bytes: JPEG, PNG, WebP, GIF, PDF and HEIC are told apart', async () => {
   const ftyp = (brand: string) => bytes([0, 0, 0, 24], 'ftyp', brand, [0, 0, 0, 0])
-  assert.deepEqual(await kindOf(bytes([0xff, 0xd8, 0xff, 0xe0], 'JFIF')), { type: 'image', ext: 'jpg' })
-  assert.deepEqual(await kindOf(bytes([0x89], 'PNG\r\n\x1a\n')), { type: 'image', ext: 'png' })
-  assert.deepEqual(await kindOf(bytes('RIFF', [1, 2, 3, 4], 'WEBPVP8 ')), { type: 'image', ext: 'webp' })
-  assert.deepEqual(await kindOf(bytes('GIF89a')), { type: 'image', ext: 'gif' })
-  assert.deepEqual(await kindOf(bytes('GIF87a')), { type: 'image', ext: 'gif' })
+  const gif87 = await picture('gif')
+  gif87.write('GIF87a', 0, 'latin1')
+  assert.deepEqual(await kindOf(await picture('jpeg')), { type: 'image', ext: 'jpg' })
+  assert.deepEqual(await kindOf(await picture('png')), { type: 'image', ext: 'png' })
+  assert.deepEqual(await kindOf(await picture('webp')), { type: 'image', ext: 'webp' })
+  assert.deepEqual(await kindOf(await picture('gif')), { type: 'image', ext: 'gif' })
+  assert.deepEqual(await kindOf(gif87), { type: 'image', ext: 'gif' })
   assert.deepEqual(await kindOf(bytes('%PDF-1.7\n')), { type: 'pdf', ext: 'pdf' })
   for (const brand of ['heic', 'heix', 'mif1', 'msf1'])
     await assert.rejects(kindOf(ftyp(brand)), { code: 'heic' }, brand)
@@ -63,4 +95,30 @@ test('a file within its cap is kept as a temp file in uploads', async () => {
   assert.deepEqual(sniffed, { type: 'pdf', ext: 'pdf' })
   assert.equal(path.dirname(file), UPLOADS)
   assert.match(path.basename(file), /^tmp-[\w-]+$/)
+})
+
+// Every image is decoded on the save request to make its thumb. A 1 MB PNG of
+// 16000×16000 took 4.2 s and 1.2 GB of memory there; its header says so first.
+test('an image of more than 100 megapixels is refused from its header, and its temp file removed', async () => {
+  const kept = readdirSync(UPLOADS)
+  await assert.rejects(receiveFile(Readable.from([bigPng(10_001)])), {
+    code: 'too_large',
+    message: 'That image is too big. Images can be up to 100 megapixels.',
+  })
+  assert.deepEqual(readdirSync(UPLOADS), kept)
+})
+
+// Bytes behind an image's first few answered 500 with sharp's own message.
+test('an image that does not decode is refused as not an image', async () => {
+  const kept = readdirSync(UPLOADS)
+  await assert.rejects(receiveFile(Readable.from([bytes([0x89], 'PNG\r\n\x1a\n', 'not really a picture')])), {
+    code: 'unsupported_file',
+  })
+  assert.deepEqual(readdirSync(UPLOADS), kept)
+})
+
+// A link's picture reaches the same decoder without passing the check above.
+test('a thumb is never made from more than 100 megapixels', async () => {
+  await assert.rejects(shrinkThumb(bigPng(10_001)), /pixel limit/)
+  assert.equal((await shrinkThumb(bigPng(10_000))).width, 960)
 })

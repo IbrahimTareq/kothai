@@ -10,10 +10,16 @@ import path from 'node:path'
 import type { Readable } from 'node:stream'
 import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
+import sharp from 'sharp'
 import { UPLOAD_DIR } from '../config.ts'
 import { BadBody } from './http.ts'
 
 const LIMITS = { image: 25 * 1024 * 1024, pdf: 50 * 1024 * 1024 }
+
+// Bytes cap a file, not what it decodes to: a 1 MB PNG of 16000×16000 took
+// 4.2 s and 1.2 GB of memory to make its thumb, on the save request. Checked
+// from the header here, and held by the decoder too (links/fetch.ts).
+export const MAX_PIXELS = 100_000_000
 
 type Sniffed =
   | { type: 'image'; ext: 'jpg' | 'png' | 'webp' | 'gif' }
@@ -69,9 +75,22 @@ export async function receiveFile(
     const sniffed = sniff(head)
     if (!sniffed) throw refused('unsupported_file')
     if (sniffed.type === 'heic') throw refused('heic')
+    if (sniffed.type === 'image') await decodable(file)
     return { path: file, sniffed }
   } catch (e) {
     await rm(file, { force: true })
     throw e
   }
+}
+
+// Header-only. Bytes behind an image's first few that do not decode answered
+// 500 with sharp's own message.
+async function decodable(file: string): Promise<void> {
+  const { width = 0, height = 0 } = await sharp(file)
+    .metadata()
+    .catch(() => {
+      throw refused('unsupported_file')
+    })
+  if (width * height > MAX_PIXELS)
+    throw new BadBody('too_large', 'That image is too big. Images can be up to 100 megapixels.')
 }

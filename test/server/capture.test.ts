@@ -78,7 +78,7 @@ test('a note keeps 100,000 characters; a link’s note still stops at 4,000', as
 
 test('an image is moved into uploads as its original, gets a thumb, and is described next', async () => {
   const file = upload(await png())
-  const item = await save(u, { kind: 'file', type: 'image', path: file, name: 'Beach day.png' })
+  const item = await save(u, { kind: 'file', type: 'image', ext: 'png', path: file, name: 'Beach day.png' })
   assert.equal(existsSync(file), false)
   assert.deepEqual([item.type, item.title, item.url], ['image', 'Beach day', null])
   assert.equal(item.original?.name, `orig-${item.id}.png`)
@@ -91,7 +91,7 @@ test('an image is moved into uploads as its original, gets a thumb, and is descr
 
 test('a PDF is kept as its original and titled from its file name', async () => {
   const file = upload(Buffer.from('%PDF-1.4\n%%EOF\n'))
-  const item = await save(u, { kind: 'file', type: 'pdf', path: file, name: 'Tax return 2026.pdf' })
+  const item = await save(u, { kind: 'file', type: 'pdf', ext: 'pdf', path: file, name: 'Tax return 2026.pdf' })
   assert.deepEqual([item.type, item.title, item.thumb], ['pdf', 'Tax return 2026', null])
   assert.equal(item.original?.name, `orig-${item.id}.pdf`)
   assert.ok(existsSync(path.join(UPLOADS, item.original.name)))
@@ -100,8 +100,8 @@ test('a PDF is kept as its original and titled from its file name', async () => 
 })
 
 test('a file with no name to go by is called what it is', async () => {
-  const pdf = await save(u, { kind: 'file', type: 'pdf', path: upload(Buffer.from('%PDF')), name: '.pdf' })
-  const image = await save(u, { kind: 'file', type: 'image', path: upload(await png()), name: '' })
+  const pdf = await save(u, { kind: 'file', type: 'pdf', ext: 'pdf', path: upload(Buffer.from('%PDF')), name: '.pdf' })
+  const image = await save(u, { kind: 'file', type: 'image', ext: 'png', path: upload(await png()), name: '' })
   assert.deepEqual([pdf.title, image.title], ['Untitled PDF', 'Untitled image'])
 })
 
@@ -118,12 +118,16 @@ test('a client id seen before answers with its item and saves nothing', async ()
 test('a retried upload leaves no copy of its file behind', async () => {
   await saveCapture(
     u,
-    { kind: 'file', type: 'pdf', path: upload(Buffer.from('%PDF')), name: 'a.pdf' },
+    { kind: 'file', type: 'pdf', ext: 'pdf', path: upload(Buffer.from('%PDF')), name: 'a.pdf' },
     { clientId: 'c' },
   )
   const kept = readdirSync(UPLOADS).sort()
   const file = upload(Buffer.from('%PDF'))
-  const again = await saveCapture(u, { kind: 'file', type: 'pdf', path: file, name: 'a.pdf' }, { clientId: 'c' })
+  const again = await saveCapture(
+    u,
+    { kind: 'file', type: 'pdf', ext: 'pdf', path: file, name: 'a.pdf' },
+    { clientId: 'c' },
+  )
   assert.equal(again.alreadySaved, true)
   assert.deepEqual(readdirSync(UPLOADS).sort(), kept)
 })
@@ -140,7 +144,7 @@ test('a save that fails part-way leaves no file behind', async () => {
   const kept = readdirSync(UPLOADS).sort()
   const file = upload(await png())
   db().exec("CREATE TRIGGER full BEFORE INSERT ON jobs BEGIN SELECT RAISE(ABORT, 'disk is full'); END")
-  await assert.rejects(save(u, { kind: 'file', type: 'image', path: file, name: 'a.png' }), /disk is full/)
+  await assert.rejects(save(u, { kind: 'file', type: 'image', ext: 'png', path: file, name: 'a.png' }), /disk is full/)
   assert.equal(countItems(u), 0)
   assert.deepEqual(readdirSync(UPLOADS).sort(), kept)
 })

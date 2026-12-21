@@ -5,7 +5,6 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import sharp from 'sharp'
 import * as ai from './ai/index.ts'
 import { UPLOAD_DIR } from './config.ts'
 import { setOriginal, setThumb } from './core/db/files.ts'
@@ -19,11 +18,11 @@ import { writeWords } from './understand/words.ts'
 
 // `url` has already passed ai.isLikelyUrl: each caller refuses anything else
 // in its own words (a 400 on POST /items, a reply in Telegram). A file's
-// `type` has been decided from its bytes by the caller.
+// `type` and `ext` have been decided from its bytes by the caller.
 export type SaveInput =
   | { kind: 'link'; url: string; note?: string }
   | { kind: 'note'; text: string }
-  | { kind: 'file'; type: 'image' | 'pdf'; path: string; name: string } // path: a temp file this call takes over
+  | { kind: 'file'; type: 'image' | 'pdf'; ext: string; path: string; name: string } // path: a temp file this call takes over
 
 type FileInput = Extract<SaveInput, { kind: 'file' }>
 
@@ -48,8 +47,7 @@ function columnsOf(input: SaveInput): Pick<NewItem, 'type' | 'title' | 'url' | '
 // thumb made beside it, so `describe` reads it as it reads any link's picture.
 // Every path written goes on `written`, for the caller to take back on failure.
 async function moveIn(id: string, input: FileInput, written: string[]) {
-  const format = input.type === 'pdf' ? 'pdf' : (await sharp(input.path).metadata()).format
-  const original = `orig-${id}.${format === 'jpeg' ? 'jpg' : format}`
+  const original = `orig-${id}.${input.ext}`
   const at = path.join(UPLOAD_DIR, original)
   written.push(at)
   await rename(input.path, at)

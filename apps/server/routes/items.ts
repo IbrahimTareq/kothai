@@ -143,7 +143,7 @@ async function fileOf(req: IncomingMessage): Promise<SaveInput> {
   const { path, sniffed } = await receiveFile(req)
   // The name is only ever a title: the file is stored as orig-<id>.<ext>.
   const raw = String(req.headers['x-kothai-filename'] ?? '')
-  return { kind: 'file', type: sniffed.type, path, name: decoded(raw).slice(0, 200) }
+  return { kind: 'file', type: sniffed.type, ext: sniffed.ext, path, name: decoded(raw).slice(0, 200) }
 }
 
 // Percent-encoded, since a header carries no UTF-8. A name that is not (a bare
