@@ -5,6 +5,12 @@ import { countItems, getItem } from '../../../apps/server/core/db/items.ts'
 import { call } from '../../helpers/call.ts'
 import { record, records } from '../../helpers/http.ts'
 import { fresh, indexed, jobs, save, u } from '../../helpers/library.ts'
+import { initProvider } from '../../../apps/server/ai/index.ts'
+import { provider } from '../../helpers/providers.ts'
+
+// A save asks which models are on, so the provider is set up first, as the
+// server does before it listens. None is on.
+await initProvider({}, { load: () => provider() })
 
 const post = (body: unknown) => call('POST', '/api/v1/items', body)
 
@@ -47,6 +53,13 @@ test('a note is cut at 4000 characters, saved or edited', async () => {
   assert.equal(getItem(u, String(id))?.note.length, 4000)
   await call('PATCH', `/api/v1/items/${id}`, { note: long })
   assert.equal(getItem(u, String(id))?.note.length, 4000)
+})
+
+test('a note card’s text is cut at 100,000 characters when edited', async () => {
+  fresh()
+  const { id } = save({ type: 'note', url: null })
+  await call('PATCH', `/api/v1/items/${id}`, { note: 'x'.repeat(100_001) })
+  assert.equal(getItem(u, id)?.note.length, 100_000)
 })
 
 test('one item by id comes with its text and what only its own page shows', async () => {

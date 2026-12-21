@@ -22,6 +22,7 @@ const base: Item = {
   thumb: null,
   thumbRatio: null,
   slides: [],
+  file: null,
   pending: false,
   fetched: true,
 }

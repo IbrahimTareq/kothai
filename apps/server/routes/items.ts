@@ -110,7 +110,7 @@ export async function handleSaveItem(userId: string, req: IncomingMessage, res: 
   if (!ai.isLikelyUrl(link)) {
     return fail(res, 400, 'links_only', 'Kothai saves links: paste one starting with https://')
   }
-  answer(res, saveCapture(userId, { url: link, note: note ?? '' }))
+  answer(res, (await saveCapture(userId, { kind: 'link', url: link, note: note ?? '' })).item)
 }
 
 // The client's deep-linked expanded view (/item/<id>) opens before any page of
@@ -138,9 +138,11 @@ export async function handleUpdateItem(userId: string, req: IncomingMessage, res
   if (!tags && note === undefined) return fail(res, 400, 'nothing_to_update', 'nothing to update')
   const u = userId
   const item = transaction(() => {
-    if (!getItem(u, id)) return null
+    const before = getItem(u, id)
+    if (!before) return null
     if (tags) setTags(u, id, normalizeTags(tags, { max: 40 }), { edited: true })
-    if (note !== undefined) patchItem(u, id, { note: note.slice(0, 4000) })
+    // A note card's note is the card itself: clipped as capture.ts saves it.
+    if (note !== undefined) patchItem(u, id, { note: note.slice(0, before.type === 'note' ? 100_000 : 4000) })
     // Both are searched, so the index follows the edit.
     writeWords(u, id)
     queue(u, id, 'index', { priority: PRIORITY.edit, reason: 'tag-edit' })

@@ -15,7 +15,8 @@ export interface StoredFile {
 }
 
 // 'typed' is a note from before Kothai saved links only: the person's own text.
-export type ContentSource = 'page' | 'captions' | 'typed'
+// 'article' is a page kept with its formatting, 'file' the text of a PDF.
+export type ContentSource = 'page' | 'captions' | 'typed' | 'article' | 'file'
 
 // The plain columns of an item, as code names them. Everything a patch may
 // change; tags, text and files have functions of their own.
@@ -41,6 +42,7 @@ interface Columns {
   labelledAt: string | null
   slidesCheckedAt: string | null
   fetchTries: number
+  clientId: string | null // the id the app gave the save, so its retry finds it
 }
 
 // What a list needs.
@@ -50,6 +52,7 @@ export interface ItemCard extends Columns {
   rev: number
   tags: string[]
   thumb: StoredFile | null
+  original: StoredFile | null // the image or PDF as it was saved
   slides: StoredFile[]
   typed: string | null
   // Work a person is waiting to see is still on its way. A job that has failed
@@ -88,6 +91,7 @@ const COLUMN: Record<keyof Columns, string> = {
   labelledAt: 'labelled_at',
   slidesCheckedAt: 'slides_checked_at',
   fetchTries: 'fetch_tries',
+  clientId: 'client_id',
 }
 const isColumn = (k: string): k is keyof Columns => k in COLUMN
 
@@ -99,19 +103,22 @@ const maybe = (v: SQLOutputValue): string | null => (typeof v === 'string' ? v :
 const list = <T>(v: SQLOutputValue): T[] => (typeof v === 'string' ? JSON.parse(v) : [])
 
 const CARD = `SELECT i.*, c.source AS content_source, c.text AS content_text, t.id AS thumb_id, t.name AS thumb_name, t.ratio AS thumb_ratio,
+  o.id AS original_id, o.name AS original_name,
   (SELECT json_group_array(tag) FROM (SELECT tag FROM item_tags WHERE item_id = i.id ORDER BY pos)) AS tags,
   (SELECT json_group_array(json_object('id', id, 'name', name, 'ratio', ratio))
      FROM (SELECT * FROM files WHERE item_id = i.id AND role = 'slide' ORDER BY pos)) AS slides,
   EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND kind IN ('fetch', 'describe', 'label') AND attempts = 0
     AND run_after = 0) AS pending
   FROM items i LEFT JOIN files t ON t.item_id = i.id AND t.role = 'thumb'
+    LEFT JOIN files o ON o.item_id = i.id AND o.role = 'original'
     LEFT JOIN contents c ON c.item_id = i.id AND (c.source = 'typed' OR :whole)
   WHERE i.user_id = :user AND i.deleted_at IS NULL`
 
 function toCard(r: Record<string, SQLOutputValue>): ItemCard {
   return {
     id: text(r.id),
-    type: r.type === 'video' ? 'video' : 'link',
+    // The schema's CHECK holds it to ItemType.
+    type: text(r.type) as ItemType,
     url: maybe(r.url),
     title: text(r.title),
     summary: text(r.summary),
@@ -134,6 +141,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
     labelledAt: maybe(r.labelled_at),
     slidesCheckedAt: maybe(r.slides_checked_at),
     fetchTries: Number(r.fetch_tries),
+    clientId: maybe(r.client_id),
     thumb: r.thumb_id
       ? {
           id: text(r.thumb_id),
@@ -141,6 +149,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
           ratio: r.thumb_ratio === null ? null : Number(r.thumb_ratio),
         }
       : null,
+    original: r.original_id ? { id: text(r.original_id), name: text(r.original_name), ratio: null } : null,
     slides: list<StoredFile>(r.slides),
     typed: r.content_source === 'typed' ? text(r.content_text) : null,
     pending: r.pending === 1,
@@ -282,12 +291,13 @@ export function setContent(userId: string, id: string, source: ContentSource, bo
 // Leaves a marker, so a client that was away learns to drop the item, and
 // nothing else: the marker is kept for 90 days and goes into backups, where a
 // deleted item's words have no business being. Files on disk are the caller's
-// (core/remove-item.ts), and so is membership in spaces.
+// (core/remove-item.ts), and so is membership in spaces. The client id goes
+// too: its unique index would otherwise refuse that id's next save outright.
 export function deleteItem(userId: string, id: string): boolean {
   return transaction(() => {
     const gone = db()
       .prepare(
-        `UPDATE items SET deleted_at = ?, rev = ?, url = NULL, canonical_url = NULL, title = '', summary = '',
+        `UPDATE items SET deleted_at = ?, rev = ?, url = NULL, canonical_url = NULL, client_id = NULL, title = '', summary = '',
            note = '', account = NULL, site_title = NULL, site_text = NULL, site_name = NULL, image_text = NULL,
            image_source = NULL WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
       )

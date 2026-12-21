@@ -171,6 +171,7 @@ test('a listed item is exactly what a card shows', async () => {
     'category',
     'createdAt',
     'fetched',
+    'file',
     'id',
     'note',
     'pending',

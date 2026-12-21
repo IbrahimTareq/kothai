@@ -162,5 +162,9 @@ export function CardInner({ item, overlay }: { item: UIItem; overlay?: ReactElem
           </div>
         </Fragment>
       )
+    // Images, PDFs and notes are saved before the web app draws cards of their
+    // own for them; until it does, each shows as a plain tile.
+    default:
+      return <LinkTile item={it} overlay={overlay} />
   }
 }

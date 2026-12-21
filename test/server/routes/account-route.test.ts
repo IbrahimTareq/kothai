@@ -13,6 +13,11 @@ const { handleSignIn } = await import('../../../apps/server/routes/account.ts')
 const { hashPassword } = await import('../../../apps/server/lib/auth.ts')
 const accounts = await import('../../../apps/server/core/db/accounts.ts')
 const { _useMemoryDb, ownerId } = await import('../../../apps/server/core/db/open.ts')
+const { initProvider } = await import('../../../apps/server/ai/index.ts')
+const { provider } = await import('../../helpers/providers.ts')
+// A save asks which models are on, so the provider is set up first, as the
+// server does before it listens. None is on.
+await initProvider({}, { load: () => provider() })
 
 import test, { after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'

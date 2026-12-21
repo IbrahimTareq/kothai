@@ -24,6 +24,7 @@ const quoted = (i: Source): WireItem => ({
   thumb: fileAt(i.thumb),
   thumbRatio: i.thumb?.ratio ?? null,
   slides: i.slides.map(s => `/api/v1/files/${s.id}`),
+  file: null, // a chat keeps the picture it quoted, not the file
   createdAt: i.createdAt,
   pending: false,
   fetched: true,
@@ -32,6 +33,7 @@ const quoted = (i: Source): WireItem => ({
 
 export const toItem = (i: ItemCard): WireItem => ({
   ...quoted(i),
+  file: fileAt(i.original),
   pending: i.pending,
   // "Attempted", not "succeeded": it is what tells a card there is nothing
   // more to wait for.

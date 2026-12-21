@@ -144,8 +144,9 @@ export async function shrinkStoredThumbs() {
 // JPEG gets a box behind it). Never WebP, though it is smaller: local vision
 // decodes these files with llama.cpp's stb_image, which cannot read it.
 // rotate() applies the EXIF orientation before the metadata carrying it is
-// dropped, or a phone photo lands on its side.
-async function shrinkThumb(buf: Buffer) {
+// dropped, or a phone photo lands on its side. A saved image's thumb is made
+// here too (capture.ts).
+export async function shrinkThumb(buf: Buffer) {
   const { hasAlpha } = await sharp(buf).metadata()
   const img = sharp(buf).rotate().resize(THUMB_EDGE, THUMB_EDGE, { fit: 'inside', withoutEnlargement: true })
   const png = hasAlpha && !(await img.clone().stats()).isOpaque

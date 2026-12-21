@@ -55,7 +55,7 @@ export function startTelegramCapture(): boolean {
           {
             // The only user: no request says who sent it. With more accounts,
             // the bot belongs to whoever connected it.
-            saveCapture: c => saveCapture(ownerId(), c),
+            saveCapture: c => saveCapture(ownerId(), { kind: 'link', ...c }),
             sendMessage: (chatId, text) => sendMessage(token, chatId, text),
             bind: chatId => {
               // Write before touching `bound`: if this throws (read-only volume,

@@ -8,7 +8,7 @@ import type { StoredFile } from './items.ts'
 const insert = (
   userId: string,
   itemId: string,
-  role: 'thumb' | 'slide',
+  role: 'thumb' | 'slide' | 'original',
   pos: number,
   name: string,
   ratio: number | null = null,
@@ -30,6 +30,11 @@ export function setThumb(
       .run(name, ratio, itemId).changes
     if (!kept) insert(userId, itemId, 'thumb', 0, name, ratio)
   })
+}
+
+// Written once, with the item, by the save that moved the file into uploads.
+export const setOriginal = (userId: string, itemId: string, name: string): void => {
+  insert(userId, itemId, 'original', 0, name)
 }
 
 export function setSlides(userId: string, itemId: string, names: string[]): void {

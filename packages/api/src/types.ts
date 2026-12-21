@@ -16,8 +16,9 @@ export interface Info {
   cloud: boolean
 }
 
-// Kothai saves links only. A video is a link recognised as one.
-export type ItemType = 'link' | 'video'
+// A video is a link recognised as one. An image or a PDF is a file saved as
+// it is; a note is the person's own text, with no link.
+export type ItemType = 'link' | 'video' | 'image' | 'pdf' | 'note'
 
 // A saved thing, as a list or a card shows it.
 export interface Item {
@@ -39,6 +40,7 @@ export interface Item {
   thumb: string | null
   thumbRatio: number | null // width over height, so a card holds its shape before it loads
   slides: string[] // an Instagram carousel, in order; empty until the item is opened once
+  file: string | null // the original image or PDF, an address on this server
   createdAt: string
   pending: boolean // work a person is waiting to see is still on its way
   // Whether its page has been ATTEMPTED. `pending` covers the AI steps too, so
@@ -51,10 +53,18 @@ export interface Item {
 export interface ItemDetail extends Item {
   text: string | null
   // 'typed' is the person's own, from before Kothai saved links only.
-  textSource: 'page' | 'captions' | 'typed' | null
+  textSource: 'page' | 'captions' | 'typed' | 'article' | 'file' | null
   imageText: string | null // what a model saw in the picture
   tagsEdited: boolean
   importedAt: string | null
+}
+
+// What a save answers. `alreadySaved` when the client's id for it was seen
+// before. `item` only for a caller allowed to read the library.
+export interface Saved {
+  id: string
+  alreadySaved: boolean
+  item?: ItemDetail
 }
 
 // Counts of everything the search matches, whatever type or source is picked.

@@ -13,6 +13,12 @@ import { COOKIE_NAME } from '../../../apps/server/lib/auth.ts'
 import { call } from '../../helpers/call.ts'
 import { records } from '../../helpers/http.ts'
 import * as lib from '../../helpers/library.ts'
+import { initProvider } from '../../../apps/server/ai/index.ts'
+import { provider } from '../../helpers/providers.ts'
+
+// A save asks which models are on, so the provider is set up first, as the
+// server does before it listens. None is on.
+await initProvider({}, { load: () => provider() })
 
 test('a second user sees only their own items, spaces and backup setting, and saves as themselves', async () => {
   lib.fresh()
