@@ -248,3 +248,11 @@ test('a data folder Docker can see is left with nothing of ours in it', async ()
   assert.equal(r.status, 0, r.output)
   assert.deepEqual(readdirSync(join(r.dir, 'home', 'data')), [])
 })
+
+// Docker takes a relative path for the name of a volume, and refuses it.
+test('--dir may be relative', async () => {
+  const cwd = mkdtempSync(join(tmpdir(), 'kothai-cwd-'))
+  const { run } = await runInstaller(['--dir', 'my kothai'], true, { cwd })
+  assert.ok(run)
+  assert.equal(run[run.indexOf('-v') + 1], `${realpathSync(cwd)}/my kothai/data:/app/data`)
+})

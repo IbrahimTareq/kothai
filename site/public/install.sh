@@ -115,6 +115,8 @@ fi
 CODE=$(od -An -N8 -tx1 /dev/urandom | tr -d ' \n')
 
 mkdir -p "$DIR/data" || die "Cannot write to $DIR"
+# Docker takes a relative path for the name of a volume, and refuses it.
+DIR=$(cd "$DIR" && pwd)
 
 # host.docker.internal is the host on Docker Desktop already; on Linux only this
 # makes it so, and without it Kothai could not reach a host Ollama.
