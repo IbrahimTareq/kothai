@@ -117,6 +117,10 @@ jobs:
             echo "::error::server is running as root (uid 0)"; docker rm -f kothai; exit 1
           fi
           echo "✅ server runs unprivileged (uid $uid)"
+          # setgid alone leaves root's extra groups in place.
+          if docker exec kothai grep -qE '^Groups:.*\b0\b' /proc/1/status; then
+            echo "::error::server still belongs to group 0"; docker rm -f kothai; exit 1
+          fi
           # The baked-in HEALTHCHECK needs its start period to elapse before it
           # reports anything but "starting", so poll rather than read once.
           health=starting

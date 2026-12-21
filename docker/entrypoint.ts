@@ -39,6 +39,19 @@ function ensureOwned(dir: string) {
   chownTree(dir, APP_UID, APP_GID)
 }
 
+// @types/node declares these optional because Windows has none of them, so the
+// calls need `?.` to typecheck. It cannot be the silent no-op it looks like —
+// leaving the container running as root is the one failure this file exists to
+// prevent: this runs only when getuid() answered 0, and a process with no getuid
+// has no uid to be 0.
+export function dropRoot(proc: Pick<NodeJS.Process, 'setgroups' | 'setgid' | 'setuid'>) {
+  // setgid leaves the extra groups, so without this the server kept group 0.
+  // First, because only root may do it.
+  proc.setgroups?.([APP_GID])
+  proc.setgid?.(APP_GID)
+  proc.setuid?.(APP_UID)
+}
+
 if (import.meta.url === `file://${process.argv[1]}`) {
   // Railway injects RAILWAY_ENVIRONMENT but not RAILWAY_VOLUME_MOUNT_PATH
   // when no volume is attached. Warn loudly — without a volume the SQLite
@@ -50,14 +63,6 @@ if (import.meta.url === `file://${process.argv[1]}`) {
 
   const { chown, drop } = plan(process.getuid?.())
   if (chown) ensureOwned(DATA_DIR)
-  if (drop) {
-    // @types/node declares getuid/setgid/setuid optional because Windows has
-    // none of them, so these two calls need `?.` to typecheck. It cannot be
-    // the silent no-op it looks like — leaving the container running as root
-    // is the one failure this file exists to prevent: drop is true only when
-    // getuid() answered 0, and a process with no getuid has no uid to be 0.
-    process.setgid?.(APP_GID)
-    process.setuid?.(APP_UID)
-  }
+  if (drop) dropRoot(process)
   await import('../apps/server/index.ts')
 }
