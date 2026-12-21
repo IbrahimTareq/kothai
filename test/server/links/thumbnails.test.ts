@@ -4,7 +4,7 @@
 // Mocks are installed before the subjects are imported; see oembed.test.ts.
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readFileSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import sharp from 'sharp'
@@ -134,4 +134,20 @@ test('stored thumbnails: an oversized one is shrunk in place, a small one is lef
   assert.equal(Math.max(shrunk.width!, shrunk.height!), 960)
   assert.equal(shrunk.width! / shrunk.height!, 3024 / 4032)
   assert.deepEqual(readFileSync(small), smallBefore)
+})
+
+// Looking at every picture at every start kept about 130 MB for good on a
+// library of 1,900 items (Docker, 2026-12-22).
+test('stored thumbnails are gone through once, and again when a restore swaps the folder', async () => {
+  const { shrinkStoredThumbs } = await import('../../../apps/server/links/fetch.ts')
+  const thumb = path.join(UPLOAD_DIR, 'meta-later.jpg')
+  const width = async () => (await sharp(readFileSync(thumb)).metadata()).width
+  await shrinkStoredThumbs()
+  await solid(2000, 1000).jpeg().toFile(thumb)
+  await shrinkStoredThumbs()
+  assert.equal(await width(), 2000)
+  // The folder that came with a backup from 1.4 has no mark in it.
+  rmSync(path.join(UPLOAD_DIR, '.thumbs-shrunk'))
+  await shrinkStoredThumbs()
+  assert.equal(await width(), 960)
 })

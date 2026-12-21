@@ -2,6 +2,7 @@
 // and the thumbnail download that writes what it finds into data/uploads.
 // Shared by the generic link path (meta.ts) and the Instagram one, which is
 // why it is not in either.
+import { existsSync } from 'node:fs'
 import { readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
@@ -111,6 +112,11 @@ export async function saveThumb(url: string, key: string): Promise<SavedThumb | 
 // — which is also why one whose shrink would change its format is left as it
 // is. After the first boot it reads only headers, finds nothing, and is done.
 export async function shrinkStoredThumbs() {
+  // Once per folder of pictures: opening every one at every start kept about
+  // 130 MB for good on a 1,900-item library. The mark sits among them because a
+  // restore swaps the whole folder, and one from 1.4 has pictures to shrink.
+  const done = path.join(UPLOAD_DIR, '.thumbs-shrunk')
+  if (existsSync(done)) return
   for (const name of await readdir(UPLOAD_DIR)) {
     if (!name.startsWith('meta-')) continue
     const file = path.join(UPLOAD_DIR, name)
@@ -126,6 +132,7 @@ export async function shrinkStoredThumbs() {
       console.error('[thumb] could not shrink', name, '-', e instanceof Error ? e.message : e)
     }
   }
+  await writeFile(done, '')
 }
 
 // Stored as published, the demo's twenty-one thumbnails came to 3.7 MB for
