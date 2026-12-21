@@ -3,7 +3,8 @@
 // every child: tags, passages, spaces and jobs of every item, gone.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { readdirSync, readFileSync } from 'node:fs'
+import { mkdtempSync, readdirSync, readFileSync } from 'node:fs'
+import os from 'node:os'
 import path from 'node:path'
 import { DatabaseSync } from 'node:sqlite'
 import { migrate } from '../../../apps/server/core/db/open.ts'
@@ -125,9 +126,48 @@ test('a step that leaves a broken reference is undone', () => {
   const d = atSchema3()
   assert.throws(
     () => migrate(d, [...steps.slice(0, 3), "-- foreign_keys: off\nDELETE FROM items WHERE id = 'a'"]),
-    /foreign key/,
+    /The library has a broken reference: \w+ row \d+ points to a missing items/,
   )
   assert.equal(count(d, 'items'), 2)
   assert.equal(d.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value, '3')
   assert.equal(d.prepare('PRAGMA foreign_keys').get()?.foreign_keys, 1)
+})
+
+// The check reads the whole library, so a reference broken long before the
+// step was reported as "migration 4 left a broken foreign key", blaming it.
+test('a reference broken before the step is named, and the step is not blamed', () => {
+  const brokenBy = (orphan: string) => {
+    const d = atSchema3()
+    d.exec(`PRAGMA foreign_keys = OFF; ${orphan}; PRAGMA foreign_keys = ON`)
+    try {
+      migrate(d, [...steps.slice(0, 3), '-- foreign_keys: off\nSELECT 1'])
+    } catch (e) {
+      return (e as Error).message
+    }
+    assert.fail('the step ran over a broken reference')
+  }
+  const file = brokenBy("INSERT INTO files VALUES ('f9', 'u', 'nope', NULL, 'thumb', 0, 'x.jpg', 1)")
+  assert.match(
+    file,
+    /^The library has a broken reference: files row \d+ points to a missing items\. Nothing was changed\.$/,
+  )
+  // A table without rowids has no row number to give.
+  const tag = brokenBy("INSERT INTO item_tags VALUES ('u', 'nope', 0, 'orphan')")
+  assert.equal(tag, 'The library has a broken reference: item_tags points to a missing items. Nothing was changed.')
+})
+
+// BEGIN sat outside the try, so a step that could not start (the file locked
+// by another writer) left foreign keys off on the connection for good.
+test('a step that cannot start leaves foreign keys on', () => {
+  const file = path.join(mkdtempSync(path.join(os.tmpdir(), 'kothai-migrate-')), 'library.db')
+  const d = new DatabaseSync(file)
+  d.exec('PRAGMA foreign_keys = ON')
+  migrate(d, steps.slice(0, 3))
+  const other = new DatabaseSync(file)
+  other.exec('BEGIN IMMEDIATE')
+  assert.throws(() => migrate(d, [...steps.slice(0, 3), '-- foreign_keys: off\nSELECT 1']), /locked|busy/)
+  assert.equal(d.prepare('PRAGMA foreign_keys').get()?.foreign_keys, 1)
+  other.exec('ROLLBACK')
+  other.close()
+  d.close()
 })

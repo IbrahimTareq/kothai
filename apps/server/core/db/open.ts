@@ -32,11 +32,18 @@ export function migrate(d: DatabaseSync, steps: string[] = migrations()): void {
   for (let n = at; n < steps.length; n++) {
     const keysOff = steps[n].startsWith('-- foreign_keys: off')
     if (keysOff) d.exec('PRAGMA foreign_keys = OFF')
-    d.exec('BEGIN IMMEDIATE')
     try {
+      // Inside the try: a BEGIN that failed (another writer holding the file)
+      // skipped the finally and left foreign keys off on the connection.
+      d.exec('BEGIN IMMEDIATE')
       d.exec(steps[n])
-      if (keysOff && d.prepare('PRAGMA foreign_key_check').get())
-        throw new Error(`migration ${n + 1} left a broken foreign key`)
+      // The check reads the whole library, not what the step touched: a
+      // reference broken before it was reported as the step's doing.
+      const broken = keysOff && d.prepare('PRAGMA foreign_key_check').get()
+      if (broken)
+        throw new Error(
+          `The library has a broken reference: ${broken.table}${broken.rowid === null ? '' : ` row ${broken.rowid}`} points to a missing ${broken.parent}. Nothing was changed.`,
+        )
       d.prepare("UPDATE meta SET value = ? WHERE key = 'schema'").run(String(n + 1))
       d.exec('COMMIT')
     } catch (e) {
