@@ -12,7 +12,7 @@ import { addItem, getItem, selectItems } from './core/db/items.ts'
 import type { Item, NewItem } from './core/db/items.ts'
 import { PRIORITY, queue } from './core/db/jobs.ts'
 import { transaction } from './core/db/open.ts'
-import { BadBody } from './lib/http.ts'
+import { refused } from './lib/upload.ts'
 import { shrinkThumb } from './links/fetch.ts'
 import { nextSteps, rolesOn } from './understand/next-step.ts'
 import { writeWords } from './understand/words.ts'
@@ -58,7 +58,7 @@ async function moveIn(id: string, input: FileInput, written: string[]) {
   // the log only: the refusal alone left no trace of why.
   const { data, ext, width, height } = await shrinkThumb(await readFile(at)).catch((e: unknown) => {
     console.error(`[capture] could not make a thumb of ${original}: ${e instanceof Error ? e.message : e}`)
-    throw new BadBody('unsupported_file', 'Kothai saves images (JPEG, PNG, WebP, GIF) and PDFs.')
+    throw refused('unsupported_file')
   })
   const thumb = `meta-${id}.${ext}`
   written.push(path.join(UPLOAD_DIR, thumb))

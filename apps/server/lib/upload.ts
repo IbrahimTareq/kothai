@@ -47,7 +47,9 @@ const refuse = {
   unsupported_file: 'Kothai saves images (JPEG, PNG, WebP, GIF) and PDFs.',
   empty: "There's nothing in that file.",
 }
-const refused = (code: keyof typeof refuse) => new BadBody(code, refuse[code])
+// Exported for capture.ts, which refuses an image whose pixels do not decode
+// in the same words: a second copy of them would drift.
+export const refused = (code: keyof typeof refuse) => new BadBody(code, refuse[code])
 
 // A dot-file, which backups and the library move pass over: as `tmp-<uuid>`,
 // a half-arrived upload went into the next backup like any stored file.
