@@ -206,7 +206,7 @@ test('saving the article again replaces its old pictures and removes their files
     [`inline-${id}-0.png`, `inline-${id}-1.jpg`],
   )
   routes['/a.png'] = { body: await solid(20, 20) }
-  // Rewritten, longer: with fewer pictures, the same text is not taken.
+  // Rewritten, with one picture fewer.
   const item = await fetchArticle(id, article(`${PROSE} ${PROSE}\n\n![picture 0](kothai-picture:0)`, [`${PICS}/a.png`]))
   const now = inline(id)
   assert.deepEqual(
@@ -244,6 +244,19 @@ test('a copy that lost its pictures does not replace one that has them', async (
   const fuller = (await fetchArticle(id, loaf('c'.repeat(1_200)))).content?.text
   assert.equal(fuller, 'c'.repeat(1_200), 'a fuller copy is taken even so')
   assert.deepEqual(onDisk(id), [])
+})
+
+// Only a failed download holds the old copy: a page that dropped a photograph
+// would otherwise keep its old text until it grew by a tenth.
+test('a copy with fewer pictures because the page has fewer replaces the old one', async () => {
+  routes = { '/a.png': { body: await solid(10, 10) }, '/b.png': { body: await solid(20, 20) } }
+  const { id } = add()
+  await fetchArticle(id, withLines([`${PICS}/a.png`, `${PICS}/b.png`]))
+  const item = await fetchArticle(id, withLines([`${PICS}/a.png`]))
+  const now = inline(id)
+  assert.equal(now.length, 1)
+  assert.equal(item.content?.text, `${PROSE}\n\n![picture 0](/api/v1/files/${now[0].id})`)
+  assert.deepEqual(onDisk(id), [now[0].name])
 })
 
 // A 1.4 note's own text is never replaced by a page (setContent), so pictures

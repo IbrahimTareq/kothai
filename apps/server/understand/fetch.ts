@@ -3,7 +3,7 @@
 import { fileNames, setInline, setSlides, setThumb } from '../core/db/files.ts'
 import { getItem, patchItem, setContent } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
-import { queue } from '../core/db/jobs.ts'
+import { holds, queue } from '../core/db/jobs.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { removeUnused } from '../core/uploads.ts'
@@ -40,10 +40,15 @@ export async function fetchPage(job: Job): Promise<void> {
     names.push(...fileNames(job.userId, before.id))
     // The card first: its title and picture must not wait the up to a minute
     // an article's pictures can take.
-    transaction(() => {
+    // Only while the job is still this run's: one whose lease ran out wrote its
+    // page over the newer run's, and left that run's thumb unreferenced.
+    const current = transaction(() => {
+      if (!holds(job)) return false
       apply(job, meta, text)
       writeWords(job.userId, job.itemId)
+      return true
     })
+    if (!current) return
     if (captions && !captions.done)
       throw Object.assign(new Error('YouTube would not give the captions for now'), { transient: true })
     // Only once the text is known, and only for an article that will be
@@ -111,9 +116,11 @@ function storeArticle({ userId, itemId }: Job, meta: LinkMeta, captions: string 
   // setInline and removeUnused take the stored pictures with the article they
   // belonged to, so a re-fetch whose pictures all failed (a rate-limited CDN,
   // the budget spent) left the same article with none (review of 6e3da16).
-  // Lost pictures are worth it only for meaningfully more text.
+  // Pictures lost to a failed download are worth it only for meaningfully more
+  // text. Fewer because the page now has fewer is the page's own change, and
+  // replaces the old copy.
   const had = fileNames(userId, itemId).filter(n => n.startsWith('inline-')).length
-  if (kept.length < had && article.text.length < textLength(item) * 1.1) return
+  if (pictures.includes(null) && kept.length < had && article.text.length < textLength(item) * 1.1) return
   const ids = setInline(userId, itemId, kept)
   const fileIds = pictures.map(n => n && ids[kept.indexOf(n)])
   setContent(userId, itemId, 'article', withPictures(article.markdown, fileIds))

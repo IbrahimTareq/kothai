@@ -28,9 +28,13 @@ import { writeMissingWords, writeWords } from '../../../apps/server/understand/w
 import { deleteItem, getItem, patchItem, setContent, setTags } from '../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../apps/server/core/db/files.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
+import { claim, reclaimExpired } from '../../../apps/server/core/db/jobs.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { FeatureDisabledError } from '../../../apps/server/ai/roles.ts'
 import { plainText } from '../../../apps/server/links/article.ts'
+
+// Imported late: it must meet the stand-ins the helper has just installed.
+const { fetchPage } = await import('../../../apps/server/understand/fetch.ts')
 
 beforeEach(reset)
 
@@ -282,6 +286,30 @@ test('a late picture is not removed when another item has come to use that file'
   queue(id, 'fetch')
   await work()
   assert.ok(existsSync(path.join(UPLOADS, 'meta-shared.jpg')))
+})
+
+// A run whose lease ran out wrote its page over the newer run's, and left that
+// run's thumb as a file nothing pointed at.
+test('a run whose job was taken over writes nothing on the card', async () => {
+  const id = kept()
+  queue(id, 'fetch')
+  const stale = claim('web', Date.now())
+  assert.ok(stale)
+  web.page = async () => {
+    const later = stale.leaseUntil + 1
+    reclaimExpired(later)
+    assert.ok(claim('web', later), 'taken by another run')
+    const late = article('The article as a slower run read it.')
+    return { ...NOTHING, siteTitle: 'Stale', siteText: 'Stale text', article: late, ...picture(`meta-${id}.jpg`) }
+  }
+  await fetchPage(stale)
+  const item = get(id)
+  assert.deepEqual(
+    [item.title, item.siteTitle, item.siteText, item.siteName, item.content?.text, item.thumb?.name],
+    UNCHANGED,
+  )
+  assert.equal(existsSync(path.join(UPLOADS, `meta-${id}.jpg`)), false, 'its picture is removed')
+  assert.deepEqual(jobsLeft(), ['fetch running 1'], 'the other run still has the job')
 })
 
 // ---- pictures ---------------------------------------------------------------------
