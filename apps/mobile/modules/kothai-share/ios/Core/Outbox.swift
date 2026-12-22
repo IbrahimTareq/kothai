@@ -1,6 +1,7 @@
 import Foundation
 
-/// A Save as the outbox keeps it: a file's URL points at its copy in the outbox.
+/// A Save as the outbox keeps it: a file's URL points at its copy in the outbox,
+/// `<root>/outbox/<clientId>.payload`.
 public typealias StoredSave = Save
 
 public struct Entry: Codable, Sendable {
@@ -40,15 +41,18 @@ public final class Outbox {
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     let id = UUID().uuidString
     var stored = save
+    var written = save
     if case let .file(file, name) = save {
       // Moved, not copied: a 50 MB PDF would otherwise sit in the group twice.
-      let payload = dir.appending(path: "\(id).payload")
+      let payload = payloadFile(id)
       try fm.moveItem(at: file, to: payload)
       stored = .file(payload, name: name)
+      // Only the name is written; pending() finds the file from the root.
+      written = .file(URL(string: payload.lastPathComponent)!, name: name)
     }
     let entry = Entry(clientId: id, save: stored, createdAt: Date())
     do {
-      try writeEntry(JSONEncoder().encode(entry), entryFile(id))
+      try writeEntry(JSONEncoder().encode(Entry(clientId: id, save: written, createdAt: entry.createdAt)), entryFile(id))
     } catch {
       // With no entry, nothing would ever send the moved payload: the share
       // would be lost. Put it back so the caller still has it.
@@ -66,6 +70,14 @@ public final class Outbox {
     let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
     return files.filter { $0.pathExtension == "json" }
       .compactMap { try? JSONDecoder().decode(Entry.self, from: Data(contentsOf: $0)) }
+      .map { entry in
+        // Always from this root, whatever the entry says: iOS does not promise
+        // the group's path survives an app update, and entries written before
+        // this carried their absolute path, which then failed "file missing"
+        // and held up every save behind it.
+        guard case let .file(_, name) = entry.save else { return entry }
+        return Entry(clientId: entry.clientId, save: .file(payloadFile(entry.clientId), name: name), createdAt: entry.createdAt)
+      }
       .sorted { $0.createdAt < $1.createdAt }
   }
 
@@ -73,7 +85,7 @@ public final class Outbox {
     // The entry goes first: an entry whose payload is gone could never send, and
     // would hold up every save behind it. A stray payload only wastes space.
     try? fm.removeItem(at: entryFile(id))
-    try? fm.removeItem(at: dir.appending(path: "\(id).payload"))
+    try? fm.removeItem(at: payloadFile(id))
   }
 
   /// Takes an answered entry out and records its outcome. Signed out and
@@ -97,4 +109,5 @@ public final class Outbox {
   }
 
   private func entryFile(_ id: String) -> URL { dir.appending(path: "\(id).json") }
+  private func payloadFile(_ id: String) -> URL { dir.appending(path: "\(id).payload") }
 }

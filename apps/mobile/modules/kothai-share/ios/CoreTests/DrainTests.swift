@@ -112,6 +112,28 @@ final class DrainTests: XCTestCase {
     XCTAssertEqual(outbox.pending().count, 0)
   }
 
+  // iOS does not promise the app group's path survives an app update: an entry
+  // holding its old absolute path failed "file missing" and blocked the drain.
+  func testAFileSendsAfterTheOutboxMoves() async throws {
+    let file = dir.appending(path: "scan.pdf")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data("%PDF-1.4".utf8).write(to: file)
+    let entry = try outbox.add(.file(file, name: "scan.pdf"))
+    let moved = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    defer { try? FileManager.default.removeItem(at: moved) }
+    try FileManager.default.moveItem(at: dir, to: moved)
+    // The stub answers without reading the body, so the file sent is checked here.
+    let queued = try XCTUnwrap(Outbox(root: moved).pending().first)
+    let bodyFile = try XCTUnwrap(sender.request(for: queued).bodyFile)
+    XCTAssertEqual(try Data(contentsOf: bodyFile), Data("%PDF-1.4".utf8))
+    Stub.replies = [.status(200, Data(#"{"id":"it_1","alreadySaved":false}"#.utf8))]
+
+    let outcomes = await sender.drain(Outbox(root: moved))
+    XCTAssertEqual(outcomes, [.saved(id: "it_1")])
+    XCTAssertEqual(Stub.sent.map { $0.value(forHTTPHeaderField: "X-Kothai-Client-Id") }, [entry.clientId])
+    XCTAssertEqual(Outbox(root: moved).pending().count, 0)
+  }
+
   func testRecentKeepsTheLastFiveNewestFirst() throws {
     for n in 1...7 {
       let entry = try outbox.add(.note("\(n)"))
