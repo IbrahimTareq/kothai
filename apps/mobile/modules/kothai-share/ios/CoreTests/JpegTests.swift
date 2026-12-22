@@ -16,18 +16,39 @@ final class JpegTests: XCTestCase {
   }
 
   func testHeicConvertsToJpeg() throws {
+    let jpeg = try toJpegIfNeeded(try makeHeic(named: "photo.heic"))
+    XCTAssertEqual(Array(try Data(contentsOf: jpeg).prefix(3)), [0xFF, 0xD8, 0xFF])
+  }
+
+  func testNeverWritesOverItsInput() throws {
+    let heic = try makeHeic(named: "x.jpg")
+    let before = try Data(contentsOf: heic)
+    let jpeg = try toJpegIfNeeded(heic)
+    XCTAssertNotEqual(jpeg, heic)
+    XCTAssertEqual(Array(try Data(contentsOf: jpeg).prefix(3)), [0xFF, 0xD8, 0xFF])
+    XCTAssertEqual(try Data(contentsOf: heic), before)
+  }
+
+  func testAPdfIsReturnedUnchanged() throws {
+    let pdf = dir.appending(path: "scan.pdf")
+    let bytes = Data("%PDF-1.4\n%%EOF\n".utf8)
+    try bytes.write(to: pdf)
+    XCTAssertEqual(try toJpegIfNeeded(pdf), pdf)
+    XCTAssertEqual(try Data(contentsOf: pdf), bytes)
+  }
+
+  private func makeHeic(named name: String) throws -> URL {
     let png = try makePng()
-    let heic = dir.appending(path: "photo.heic")
+    let heic = dir.appending(path: name)
     let sips = Process()
     sips.executableURL = URL(fileURLWithPath: "/usr/bin/sips")
     sips.arguments = ["-s", "format", "heic", png.path, "--out", heic.path]
     sips.standardOutput = FileHandle.nullDevice
+    sips.standardError = FileHandle.nullDevice
     try sips.run()
     sips.waitUntilExit()
     XCTAssertEqual(sips.terminationStatus, 0)
-
-    let jpeg = try toJpegIfNeeded(heic)
-    XCTAssertEqual(Array(try Data(contentsOf: jpeg).prefix(3)), [0xFF, 0xD8, 0xFF])
+    return heic
   }
 
   func testAPngIsReturnedUnchanged() throws {

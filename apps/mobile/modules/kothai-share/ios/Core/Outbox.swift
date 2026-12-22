@@ -28,6 +28,8 @@ public final class Outbox {
   private let dir: URL
   private let recentFile: URL
   private let fm = FileManager.default
+  /// Tests swap this to make the entry's write fail after its payload moved in.
+  var writeEntry: (Data, URL) throws -> Void = { try $0.write(to: $1, options: .atomic) }
 
   public init(root: URL) {
     dir = root.appending(path: "outbox")
@@ -45,7 +47,16 @@ public final class Outbox {
       stored = .file(payload, name: name)
     }
     let entry = Entry(clientId: id, save: stored, createdAt: Date())
-    try JSONEncoder().encode(entry).write(to: entryFile(id), options: .atomic)
+    do {
+      try writeEntry(JSONEncoder().encode(entry), entryFile(id))
+    } catch {
+      // With no entry, nothing would ever send the moved payload: the share
+      // would be lost. Put it back so the caller still has it.
+      if case let .file(file, _) = save, case let .file(payload, _) = stored {
+        try? fm.moveItem(at: payload, to: file)
+      }
+      throw error
+    }
     return entry
   }
 

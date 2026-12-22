@@ -101,6 +101,17 @@ final class DrainTests: XCTestCase {
     XCTAssertEqual(outbox.recent(), [.refused(message: "Kothai saves JPEG, PNG, WebP, GIF and PDF.")])
   }
 
+  func testAFailedAddKeepsTheShare() throws {
+    let file = dir.appending(path: "scan.pdf")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data("%PDF-1.4".utf8).write(to: file)
+    outbox.writeEntry = { _, _ in throw CocoaError(.fileWriteOutOfSpace) }
+
+    XCTAssertThrowsError(try outbox.add(.file(file, name: "scan.pdf")))
+    XCTAssertEqual(try Data(contentsOf: file), Data("%PDF-1.4".utf8))
+    XCTAssertEqual(outbox.pending().count, 0)
+  }
+
   func testRecentKeepsTheLastFiveNewestFirst() throws {
     for n in 1...7 {
       let entry = try outbox.add(.note("\(n)"))

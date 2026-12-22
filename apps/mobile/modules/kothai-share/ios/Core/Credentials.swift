@@ -25,13 +25,18 @@ public enum Credentials {
     return try? JSONDecoder().decode(Value.self, from: data)
   }
 
+  /// Updates in place, adding only when there is nothing yet: a delete-then-add
+  /// that failed halfway would leave the phone with no key at all.
   public static func write(_ value: Value) throws {
-    clear()
-    var q = query
-    q[kSecValueData] = try JSONEncoder().encode(value)
-    // A background upload may finish while the phone is locked.
-    q[kSecAttrAccessible] = kSecAttrAccessibleAfterFirstUnlock
-    let status = SecItemAdd(q as CFDictionary, nil)
+    let attributes: [CFString: Any] = [
+      kSecValueData: try JSONEncoder().encode(value),
+      // A background upload may finish while the phone is locked.
+      kSecAttrAccessible: kSecAttrAccessibleAfterFirstUnlock,
+    ]
+    var status = SecItemUpdate(query as CFDictionary, attributes as CFDictionary)
+    if status == errSecItemNotFound {
+      status = SecItemAdd(query.merging(attributes) { $1 } as CFDictionary, nil)
+    }
     guard status == errSecSuccess else { throw NSError(domain: NSOSStatusErrorDomain, code: Int(status)) }
   }
 
