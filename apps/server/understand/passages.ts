@@ -3,6 +3,7 @@
 // gained a field the others were forgotten.
 import type { Item } from '../core/db/items.ts'
 import type { Passage } from '../core/db/passages.ts'
+import { plainText } from '../links/article.ts'
 import { tidy } from '../find/words.ts'
 
 const PIECE = 1200
@@ -20,12 +21,16 @@ export function passagesFor(item: Item): Passage[] {
     item.url,
     item.tags.join(' '),
   ].filter(s => s?.trim())
+  // An article is stored as Markdown: split as it is, a search for "files" found
+  // every one with a picture, and a link's host found the page that linked it.
+  const { source, text = '' } = item.content ?? {}
+  const body = source === 'article' ? plainText(text) : text
   const passages = [
     // A site's title is very often the item's own; once is enough.
     { kind: 'card' as const, text: [...new Set(card)].join('\n') },
     { kind: 'note' as const, text: item.note },
     { kind: 'image' as const, text: item.imageText ?? '' },
-    ...split(item.content?.text ?? '').map(text => ({ kind: 'body' as const, text })),
+    ...split(body).map(text => ({ kind: 'body' as const, text })),
   ].filter(p => p.text.trim())
   const seen = new Map(passages.map(p => ({ ...p, text: tidy(p.text) })).map(p => [p.kind + p.text, p]))
   // Each once: a page that repeats itself says nothing new the second time.

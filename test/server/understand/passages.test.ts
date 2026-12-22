@@ -7,6 +7,8 @@ import { replacePassages } from '../../../apps/server/core/db/passages.ts'
 import type { Passage } from '../../../apps/server/core/db/passages.ts'
 import { add, get, reset, u } from '../../helpers/work.ts'
 import { patchItem, setContent } from '../../../apps/server/core/db/items.ts'
+import { writeWords } from '../../../apps/server/understand/words.ts'
+import { indexed } from '../../helpers/library.ts'
 
 await reset()
 const of = (id: string): Record<string, string[]> => {
@@ -96,6 +98,27 @@ test('what a person typed is searched like an article', () => {
   const { id } = add({ url: null, title: 'This is a note about myself' })
   setContent(u, id, 'typed', 'This is a note about myself, and my shoe size')
   assert.deepEqual(of(id).body, ['This is a note about myself, and my shoe size'])
+})
+
+test('an article is found by its words and never by its Markdown', () => {
+  const { id } = add()
+  const markdown = [
+    '![A red door](/api/v1/files/abc123)',
+    'Read [the tide tables](https://harbourmaster.example/tides) before sailing.',
+  ].join('\n\n')
+  setContent(u, id, 'article', markdown)
+  writeWords(u, id)
+  assert.deepEqual(indexed('text:files'), [])
+  assert.deepEqual(indexed('text:harbourmaster'), [])
+  assert.deepEqual(indexed('text:tables'), [id])
+  assert.deepEqual(indexed('text:door'), [id])
+})
+
+// Only an article is Markdown: what a person typed is searched as they typed it.
+test('a link in typed text is searchable by its address', () => {
+  const { id } = add({ url: null })
+  setContent(u, id, 'typed', '[tides](https://harbourmaster.example)')
+  assert.match(of(id).body[0], /harbourmaster/)
 })
 
 // Some keyboards write this letter as one character, others as two. Either way
