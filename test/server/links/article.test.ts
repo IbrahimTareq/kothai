@@ -219,6 +219,21 @@ test('plainText reads a fence inside a quote, and a long run of brackets in line
   assert.ok(performance.now() - started < 500, `took ${Math.round(performance.now() - started)}ms`)
 })
 
+// Inline code is not escaped, and cut() can drop its closing backtick, leaving
+// its text bare: a 509 KB page left a run of `[a](` that plainText, rereading
+// the rest of the line for each, took 13 s over — in the server, on every index.
+test('plainText reads a run of links that never close in linear time', () => {
+  const read = (s: string) => {
+    const started = performance.now()
+    plainText(s)
+    return performance.now() - started
+  }
+  const hostile = `\`${'[a]('.repeat(100_000)}`
+  const plain = read('a'.repeat(hostile.length))
+  const ms = read(hostile)
+  assert.ok(ms < 2 * plain + 200, `hostile ${Math.round(ms)}ms, plain ${Math.round(plain)}ms`)
+})
+
 test('plainText keeps a code block whole, even lines that look like a quote or a fence', () => {
   assert.equal(plainText('```\n> quoted\n> ```\na * b * c\n```\n\nafter'), '> quoted\n> ```\na * b * c\n\nafter')
 })

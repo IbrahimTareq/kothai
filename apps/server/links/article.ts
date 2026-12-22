@@ -139,9 +139,12 @@ export function withPictures(markdown: string, fileIds: (string | null)[]): stri
   return lines.join('\n').trimEnd()
 }
 
+// A link's URL stops at `(` as well as `)`: toArticle writes neither raw, and
+// without it each unclosed `[a](` reread the rest of the line — 13 s for one
+// stored page. Every scan here must stop where the next one could start.
 function unmark(s: string): string {
   return s.replace(
-    /\\([!-/:-@[-`{-~])|`([^`]*)`|!?\[((?:\\.|[^[\]\\])*)\]\([^)\s]*\)|\*\*?/g,
+    /\\([!-/:-@[-`{-~])|`([^`]*)`|!?\[((?:\\.|[^[\]\\])*)\]\([^()\s]*\)|\*\*?/g,
     (_, esc?: string, code?: string, label?: string) => esc ?? code ?? (label === undefined ? '' : unmark(label)),
   )
 }
