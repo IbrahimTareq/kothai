@@ -116,7 +116,7 @@ function toStore(item: Item, { article, wall }: LinkMeta, captions: string | nul
 
 // Both copies are measured by their words, a picture's alt text among them,
 // not by Markdown: this is the stored one's.
-function textLength({ content }: Item): number {
+export function textLength({ content }: Item): number {
   if (!content) return 0
   return (content.source === 'article' ? plainText(content.text) : content.text).length
 }

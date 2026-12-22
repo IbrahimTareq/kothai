@@ -81,3 +81,21 @@ export const fileNames = (userId: string, itemId: string): string[] =>
 // Whether anything still refers to a file, asked before removing one.
 export const isFileUsed = (name: string): boolean =>
   db().prepare('SELECT 1 FROM files WHERE name = ? LIMIT 1').get(name) !== undefined
+
+// Two cards for one link becoming one (core/merge-duplicates.ts): `to` takes
+// `from`'s files of a role in place of its own. The rows move rather than being
+// copied, so their ids, which an article's Markdown links to, still resolve.
+// Answers the names of `to`'s rows it dropped, for removeUnused.
+export function moveFiles(userId: string, from: string, to: string, role: 'thumb' | 'slide' | 'inline'): string[] {
+  return transaction(() => {
+    const dropped = db()
+      .prepare('DELETE FROM files WHERE user_id = ? AND item_id = ? AND role = ? RETURNING name')
+      .all(userId, to, role)
+      .map(r => String(r.name))
+    db()
+      .prepare('UPDATE files SET item_id = ? WHERE user_id = ? AND item_id = ? AND role = ?')
+      .run(to, userId, from, role)
+    touchItem(userId, to)
+    return dropped
+  })
+}

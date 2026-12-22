@@ -9,7 +9,7 @@ import { openOrMoveLibrary } from './core/open-library.ts'
 // cannot be moved stops the start with the reason and nothing else, not a stack
 // trace that buries it.
 try {
-  openOrMoveLibrary()
+  await openOrMoveLibrary()
 } catch (e) {
   if (!(e instanceof MoveError)) throw e
   console.error(`\n  ${e.message}\n`)

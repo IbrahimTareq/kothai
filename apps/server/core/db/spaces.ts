@@ -242,3 +242,30 @@ export function forgetItem(userId: string, itemId: string): void {
     }
   })
 }
+
+// One card folded into another that has the same link (core/merge-duplicates.ts):
+// `to` takes `from`'s place in each space it has none of its own in, and
+// keeps its own where it has one, a removal by hand included. On a canvas,
+// `from`'s card becomes `to`'s unless `to` is drawn there already or is not in
+// the space. Whatever `from` is left with goes with forgetItem.
+export function moveMembership(userId: string, from: string, to: string): void {
+  transaction(() => {
+    const move = db().prepare(
+      `UPDATE space_items SET item_id = ? WHERE space_id = ? AND item_id = ?
+         AND NOT EXISTS (SELECT 1 FROM space_items WHERE space_id = ? AND item_id = ?)`,
+    )
+    for (const s of rows(userId)) {
+      if (move.run(to, s.id, from, s.id, to).changes) touch(s.id)
+      const nodes = s.canvas?.nodes ?? []
+      const drawn = nodes.some(n => n.type === 'item' && n.itemId === from)
+      const free = !nodes.some(n => n.type === 'item' && n.itemId === to)
+      if (!s.canvas || !drawn || !free || !get(userId, s.id)?.itemIds.includes(to)) continue
+      const canvas = {
+        ...s.canvas,
+        nodes: nodes.map(n => (n.type === 'item' && n.itemId === from ? { ...n, itemId: to } : n)),
+      }
+      db().prepare('UPDATE spaces SET canvas = ? WHERE id = ?').run(JSON.stringify(canvas), s.id)
+      touch(s.id)
+    }
+  })
+}

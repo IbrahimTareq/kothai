@@ -1,12 +1,13 @@
 // Opens the library when the server starts, moving it first if it is still in
-// the database an older version used.
+// the database an older version used, and merging the cards in it that share a link.
 import { existsSync, mkdirSync } from 'node:fs'
 import path from 'node:path'
 import { DATA_DIR, UPLOAD_DIR } from '../config.ts'
 import { moveLibrary, MoveError } from './db/move.ts'
 import { openLibrary } from './db/open.ts'
+import { mergeDuplicates } from './merge-duplicates.ts'
 
-export function openOrMoveLibrary(): void {
+export async function openOrMoveLibrary(): Promise<void> {
   mkdirSync(UPLOAD_DIR, { recursive: true })
   const file = path.join(DATA_DIR, 'library.db')
   const old = path.join(DATA_DIR, 'kothai.db')
@@ -25,4 +26,7 @@ export function openOrMoveLibrary(): void {
     }
   }
   openLibrary(file)
+  // A library from before a second save of a link found its first card holds
+  // a card for each save.
+  await mergeDuplicates()
 }

@@ -13,6 +13,7 @@ import { DATA_DIR, UPLOAD_DIR } from '../config.ts'
 import { saveBackup, writeBackup } from '../backups.ts'
 import { checkLibraryFile, isOldLibrary, replaceLibrary } from '../core/db/backup.ts'
 import { moveLibrary } from '../core/db/move.ts'
+import { mergeDuplicates } from '../core/merge-duplicates.ts'
 import { extractTar } from '../lib/tar.ts'
 import { json } from '../lib/http.ts'
 import { writeMissingWords } from '../understand/words.ts'
@@ -93,6 +94,9 @@ async function restore(userId: string, source: AsyncIterable<Buffer>): Promise<[
     // wrong file is undone by restoring this one.
     const savedAs = await saveBackup('before-restore')
     const { items, spaces, chats } = swapIn(userId, file, uploads, staging)
+    // A backup from before a second save of a link found its first card brings
+    // back a card for each save.
+    await mergeDuplicates()
     writeMissingWords(userId)
     return [200, { restored: { items, spaces, chats }, savedAs }]
   } catch (err) {
