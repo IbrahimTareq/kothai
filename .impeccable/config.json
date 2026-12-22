@@ -1,0 +1,23 @@
+{
+  "detector": {
+    "ignoreRules": [],
+    "ignoreFiles": [],
+    "ignoreValues": [
+      {
+        "rule": "overused-font",
+        "value": "geist",
+        "createdAt": "2026-12-20T07:22:41.837Z",
+        "reason": "Existing brand choice: client/styles/index.css names Geist as the app's signature typeface; the login page matches it"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "*",
+        "files": [
+          "scripts/lint-tokens.ts"
+        ],
+        "createdAt": "2026-12-20T09:09:31.530Z",
+        "reason": "Claude decided: this file is a lint script; L176 is a regular expression that looks for --font-mono in stylesheets, not a font in use"
+      }
+    ]
+  }
+}
