@@ -147,16 +147,23 @@ test('adjacent marks of one kind are written as one', () => {
 
 // A hostile page must cost the save its article at most, never the save:
 // meta.ts rethrows when a page gave nothing else. Nesting past 100 levels
-// gives only its text; past 200 the page is no article (see the next tests).
+// gives only its text; past 200 the page is no article (see the tests below).
 test('a deeply nested page keeps its words and never throws', () => {
-  const deep = (n: number, open: string, close: string) => `${open.repeat(n)}deep text${close.repeat(n)}`
-  assert.match(convert(`${PARA}<p>${deep(190, '<span>', '</span>')}</p>`).markdown, /deep text/)
-  assert.doesNotThrow(() => toArticle(articlePage(`${PARA}${deep(3000, '<blockquote>', '</blockquote>')}`), PAGE_URL))
+  const deep = (open: string, close: string) => `${open.repeat(190)}deep text${close.repeat(190)}`
+  assert.match(convert(`${PARA}<p>${deep('<span>', '</span>')}</p>`).markdown, /deep text/)
+  const quoted = convert(`${PARA}${deep('<blockquote>', '</blockquote>')}`).markdown
+  const line = quoted.split('\n').find(l => l.includes('deep text')) || ''
+  assert.ok(line.split('>').length - 1 <= 100, "quotes past the walk's depth give only their text")
 })
 
+// push(...items) overflowed the stack at about 130,000 items. An empty <span>
+// gives the walk two segs and a <span>w</span> three, so this page, under every
+// limit in readable.ts, still gives one span about 158,000.
 test('a wide inline element never throws', () => {
-  const { markdown } = convert(`${PARA}<p><span>${'<b>w</b>'.repeat(59_000)}</span></p>`)
-  assert.match(markdown, /\*\*w{1000}/)
+  const { markdown } = convert(
+    `${PARA}<p><span>${'<span>w</span>'.repeat(40_000)}${'<span></span>'.repeat(19_000)}</span></p>`,
+  )
+  assert.match(markdown, /w{1000}/)
 })
 
 // Timed against a page carrying the same load that never reaches the code
@@ -167,9 +174,12 @@ function timed(body: string) {
   return { article, ms: performance.now() - started }
 }
 
+// Each <i></i> keeps its space a separate text node, so the spaces reach wrap
+// as one run. Both pages stay under readable.ts's limits, and both convert.
 test('a long run of spaces inside a mark is cut in linear time', () => {
-  const plain = timed(`<p>a<span>x${'<i></i> '.repeat(80_000)}y</span></p>`)
-  const marked = timed(`<p>a<strong>x${'<i></i> '.repeat(80_000)}y</strong></p>`)
+  const plain = timed(`<p>a<span>x${'<i></i> '.repeat(40_000)}y</span></p>`)
+  const marked = timed(`<p>a<strong>x${'<i></i> '.repeat(40_000)}y</strong></p>`)
+  assert.ok(plain.article && marked.article, 'both pages convert')
   assert.ok(marked.ms < 2 * plain.ms + 100, `marked ${Math.round(marked.ms)}ms, plain ${Math.round(plain.ms)}ms`)
 })
 
@@ -183,8 +193,23 @@ test('a page nested too deep for Readability is not an article, and says so quic
   assert.ok(deep.ms < 2 * flat.ms + 100, `deep ${Math.round(deep.ms)}ms, flat ${Math.round(flat.ms)}ms`)
 })
 
-test('a page of more than 60,000 elements is not an article', () => {
+// The measure once began at documentElement, which linkedom makes the first
+// element: a <meta> or any element before <html> left it counting one.
+test('an element before <html> does not hide a deep page', () => {
+  const list = `<ul><li>a${'<ul><li>a'.repeat(600)}${'</li></ul>'.repeat(600)}</li></ul>`
+  const flat = timed(`<ul>${'<li>a</li>'.repeat(600)}</ul>`)
+  for (const lead of ['<!DOCTYPE html><meta charset=utf-8>', '<x></x>']) {
+    const started = performance.now()
+    assert.equal(toArticle(`${lead}<html><body><article>${PARA}${list}</article></body></html>`, PAGE_URL), null)
+    const ms = performance.now() - started
+    assert.ok(ms < 2 * flat.ms + 100, `${lead}: ${Math.round(ms)}ms, flat ${Math.round(flat.ms)}ms`)
+  }
+})
+
+test('a page of more than 60,000 elements or 100,000 nodes is not an article', () => {
   assert.equal(timed('<span></span>'.repeat(60_001)).article, null)
+  // Comments split the text into separate nodes without adding elements.
+  assert.equal(timed(`<p>${'a<!---->'.repeat(50_001)}</p>`).article, null)
 })
 
 test('plainText reads a fence inside a quote, and a long run of brackets in linear time', () => {

@@ -7,9 +7,11 @@ import { parseHTML } from 'linkedom'
 
 // Readability is super-linear in nesting and runs synchronously: a 3,000-level
 // list (30 KB) held the server for over 150 s, and 600 levels for 4.7 s. A page
-// past either limit is no article — it keeps its title and description.
+// past any limit is no article — it keeps its title and description. Nodes of
+// every kind count, text and comments too: a list can be made of those alone.
 const MAX_NESTING = 200
 const MAX_ELEMENTS = 60_000
+const MAX_NODES = 100_000
 const LAZY_SRC = ['data-src', 'data-original', 'data-lazy-src']
 
 // linkedom's types lean on the DOM lib, which the server does not load; this
@@ -23,7 +25,6 @@ export interface DomNode {
 }
 
 interface DomElement extends DomNode {
-  children: Iterable<DomElement>
   previousElementSibling: DomElement | null
   querySelectorAll(s: string): Iterable<DomElement>
   replaceWith(n: DomElement): void
@@ -33,20 +34,25 @@ interface DomElement extends DomNode {
 // Null when the page is too deep or too big to hand Readability, or has no article.
 export function readable(html: string): DomNode | null {
   const { document } = parseHTML(html)
-  if (tooTangled(document.documentElement)) return null
+  if (tooTangled(document)) return null
   resolveLazyPictures(document)
   return new Readability<DomNode>(document, { serializer: n => n as unknown as DomNode }).parse()?.content ?? null
 }
 
 // Counted with a stack, not recursion: the page being measured is the one
-// that may be too deep to recurse through.
-function tooTangled(root: DomElement): boolean {
-  const stack: [DomElement, number][] = [[root, 1]]
-  let count = 0
+// that may be too deep to recurse through. It starts at the document, not
+// documentElement: linkedom makes that the first element, so a <meta> before
+// <html> left the measure counting one element and the 600-level list after it
+// took Readability 4.5 s.
+function tooTangled(document: DomNode): boolean {
+  const stack: [DomNode, number][] = [[document, 0]]
+  let nodes = 0
+  let elements = 0
   for (let next = stack.pop(); next; next = stack.pop()) {
-    const [el, depth] = next
-    if (depth > MAX_NESTING || ++count > MAX_ELEMENTS) return true
-    for (const child of el.children) stack.push([child, depth + 1])
+    const [node, depth] = next
+    if (++nodes > MAX_NODES) return true
+    if (node.nodeType === 1 && (depth > MAX_NESTING || ++elements > MAX_ELEMENTS)) return true
+    for (const child of node.childNodes) stack.push([child, depth + 1])
   }
   return false
 }
