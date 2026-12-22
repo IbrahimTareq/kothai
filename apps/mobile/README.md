@@ -52,6 +52,33 @@ Normalization not appropriate for ASCII-8BIT` when the shell has no UTF-8
 locale, hence `LANG`. With more than one simulator booted, pick one:
 `npx expo run:ios --device "<name or UDID>"`.
 
+## TestFlight
+
+Every upload needs a higher `ios.buildNumber` in `app.json` (`"1"`, `"2"`, …),
+set before the prebuild: `ios/` takes it from there, for the app and the
+extension alike.
+
+```sh
+cd apps/mobile
+LANG=en_US.UTF-8 npx expo prebuild --platform ios --clean
+open ios/Kothai.xcworkspace
+```
+
+1. In Xcode, select the Kothai project → Signing & Capabilities. Both targets,
+   `Kothai` and `share`, should show **Automatically manage signing** ticked and
+   team QASZKM9P47; tick it if not.
+2. In the toolbar, pick scheme **Kothai** and destination **Any iOS Device
+   (arm64)**.
+3. **Product → Archive**.
+4. In the Organizer that opens: **Distribute App** → **TestFlight & App Store**
+   (some Xcode versions word it **App Store Connect** → **Upload**) →
+   **Distribute**.
+5. Wait for App Store Connect to finish processing (minutes to an hour), then
+   install from TestFlight on the iPhone.
+
+There is no export-compliance question to answer: the app uses only standard
+HTTPS, and `app.json` says so (`ITSAppUsesNonExemptEncryption: false`).
+
 ## A scratch server
 
 Never point the app at a real library. From the repo root:
