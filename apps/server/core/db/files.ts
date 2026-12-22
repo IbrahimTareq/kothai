@@ -8,14 +8,17 @@ import type { StoredFile } from './items.ts'
 const insert = (
   userId: string,
   itemId: string,
-  role: 'thumb' | 'slide' | 'original',
+  role: 'thumb' | 'slide' | 'original' | 'inline',
   pos: number,
   name: string,
   ratio: number | null = null,
-) =>
+) => {
+  const id = randomUUID()
   db()
     .prepare('INSERT INTO files (id, user_id, item_id, role, pos, name, ratio) VALUES (?, ?, ?, ?, ?, ?, ?)')
-    .run(randomUUID(), userId, itemId, role, pos, name, ratio)
+    .run(id, userId, itemId, role, pos, name, ratio)
+  return id
+}
 
 // The row is kept when the picture is replaced: an old chat refers to it by id.
 export function setThumb(
@@ -42,6 +45,16 @@ export function setSlides(userId: string, itemId: string, names: string[]): void
     if (!touchItem(userId, itemId)) return
     db().prepare("DELETE FROM files WHERE item_id = ? AND role = 'slide'").run(itemId)
     for (const [pos, name] of names.entries()) insert(userId, itemId, 'slide', pos, name)
+  })
+}
+
+// An article's pictures, replaced with the article. Their ids are what its
+// Markdown links to, in the order given.
+export function setInline(userId: string, itemId: string, names: string[]): string[] {
+  return transaction(() => {
+    if (!touchItem(userId, itemId)) return []
+    db().prepare("DELETE FROM files WHERE item_id = ? AND role = 'inline'").run(itemId)
+    return names.map((name, pos) => insert(userId, itemId, 'inline', pos, name))
   })
 }
 

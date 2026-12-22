@@ -103,22 +103,31 @@ export function plainText(markdown: string): string {
   return lines.join('\n')
 }
 
-// Until the fetch job downloads pictures, a reference to one leads nowhere.
-// Only a line that is a picture and nothing else goes, never one inside a code
-// block, where the same characters are the article's own text; and the blank
-// line after it, so paragraphs stay one blank line apart.
-export function withoutPictures(markdown: string): string {
-  let fence: string | null = null // as in plainText
+// Each picture line pointed at the file the fetch job kept for it, or gone
+// with the blank line after it, so paragraphs stay one blank line apart, when
+// none was kept. Only a line that is a picture and nothing else, never one
+// inside a code block — ``` or ~~~, as the web app reads them — where the same
+// characters are the article's own text.
+export function withPictures(markdown: string, fileIds: (string | null)[]): string {
+  // As in plainText, with the marker that opened it: ~~~ does not close ```.
+  let fence: { prefix: string; marker: string } | null = null
   let dropped = false
   const lines: string[] = []
   for (const line of markdown.split('\n')) {
     const bare = line.replace(/^(?:>\s?)*/, '')
+    const prefix = line.slice(0, line.length - bare.length)
     if (fence !== null) {
-      const code = line.startsWith(fence) ? line.slice(fence.length) : line === fence.trimEnd() ? '' : line
-      if (code.startsWith('```')) fence = null
-    } else if (bare.startsWith('```')) fence = line.slice(0, line.length - bare.length)
+      const code = line.startsWith(fence.prefix)
+        ? line.slice(fence.prefix.length)
+        : line === fence.prefix.trimEnd()
+          ? ''
+          : line
+      if (code.startsWith(fence.marker)) fence = null
+    } else if (/^(?:```|~~~)/.test(bare)) fence = { prefix, marker: bare.slice(0, 3) }
     else if (PICTURE_LINE.test(bare)) {
-      dropped = true
+      const id = fileIds[Number(bare.slice(bare.lastIndexOf(':') + 1, -1))]
+      dropped = !id
+      if (id) lines.push(`${prefix}${bare.replace(/\(kothai-picture:\d+\)$/, `(/api/v1/files/${id})`)}`)
       continue
     } else if (dropped && line === '') {
       dropped = false

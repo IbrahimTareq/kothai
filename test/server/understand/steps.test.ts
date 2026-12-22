@@ -133,8 +133,8 @@ test('a much shorter copy never replaces a longer one', async () => {
   assert.equal(await fetch('e'.repeat(4_000)), 'd'.repeat(10_000), 'a page’s text is measured as it is')
 })
 
-test('a saved article is stored as Markdown, without its pictures for now', async () => {
-  const code = '```\n![b](kothai-picture:2)\n```'
+test('a picture that was not kept leaves no reference, and one inside code is the article’s text', async () => {
+  const code = '```\n![b](kothai-picture:2)\n```\n\n~~~\n![e](kothai-picture:4)\n~~~'
   const markdown = `![A loaf](kothai-picture:0)\n\n## Rising\n\nThe dough rises.\n\n> ![c](kothai-picture:1)\n\nWrite \`![a](kothai-picture:1)\` for one.\n\n${code}\n\n![d](kothai-picture:3)`
   web.page = async () => ({ ...NOTHING, siteTitle: 't', article: article(markdown) })
   const item = await process1()

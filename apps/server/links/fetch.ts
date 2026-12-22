@@ -17,6 +17,8 @@ const MAX_THUMB = 5 * 1024 * 1024
 // drawn is the 620px article hero in the expanded view, and cards are ~250px,
 // so 960 covers both on a 2x screen with one file.
 const THUMB_EDGE = 960
+// An article's pictures, larger: one can fill the reading column, not a card.
+const PICTURE_EDGE = 1440
 const UA = 'Mozilla/5.0 (compatible; Kothai/1.0; local notes app)'
 
 // A cheap synchronous http(s)-only check, used to filter scraped URL lists
@@ -147,13 +149,16 @@ export async function shrinkStoredThumbs() {
 // decodes these files with llama.cpp's stb_image, which cannot read it.
 // rotate() applies the EXIF orientation before the metadata carrying it is
 // dropped, or a phone photo lands on its side. A saved image's thumb is made
-// here too (capture.ts).
-export async function shrinkThumb(buf: Buffer) {
+// here too (capture.ts), and an article's pictures, larger (pictures.ts).
+export const shrinkThumb = (buf: Buffer) => shrink(buf, THUMB_EDGE)
+export const shrinkPicture = (buf: Buffer) => shrink(buf, PICTURE_EDGE)
+
+async function shrink(buf: Buffer, edge: number) {
   const { hasAlpha } = await sharp(buf).metadata()
   // A link's picture is decoded here without passing lib/upload.ts.
   const img = sharp(buf, { limitInputPixels: MAX_PIXELS })
     .rotate()
-    .resize(THUMB_EDGE, THUMB_EDGE, { fit: 'inside', withoutEnlargement: true })
+    .resize(edge, edge, { fit: 'inside', withoutEnlargement: true })
   const png = hasAlpha && !(await img.clone().stats()).isOpaque
   const { data, info } = await (png ? img.png() : img.jpeg({ quality: 80, mozjpeg: true })).toBuffer({
     resolveWithObject: true,

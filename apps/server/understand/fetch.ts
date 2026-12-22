@@ -1,17 +1,18 @@
 // What a link's page gives an item: title, text, picture, author. Needs no
 // model.
-import { setSlides, setThumb } from '../core/db/files.ts'
+import { fileNames, setInline, setSlides, setThumb } from '../core/db/files.ts'
 import { getItem, patchItem, setContent } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { queue } from '../core/db/jobs.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { removeUnused } from '../core/uploads.ts'
-import { type Article, plainText, withoutPictures } from '../links/article.ts'
+import { type Article, plainText, withPictures } from '../links/article.ts'
 import { saveThumb } from '../links/fetch.ts'
 import { fetchInstagramSlides } from '../links/instagram.ts'
 import { fetchLinkMeta, fetchYouTubeCaptions, isYouTubeVideo } from '../links/meta.ts'
 import type { LinkMeta } from '../links/meta.ts'
+import { savePictures } from '../links/pictures.ts'
 import { complete } from './next-step.ts'
 import { writeWords } from './words.ts'
 
@@ -22,21 +23,27 @@ export async function fetchPage(job: Job): Promise<void> {
   const before = getItem(job.userId, job.itemId)
   if (!before?.url) return void complete(job, () => {})
   const meta = await fetchLinkMeta(before.url, before.id)
-  const names = [before.thumb?.name, meta.thumb].filter(n => typeof n === 'string')
   // Captions are the actual content of a saved video, and YouTube publishes
   // them for the asking. `done` tells "this video has none", which is final,
   // from "not right now".
   const captions = isYouTubeVideo(before.url) ? await fetchYouTubeCaptions(before.url) : null
+  // Only once the text is known, and only for an article that will be stored:
+  // a teaser's thirty photographs are not worth the download.
+  const article = toStore(before, meta, captions?.text ?? null)
+  const pictures = article ? await savePictures(before.id, article.pictures) : []
+  // The item's old pictures, which this may replace, and its new ones, if it
+  // was deleted meanwhile; removeUnused keeps whichever are still in use.
+  const names = [...fileNames(job.userId, before.id), meta.thumb, ...pictures].filter(n => typeof n === 'string')
   try {
     if (captions && !captions.done) {
       transaction(() => {
-        apply(job, meta, null)
+        apply(job, meta, null, [])
         writeWords(job.userId, job.itemId)
       })
       throw Object.assign(new Error('YouTube would not give the captions for now'), { transient: true })
     }
     complete(job, () => {
-      apply(job, meta, captions?.text ?? null)
+      apply(job, meta, captions?.text ?? null, pictures)
       patchItem(job.userId, job.itemId, { fetchedAt: new Date().toISOString() })
     })
   } finally {
@@ -48,7 +55,12 @@ export async function fetchPage(job: Job): Promise<void> {
 
 // Only what came back: a page with no description must not blank the one the
 // item already has.
-function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captions: string | null): void {
+function apply(
+  { userId, itemId, priority, reason }: Job,
+  meta: LinkMeta,
+  captions: string | null,
+  pictures: (string | null)[],
+): void {
   const item = getItem(userId, itemId)
   if (!item) return
   // A transcript is the text of a video; its page yields only player chrome.
@@ -69,16 +81,27 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   })
   if (meta.thumb) setThumb(userId, itemId, { name: meta.thumb, ratio: meta.thumbRatio ?? null })
   else if (meta.thumbSrc) queue(userId, itemId, 'image', { priority, reason, runAfter: Date.now() + PICTURE_RETRY_MS })
-  if (!captions && meta.article && !isYouTubeVideo(item.url ?? '') && fuller(meta.article, item))
-    setContent(userId, itemId, 'article', withoutPictures(meta.article.markdown))
+  const article = toStore(item, meta, captions)
+  if (article) {
+    const kept = pictures.filter(n => n !== null)
+    const ids = setInline(userId, itemId, kept)
+    const fileIds = pictures.map(n => n && ids[kept.indexOf(n)])
+    setContent(userId, itemId, 'article', withPictures(article.markdown, fileIds))
+  }
   // Labelled while its page was out of reach, from the bare address. Now that
   // there is something to read, it is owed a proper label.
   if (item.labelledAt && saidNothing && (meta.siteTitle || meta.siteText || meta.article))
     patchItem(userId, itemId, { labelledAt: null })
 }
 
-// A teaser, or a page cut short, must not replace the whole article an earlier
-// fetch kept: a copy under half as long is not taken.
+// The page's article, when this fetch stores it. Not over a video's transcript
+// or from a wall; and a teaser, or a page cut short, must not replace the whole
+// article an earlier fetch kept: a copy under half as long is not taken.
+function toStore(item: Item, { article, wall }: LinkMeta, captions: string | null): Article | null {
+  return !captions && !wall && article && !isYouTubeVideo(item.url ?? '') && fuller(article, item) ? article : null
+}
+
+// Both copies measured by their words, a picture's alt text among them.
 function fuller(article: Article, { content }: Item): boolean {
   if (!content) return true
   const had = content.source === 'article' ? plainText(content.text) : content.text

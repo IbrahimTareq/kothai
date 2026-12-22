@@ -29,19 +29,19 @@ export const web = {
   captions: async (_url: string): Promise<{ text: string | null; done: boolean }> => ({ text: null, done: true }),
   slides: async (_url: string, _id: string): Promise<string[]> => [],
   image: async (_url: string, _key: string): Promise<{ thumb: string; thumbRatio: number } | null> => null,
+  // Anything that slips past the stand-ins below fails here, instead of quietly
+  // asking a real site. A test that serves its own pictures answers it.
+  net: async (url: string, _init?: RequestInit): Promise<Response> => {
+    throw new Error(`a test reached for the network: ${url}`)
+  },
 }
 const quiet = { ...web }
 
-// Anything that slips past the stand-ins below fails here, instead of quietly
-// asking a real site.
 const ssrf = await import('../../apps/server/lib/ssrf.ts')
+// The real guard, for a test whose web.net puts it in front of a local server.
+export const guardedFetch = ssrf.safeFetch
 mock.module('../../apps/server/lib/ssrf.ts', {
-  namedExports: {
-    ...ssrf,
-    safeFetch: async (url: string) => {
-      throw new Error(`a test reached for the network: ${url}`)
-    },
-  },
+  namedExports: { ...ssrf, safeFetch: (url: string, init?: RequestInit) => web.net(url, init) },
 })
 
 const meta = await import('../../apps/server/links/meta.ts')
