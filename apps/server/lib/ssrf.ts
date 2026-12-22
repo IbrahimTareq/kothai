@@ -236,16 +236,25 @@ export async function safeFetch(
 // is the far end's choice: an endless one fills the server's memory. Reading
 // stops at the cap and cancels the body, which closes the connection rather
 // than draining the rest.
-export async function readCappedBytes(res: Response, maxBytes: number): Promise<Buffer> {
+//
+// `shared` is a budget several reads draw on at once, as an article's pictures
+// do: each chunk counts against it as it arrives, and every read stops once it
+// is spent. Counted only when a read finished, four pictures arriving together
+// could each take the whole of it.
+export async function readCappedBytes(res: Response, maxBytes: number, shared?: { left: number }): Promise<Buffer> {
   const chunks: Uint8Array[] = []
   let size = 0
   const reader = res.body?.getReader()
-  while (reader && size < maxBytes) {
+  while (reader) {
+    if (size >= maxBytes || (shared && shared.left <= 0)) {
+      await reader.cancel()
+      break
+    }
     const { done, value } = await reader.read()
     if (done) break
     chunks.push(value.subarray(0, maxBytes - size))
     size += value.length
-    if (size >= maxBytes) await reader.cancel()
+    if (shared) shared.left -= value.length
   }
   return Buffer.concat(chunks)
 }

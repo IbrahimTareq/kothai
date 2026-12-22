@@ -7,7 +7,7 @@
 // server; any other address it is given is checked as it would be in use.
 import { test, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, readFileSync } from 'node:fs'
+import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { createServer } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import path from 'node:path'
@@ -86,7 +86,9 @@ const inline = (id: string) =>
   db()
     .prepare("SELECT id, name FROM files WHERE item_id = ? AND role = 'inline' ORDER BY pos")
     .all(id)
-    .map(r => ({ id: String(r.id), name: String(r.name) }))
+    .map(r => ({ id: String(r.id), name: String(r.name), as: String(r.name).replace(/-[0-9a-f]{8}-(\d+)\./, '-$1.') }))
+// Every file named for the item, whether or not a row refers to it.
+const onDisk = (id: string) => readdirSync(UPLOADS).filter(n => n.startsWith(`inline-${id}-`))
 const linked = (text: string) => [...text.matchAll(/\/api\/v1\/files\/([\w-]+)\)/g)].map(m => m[1])
 
 test('an article’s pictures are stored and its Markdown points at them', async () => {
@@ -95,7 +97,7 @@ test('an article’s pictures are stored and its Markdown points at them', async
   const item = await fetchArticle(id, withLines([`${PICS}/loaf.png`, `${PICS}/logo.png`]))
   const files = inline(id)
   assert.deepEqual(
-    files.map(f => f.name),
+    files.map(f => f.as),
     [`inline-${id}-0.jpg`, `inline-${id}-1.png`],
   )
   assert.deepEqual(item.content, {
@@ -120,7 +122,7 @@ test('pictures go through the same guard as pages', async () => {
   const item = await fetchArticle(id, withLines(srcs))
   assert.deepEqual(requested, ['/ok.png'], 'nothing else was asked for')
   assert.deepEqual(
-    inline(id).map(f => f.name),
+    inline(id).map(f => f.as),
     [`inline-${id}-3.jpg`],
   )
   assert.equal(item.content?.text, `${PROSE}\n\n![picture 3](/api/v1/files/${inline(id)[0].id})`)
@@ -138,21 +140,20 @@ test('a picture that fails, is too large or is not an image is left out', async 
   const srcs = ['/ok.png', '/gone.png', '/huge.png', '/page.png', '/broken.png'].map(p => `${PICS}${p}`)
   const item = await fetchArticle(id, withLines(srcs))
   assert.deepEqual(linked(item.content?.text ?? ''), [inline(id)[0].id])
-  assert.equal(inline(id)[0].name, `inline-${id}-0.jpg`)
+  assert.equal(inline(id)[0].as, `inline-${id}-0.jpg`)
   assert.equal(requested.filter(p => p === '/gone.png').length, 1, 'never asked again on its own')
 })
 
 test('downloads stop at 10 MB or the time budget', async () => {
+  // Counted as the bytes arrive, across the four at once: a picture still
+  // arriving when 10 MB is reached is cut off and left out, and none starts
+  // after. Three 3 MB pictures fit; which ones depends on how the four interleave.
   const big = await heavy(3)
   for (let n = 0; n < 8; n++) routes[`/${n}.png`] = { body: big }
   const srcs = Array.from({ length: 8 }, (_, n) => ({ src: `${PICS}/${n}.png`, alt: '' }))
   const byBytes = await savePictures('weight', srcs)
-  assert.deepEqual(
-    byBytes.map(n => n !== null),
-    [true, true, true, true, false, false, false, false],
-    'four at a time, and 12 MB had arrived when the first four were done',
-  )
-  assert.equal(requested.length, 4)
+  assert.ok(byBytes.filter(n => n !== null).length <= 3, `kept ${byBytes.filter(n => n !== null).length}`)
+  assert.ok(requested.length < 8, `asked for ${requested.length}`)
 
   requested.length = 0
   for (let n = 0; n < 8; n++) routes[`/${n}.png`] = { body: await solid(10, 10), delayMs: 300 }
@@ -164,20 +165,51 @@ test('downloads stop at 10 MB or the time budget', async () => {
   assert.equal(requested.length, 4, 'none started once the budget had passed')
 })
 
+test('a picture that says it is too large is not read', async () => {
+  let pulled = false
+  web.net = async () =>
+    new Response(
+      new ReadableStream(
+        {
+          pull: c => {
+            pulled = true
+            c.enqueue(new Uint8Array(1024))
+          },
+        },
+        { highWaterMark: 0 },
+      ),
+      { headers: { 'content-type': 'image/png', 'content-length': String(5 * 1024 * 1024 + 1) } },
+    )
+  assert.deepEqual(await savePictures('declared', [{ src: `${PICS}/a.png`, alt: '' }]), [null])
+  assert.equal(pulled, false)
+})
+
+test('a src that is not a URL is left out, and the rest still come', async () => {
+  routes = { '/a.png': { body: await solid(10, 10) } }
+  const names = await savePictures('odd', [
+    { src: 'not a url', alt: '' },
+    { src: `${PICS}/a.png`, alt: '' },
+  ])
+  assert.deepEqual(
+    names.map(n => n !== null),
+    [false, true],
+  )
+})
+
 test('saving the article again replaces its old pictures and removes their files', async () => {
   routes = { '/a.png': { body: await solid(20, 20, 0.5) }, '/b.png': { body: await solid(20, 20) } }
   const { id } = add()
   await fetchArticle(id, withLines([`${PICS}/a.png`, `${PICS}/b.png`]))
   const first = inline(id)
   assert.deepEqual(
-    first.map(f => f.name),
+    first.map(f => f.as),
     [`inline-${id}-0.png`, `inline-${id}-1.jpg`],
   )
   routes['/a.png'] = { body: await solid(20, 20) }
   const item = await fetchArticle(id, withLines([`${PICS}/a.png`]))
   const now = inline(id)
   assert.deepEqual(
-    now.map(f => f.name),
+    now.map(f => f.as),
     [`inline-${id}-0.jpg`],
   )
   assert.deepEqual(linked(item.content?.text ?? ''), [now[0].id])
@@ -185,6 +217,7 @@ test('saving the article again replaces its old pictures and removes their files
     [first[0].name, first[1].name, now[0].name].map(n => existsSync(path.join(UPLOADS, n))),
     [false, false, true],
   )
+  assert.deepEqual(onDisk(id), [now[0].name])
 })
 
 test('pictures are not downloaded for an article that will not be stored', async () => {
@@ -205,7 +238,7 @@ test('an item deleted while its pictures download keeps none of them', async () 
   web.page = async () => ({ ...NOTHING, article: withLines([`${PICS}/a.png`]) })
   queue(id, 'fetch')
   await work()
-  assert.equal(existsSync(path.join(UPLOADS, `inline-${id}-0.jpg`)), false)
+  assert.deepEqual(onDisk(id), [])
 })
 
 test('a saved article still reads after its site is gone', async () => {
@@ -222,4 +255,41 @@ test('a saved article still reads after its site is gone', async () => {
     assert.deepEqual([r.status, r.headers.get('content-type')], [200, 'image/jpeg'])
   }
   assert.deepEqual(requested, ['/a.png', '/b.png'], 'nothing was asked of the site again')
+})
+
+// Learned in review: the new pictures were written under the names the stored
+// article already pointed at, so a fetch that did not store its article left
+// the old one showing the new page's pictures.
+test('a re-fetch that is not stored leaves the old article showing its own pictures', async () => {
+  routes = { '/a.png': { body: await solid(10, 10) } }
+  const { id } = add()
+  await fetchArticle(id, withLines([`${PICS}/a.png`]))
+  const before = get(id).content?.text
+  const [{ name }] = inline(id)
+  const bytes = readFileSync(path.join(UPLOADS, name))
+  const black = sharp({ create: { width: 10, height: 10, channels: 3, background: '#000' } })
+  routes = { '/a.png': { body: await black.png().toBuffer() } }
+  const net = web.net
+  web.net = (url, init) => {
+    db().prepare('UPDATE jobs SET lease_until = 1 WHERE item_id = ?').run(id) // the job is no longer this run's
+    return net(url, init)
+  }
+  await fetchArticle(id, withLines([`${PICS}/a.png`]))
+  assert.equal(get(id).content?.text, before, 'the old article is kept')
+  assert.deepEqual(readFileSync(path.join(UPLOADS, name)), bytes, 'and so are its pictures')
+  assert.deepEqual(onDisk(id), [name], 'the new ones are removed')
+})
+
+test('the card is filled in before the article’s pictures arrive', async () => {
+  routes = { '/a.png': { body: await solid(10, 10) } }
+  const { id } = add()
+  let seen: { title: string; siteTitle: string | null } | null = null
+  const net = web.net
+  web.net = (url, init) => {
+    const { title, siteTitle } = get(id)
+    seen ??= { title, siteTitle }
+    return net(url, init)
+  }
+  await fetchArticle(id, withLines([`${PICS}/a.png`]))
+  assert.deepEqual(seen, { title: 'Bread', siteTitle: 'Bread' })
 })

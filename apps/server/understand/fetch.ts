@@ -27,40 +27,39 @@ export async function fetchPage(job: Job): Promise<void> {
   // them for the asking. `done` tells "this video has none", which is final,
   // from "not right now".
   const captions = isYouTubeVideo(before.url) ? await fetchYouTubeCaptions(before.url) : null
-  // Only once the text is known, and only for an article that will be stored:
-  // a teaser's thirty photographs are not worth the download.
-  const article = toStore(before, meta, captions?.text ?? null)
-  const pictures = article ? await savePictures(before.id, article.pictures) : []
-  // The item's old pictures, which this may replace, and its new ones, if it
-  // was deleted meanwhile; removeUnused keeps whichever are still in use.
-  const names = [...fileNames(job.userId, before.id), meta.thumb, ...pictures].filter(n => typeof n === 'string')
+  const text = captions?.text ?? null
+  // The files this may replace, read before anything replaces them, and the
+  // new ones as they come; removeUnused keeps whichever are still in use. So a
+  // new picture is removed too when its item was deleted meanwhile.
+  const names: (string | null | undefined)[] = [meta.thumb]
   try {
-    if (captions && !captions.done) {
-      transaction(() => {
-        apply(job, meta, null, [])
-        writeWords(job.userId, job.itemId)
-      })
+    names.push(...fileNames(job.userId, before.id))
+    // The card first: its title and picture must not wait the up to a minute
+    // an article's pictures can take.
+    transaction(() => {
+      apply(job, meta, text)
+      writeWords(job.userId, job.itemId)
+    })
+    if (captions && !captions.done)
       throw Object.assign(new Error('YouTube would not give the captions for now'), { transient: true })
-    }
+    // Only once the text is known, and only for an article that will be
+    // stored: a teaser's thirty photographs are not worth the download.
+    const now = getItem(job.userId, job.itemId)
+    const article = now && toStore(now, meta, text)
+    const pictures = article ? await savePictures(before.id, article.pictures) : []
+    names.push(...pictures)
     complete(job, () => {
-      apply(job, meta, captions?.text ?? null, pictures)
+      storeArticle(job, meta, text, pictures)
       patchItem(job.userId, job.itemId, { fetchedAt: new Date().toISOString() })
     })
   } finally {
-    // The picture just downloaded, if the item was deleted meanwhile, or the
-    // one it replaced.
-    await removeUnused(names)
+    await removeUnused(names.filter(n => typeof n === 'string'))
   }
 }
 
 // Only what came back: a page with no description must not blank the one the
 // item already has.
-function apply(
-  { userId, itemId, priority, reason }: Job,
-  meta: LinkMeta,
-  captions: string | null,
-  pictures: (string | null)[],
-): void {
+function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captions: string | null): void {
   const item = getItem(userId, itemId)
   if (!item) return
   // A transcript is the text of a video; its page yields only player chrome.
@@ -81,17 +80,22 @@ function apply(
   })
   if (meta.thumb) setThumb(userId, itemId, { name: meta.thumb, ratio: meta.thumbRatio ?? null })
   else if (meta.thumbSrc) queue(userId, itemId, 'image', { priority, reason, runAfter: Date.now() + PICTURE_RETRY_MS })
-  const article = toStore(item, meta, captions)
-  if (article) {
-    const kept = pictures.filter(n => n !== null)
-    const ids = setInline(userId, itemId, kept)
-    const fileIds = pictures.map(n => n && ids[kept.indexOf(n)])
-    setContent(userId, itemId, 'article', withPictures(article.markdown, fileIds))
-  }
   // Labelled while its page was out of reach, from the bare address. Now that
   // there is something to read, it is owed a proper label.
   if (item.labelledAt && saidNothing && (meta.siteTitle || meta.siteText || meta.article))
     patchItem(userId, itemId, { labelledAt: null })
+}
+
+// The article and its pictures, asked again of the item as it is now: it may
+// have changed while they downloaded.
+function storeArticle({ userId, itemId }: Job, meta: LinkMeta, captions: string | null, pictures: (string | null)[]) {
+  const item = getItem(userId, itemId)
+  const article = item && toStore(item, meta, captions)
+  if (!article) return
+  const kept = pictures.filter(n => n !== null)
+  const ids = setInline(userId, itemId, kept)
+  const fileIds = pictures.map(n => n && ids[kept.indexOf(n)])
+  setContent(userId, itemId, 'article', withPictures(article.markdown, fileIds))
 }
 
 // The page's article, when this fetch stores it. Not over a video's transcript
