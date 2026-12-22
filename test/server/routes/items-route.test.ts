@@ -114,16 +114,10 @@ test('an item that is not there is a 404 whatever is asked of it', async () => {
   }
 })
 
-test('/items/duplicates is the list of duplicates, not an item called that', async () => {
+test('the duplicates route is gone', async () => {
   fresh()
-  save({ id: 'b', url: 'https://example.com/x?utm_source=y', createdAt: '2026-02-01T00:00:00.000Z' })
-  save({ id: 'a', url: 'https://example.com/x', createdAt: '2026-01-01T00:00:00.000Z' })
-  const { groups } = (await call('GET', '/api/v1/items/duplicates')).body
-  assert.ok(Array.isArray(groups))
-  assert.deepEqual(
-    records(groups[0]).map(i => i.id),
-    ['a', 'b'],
-  )
+  const r = await call('GET', '/api/v1/items/duplicates')
+  assert.deepEqual([r.status, r.body.code], [404, 'not_found'])
 })
 
 // ---- notes and files --------------------------------------------------------

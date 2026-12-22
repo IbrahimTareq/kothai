@@ -14,7 +14,6 @@ import { ConnectionPanel } from '../components/settings/ConnectionPanel'
 import { ImportSection } from '../components/settings/ImportSection'
 import { TelegramSection } from '../components/settings/TelegramSection'
 import { AccessSection } from '../components/settings/AccessSection'
-import { DuplicatesSection } from '../components/settings/DuplicatesSection'
 import { UsageSection } from '../components/settings/UsageSection'
 import { RestoreRow } from '../components/settings/RestoreRow'
 import { BackupsRow } from '../components/settings/BackupsRow'
@@ -133,8 +132,6 @@ export function SettingsView({
           <TelegramSection />
 
           <AccessSection />
-
-          <DuplicatesSection />
 
           <UsageSection />
 

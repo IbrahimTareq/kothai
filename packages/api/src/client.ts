@@ -10,7 +10,6 @@ import type {
   ChatsPage,
   ChatSummary,
   Connected,
-  Duplicates,
   ImportResult,
   Info,
   ItemDetail,
@@ -132,7 +131,6 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // Fetches an Instagram post's slides, once. Answers with the item either
     // way: without slides if it was a single picture.
     loadSlides: (id: string) => post<OneItem>(`/items/${at(id)}/slides`),
-    duplicates: () => get<Duplicates>('/items/duplicates'),
     changes: (since?: string) => get<Changes>('/changes', { since }),
 
     spaces: () => get<{ spaces: Space[] }>('/spaces'),

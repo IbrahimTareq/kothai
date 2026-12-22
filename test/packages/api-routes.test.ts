@@ -28,7 +28,6 @@ const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> 
   deleteItem: () => api.deleteItem('a'),
   relabelItem: () => api.relabelItem('a'),
   loadSlides: () => api.loadSlides('a'),
-  duplicates: () => api.duplicates(),
   changes: () => api.changes(),
   spaces: () => api.spaces(),
   createSpace: () => api.createSpace({ name: 'S' }),

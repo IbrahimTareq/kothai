@@ -33,7 +33,7 @@ function paramsOf(pattern: string, path: string): Record<string, string> | null 
 }
 
 // 'method': the path is there, but not for this method. The fewest names wins,
-// so /items/duplicates is never the item called "duplicates".
+// so /backups/now is never the backup called "now".
 export function match<R extends Route | OpenRoute>(
   routes: R[],
   method: string,

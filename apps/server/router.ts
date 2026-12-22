@@ -26,7 +26,6 @@ import {
 import { handleChanges } from './routes/changes.ts'
 import { handleFile } from './routes/files.ts'
 import { handleImport } from './routes/import.ts'
-import { handleDuplicates } from './routes/duplicates.ts'
 import { handleUsage } from './routes/usage.ts'
 import { handleExport } from './routes/export.ts'
 import { handleBackup, handleRestore } from './routes/backup.ts'
@@ -76,7 +75,6 @@ export const routes: Route[] = [
 
   ['GET', '/api/v1/items', c => handleItems(c.userId, c.res, c.url)],
   ['POST', '/api/v1/items', c => handleSaveItem(c.who, c.req, c.res)],
-  ['GET', '/api/v1/items/duplicates', c => handleDuplicates(c.userId, c.res)],
   ['GET', '/api/v1/items/:id', c => handleItem(c.userId, c.res, c.params.id)],
   ['PATCH', '/api/v1/items/:id', c => handleUpdateItem(c.userId, c.req, c.res, c.params.id)],
   ['DELETE', '/api/v1/items/:id', c => handleDeleteItem(c.userId, c.res, c.params.id)],

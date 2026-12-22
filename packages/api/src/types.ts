@@ -107,18 +107,6 @@ export type Changes =
       spacesChanged: boolean
     }
 
-export interface DuplicateItem {
-  id: string
-  title: string
-  url: string
-  createdAt: string
-}
-
-// Items sharing a link, oldest first within each group.
-export interface Duplicates {
-  groups: DuplicateItem[][]
-}
-
 export interface Space {
   id: string
   name: string

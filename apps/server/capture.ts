@@ -90,7 +90,7 @@ export async function saveCapture(
     return transaction(() => {
       // In the same transaction as the insert, with nothing awaited between:
       // looked up before it, two saves of one link at once could both miss it
-      // and make two cards, the duplicates Settings → Duplicates cleans up.
+      // and make two cards, left apart until the next open's `mergeDuplicates`.
       const had = input.kind === 'link' && findByCanonicalUrl(u, input.url)
       if (had) return { item: saveAgain(u, had, input.note ?? ''), alreadySaved: true }
       addItem(u, { id, ...columnsOf(input), clientId: clientId ?? null })
@@ -122,8 +122,8 @@ const DAY = 86_400_000
 // its id, and a note already in the card's note is not added a second time.
 function saveAgain(userId: string, id: string, note: string): Item {
   const card = found(userId, id)
-  // Clipped as a first save clips it, so saving again cannot grow a note
-  // without bound.
+  // Clipped as a first save clips it. The clip bounds each addition, not the
+  // card's note: every save with new text can add up to 4,000 characters more.
   const added = note.trim().slice(0, 4000)
   if (added && !card.note.includes(added)) {
     patchItem(userId, id, { note: card.note ? `${card.note}\n\n${added}` : added })

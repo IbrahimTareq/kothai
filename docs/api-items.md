@@ -87,5 +87,4 @@ Saving a link that is already saved answers that card with `alreadySaved: true`,
 | `DELETE /api/v1/items/:id` | Delete it, with its pictures |
 | `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags |
 | `POST /api/v1/items/:id/slides` | Fetch an Instagram post's slides, once. Answers with the item |
-| `GET /api/v1/items/duplicates` | `{ groups }`: items that share a link, oldest first |
 | `GET /api/v1/files/:id` | A picture. `thumb`, `slides` and a chat's `image` are these addresses |
