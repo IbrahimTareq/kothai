@@ -201,12 +201,14 @@ export interface LinkMeta {
 // answers 200 with somebody else's title and words, which a re-read would
 // write over the card. A new path on the same host is not that: an article
 // whose slug changed is still the article. No landed address counts as the
-// page asked for.
+// page asked for. Nor is m., mobile. or amp. another host: links shared from
+// phones carry them, the pages are fetched with a desktop user agent that they
+// redirect, and a re-save from a phone would never refresh its card.
 export function movedAway(asked: string, landed: string): boolean {
   if (!landed || canonicalUrl(asked) === canonicalUrl(landed)) return false
   const from = new URL(asked)
   const to = new URL(landed)
-  const host = (u: URL) => u.host.replace(/^www\./, '')
+  const host = (u: URL) => u.host.replace(/^(www|m|mobile|amp)\./, '')
   return host(from) !== host(to) || (to.pathname === '/' && from.pathname !== '/')
 }
 
@@ -251,6 +253,12 @@ export async function fetchLinkMeta(
     }
   }
 
+  // A parked domain or a home-page redirect gets no answer from oEmbed; a
+  // platform redirecting its own short links does. youtu.be lands on
+  // www.youtube.com, and judged moved, a link saved again had its description
+  // overwritten by "by <channel>".
+  const answered = Boolean(meta.siteTitle || oembedDesc || thumbUrl)
+
   // Always try the page's own og:description too, even when oEmbed already
   // supplied a title/thumbnail: oEmbed's author_name ("by MrBeast") carries
   // almost no topical signal for classify/embed — the actual video
@@ -266,7 +274,7 @@ export async function fetchLinkMeta(
     const isHtml = (res.headers.get('content-type') || '').includes('html')
     const article = isHtml ? await readArticle(page, url) : null
     // safeFetch follows each redirect itself, so this is the last address.
-    const moved = reread && movedAway(url, res.url)
+    const moved = reread && !answered && movedAway(url, res.url)
     if (moved) {
       const to = new URL(res.url)
       console.warn(`[fetch] ${new URL(url).host} now sends ${to.host}${to.pathname} elsewhere`)
@@ -275,7 +283,7 @@ export async function fetchLinkMeta(
     if (moved || (isHtml && isWall({ title: titleTag(html), html: page, text: article?.text ?? '' }))) {
       // What oEmbed said stands: YouTube shows a server in the EU a consent
       // page, while its oEmbed answers with the video's title all the same.
-      meta.wall = !meta.siteTitle && !oembedDesc && !thumbUrl
+      meta.wall = !answered
       meta.siteText = oembedDesc
     } else {
       const tt = tiktokPost(url, html) // null off TikTok; see tiktok.ts for why its <title> is never read

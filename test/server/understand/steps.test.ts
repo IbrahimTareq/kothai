@@ -144,21 +144,15 @@ const UNCHANGED = ['placeholder', 'Bread', 'About bread', 'Bakery', 'The article
 
 test('a page that moved elsewhere changes nothing on the card', async t => {
   const warned = t.mock.method(console, 'warn', () => {})
-  web.page = async () => ({ ...NOTHING, article: article('Buy this domain. '.repeat(20)), moved: true, wall: true })
+  web.page = async () => ({ ...NOTHING, article: null, moved: true, wall: true })
   assert.deepEqual(await reread(kept()), UNCHANGED)
   assert.equal(warned.mock.callCount(), 0, 'fetchLinkMeta has said where it went; it is not a wall')
 })
 
-test('a moved page oEmbed still describes keeps the stored article', async () => {
-  web.page = async () => ({
-    ...NOTHING,
-    siteTitle: 'From oEmbed',
-    article: article('Buy this domain. '.repeat(20)),
-    moved: true,
-    wall: false,
-  })
-  const [, siteTitle, , , content] = await reread(kept())
-  assert.deepEqual([siteTitle, content], ['From oEmbed', 'The article as it was.'])
+// The page is a wall, so fetchLinkMeta gives no article; only oEmbed's fields.
+test('a wall oEmbed still describes keeps the stored article', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 'From oEmbed', article: null, wall: false })
+  assert.deepEqual(await reread(kept()), UNCHANGED)
 })
 
 test('a page that once held an article and now holds none changes nothing on the card', async () => {

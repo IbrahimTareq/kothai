@@ -43,6 +43,14 @@ test('the same page reached by https, www or a trailing slash has not moved', ()
   assert.equal(movedAway('http://example.com/a', ''), false)
 })
 
+test('a phone or AMP address of a page has not moved', () => {
+  assert.equal(movedAway('https://m.example.com/x', 'https://example.com/x'), false)
+  assert.equal(movedAway('https://mobile.example.com/x', 'https://www.example.com/x'), false)
+  assert.equal(movedAway('https://amp.example.com/x', 'https://www.example.com/x'), false)
+  assert.equal(movedAway('https://example.com/x', 'https://m.example.com/x'), false)
+  assert.equal(movedAway('https://m.example.com/x', 'https://parked.example/x'), true)
+})
+
 test('a page that lands on another site or on the home page has moved', () => {
   assert.equal(movedAway('https://blog.example/post', 'https://parked.example/'), true)
   assert.equal(movedAway('https://example.com/post', 'https://example.com/'), true)
@@ -74,15 +82,33 @@ test('a re-read of a page that moved within its own site is that page', async ()
   assert.equal(meta.siteTitle, 'Buy this domain')
 })
 
-test('what oEmbed said of a moved page stands', async t => {
-  t.mock.method(console, 'warn', () => {})
+test('what oEmbed said stands when the page is a consent form', async () => {
   answers.set('www.youtube.com', () => {
     // The oEmbed call and the watch page share a host; the page is second.
-    answers.set('www.youtube.com', html('https://consent.youtube.com/m'))
+    answers.set('www.youtube.com', () => {
+      const res = new Response('<html><form action="https://consent.youtube.com/save"></form></html>', {
+        headers: { 'content-type': 'text/html' },
+      })
+      Object.defineProperty(res, 'url', { value: 'https://consent.youtube.com/m' })
+      return res
+    })
     return Response.json({ title: 'The video', author_name: 'someone' })
   })
   const meta = await fetchLinkMeta('https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'n', { reread: true })
-  assert.deepEqual([meta.moved, meta.wall, meta.siteTitle, meta.siteText], [true, false, 'The video', 'by someone'])
+  assert.deepEqual(
+    [meta.moved, meta.wall, meta.siteTitle, meta.siteText],
+    [undefined, false, 'The video', 'by someone'],
+  )
+})
+
+// youtu.be always lands on www.youtube.com. Taken for a move, a link saved
+// again had its description overwritten by oEmbed's "by <channel>".
+test('a re-read of a short link oEmbed knows still reads the page it lands on', async () => {
+  answers.set('www.youtube.com', () => Response.json({ title: 'The video', author_name: 'someone' }))
+  const description = '<meta property="og:description" content="What the video is about">'
+  answers.set('youtu.be', html('https://www.youtube.com/watch?v=dQw4w9WgXcQ', description))
+  const meta = await fetchLinkMeta('https://youtu.be/dQw4w9WgXcQ', 'n', { reread: true })
+  assert.deepEqual([meta.moved, meta.siteText], [undefined, 'What the video is about\n\nby someone'])
 })
 
 // A thumbnail is saved under the item's id, over the file the card shows, so

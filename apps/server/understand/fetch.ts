@@ -79,7 +79,7 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   // A transcript is the text of a video; its page yields only player chrome.
   if (captions) setContent(userId, itemId, 'captions', captions)
   // Nothing on a wall is the saved page's, and asking again meets the same wall.
-  // A moved page with nothing from oEmbed lands here too, already logged.
+  // A moved page lands here too (oEmbed never answers for one), already logged.
   if (meta.wall)
     return void (meta.moved || console.warn(`[fetch] ${new URL(item.url ?? '').host} answered with a wall`))
   // A page that held an article and now holds none is a soft 404 or a parked
