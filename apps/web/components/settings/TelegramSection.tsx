@@ -66,10 +66,7 @@ export function TelegramSection() {
   const chatUrl = state?.botUsername ? `https://t.me/${state.botUsername}` : null
 
   return (
-    <SettingsGroup
-      label="Telegram"
-      sub="Save links from your phone by messaging your own bot. Only links are saved, and whatever you send passes through Telegram's servers on the way."
-    >
+    <SettingsGroup label="Telegram" sub="Save links by messaging your own bot.">
       <div className="settings-rows">
         {!state?.connected ? (
           <SettingsRow
@@ -78,7 +75,7 @@ export function TelegramSection() {
             desc={
               <>
                 Message <code>@BotFather</code> on Telegram, send <code>/newbot</code>, and paste the token it gives
-                you.
+                you. What you send it passes through Telegram's servers.
               </>
             }
             action={

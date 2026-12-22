@@ -32,7 +32,6 @@ export function SettingsRow({
   title,
   desc,
   action,
-  hint,
   danger,
   children,
   ...rest
@@ -40,10 +39,6 @@ export function SettingsRow({
   title: string
   desc: ReactNode
   action?: ReactNode
-  /** Small line under the control — a secondary way to use the row (e.g. that
-   *  it also accepts a drop), kept out of `desc` so it sits with the control
-   *  it describes rather than at the end of a paragraph. */
-  hint?: ReactNode
   danger?: boolean
   children?: ReactNode
 } & HTMLAttributes<HTMLDivElement>) {
@@ -54,12 +49,7 @@ export function SettingsRow({
           <div className="settings-row-title">{title}</div>
           <div className="settings-row-desc">{desc}</div>
         </div>
-        {action && (
-          <div className="settings-row-action">
-            {action}
-            {hint && <div className="import-hint">{hint}</div>}
-          </div>
-        )}
+        {action && <div className="settings-row-action">{action}</div>}
       </div>
       {children}
     </div>

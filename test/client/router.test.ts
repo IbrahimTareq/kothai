@@ -12,6 +12,14 @@ test('top-level navs round-trip through the URL', () => {
   }
 })
 
+test('each settings page has its own address, and an unknown one opens the index', () => {
+  for (const page of ['ai', 'import', 'backups', 'keys']) {
+    assert.equal(routeToPath(`settings:${page}`), `/settings/${page}`)
+    assert.equal(pathToRoute(`/settings/${page}`).nav, `settings:${page}`)
+  }
+  assert.equal(pathToRoute('/settings/whatever').nav, 'settings')
+})
+
 test('type galleries round-trip through the URL', () => {
   for (const nav of ['link', 'video', 'image', 'pdf', 'note']) {
     assert.equal(pathToRoute(routeToPath(nav)).nav, nav)

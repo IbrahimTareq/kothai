@@ -25,13 +25,13 @@ Any directory-based backup tool (restic, Borg, Time Machine, a NAS snapshot) can
 
 ### Without stopping the container
 
-Settings → **YOUR DATA** → *Download backup*, or the endpoint directly:
+Settings → **Backups & data** → *Download a copy* → *Backup*, or the endpoint directly:
 
 ```bash
 curl -fO -J http://localhost:5173/api/v1/backups/now
 ```
 
-Without a sign-in that answers 401. From a script, send a `full` key made in Settings → Keys:
+Without a sign-in that answers 401. From a script, send a `full` key made in Settings → Phone & keys:
 
 ```bash
 curl -fO -J -H "Authorization: Bearer $KOTHAI_KEY" http://localhost:5173/api/v1/backups/now
@@ -45,7 +45,7 @@ It briefly needs free disk space equal to the database's size. Your account, ses
 
 Kothai also backs itself up, once a day, to `data/backups/`. Each one is the same file *Download backup* gives you. The newest 5 are kept, so budget about five times your library's size for them.
 
-Settings → **YOUR DATA** → *Automatic backups* shows when the last one ran, lists every kept file with a *Download* link, and turns them off. Turn them off if something else already backs up `data/` (restic, a NAS snapshot), or disk space is tight.
+Settings → **Backups & data** → *Automatic backups* shows when the last one ran, lists every kept file with a *Download* link, and turns them off. Turn them off if something else already backs up `data/` (restic, a NAS snapshot), or disk space is tight.
 
 - **It never fills the disk.** A backup that would leave less than 256 MB free is skipped, and the reason is shown in Settings.
 - **Failures are reported.** If one fails and a Telegram bot is connected, Kothai messages you once, then retries every hour.
@@ -55,7 +55,7 @@ A restore also saves the library it replaces here (`before-restore-….tar.gz`, 
 
 ### Restoring a backup
 
-Settings → **YOUR DATA** → *Restore*, and choose the file. Or the endpoint directly:
+Settings → **Backups & data** → *Restore*, and choose the file. Or the endpoint directly:
 
 ```bash
 curl -f -H 'Content-Type: application/octet-stream' \

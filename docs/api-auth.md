@@ -39,7 +39,7 @@ Signs in. Sets a session cookie on success, which lasts a year from its last use
   }}
 />
 
-With `keyName`, the answer is `{ key, token }`, as from `POST /api/v1/keys`, and no cookie is set. This is how an app gets a key from an email and password. It is always a `save` key, listed and removed in **Settings → Keys** like any other.
+With `keyName`, the answer is `{ key, token }`, as from `POST /api/v1/keys`, and no cookie is set. This is how an app gets a key from an email and password. It is always a `save` key, listed and removed in **Settings → Phone & keys** like any other.
 
 A wrong email and a wrong password get the same answer, `401 bad_credentials`. Ten failures in 15 minutes from one address, or for one account, answer `429 rate_limited` with `Retry-After`.
 
@@ -51,7 +51,7 @@ Signs this browser out: ends its session and clears the cookie.
 
 ## Keys
 
-A key lets a script, an iOS Shortcut or the phone reach Kothai without signing in. Make one in **Settings → Keys**. It is shown once; Kothai keeps only its hash. Send it as a bearer token:
+A key lets a script, an iOS Shortcut or the phone reach Kothai without signing in. Make one in **Settings → Phone & keys**. It is shown once; Kothai keeps only its hash. Send it as a bearer token:
 
 ```bash
 curl -X POST https://kothai.example.com/api/v1/items \

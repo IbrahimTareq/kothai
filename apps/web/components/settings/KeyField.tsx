@@ -89,7 +89,7 @@ export function KeyField({
               </Button>
             ))}
           </div>
-          <p>For any other service, add its address in Settings, under Advanced.</p>
+          <p>For any other service, add its address in Settings → AI, under Advanced.</p>
         </div>
       ) : (
         <p className="key-hint">

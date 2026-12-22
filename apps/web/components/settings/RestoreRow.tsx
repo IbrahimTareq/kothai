@@ -1,4 +1,4 @@
-// Settings row for putting a backup (Download backup, just above it) back in
+// Settings row for putting a backup (Download a copy, just above it) back in
 // place of the library.
 //
 // Two steps: choose the file, then confirm with its name in front of you. A
@@ -34,12 +34,7 @@ export function RestoreRow() {
   return (
     <SettingsRow
       title="Restore"
-      desc={
-        <>
-          Replace everything in this library — notes, spaces, chats and images — with a backup. Model settings stay as
-          they are on this install. Your current library is kept in <code>data/backups</code> first.
-        </>
-      }
+      desc="Replace this library with a backup."
       action={
         !file && (
           <Button asChild className="import-pick">
@@ -65,7 +60,8 @@ export function RestoreRow() {
             danger
             question={
               <>
-                Replace your whole library with <b>{file.name}</b>?
+                Replace your notes, spaces, chats and images with <b>{file.name}</b>? Model settings stay, and your
+                current library is kept in <code>data/backups</code> first.
               </>
             }
             confirmLabel="Replace library"

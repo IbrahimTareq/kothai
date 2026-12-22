@@ -5,7 +5,7 @@ Message a bot from your phone and it becomes a note. Kothai long-polls Telegram'
 ## Set it up
 
 1. Message `@BotFather` on Telegram and send it `/newbot`. Follow the prompts and copy the token it gives you.
-2. Paste the token into Settings → **TELEGRAM** and click **Connect**. Kothai checks the token with Telegram before saving it, so a typo is refused on the spot, and the bot starts listening straight away. No restart needed.
+2. Paste the token into Settings → **Phone & keys** → **Telegram** and click **Connect**. Kothai checks the token with Telegram before saving it, so a typo is refused on the spot, and the bot starts listening straight away. No restart needed.
 3. Pair your chat. Click **Open in Telegram** and tap **Start** in the chat that opens. Or send the bot the six-character code Settings shows, exactly as shown.
 4. The bot replies "🔗 Connected. Any link you send here is saved to Kothai.", and Settings switches to **Paired** by itself. From then on, any link you send it is saved.
 

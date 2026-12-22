@@ -1,11 +1,11 @@
-// ACCESS — keys, which let a Shortcut, a script or the phone reach Kothai
-// without signing in, and signing this browser out.
+// PHONE & KEYS — keys, which let a Shortcut, a script or the phone reach Kothai
+// without signing in, and the Telegram bot.
 // A save-only key opens POST /api/v1/items and nothing else (apps/server/router.ts),
 // so this screen can promise that a leaked one costs junk links, not the library.
 import { useState } from 'react'
 import type { KeyScope } from '@kothai/api'
 import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
-import { API, apiError } from '../../data/api'
+import { TelegramSection } from './TelegramSection'
 import { useKeys } from '../../data/useKeys'
 import { writeClipboard } from '../../util/clipboard'
 import { relTime } from '../../util/format'
@@ -18,10 +18,15 @@ const SCOPES: { value: KeyScope; label: string }[] = [
   { value: 'save', label: 'Save only' },
   { value: 'full', label: 'Full access' },
 ]
+const SCOPE_MEANS: Record<KeyScope, string> = {
+  save: 'Can add links, notes, images and PDFs. It cannot read, change or delete anything.',
+  full: 'Can do everything you can here, deleting included.',
+}
 const scopeName = (scope: KeyScope) => SCOPES.find(s => s.value === scope)?.label ?? scope
 
 function KeysSection() {
   const { keys, shown, busy, error, create, remove } = useKeys()
+  const [making, setMaking] = useState(false)
   const [name, setName] = useState('')
   const [scope, setScope] = useState<KeyScope>('save')
   const [arming, setArming] = useState<string | null>(null)
@@ -31,14 +36,13 @@ function KeysSection() {
   const make = async () => {
     if (busy || !name.trim()) return
     setCopied(false)
-    if (await create(name.trim(), scope)) setName('')
+    if (!(await create(name.trim(), scope))) return
+    setName('')
+    setMaking(false)
   }
 
   return (
-    <SettingsGroup
-      label="Keys"
-      sub="For an iOS Shortcut, a script or the phone. A save-only key can save links, notes, images and PDFs and nothing else: it cannot read, change or delete anything in your library."
-    >
+    <SettingsGroup label="Keys" sub="Let a Shortcut, a script or the phone reach Kothai without signing in.">
       <div className="settings-rows">
         {keys?.map(k => (
           <SettingsRow
@@ -85,25 +89,28 @@ function KeysSection() {
           </SettingsRow>
         ))}
         <SettingsRow
-          title="New key"
-          desc="Name it after where it will live, so you know which to remove."
-          action={
-            <Button tone="solid" onClick={make} disabled={busy || !name.trim()}>
-              {busy ? 'Making…' : 'Make key'}
-            </Button>
-          }
+          title="Add a key"
+          desc="One for each place, so you can remove one without the others."
+          action={<Button onClick={() => setMaking(m => !m)}>{making ? 'Cancel' : 'New key…'}</Button>}
         >
-          <div className="settings-row-extra keys-new">
-            <Input
-              className="settings-input"
-              value={name}
-              placeholder="iPhone Shortcut"
-              aria-label="Key name"
-              onChange={e => setName(e.currentTarget.value)}
-              onKeyDown={e => e.key === 'Enter' && make()}
-            />
-            <Segmented label="What the key can do" value={scope} onChange={setScope} options={SCOPES} />
-          </div>
+          {making && (
+            <div className="settings-row-extra keys-new">
+              <Input
+                autoFocus
+                className="settings-input"
+                value={name}
+                placeholder="iPhone Shortcut"
+                aria-label="Key name"
+                onChange={e => setName(e.currentTarget.value)}
+                onKeyDown={e => e.key === 'Enter' && make()}
+              />
+              <Segmented label="What the key can do" value={scope} onChange={setScope} options={SCOPES} />
+              <Button tone="solid" onClick={make} disabled={busy || !name.trim()}>
+                {busy ? 'Making…' : 'Make key'}
+              </Button>
+              <p className="settings-row-desc">{SCOPE_MEANS[scope]}</p>
+            </div>
+          )}
           {error && <RowStatus tone="error">{error}</RowStatus>}
         </SettingsRow>
       </div>
@@ -112,34 +119,10 @@ function KeysSection() {
 }
 
 export function AccessSection() {
-  const [signOutError, setSignOutError] = useState<string | null>(null)
   return (
     <>
       <KeysSection />
-      <SettingsGroup label="This browser">
-        <div className="settings-rows">
-          <SettingsRow
-            title="Sign out"
-            desc="Kothai asks for your email and password here again. Keys keep working."
-            action={
-              // Reloading lands on the server's own sign-in page. Only once
-              // signed out: reloading after a failure looked like it worked.
-              <Button
-                onClick={() =>
-                  API.signOut().then(
-                    () => window.location.reload(),
-                    e => setSignOutError(apiError(e, 'Could not sign out. Check the server and try again.')),
-                  )
-                }
-              >
-                Sign out
-              </Button>
-            }
-          >
-            {signOutError && <RowStatus tone="error">{signOutError}</RowStatus>}
-          </SettingsRow>
-        </div>
-      </SettingsGroup>
+      <TelegramSection />
     </>
   )
 }

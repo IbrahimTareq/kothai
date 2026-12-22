@@ -1,4 +1,4 @@
-// The Import section of Settings: one row per platform Kothai can import
+// Settings' Import page: one row per platform Kothai can import
 // from. Sources are separate rows rather than a single "drop your export"
 // box because the platforms genuinely differ — Instagram exports JSON files,
 // TikTok one big user_data_tiktok.json, Pocket, Raindrop and mymind a CSV, Omnivore a
@@ -8,12 +8,14 @@
 // would have to accept the union of all of them and then guess.
 //
 // Each row owns its own import state, so a failed Instagram import doesn't
-// blank out a result sitting under another source. Adding a platform is an
+// blank out a result sitting under another source. Its steps stay folded until
+// asked for: six paragraphs at once were most of what made Settings a wall of
+// text. A file dropped on a folded row still imports. Adding a platform is an
 // entry in IMPORT_SOURCES (apps/web/domain/importFile.ts), a block of
 // instructions below, and a parser in apps/server/import/.
 import { useState, useRef } from 'react'
 import type { ChangeEvent, DragEvent, ReactNode } from 'react'
-import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
+import { SettingsRow, RowStatus } from './SettingsRow'
 import type { ImportResult } from '@kothai/api'
 import { API, apiError } from '../../data/api'
 import { IMPORT_SOURCES, validateImportFiles, type ImportSource } from '../../domain/importFile'
@@ -59,27 +61,28 @@ const INSTRUCTIONS: Record<string, ReactNode> = {
   ),
 }
 
+// What comes across, on the folded row.
+const FROM: Record<string, string> = {
+  instagram: 'Saved posts and collections',
+  tiktok: 'Favourite videos',
+  pocket: 'Links and tags',
+  raindrop: 'Bookmarks, folders and tags',
+  omnivore: 'Articles, labels and highlights',
+  mymind: 'Cards with a link',
+}
+
 export function ImportSection() {
   return (
-    <SettingsGroup
-      label="Import"
-      sub={
-        <>
-          Bring across what you've already saved elsewhere. Every platform exports differently, so each has its own
-          steps.
-        </>
-      }
-    >
-      <div className="settings-rows">
-        {IMPORT_SOURCES.map(source => (
-          <ImportSourceRow key={source.id} source={source} />
-        ))}
-      </div>
-    </SettingsGroup>
+    <div className="settings-rows">
+      {IMPORT_SOURCES.map(source => (
+        <ImportSourceRow key={source.id} source={source} />
+      ))}
+    </div>
   )
 }
 
 function ImportSourceRow({ source }: { source: ImportSource }) {
+  const [open, setOpen] = useState(false)
   const [importing, setImporting] = useState(false)
   const [result, setResult] = useState<ImportResult | null>(null)
   const [error, setError] = useState<string | null>(null)
@@ -168,22 +171,30 @@ function ImportSourceRow({ source }: { source: ImportSource }) {
   return (
     <SettingsRow
       title={source.label}
-      desc={INSTRUCTIONS[source.id] || <>Drop this platform's export files here, or choose them.</>}
+      desc={FROM[source.id]}
       data-drag={dragging || undefined}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
       action={
-        <Button asChild className="import-pick" aria-disabled={importing}>
-          <label>
-            <input type="file" multiple accept={source.accept} disabled={importing} onChange={onFileChange} />
-            <span aria-live="polite">{importing ? 'Importing…' : dragging ? 'Drop to import' : 'Choose files'}</span>
-          </label>
+        <Button aria-expanded={open} onClick={() => setOpen(o => !o)}>
+          {importing ? 'Importing…' : dragging ? 'Drop to import' : open ? 'Close' : 'Import…'}
         </Button>
       }
-      hint={<>or drop here</>}
     >
+      {open && (
+        <div className="settings-row-extra import-steps">
+          <p className="settings-row-desc">{INSTRUCTIONS[source.id]}</p>
+          <Button asChild className="import-pick" aria-disabled={importing}>
+            <label>
+              <input type="file" multiple accept={source.accept} disabled={importing} onChange={onFileChange} />
+              <span aria-live="polite">{importing ? 'Importing…' : 'Choose files'}</span>
+            </label>
+          </Button>
+          <span className="import-hint">or drop them here</span>
+        </div>
+      )}
       {result && (
         <RowStatus>
           <div>{summarizeImport(result)}</div>

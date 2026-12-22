@@ -32,6 +32,7 @@
   color: var(--ink);
 }
 .settings-row-desc,
+.settings-link-state,
 .settings-group-sub,
 .conn-sub,
 .conn-warn,
@@ -53,6 +54,7 @@
 /* modular settings group — one reusable block, drop in a new group to extend */
 .settings-group{margin-top:var(--space-48)}
 .settings-group:first-child{margin-top:var(--space-32)}
+.settings-body > .settings-rows:first-child{margin-top:var(--space-24)}
 .settings-group-sub{margin:var(--space-12) 0 var(--space-4)}
 
 /* ─────────────────────────── first-run onboarding ─────────────────────────── */
@@ -88,23 +90,23 @@
    the destructive action reads as one row rather than restyling the list. */
 .settings-row[data-danger] .settings-row-title { color: var(--danger); }
 
-/* Import: the whole row is the drop target, the button is the picker. The
-   affordance is the hint line under the button plus the highlight below — no
+/* The index: each line opens a page and says how that part stands now. */
+.settings-link { display: flex; align-items: center; gap: var(--space-12); text-decoration: none; }
+.settings-link-state { flex: 1; min-width: 0; text-align: right; }
+.settings-link-state[data-alert] { color: var(--danger); }
+.settings-link svg { flex: none; color: var(--ink-mute); transform: rotate(-90deg); }
+.settings-link:hover svg { color: var(--ink); }
+.settings-foot { margin-top: var(--space-48); }
+
+/* Import: the whole row is the drop target, folded or not. The
+   affordance is the hint beside the picker plus the highlight below — no
    resting outline, so the import rows still read as part of the settings list
    rather than as cut-out upload boxes. */
 .settings-row[data-drag] { border-color: var(--ink); }
 .settings-row[data-drag] .btn { border-color: var(--ink); }
-/* Sits under the picker so the row states its second, less obvious entry point
-   without the description having to spend a sentence on it. Hidden mid-drag,
-   where the button itself already says "Drop to import". */
-.import-hint {
-  margin-top: var(--space-10);
-  color: var(--ink-mute);
-  font-size: var(--text-xs);
-
-  text-align: center;
-}
-.settings-row[data-drag] .import-hint { visibility: hidden; }
+.import-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
+.import-steps .settings-row-desc { flex: 1 0 100%; margin: 0; }
+.import-hint { color: var(--ink-mute); font-size: var(--text-xs); }
 /* Children of the row would otherwise fire their own dragenter/dragleave as
    the pointer crosses them. dragDepth in Settings.tsx already tolerates that,
    but ignoring pointer events on the inner content is cheaper and steadier. */
@@ -123,7 +125,6 @@
 /* Narrow screens: the control drops under the text rather than squeezing it. */
 @media (max-width: 560px) {
   .settings-row-head { flex-direction: column; align-items: flex-start; gap: var(--space-12); }
-  .import-hint { text-align: left; }
   .settings-row-action .telegram-connect { flex-direction: column; align-items: stretch; }
   .settings-row-action .telegram-connect .settings-input { width: 100%; }
   /* Beside its buttons the sentence had a third of the row. */

@@ -23,12 +23,12 @@ export function UpgradeBanner({ upgradeNeeded, onConnect }: { upgradeNeeded: boo
       </span>
       <span className="upgrade-short">On-device models were removed.</span>
       <a
-        href="/settings"
+        href="/settings/ai"
         onClick={e => {
           e.preventDefault()
           onConnect()
           // Opens the Connection panel's picker (ConnectionPanel reads it).
-          history.replaceState(null, '', '/settings#connect')
+          history.replaceState(null, '', '/settings/ai#connect')
         }}
       >
         Connect a service

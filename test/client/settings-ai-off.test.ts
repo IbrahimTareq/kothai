@@ -13,5 +13,5 @@ test('Settings shows a model field only for a role with a service', () => {
 })
 
 test('the usage panel no longer speaks of local model calls', () => {
-  assert.doesNotMatch(src('components/settings/UsageSection.tsx'), /local or through an endpoint/)
+  assert.doesNotMatch(src('components/settings/AiActivity.tsx'), /local or through an endpoint/)
 })

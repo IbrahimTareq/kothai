@@ -14,7 +14,7 @@ All three are optional. With every role off, Kothai is a working bookmark manage
 
 ## Connecting an endpoint
 
-Paste a key on the first screen, or later in **Settings → Connection**. Kothai knows whose key it is by how it starts, makes one small test call, picks the models and says what works:
+Paste a key on the first screen, or later in **Settings → AI**. Kothai knows whose key it is by how it starts, makes one small test call, picks the models and says what works:
 
 | Key starts with | Service | Search by meaning |
 |---|---|---|
@@ -26,7 +26,7 @@ Paste a key on the first screen, or later in **Settings → Connection**. Kothai
 
 A key Kothai doesn't recognise is sent nowhere until you say whose it is. If a key is refused or its account is out of credit, nothing is saved and the service you had keeps working.
 
-**Settings → Advanced** has the rest: an address of your own (llama.cpp, vLLM, LM Studio), a separate service for search or pictures, and the model names. Clear a name to switch that role off. A new key for the same service keeps the names you chose.
+**Settings → AI → Advanced** has the rest: an address of your own (llama.cpp, vLLM, LM Studio), a separate service for search or pictures, and the model names. Clear a name to switch that role off. A new key for the same service keeps the names you chose.
 
 A key entered in the app is kept in `data/credentials.json`, outside the database but in plain text, so any backup of `data/` carries it.
 
@@ -64,7 +64,7 @@ Claude Max, Ultra and Team plans include monthly API credits, which a key can us
 
 ## Remote defaults
 
-The models Kothai picks for each service. You can change them in **Settings → Advanced**.
+The models Kothai picks for each service. You can change them in **Settings → AI → Advanced**.
 
 | Provider | Language | Embedding | Vision |
 |---|---|---|---|
@@ -88,7 +88,7 @@ docker compose exec ollama ollama pull llama3.2:3b
 docker compose exec ollama ollama pull nomic-embed-text
 ```
 
-Then choose **Use Ollama** on the first screen, or in Settings. Kothai tries `http://ollama:11434/v1`, the compose service, then `http://host.docker.internal:11434/v1`, an Ollama on the host, and uses whichever answers. For an Ollama anywhere else, enter its address in **Settings → Advanced**. The installer's `--local` flag no longer installs anything: it exits and points here. Install Ollama yourself, or use the compose profile above. Ollama runs on CPU as it stands; for an NVIDIA GPU add a device reservation, per Ollama's Docker docs. If Kothai can't reach it, see [Troubleshooting](troubleshooting.md).
+Then choose **Use Ollama** on the first screen, or in Settings. Kothai tries `http://ollama:11434/v1`, the compose service, then `http://host.docker.internal:11434/v1`, an Ollama on the host, and uses whichever answers. For an Ollama anywhere else, enter its address in **Settings → AI → Advanced**. The installer's `--local` flag no longer installs anything: it exits and points here. Install Ollama yourself, or use the compose profile above. Ollama runs on CPU as it stands; for an NVIDIA GPU add a device reservation, per Ollama's Docker docs. If Kothai can't reach it, see [Troubleshooting](troubleshooting.md).
 
 ## Railway
 

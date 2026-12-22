@@ -1,0 +1,310 @@
+// What the AI has been doing, on Settings' AI page: the background reading and
+// re-tagging everything, then what the last 30 days of model calls came to.
+import { useEffect, useState } from 'react'
+import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
+import { API, apiError } from '../../data/api'
+import { workStatus } from '../../domain/workStatus'
+import type { Jobs, Usage, UsageGroup } from '@kothai/api'
+import { Button } from '../../ui/Button'
+import { Confirm } from '../../ui/Confirm'
+import { Segmented } from '../../ui/Segmented'
+
+export function AiActivity({ nudge }: { nudge: number }) {
+  // Bumped after a re-tag is queued, so the reading row re-reads at once
+  // rather than waiting for a poll it isn't running.
+  const [queued, setQueued] = useState(0)
+  return (
+    <>
+      <SettingsGroup label="Reading">
+        <div className="settings-rows">
+          <EnrichmentRow nudge={nudge + queued} />
+          <RetagRow onQueued={() => setQueued(n => n + 1)} />
+        </div>
+      </SettingsGroup>
+      <UsageSection />
+    </>
+  )
+}
+
+// Settings row for background work (apps/server/core/db/jobs.ts): how much is
+// left, what failed and can be tried again, and how many items were saved
+// before there was an AI model to read them.
+//
+// It replaced a banner that appeared only right after a role was switched on.
+// Notes an endpoint outage left on their heuristic titles never raised it, so
+// nothing on screen said they were still owed a pass.
+// Polled only while a run is going. An idle queue changes only when something
+// queues work, and Settings says so by bumping `nudge`.
+const POLL_MS = 3000
+
+function EnrichmentRow({ nudge }: { nudge: number }) {
+  const [p, setP] = useState<Jobs | null>(null)
+  const [tick, setTick] = useState(0)
+  const [starting, setStarting] = useState(false)
+  const [error, setError] = useState<string | null>(null)
+
+  useEffect(() => {
+    let live = true
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const read = () =>
+      API.jobs()
+        .then(next => {
+          if (!live) return
+          setP(next)
+          setError(null)
+          if (next.waiting + next.running > 0) timer = setTimeout(read, POLL_MS)
+        })
+        .catch(e => {
+          if (!live) return
+          // Polling stops here, so a kept "Working: 3 left" would sit frozen
+          // under the error as if the run were still being watched.
+          setP(null)
+          setError(apiError(e, 'Could not read the background work — is the server reachable?'))
+        })
+    read()
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+  }, [nudge, tick])
+
+  const start = async (what: () => Promise<unknown>) => {
+    setStarting(true)
+    setError(null)
+    try {
+      await what()
+      setTick(t => t + 1)
+    } catch (e) {
+      setError(apiError(e, "Couldn't start that — check the server and try again."))
+    }
+    setStarting(false)
+  }
+
+  return (
+    <SettingsRow
+      title="New saves"
+      desc="Each one is fetched, titled, tagged and made searchable in the background."
+      action={
+        p &&
+        p.failed + p.count > 0 && (
+          <>
+            {p.failed > 0 && (
+              <Button onClick={() => start(API.retryJobs)} disabled={starting}>
+                Try failed again
+              </Button>
+            )}
+            {p.count > 0 && (
+              <Button tone="solid" onClick={() => start(API.readSaved)} disabled={starting}>
+                {starting ? 'Starting…' : 'Read them now'}
+              </Button>
+            )}
+          </>
+        )
+      }
+    >
+      {p && <RowStatus>{workStatus(p)}</RowStatus>}
+      {error && <RowStatus tone="error">{error}</RowStatus>}
+    </SettingsRow>
+  )
+}
+
+function RetagRow({ onQueued }: { onQueued: () => void }) {
+  // Note count for the confirmation, from /api/v1/status.
+  const [noteCount, setNoteCount] = useState<number | null>(null)
+  const [retagArmed, setRetagArmed] = useState(false)
+  const [retagging, setRetagging] = useState(false)
+  const [retagQueued, setRetagQueued] = useState<number | null>(null)
+  const [retagError, setRetagError] = useState<string | null>(null)
+  useEffect(() => {
+    API.status()
+      .then(s => setNoteCount(s.count))
+      .catch(() => {})
+  }, [])
+
+  // Re-tag everything. Deliberately two-step: it re-runs the language model
+  // over every saved note, which on a real library is hours of background work
+  // and cannot be called back once queued. The count comes from the server so
+  // the confirmation states what actually happened rather than what the client
+  // guessed.
+  const retagAll = async () => {
+    if (retagging) return
+    setRetagging(true)
+    setRetagError(null)
+    setRetagQueued(null)
+    try {
+      const { queued } = await API.relabelAll()
+      setRetagQueued(queued)
+      setRetagArmed(false)
+      onQueued()
+    } catch (e) {
+      setRetagError(apiError(e, 'Could not start re-tagging.'))
+    }
+    setRetagging(false)
+  }
+
+  return (
+    <SettingsRow
+      title="Re-tag everything"
+      desc="Rebuild every title, summary and tag, for example after switching models."
+      action={
+        !retagArmed && (
+          <Button
+            onClick={() => {
+              setRetagArmed(true)
+              setRetagError(null)
+              setRetagQueued(null)
+            }}
+            disabled={retagging}
+          >
+            Re-tag all notes…
+          </Button>
+        )
+      }
+    >
+      {retagArmed && (
+        <div className="settings-row-extra">
+          {/* Neutral, not danger: it rebuilds derived metadata rather
+              than destroying anything. */}
+          <Confirm
+            question={
+              <>
+                Re-tag{' '}
+                {noteCount === null ? (
+                  'every saved note'
+                ) : (
+                  <>
+                    all <b>{noteCount}</b> note{noteCount === 1 ? '' : 's'}
+                  </>
+                )}
+                ? Tags you edited by hand are kept. It runs in the background and can't be stopped once it starts.
+              </>
+            }
+            confirmLabel="Yes, re-tag everything"
+            busyLabel="Starting…"
+            busy={retagging}
+            onConfirm={retagAll}
+            onCancel={() => setRetagArmed(false)}
+          />
+        </div>
+      )}
+      {retagQueued !== null && (
+        <RowStatus>
+          Queued {retagQueued} note{retagQueued === 1 ? '' : 's'}. They'll re-tag in the background — you can keep using
+          the app.
+        </RowStatus>
+      )}
+      {retagError && <RowStatus tone="error">{retagError}</RowStatus>}
+    </SettingsRow>
+  )
+}
+
+// AI USAGE — where model time and money went over the last 30 days, by step
+// (classify, vision, …) or by what set the work off (a save, an import, a
+// re-tag …). Before this every figure was an estimate from list prices: the
+// app recorded nothing about the calls it made.
+//
+// Cost is shown only as the endpoint reported it (OpenRouter does). Calls
+// that came back without a price are counted next to the sum, not left out of
+// it silently, so a partial bill never reads as the whole one.
+const STEPS: Record<string, string> = {
+  classify: 'Classify',
+  vision: 'Cover images',
+  embed: 'Embeddings',
+  'tag-embed': 'Tag matching',
+  answer: 'Ask answers',
+  other: 'Other',
+}
+const TRIGGERS: Record<string, string> = {
+  save: 'New saves',
+  import: 'Imports',
+  retag: 'Re-tag one note',
+  'retag-all': 'Re-tag everything',
+  backlog: 'Reading saved items',
+  recovery: 'Outage recovery',
+  boot: 'Startup',
+  reembed: 'Re-embedding',
+  'tag-edit': 'Tag edits',
+  ask: 'Ask',
+  other: 'Other',
+}
+
+const tokens = (n: number | null) =>
+  n === null ? '—' : n >= 1e6 ? `${(n / 1e6).toFixed(1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(1)}k` : String(n)
+const time = (ms: number) =>
+  ms >= 3_600_000
+    ? `${(ms / 3_600_000).toFixed(1)} h`
+    : ms >= 60_000
+      ? `${(ms / 60_000).toFixed(1)} min`
+      : `${(ms / 1000).toFixed(1)} s`
+function cost(g: UsageGroup) {
+  const sum = g.costUsd === null ? '—' : `$${g.costUsd < 0.01 ? g.costUsd.toFixed(4) : g.costUsd.toFixed(2)}`
+  return g.costUnknownCalls ? `${sum} + ${g.costUnknownCalls} unpriced` : sum
+}
+
+function UsageSection() {
+  const [data, setData] = useState<Usage | null>(null)
+  const [by, setBy] = useState<'step' | 'trigger'>('step')
+  useEffect(() => {
+    API.usage()
+      .then(setData)
+      .catch(() => setData(null))
+  }, [])
+
+  const groups = data ? (by === 'step' ? data.byStep : data.byTrigger) : []
+  const names = by === 'step' ? STEPS : TRIGGERS
+
+  return (
+    <SettingsGroup label="Usage">
+      <div className="settings-rows">
+        <SettingsRow
+          title="Last 30 days"
+          desc="What your AI service was asked to do, and the cost where it says."
+          action={
+            <Segmented
+              label="Break usage down by"
+              value={by}
+              onChange={setBy}
+              options={[
+                { value: 'step', label: 'By step' },
+                { value: 'trigger', label: 'By trigger' },
+              ]}
+            />
+          }
+        >
+          {data && data.totals.calls === 0 && <p className="usage-empty">No AI calls in the last 30 days.</p>}
+          {groups.length > 0 && (
+            <div className="usage-scroll">
+              <table className="usage-table">
+                <thead>
+                  <tr>
+                    <th scope="col">{by === 'step' ? 'Step' : 'Trigger'}</th>
+                    <th scope="col">Calls</th>
+                    <th scope="col">Tokens in / out</th>
+                    <th scope="col">Time</th>
+                    <th scope="col">Cost</th>
+                  </tr>
+                </thead>
+                <tbody>
+                  {groups.map(g => (
+                    <tr key={g.key}>
+                      <th scope="row">{names[g.key] ?? g.key}</th>
+                      <td>
+                        {g.calls}
+                        {g.failed > 0 && <span className="usage-failed"> ({g.failed} failed)</span>}
+                      </td>
+                      <td>
+                        {tokens(g.inputTokens)} / {tokens(g.outputTokens)}
+                      </td>
+                      <td>{time(g.ms)}</td>
+                      <td>{cost(g)}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          )}
+        </SettingsRow>
+      </div>
+    </SettingsGroup>
+  )
+}

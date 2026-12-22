@@ -33,11 +33,11 @@ or `docker logs kothai`. On Railway, look at the deploy log. A restart prints a 
 - `http://ollama:11434/v1`, the service `docker compose --profile ollama` starts.
 - `http://host.docker.internal:11434/v1`, an Ollama on the host. The installer and both compose files map this name on Linux. If you start the container with your own `docker run`, add `--add-host=host.docker.internal:host-gateway`. On Linux, Ollama must also listen beyond loopback (`OLLAMA_HOST=0.0.0.0`). On a Mac with Colima it needs nothing.
 
-Running Kothai without Docker, neither address exists. Enter `http://localhost:11434/v1` in **Settings → Advanced** instead.
+Running Kothai without Docker, neither address exists. Enter `http://localhost:11434/v1` in **Settings → AI → Advanced** instead.
 </Accordion>
 
 <Accordion title="Ask says Keyword search only">
-There is no embedding model, or Kothai is still indexing your library for a new one. Claude can't embed, so with Claude for chat, choose **Add search by meaning** in Settings. After an upgrade from on-device models, connect one in Settings and Kothai indexes your library once.
+There is no embedding model, or Kothai is still indexing your library for a new one. Claude can't embed, so with Claude for chat, choose **Add search by meaning** in Settings → AI. After an upgrade from on-device models, connect one in Settings and Kothai indexes your library once.
 </Accordion>
 
 <Accordion title="Search no longer finds part of a word">

@@ -186,7 +186,7 @@ export default function App() {
   // Central navigation: update state and push a matching URL so the back/forward
   // buttons and shareable links work.
   const navigate = (next: string) => {
-    if (next !== 'settings') beforeSettings.current = next
+    if (!next.startsWith('settings')) beforeSettings.current = next
     setNav(next)
     setExpanded(null)
     const path = routeToPath(next)
@@ -248,7 +248,8 @@ export default function App() {
     const path = routeToPath(nav, neighbor.id)
     if (location.pathname !== path) history.replaceState(null, '', path)
   }
-  // Settings acts as a toggle: opening remembers where we were, closing returns there.
+  // Settings acts as a toggle: opening remembers where we were, closing returns
+  // there. From one of its pages it goes up to the index first.
   const toggleSettings = () => {
     navigate(nav === 'settings' ? beforeSettings.current : 'settings')
     setSearch('')
@@ -315,7 +316,7 @@ export default function App() {
   // Inside a space `nav` is `space:<id>`, which is in none of these — so the
   // bar marked no tab at all and the one screen you can get lost on was the
   // one that never said where you were. A space IS the Spaces destination.
-  const navTab = nav.startsWith('space:') ? 'spaces' : nav
+  const navTab = nav.startsWith('space:') ? 'spaces' : nav.split(':')[0]
   const tabIndex = TAB_NAV.indexOf(navTab)
   // Held so the marker fades out WHERE IT IS. Feeding the bar a 0 whenever no
   // tab is current made it slide back to the first tab on its way out, which
@@ -336,7 +337,7 @@ export default function App() {
   return (
     <div className="app">
       <header className="topbar">
-        <UpgradeBanner upgradeNeeded={upgradeNeeded} onConnect={() => navigate('settings')} />
+        <UpgradeBanner upgradeNeeded={upgradeNeeded} onConnect={() => navigate('settings:ai')} />
       </header>
 
       <div className="body">
@@ -375,7 +376,7 @@ export default function App() {
               label="Settings"
               icon="settings"
               size={21}
-              active={nav === 'settings'}
+              active={navTab === 'settings'}
               onClick={toggleSettings}
             />
           </div>
@@ -405,8 +406,8 @@ export default function App() {
                 stop: chat.stopAsk,
               }}
             />
-          ) : nav === 'settings' ? (
-            <SettingsView theme={theme} setTheme={setTheme} />
+          ) : navTab === 'settings' ? (
+            <SettingsView {...{ nav, navigate, theme, setTheme }} />
           ) : nav === 'spaces' ? (
             <SpacesView {...{ spaces, createSpace, navigate }} />
           ) : nav.startsWith('space:') ? (

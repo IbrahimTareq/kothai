@@ -96,11 +96,11 @@ export function AdvancedAi({
   }
 
   return (
-    <SettingsGroup label="Advanced AI">
+    <SettingsGroup label="Advanced">
       <div className="settings-rows">
         <SettingsRow
-          title="Advanced"
-          desc="An address of your own, a separate service for search or pictures, and the model names."
+          title="Models and addresses"
+          desc="Your own address, a separate service for search or pictures, and the model names."
           action={
             <Button aria-expanded={shown} onClick={() => setShown(s => !s)}>
               {shown ? 'Hide' : 'Show'}

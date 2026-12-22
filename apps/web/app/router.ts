@@ -11,6 +11,9 @@ export interface Route {
 // Storable types get their own filtered gallery at /type/<type>.
 const TYPES = ['link', 'video', 'image', 'pdf', 'note']
 
+// Settings is an index of these pages, each at /settings/<page>.
+const SETTINGS_PAGES = ['ai', 'import', 'backups', 'keys']
+
 // URL path → app state. Home and any unknown path land on Everything.
 export function pathToRoute(pathname: string): Route {
   const seg = pathname.replace(/^\/+|\/+$/g, '').split('/')
@@ -42,7 +45,7 @@ function navOf(seg: string[]): string {
     case 'spaces':
       return 'spaces'
     case 'settings':
-      return 'settings'
+      return SETTINGS_PAGES.includes(seg[1]) ? `settings:${seg[1]}` : 'settings'
     case 'type':
       return TYPES.includes(seg[1]) ? seg[1] : 'all'
     case 'space':
@@ -76,6 +79,7 @@ function baseOf(nav: string): string {
     case 'settings':
       return '/settings'
     default:
+      if (nav.startsWith('settings:')) return `/settings/${nav.slice(9)}`
       return nav.startsWith('space:') ? `/space/${nav.slice(6)}` : `/type/${nav}`
   }
 }

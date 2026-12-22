@@ -1,84 +1,237 @@
-// Settings.tsx — the app's settings surface. Built around two primitives so new
-// settings can be dropped in as the app grows: <SettingsGroup> for a labelled
-// block, and <SettingsRow> for one action inside a bordered row list (both in
-// components/settings/SettingsRow.tsx, so per-section components can use them too —
-// Import is one, see components/settings/ImportSection.tsx).
-// Which AI service, and its models, are components/settings/ConnectionPanel.tsx
-// and AdvancedAi.tsx. Everything below them — export, backup, import, re-tag,
-// erase — is one row list, each row a title + explanation on the left and its
-// control on the right, expanding in place when a step needs confirming.
+// Settings.tsx — an index of four pages, each line saying how that part stands
+// now. It was one scroll of eight sections with a paragraph on every row, and
+// what you check weekly sat among what you set once.
+//
+// A page is an id in app/router.ts and an entry in PAGES. Its content is built
+// from <SettingsGroup> and <SettingsRow> (components/settings/SettingsRow.tsx):
+// a row is a title and one short sentence, with its control on the right, and
+// expands in place. What an action costs is said where it is confirmed.
 import { useState, useEffect } from 'react'
+import type { ReactNode } from 'react'
 import { SettingsGroup, SettingsRow, RowStatus } from '../components/settings/SettingsRow'
 import { AdvancedAi } from '../components/settings/AdvancedAi'
+import { AiActivity } from '../components/settings/AiActivity'
 import { ConnectionPanel } from '../components/settings/ConnectionPanel'
 import { ImportSection } from '../components/settings/ImportSection'
-import { TelegramSection } from '../components/settings/TelegramSection'
 import { AccessSection } from '../components/settings/AccessSection'
-import { UsageSection } from '../components/settings/UsageSection'
 import { RestoreRow } from '../components/settings/RestoreRow'
 import { BackupsRow } from '../components/settings/BackupsRow'
-import { EnrichmentRow } from '../components/settings/EnrichmentRow'
+import { Icon } from '../components/icons'
 import { API, apiError } from '../data/api'
-import type { Settings as SettingsData, WipeResult } from '@kothai/api'
+import { settingsLine } from '../domain/settingsLine'
+import type { Backups, Jobs, Key, Settings as SettingsData, WipeResult } from '@kothai/api'
 import { Button } from '../ui/Button'
 import { PageHeader } from '../ui/PageHeader'
 import { Segmented } from '../ui/Segmented'
 import { Confirm } from '../ui/Confirm'
 
+const PAGES: Record<string, { title: string; body: () => ReactNode }> = {
+  'settings:ai': { title: 'AI', body: () => <AiPage /> },
+  'settings:import': { title: 'Import', body: () => <ImportSection /> },
+  'settings:backups': { title: 'Backups & data', body: () => <BackupsPage /> },
+  'settings:keys': { title: 'Phone & keys', body: () => <AccessSection /> },
+}
+
+type Theme = 'dark' | 'light'
+
 export function SettingsView({
+  nav,
+  navigate,
   theme,
   setTheme,
 }: {
-  theme: 'dark' | 'light'
-  setTheme: (t: 'dark' | 'light') => void
+  nav: string
+  navigate: (nav: string) => void
+  theme: Theme
+  setTheme: (t: Theme) => void
 }) {
-  const [cfg, setCfg] = useState<SettingsData | null>(null)
-  // Bumped after anything here queues enrichment, so the Enrichment row
-  // re-reads at once rather than waiting for a poll it isn't running.
-  const [enrichNudge, setEnrichNudge] = useState(0)
-  // Note count for the re-tag confirmation, from /api/v1/status.
-  const [noteCount, setNoteCount] = useState<number | null>(null)
-  const [retagArmed, setRetagArmed] = useState(false)
-  const [retagging, setRetagging] = useState(false)
-  const [retagQueued, setRetagQueued] = useState<number | null>(null)
-  const [retagError, setRetagError] = useState<string | null>(null)
-  const [wipeArmed, setWipeArmed] = useState(false)
-  const [wiping, setWiping] = useState(false)
-  const [wipeResult, setWipeResult] = useState<WipeResult | null>(null)
-  const [wipeError, setWipeError] = useState<string | null>(null)
+  const page = PAGES[nav]
+  return (
+    <div className="settings-view">
+      <PageHeader
+        title={page?.title ?? 'Settings'}
+        trail={page && [{ key: 'settings', label: 'Settings', onClick: () => navigate('settings') }]}
+      />
+      <div className="settings-body">
+        {page ? page.body() : <Index navigate={navigate} theme={theme} setTheme={setTheme} />}
+      </div>
+    </div>
+  )
+}
 
+function Index({
+  navigate,
+  theme,
+  setTheme,
+}: {
+  navigate: (nav: string) => void
+  theme: Theme
+  setTheme: (t: Theme) => void
+}) {
+  // Each arrives by itself, and one that fails leaves its line blank: the page
+  // behind it says what went wrong.
+  const [cfg, setCfg] = useState<SettingsData | null>(null)
+  const [jobs, setJobs] = useState<Jobs | null>(null)
+  const [backups, setBackups] = useState<Backups | null>(null)
+  const [keys, setKeys] = useState<Key[] | null>(null)
   useEffect(() => {
     API.settings()
       .then(setCfg)
       .catch(() => {})
-  }, [])
-  useEffect(() => {
-    API.status()
-      .then(s => setNoteCount(s.count))
+    API.jobs()
+      .then(setJobs)
+      .catch(() => {})
+    API.backups()
+      .then(setBackups)
+      .catch(() => {})
+    API.keys()
+      .then(setKeys)
       .catch(() => {})
   }, [])
-
-  // Re-tag everything. Deliberately two-step: it re-runs the language model
-  // over every saved note, which on a real library is hours of background work
-  // and cannot be called back once queued. The count comes from the server so
-  // the confirmation states what actually happened rather than what the client
-  // guessed.
-  const retagAll = async () => {
-    if (retagging) return
-    setRetagging(true)
-    setRetagError(null)
-    setRetagQueued(null)
-    try {
-      const { queued } = await API.relabelAll()
-      setRetagQueued(queued)
-      setRetagArmed(false)
-      // Every note is queued again; the Enrichment row picks up the run.
-      setEnrichNudge(n => n + 1)
-    } catch (e) {
-      setRetagError(apiError(e, 'Could not start re-tagging.'))
-    }
-    setRetagging(false)
+  const lines: Record<string, { text: string; alert?: true } | null> = {
+    'settings:ai': cfg && settingsLine.ai(cfg, jobs),
+    'settings:import': { text: 'Bring in saves from elsewhere' },
+    'settings:backups': backups && settingsLine.backups(backups),
+    'settings:keys': keys && settingsLine.keys(keys),
   }
+
+  return (
+    <>
+      <nav className="settings-rows" aria-label="Settings">
+        {Object.entries(PAGES).map(([id, { title }]) => (
+          <a
+            key={id}
+            className="settings-row settings-link"
+            href={id.replace('settings:', '/settings/')}
+            onClick={e => {
+              // Left to the browser: a click asking for a new tab.
+              if (e.metaKey || e.ctrlKey || e.shiftKey) return
+              e.preventDefault()
+              navigate(id)
+            }}
+          >
+            <span className="settings-row-title">{title}</span>
+            <span className="settings-link-state" data-alert={lines[id]?.alert}>
+              {lines[id]?.text}
+            </span>
+            <Icon name="chevron" size={16} />
+          </a>
+        ))}
+      </nav>
+      <div className="settings-rows settings-foot">
+        {/* Phone-only, and hidden above --bp-md by settings.css: this
+            exists because the phone tab bar has no room for a theme
+            switch and the topbar it used to sit in was given back to
+            content. The desktop rail still carries its own button, so
+            showing this there would be two controls for one setting. */}
+        <SettingsRow
+          className="settings-row settings-appearance"
+          title="Theme"
+          desc="Remembered on this device."
+          action={
+            <Segmented
+              label="Theme"
+              value={theme}
+              onChange={setTheme}
+              options={[
+                { value: 'light', label: 'Light' },
+                { value: 'dark', label: 'Dark' },
+              ]}
+            />
+          }
+        />
+        <SignOutRow />
+      </div>
+    </>
+  )
+}
+
+function SignOutRow() {
+  const [error, setError] = useState<string | null>(null)
+  return (
+    <SettingsRow
+      title="Sign out"
+      desc="Only this browser. Keys keep working."
+      action={
+        // Reloading lands on the server's own sign-in page. Only once
+        // signed out: reloading after a failure looked like it worked.
+        <Button
+          onClick={() =>
+            API.signOut().then(
+              () => window.location.reload(),
+              e => setError(apiError(e, 'Could not sign out. Check the server and try again.')),
+            )
+          }
+        >
+          Sign out
+        </Button>
+      }
+    >
+      {error && <RowStatus tone="error">{error}</RowStatus>}
+    </SettingsRow>
+  )
+}
+
+function AiPage() {
+  const [cfg, setCfg] = useState<SettingsData | null>(null)
+  const [failed, setFailed] = useState(false)
+  // Bumped when a role gets its first model, which can leave saves to read.
+  const [woke, setWoke] = useState(0)
+  useEffect(() => {
+    API.settings()
+      .then(setCfg)
+      .catch(() => setFailed(true))
+  }, [])
+  if (failed) return <RowStatus tone="error">Could not load your AI settings. Is the server reachable?</RowStatus>
+  if (!cfg) return <div className="settings-loading">Loading…</div>
+  return (
+    <>
+      <ConnectionPanel cfg={cfg} onChanged={setCfg} />
+      <AiActivity nudge={woke} />
+      <AdvancedAi cfg={cfg} onChanged={setCfg} onWoke={() => setWoke(n => n + 1)} />
+    </>
+  )
+}
+
+function BackupsPage() {
+  return (
+    <>
+      <div className="settings-rows">
+        <BackupsRow />
+        <SettingsRow
+          title="Download a copy"
+          desc="A backup has everything, images included, and can be restored. The export is JSON, without the images."
+          action={
+            <div className="conn-actions">
+              <Button asChild>
+                <a href={API.links.backupNow} download>
+                  Backup
+                </a>
+              </Button>
+              <Button asChild>
+                <a href={API.links.export} download>
+                  Export
+                </a>
+              </Button>
+            </div>
+          }
+        />
+        <RestoreRow />
+      </div>
+      <SettingsGroup label="Erase">
+        <div className="settings-rows">
+          <EraseRow />
+        </div>
+      </SettingsGroup>
+    </>
+  )
+}
+
+function EraseRow() {
+  const [wipeArmed, setWipeArmed] = useState(false)
+  const [wiping, setWiping] = useState(false)
+  const [wipeResult, setWipeResult] = useState<WipeResult | null>(null)
+  const [wipeError, setWipeError] = useState<string | null>(null)
 
   // Danger zone. The typed token is the confirmation — it's sent to the
   // server, which enforces it independently (see apps/server/routes/wipe.ts), so
@@ -95,10 +248,6 @@ export function SettingsView({
       const result = await API.wipe(WIPE_TOKEN)
       setWipeResult(result)
       setWipeArmed(false)
-      // Everything on screen that came from the store is now gone; re-read so
-      // the Enrichment row doesn't keep offering to enrich notes that no
-      // longer exist.
-      setEnrichNudge(n => n + 1)
     } catch (e) {
       setWipeError(apiError(e, 'Could not erase your data — check the server and try again.'))
       setWipeResult(null)
@@ -116,206 +265,50 @@ export function SettingsView({
   }
 
   return (
-    <div className="settings-view">
-      <PageHeader title="Settings" />
-
-      {!cfg ? (
-        <div className="settings-loading">Loading…</div>
-      ) : (
-        <div className="settings-body">
-          <ConnectionPanel cfg={cfg} onChanged={setCfg} />
-
-          <AdvancedAi cfg={cfg} onChanged={setCfg} onWoke={() => setEnrichNudge(n => n + 1)} />
-
-          <ImportSection />
-
-          <TelegramSection />
-
-          <AccessSection />
-
-          <UsageSection />
-
-          <SettingsGroup label="Your data">
-            <div className="settings-rows">
-              <SettingsRow
-                title="Export"
-                desc={
-                  <>
-                    Everything you've saved — notes, spaces, chats, and settings — as one JSON file. Good for backups or
-                    moving to a new install.
-                  </>
-                }
-                action={
-                  <Button asChild>
-                    <a href={API.links.export} download>
-                      Download export
-                    </a>
-                  </Button>
-                }
-              />
-
-              <SettingsRow
-                title="Backup"
-                desc={
-                  <>
-                    Your whole library — the database and every image — as one file, safe to download while Kothai is
-                    running. Restore it below, on this install or a new one.
-                  </>
-                }
-                action={
-                  <Button asChild>
-                    <a href={API.links.backupNow} download>
-                      Download backup
-                    </a>
-                  </Button>
-                }
-              />
-
-              <BackupsRow />
-
-              <RestoreRow />
-
-              <EnrichmentRow nudge={enrichNudge} />
-
-              <SettingsRow
-                title="Re-tag everything"
-                desc={
-                  <>
-                    Re-run the language model over every saved note, so titles, summaries and tags are rebuilt from
-                    everything a note carries now. Worth doing after a big import or after switching language models.
-                    Tags you've edited by hand are kept, and it runs in the background.
-                  </>
-                }
-                action={
-                  !retagArmed && (
-                    <Button
-                      onClick={() => {
-                        setRetagArmed(true)
-                        setRetagError(null)
-                        setRetagQueued(null)
-                      }}
-                      disabled={retagging}
-                    >
-                      Re-tag all notes…
-                    </Button>
-                  )
-                }
-              >
-                {retagArmed && (
-                  <div className="settings-row-extra">
-                    {/* Neutral, not danger: it rebuilds derived metadata rather
-                        than destroying anything. */}
-                    <Confirm
-                      question={
-                        <>
-                          Re-tag{' '}
-                          {noteCount === null ? (
-                            'every saved note'
-                          ) : (
-                            <>
-                              all <b>{noteCount}</b> note{noteCount === 1 ? '' : 's'}
-                            </>
-                          )}
-                          ? It can't be stopped once it starts.
-                        </>
-                      }
-                      confirmLabel="Yes, re-tag everything"
-                      busyLabel="Starting…"
-                      busy={retagging}
-                      onConfirm={retagAll}
-                      onCancel={() => setRetagArmed(false)}
-                    />
-                  </div>
-                )}
-                {retagQueued !== null && (
-                  <RowStatus>
-                    Queued {retagQueued} note{retagQueued === 1 ? '' : 's'}. They'll re-tag in the background — you can
-                    keep using the app.
-                  </RowStatus>
-                )}
-                {retagError && <RowStatus tone="error">{retagError}</RowStatus>}
-              </SettingsRow>
-
-              <SettingsRow
-                danger
-                title="Erase all data"
-                desc={
-                  <>
-                    Erase everything you've saved — notes, spaces, chats, tags, and uploaded images. Your models and
-                    settings stay as they are. <b>This cannot be undone</b>, so download an export first if there's any
-                    doubt.
-                  </>
-                }
-                action={
-                  !wipeArmed && (
-                    <Button
-                      danger
-                      onClick={() => {
-                        setWipeArmed(true)
-                        setWipeError(null)
-                        setWipeResult(null)
-                      }}
-                    >
-                      Erase all data…
-                    </Button>
-                  )
-                }
-              >
-                {wipeArmed && (
-                  <div className="settings-row-extra">
-                    <Confirm
-                      danger
-                      guard={WIPE_TOKEN}
-                      question={
-                        <>
-                          Type <b>{WIPE_TOKEN}</b> to confirm.
-                        </>
-                      }
-                      confirmLabel="Erase everything"
-                      busyLabel="Erasing…"
-                      busy={wiping}
-                      onConfirm={wipeAll}
-                      onCancel={() => setWipeArmed(false)}
-                    />
-                  </div>
-                )}
-                {wipeResult && <RowStatus>{summarizeWipe(wipeResult)}</RowStatus>}
-                {wipeError && <RowStatus tone="error">{wipeError}</RowStatus>}
-              </SettingsRow>
-            </div>
-          </SettingsGroup>
-        </div>
-      )}
-
-      {/* Phone-only, and hidden above --bp-md by settings.css: this
-          exists because the phone tab bar has no room for a theme
-          switch and the topbar it used to sit in was given back to
-          content. The desktop rail still carries its own button, so
-          showing this there would be two controls for one setting. */}
-      <SettingsGroup label="Appearance" className="settings-appearance">
-        <div className="settings-rows">
-          <SettingsRow
-            title="Theme"
-            desc={
+    <SettingsRow
+      danger
+      title="Erase all data"
+      desc={
+        <>
+          Notes, spaces, chats, tags and images. <b>This cannot be undone.</b>
+        </>
+      }
+      action={
+        !wipeArmed && (
+          <Button
+            danger
+            onClick={() => {
+              setWipeArmed(true)
+              setWipeError(null)
+              setWipeResult(null)
+            }}
+          >
+            Erase all data…
+          </Button>
+        )
+      }
+    >
+      {wipeArmed && (
+        <div className="settings-row-extra">
+          <Confirm
+            danger
+            guard={WIPE_TOKEN}
+            question={
               <>
-                Light or dark. Remembered on this device, not in your vault, so each device you open Kothai on keeps its
-                own.
+                Your models and settings stay. Download a backup first if there's any doubt. Type <b>{WIPE_TOKEN}</b> to
+                confirm.
               </>
             }
-            action={
-              <Segmented
-                label="Theme"
-                value={theme}
-                onChange={setTheme}
-                options={[
-                  { value: 'light', label: 'Light' },
-                  { value: 'dark', label: 'Dark' },
-                ]}
-              />
-            }
+            confirmLabel="Erase everything"
+            busyLabel="Erasing…"
+            busy={wiping}
+            onConfirm={wipeAll}
+            onCancel={() => setWipeArmed(false)}
           />
         </div>
-      </SettingsGroup>
-    </div>
+      )}
+      {wipeResult && <RowStatus>{summarizeWipe(wipeResult)}</RowStatus>}
+      {wipeError && <RowStatus tone="error">{wipeError}</RowStatus>}
+    </SettingsRow>
   )
 }

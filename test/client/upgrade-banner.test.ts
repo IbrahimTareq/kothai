@@ -34,8 +34,8 @@ test('the notice is a filled bar, and every view starts below it', () => {
     assert.match(css, /:root:has\(\.upgrade-banner\)\{--topbar-h:calc\([^}]*var\(--control-lg\) \+/)
 })
 
-test('the link opens the Connection panel’s picker, not just Settings', () => {
-  assert.match(src('components/UpgradeBanner.tsx'), /replaceState\(null, '', '\/settings#connect'\)/)
+test('the link opens the Connection panel’s picker, not the Settings index', () => {
+  assert.match(src('components/UpgradeBanner.tsx'), /replaceState\(null, '', '\/settings\/ai#connect'\)/)
   assert.match(
     src('components/settings/ConnectionPanel.tsx'),
     /location\.hash === '#connect' && cfg\.source !== 'env' \? 'shared' : null/,

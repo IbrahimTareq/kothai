@@ -53,7 +53,7 @@ test('empty selections come through as undefined, not empty strings', () => {
 const active = (nav: string) => boardQuery(nav, [], '', 'newest', TYPES, isSource).active
 
 test('the board query is inactive on the screens that are not a filtered board', () => {
-  for (const nav of ['core', 'settings', 'spaces', 'space:abc']) {
+  for (const nav of ['core', 'settings', 'settings:ai', 'spaces', 'space:abc']) {
     assert.equal(active(nav), false, nav)
   }
   for (const nav of ['all', 'link', 'video']) {

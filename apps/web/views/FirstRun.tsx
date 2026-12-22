@@ -65,7 +65,7 @@ function ConnectAi({ onNext }: { onNext: () => void }) {
       if (cfg?.source === 'env' && !cfg.envModels.llm && !models.llm && !warned) {
         setWarned(true)
         setErr(
-          'It has no model Kothai can use, or did not answer, so AI is off for now. Restart Kothai once it is ready, or name a model in Settings, under Advanced.',
+          'It has no model Kothai can use, or did not answer, so AI is off for now. Restart Kothai once it is ready, or name a model in Settings → AI, under Advanced.',
         )
         setBusy(false)
       } else onNext()
@@ -105,7 +105,7 @@ function ConnectAi({ onNext }: { onNext: () => void }) {
     return (
       <Screen
         title="AI is set up already"
-        lede={`Kothai was installed to use ${[...new Set(Object.values(cfg.endpoints).flatMap(e => e.host ?? []))].join(' and ')}. You can see its models in Settings, under Advanced.`}
+        lede={`Kothai was installed to use ${[...new Set(Object.values(cfg.endpoints).flatMap(e => e.host ?? []))].join(' and ')}. You can see its models in Settings → AI, under Advanced.`}
       >
         <Alert>{err}</Alert>
         <footer className="onboarding-foot">
