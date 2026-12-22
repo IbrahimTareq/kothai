@@ -51,7 +51,7 @@ test('scripts, styles, forms, iframes and inline HTML leave only their text', ()
     <iframe src="https://evil.example/frame"></iframe> after &lt;b&gt;bold&lt;/b&gt;.</p>
     <form><label>Your email</label><input name="email"></form>`,
   )
-  assert.match(markdown, /Before spanned after <b>bold<\/b>\./)
+  assert.match(markdown, /Before spanned after \\<b>bold\\<\/b>\./)
   assert.doesNotMatch(markdown, /alert|color: red|evil\.example|<span|<iframe|<input|<form/)
 })
 
@@ -65,7 +65,7 @@ test('a relative link and picture are made absolute; javascript: and data: are d
   assert.doesNotMatch(markdown, /javascript|data:/)
   assert.deepEqual(pictures, [{ src: 'https://bake.example/img/a.jpg', alt: 'A loaf' }])
   assert.match(markdown, /^!\[A loaf\]\(kothai-picture:0\)$/m)
-  assert.match(markdown, /The crumb/)
+  assert.match(markdown, /^\*The crumb\*$/m)
 })
 
 test('a lazy picture is found through data-src, srcset and noscript', () => {
@@ -74,7 +74,8 @@ test('a lazy picture is found through data-src, srcset and noscript', () => {
     <p><img srcset="/s/small.jpg 400w, /s/big.jpg 1200w, /s/mid.jpg 800w" alt="two"></p>
     <p><img data-srcset="/x/1.jpg 1x, /x/2.jpg 2x" alt="three"></p>
     <p><img src="/blank.gif" alt=""><noscript><img src="/real/four.jpg" alt="four"></noscript></p>
-    <p><img src="/lazy/one.jpg" alt="one again"></p>`,
+    <p><img src="/lazy/one.jpg" alt="one again"></p>
+    <p><img src="data:image/gif;base64,R0lGOD" srcset="data:image/gif;base64,R0lGOD 1w" data-srcset="/lz/five.jpg 800w" alt="five"></p>`,
   )
   assert.deepEqual(
     pictures.map(p => p.src),
@@ -83,22 +84,23 @@ test('a lazy picture is found through data-src, srcset and noscript', () => {
       'https://bake.example/s/big.jpg',
       'https://bake.example/x/2.jpg',
       'https://bake.example/real/four.jpg',
+      'https://bake.example/lz/five.jpg',
     ],
   )
 })
 
 test('text that looks like Markdown stays text', () => {
   const { markdown, pictures } = convert(
-    `${PARA}<p>[x](javascript:alert(1)) and ![y](https://e.example/z.png) and *not em* and _nor this_ and \`tick\`.</p>
+    `${PARA}<p>[x](javascript:alert(1)) and ![y](https://e.example/z.png) and *not em* and _nor this_ and \`tick\` and &lt;i&gt;.</p>
     <p># Not a heading</p><p>> Not a quote</p><p>- Not a bullet</p><p>12. Not a list</p>`,
   )
   assert.equal(pictures.length, 0)
   const line = markdown.split('\n').find(l => l.includes('javascript')) || ''
-  assert.doesNotMatch(line, /(?<!\\)[[\]()*_`]/, 'every Markdown-special character is escaped')
+  assert.doesNotMatch(line, /(?<!\\)[[\]()*_`<]/, 'every Markdown-special character is escaped')
   assert.doesNotMatch(markdown, /^(#|>|-|\d+\.)/m)
   const text = plainText(markdown)
   assert.match(text, /\[x\]\(javascript:alert\(1\)\) and !\[y\]\(https:\/\/e\.example\/z\.png\) and \*not em\*/)
-  assert.match(text, /_nor this_ and `tick`\./)
+  assert.match(text, /_nor this_ and `tick` and <i>\./)
   for (const line of ['# Not a heading', '> Not a quote', '- Not a bullet', '12. Not a list'])
     assert.ok(text.split('\n').includes(line), `plainText lost "${line}"`)
 })
@@ -136,4 +138,35 @@ test('plainText drops picture references and link targets but keeps their words'
     '## Title\n\n![A loaf](kothai-picture:0)\n\nSee [the guide](https://example.com/x) **now**, *gently*, `run()`.\n\n- one\n  - two\n\n> quoted',
   )
   assert.equal(text, 'Title\n\nA loaf\n\nSee the guide now, gently, run().\n\none\ntwo\n\nquoted')
+})
+
+test('adjacent marks of one kind are written as one', () => {
+  const { markdown } = convert(`${PARA}<p>Say <em>a</em><i>b</i> and <strong>c</strong><b>d</b>.</p>`)
+  assert.match(markdown, /Say \*ab\* and \*\*cd\*\*\./)
+})
+
+// A hostile page must cost the save its article at most, never the save:
+// meta.ts rethrows when a page gave nothing else.
+test('a deeply nested page keeps its words and never throws', () => {
+  const deep = (open: string, close: string) => `${open.repeat(3000)}deep text${close.repeat(3000)}`
+  assert.match(convert(`${PARA}<p>${deep('<span>', '</span>')}</p>`).markdown, /deep text/)
+  assert.doesNotThrow(() => toArticle(articlePage(`${PARA}${deep('<blockquote>', '</blockquote>')}`), PAGE_URL))
+})
+
+test('a wide inline element never throws', () => {
+  const { markdown } = convert(`${PARA}<p><span>${'<b>w</b>'.repeat(200_000)}</span></p>`)
+  assert.match(markdown, /\*\*w{1000}/)
+})
+
+test('a long run of spaces inside a mark is cut in linear time', () => {
+  const started = performance.now()
+  convert(`${PARA}<p>a<strong>x${'<i></i> '.repeat(80_000)}y</strong></p>`)
+  assert.ok(performance.now() - started < 1500, `took ${Math.round(performance.now() - started)}ms`)
+})
+
+test('plainText reads a fence inside a quote, and a long run of brackets in linear time', () => {
+  assert.equal(plainText('> ```\n> a*b [x](y)\n> ```\n\n> after'), 'a*b [x](y)\n\nafter')
+  const started = performance.now()
+  assert.equal(plainText('['.repeat(100_000)), '['.repeat(100_000))
+  assert.ok(performance.now() - started < 500, `took ${Math.round(performance.now() - started)}ms`)
 })
