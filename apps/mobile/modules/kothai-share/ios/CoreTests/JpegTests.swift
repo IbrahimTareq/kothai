@@ -37,8 +37,31 @@ final class JpegTests: XCTestCase {
     XCTAssertEqual(try Data(contentsOf: pdf), bytes)
   }
 
-  private func makeHeic(named name: String) throws -> URL {
-    let png = try makePng()
+  // A 24 MP photo decoded whole is ~98 MB, most of the share extension's ~120 MB.
+  func testALargePhotoIsBoundedTo4096() throws {
+    let jpeg = try toJpegIfNeeded(try makeHeic(named: "big.heic", from: try makePng(width: 5000, height: 4000)))
+    let size = try pixelSize(jpeg)
+    XCTAssertEqual(size.width, 4096)
+    XCTAssertEqual(size.height, 3277, accuracy: 1)
+  }
+
+  func testARotatedPhotoComesOutUpright() throws {
+    // Stored 40 wide by 20 tall, tagged "rotate 90° clockwise": seen as 20 by 40.
+    let heic = dir.appending(path: "portrait.heic")
+    let dest = CGImageDestinationCreateWithURL(heic as CFURL, UTType.heic.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(
+      dest, try image(width: 40, height: 20), [kCGImagePropertyOrientation: 6] as CFDictionary)
+    XCTAssertTrue(CGImageDestinationFinalize(dest))
+
+    let jpeg = try toJpegIfNeeded(heic)
+    let size = try pixelSize(jpeg)
+    XCTAssertEqual(size.width, 20)
+    XCTAssertEqual(size.height, 40)
+    XCTAssertEqual(try properties(jpeg)[kCGImagePropertyOrientation] as? Int ?? 1, 1)
+  }
+
+  private func makeHeic(named name: String, from png: URL? = nil) throws -> URL {
+    let png = try png ?? makePng()
     let heic = dir.appending(path: name)
     let sips = Process()
     sips.executableURL = URL(fileURLWithPath: "/usr/bin/sips")
@@ -58,17 +81,31 @@ final class JpegTests: XCTestCase {
     XCTAssertEqual(try Data(contentsOf: png), before)
   }
 
-  private func makePng() throws -> URL {
+  private func makePng(width: Int = 8, height: Int = 8) throws -> URL {
+    let url = dir.appending(path: "photo.png")
+    let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
+    CGImageDestinationAddImage(dest, try image(width: width, height: height), nil)
+    XCTAssertTrue(CGImageDestinationFinalize(dest))
+    return url
+  }
+
+  private func image(width: Int, height: Int) throws -> CGImage {
     let context = CGContext(
-      data: nil, width: 8, height: 8, bitsPerComponent: 8, bytesPerRow: 0,
+      data: nil, width: width, height: height, bitsPerComponent: 8, bytesPerRow: 0,
       space: CGColorSpaceCreateDeviceRGB(), bitmapInfo: CGImageAlphaInfo.premultipliedLast.rawValue
     )!
     context.setFillColor(CGColor(red: 1, green: 0, blue: 0, alpha: 1))
-    context.fill(CGRect(x: 0, y: 0, width: 8, height: 8))
-    let url = dir.appending(path: "photo.png")
-    let dest = CGImageDestinationCreateWithURL(url as CFURL, UTType.png.identifier as CFString, 1, nil)!
-    CGImageDestinationAddImage(dest, context.makeImage()!, nil)
-    XCTAssertTrue(CGImageDestinationFinalize(dest))
-    return url
+    context.fill(CGRect(x: 0, y: 0, width: width, height: height))
+    return try XCTUnwrap(context.makeImage())
+  }
+
+  private func properties(_ url: URL) throws -> [CFString: Any] {
+    let source = try XCTUnwrap(CGImageSourceCreateWithURL(url as CFURL, nil))
+    return try XCTUnwrap(CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any])
+  }
+
+  private func pixelSize(_ url: URL) throws -> (width: Int, height: Int) {
+    let p = try properties(url)
+    return (try XCTUnwrap(p[kCGImagePropertyPixelWidth] as? Int), try XCTUnwrap(p[kCGImagePropertyPixelHeight] as? Int))
   }
 }

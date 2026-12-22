@@ -22,10 +22,21 @@ public func toJpegIfNeeded(_ file: URL) throws -> URL {
   }
   guard let destination = CGImageDestinationCreateWithURL(jpeg as CFURL, UTType.jpeg.identifier as CFString, 1, nil)
   else { throw CocoaError(.fileWriteUnknown, userInfo: [NSURLErrorKey: jpeg]) }
-  // From the source, not a decoded CGImage, so the orientation tag comes along:
-  // without it a portrait photo arrives on its side.
-  CGImageDestinationAddImageFromSource(
-    destination, source, 0, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
+  // Downsampled while decoding, never decoded whole: a 48 MP photo is ~192 MB of
+  // pixels, past the share extension's ~120 MB, and the kill lost the share
+  // silently since this runs before it reaches the outbox. The orientation is
+  // baked into the pixels, so no tag is written: without either a portrait
+  // photo arrives on its side.
+  guard
+    let image = CGImageSourceCreateThumbnailAtIndex(
+      source, 0,
+      [
+        kCGImageSourceCreateThumbnailFromImageAlways: true,
+        kCGImageSourceCreateThumbnailWithTransform: true,
+        kCGImageSourceThumbnailMaxPixelSize: 4096,
+      ] as CFDictionary)
+  else { throw CocoaError(.fileReadCorruptFile, userInfo: [NSURLErrorKey: file]) }
+  CGImageDestinationAddImage(destination, image, [kCGImageDestinationLossyCompressionQuality: 0.85] as CFDictionary)
   guard CGImageDestinationFinalize(destination) else { throw CocoaError(.fileWriteUnknown, userInfo: [NSURLErrorKey: jpeg]) }
   return jpeg
 }
