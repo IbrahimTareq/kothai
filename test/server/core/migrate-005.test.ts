@@ -40,7 +40,7 @@ test('005 keeps every job and lets a job into the file lane', () => {
       "INSERT INTO jobs (user_id, item_id, kind, lane, priority, state, reason) VALUES ('u', 'a', 'read', 'file', 1, 'waiting', 'save')",
     ),
   )
-  migrate(d, steps)
+  migrate(d, steps.slice(0, 5))
   assert.equal(d.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value, '5')
   assert.deepEqual(d.prepare('SELECT * FROM jobs ORDER BY id').all(), before)
   assert.deepEqual(names(d), beforeIndexes)
