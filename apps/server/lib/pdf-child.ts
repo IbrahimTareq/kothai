@@ -1,6 +1,7 @@
 // The child half of readPdf (pdf.ts): reads one PDF, answers once, exits.
 import { readFile } from 'node:fs/promises'
 import { getDocumentProxy, getMeta } from 'unpdf'
+import { clip } from '../ai/prompts.ts'
 
 const [path, json] = process.argv.slice(2)
 const limits: { pages: number; chars: number } = JSON.parse(json)
@@ -35,7 +36,9 @@ async function read() {
   }
   const pages = pdf.numPages
   await pdf.loadingTask.destroy()
-  const text = normalize(texts.join('\n')).slice(0, limits.chars)
+  // clip, not slice: a cut through an emoji left half of it, and the embedder
+  // refuses a passage holding half a character.
+  const text = clip(normalize(texts.join('\n')), limits.chars)
   return { ok: true, title: info.Title || null, text, pages }
 }
 

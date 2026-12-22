@@ -41,6 +41,14 @@ test('only the first pages are read, and the text is cut at its limit', async ()
   assert.equal(cut.text.length, 5)
 })
 
+// Half an emoji left by the cut makes the embedder refuse the last passage.
+test('the cut never splits a character in two', async () => {
+  const smiles = file(pdfBytes({ pages: ['AAAA'], aReadsAs: '😀' }))
+  assert.equal((await readPdf(smiles)).text, '😀😀😀😀')
+  const cut = await readPdf(smiles, { limits: { chars: 3 } })
+  assert.equal(cut.text, '😀')
+})
+
 // A review's ordinary 2,000-page text PDF was killed for memory at 418 MB:
 // every page's text and parsed state were held until the end.
 test('a long, dense PDF is read in a reader with little memory', async () => {

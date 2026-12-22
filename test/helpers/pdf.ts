@@ -2,17 +2,20 @@
 // and a real xref table so pdf.js reads them without falling back to repair.
 // `inflatesTo` FlateDecodes each page's content stream, padded with spaces to
 // that many bytes: a small file that pdf.js decodes into a huge buffer.
+// `aReadsAs` gives the font a ToUnicode map under which every A is read as
+// that character, so a test can put text outside latin1 into a PDF.
 import { deflateSync } from 'node:zlib'
 
 const literal = (s: string) => s.replace(/[\\()]/g, c => `\\${c}`)
 
-export function pdfBytes(o: { title?: string; pages: string[]; inflatesTo?: number }): Buffer {
+export function pdfBytes(o: { title?: string; pages: string[]; inflatesTo?: number; aReadsAs?: string }): Buffer {
   const objects: Buffer[] = []
   const add = (body: string | Buffer) => objects.push(Buffer.isBuffer(body) ? body : Buffer.from(body, 'latin1'))
   const pageIds = o.pages.map((_, i) => 5 + i * 2)
   add('<< /Type /Catalog /Pages 2 0 R >>')
   add(`<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${o.pages.length} >>`)
-  add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
+  const cmapId = 5 + o.pages.length * 2
+  add(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica${o.aReadsAs ? ` /ToUnicode ${cmapId} 0 R` : ''} >>`)
   add(o.title === undefined ? '<< >>' : `<< /Title (${literal(o.title)}) >>`)
   for (const [i, text] of o.pages.entries()) {
     const lines = text.split('\n').map(l => `(${literal(l)}) Tj`)
@@ -34,6 +37,11 @@ export function pdfBytes(o: { title?: string; pages: string[]; inflatesTo?: numb
         Buffer.from('\nendstream', 'latin1'),
       ]),
     )
+  }
+  if (o.aReadsAs) {
+    const utf16 = Buffer.from(o.aReadsAs, 'utf16le').swap16().toString('hex')
+    const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /A def 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <41> <${utf16}> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end`
+    add(`<< /Length ${cmap.length} >>\nstream\n${cmap}\nendstream`)
   }
   const parts = [Buffer.from('%PDF-1.4\n', 'latin1')]
   let at = parts[0].length
