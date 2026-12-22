@@ -50,6 +50,7 @@ const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> 
   connectTelegram: () => api.connectTelegram('t'),
   disconnectTelegram: () => api.disconnectTelegram(),
   signIn: () => api.signIn({ email: 'a@b.c', password: 'p' }),
+  signInForKey: () => api.signInForKey({ email: 'a@b.c', password: 'p', keyName: 'n' }),
   signOut: () => api.signOut(),
   keys: () => api.keys(),
   createKey: () => api.createKey({ name: 'k', scope: 'save' }),

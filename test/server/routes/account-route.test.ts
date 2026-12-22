@@ -194,6 +194,62 @@ test('a save key saves a link, and nothing else, not even keys', async () => {
   assert.equal(accounts.keys(ownerId()).length, 1)
 })
 
+// ---- signing in for a key -----------------------------------------------
+
+const signInForKey = (keyName: string, password = PASSWORD) =>
+  send('POST', '/api/v1/sessions', { email: EMAIL, password, keyName })
+type Signed = { key: { name: string; scope: string }; token: string }
+
+test('sign-in with keyName answers a save key and sets no cookie', async () => {
+  const res = await signInForKey('iPhone')
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('set-cookie'), null)
+  const { key, token } = (await res.json()) as Signed
+  assert.deepEqual([key.name, key.scope], ['iPhone', 'save'])
+  assert.ok(token)
+})
+
+test('that token saves and reads nothing', async () => {
+  const { token } = (await (await signInForKey('iPhone')).json()) as Signed
+  const bearer = { authorization: `Bearer ${token}` }
+  const saved = await send('POST', '/api/v1/items', { url: 'https://example.com/from-the-phone' }, bearer)
+  assert.equal(saved.status, 200)
+  const { id, alreadySaved } = await jsonBody(saved)
+  assert.ok(id)
+  assert.equal(alreadySaved, false)
+  const items = await fetch(`${BASE}/api/v1/items`, { headers: bearer })
+  assert.equal(items.status, 401)
+  assert.equal((await jsonBody(items)).code, 'auth_required')
+})
+
+test('the key made by signing in is listed with the others', async () => {
+  await signInForKey('iPhone')
+  const res = await fetch(`${BASE}/api/v1/keys`, { headers: { cookie: await cookieOf() } })
+  const listed = (await res.json()) as Signed['key'][]
+  assert.deepEqual(
+    listed.map(k => [k.name, k.scope]),
+    [['iPhone', 'save']],
+  )
+})
+
+test('a wrong password with keyName makes no key', async () => {
+  const res = await signInForKey('iPhone', 'nope')
+  assert.equal(res.status, 401)
+  assert.equal((await jsonBody(res)).code, 'bad_credentials')
+  assert.equal(accounts.keys(ownerId()).length, 0)
+})
+
+// A body the schema refuses is answered like a wrong password, keyName included.
+test('an over-long keyName is refused as a failed attempt, and makes no key', async () => {
+  const res = await signInForKey('x'.repeat(101))
+  assert.equal(res.status, 401)
+  assert.equal((await jsonBody(res)).code, 'bad_credentials')
+  assert.equal(accounts.keys(ownerId()).length, 0)
+  const again = () => from('10.0.5.1', EMAIL, PASSWORD, 'x'.repeat(101))
+  for (let i = 0; i < 10; i++) await again()
+  assert.equal((await again()).code, 429)
+})
+
 // ---- CSRF ---------------------------------------------------------------
 
 test('a change without a JSON content type is refused, even signed in', async () => {
@@ -231,8 +287,8 @@ test('a backup upload (application/octet-stream) passes the rule — it forces t
 
 // ---- brute force --------------------------------------------------------
 
-const from = async (address: string, email: string, password: string) => {
-  const req = mockReq({ method: 'POST', body: JSON.stringify({ email, password }) })
+const from = async (address: string, email: string, password: string, keyName?: string) => {
+  const req = mockReq({ method: 'POST', body: JSON.stringify({ email, password, keyName }) })
   Object.defineProperty(req.socket, 'remoteAddress', { value: address })
   const { res, sent } = mockRes()
   await handleSignIn(req, res)
@@ -252,6 +308,12 @@ test('one address is locked after ten failures, whichever accounts they tried', 
   for (let i = 0; i < 10; i++) await from('10.0.2.1', `guess${i}@example.com`, 'x')
   // Knowing the password does not get past it.
   assert.equal((await from('10.0.2.1', EMAIL, PASSWORD)).code, 429)
+})
+
+test('asking for a key is locked like any sign-in', async () => {
+  for (let i = 0; i < 10; i++) assert.equal((await from('10.0.4.1', `key${i}@example.com`, 'x', 'iPhone')).code, 401)
+  assert.equal((await from('10.0.4.1', EMAIL, PASSWORD, 'iPhone')).code, 429)
+  assert.equal(accounts.keys(ownerId()).length, 0)
 })
 
 // The lock was checked before the ~50 ms of scrypt and counted after it, so a

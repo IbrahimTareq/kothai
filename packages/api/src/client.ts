@@ -182,6 +182,8 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     disconnectTelegram: () => del<TelegramState>('/settings/telegram'),
     // A browser keeps the session as a cookie; a script should use a key instead.
     signIn: (req: Body<'signIn'>) => post<{ ok: true }>('/sessions', req),
+    // For an app, which keeps a save key and no cookie.
+    signInForKey: (req: { email: string; password: string; keyName: string }) => post<NewKey>('/sessions', req),
     signOut: () => del<{ ok: true }>('/sessions/current'),
     keys: () => get<Key[]>('/keys'),
     // Only this answer carries the key itself.
