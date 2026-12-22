@@ -1,7 +1,7 @@
-// RailButton.tsx — one stop on the nav rail. The icon is all it shows, so the
-// label names it twice: aria-label for the button itself (on a phone the rail
-// is a tab bar and this is a tab, with no tip), and a <Tooltip> beside the
-// rail on the desktop.
+// RailButton.tsx — one stop on the nav rail. On the desktop the icon is all it
+// shows, so a <Tooltip> beside the rail says the word. On a phone the rail is a
+// tab bar and shows the word instead of the icon (foundation/responsive.css).
+// The aria-label names it either way.
 import { Icon } from './icons'
 import { Tooltip } from '../ui/Tooltip'
 
@@ -22,6 +22,7 @@ export function RailButton({
     <Tooltip label={label} side="right">
       <button className={`rail-btn${active ? ' active' : ''}`} aria-label={label} onClick={onClick}>
         <Icon name={icon} size={size} />
+        <span className="rail-label">{label}</span>
       </button>
     </Tooltip>
   )

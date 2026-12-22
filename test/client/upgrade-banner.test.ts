@@ -27,6 +27,13 @@ test('on a phone the notice is one row, so the dismiss button does not stack und
   assert.doesNotMatch(phone(src('styles/foundation/responsive.css')), /\.upgrade-banner\{[^}]*flex-direction:column/)
 })
 
+test('the notice is a filled bar, and every view starts below it', () => {
+  const shell = src('styles/views/shell.css')
+  assert.match(shell, /\.upgrade-banner\{[^}]*background:var\(--accent\);color:var\(--on-accent\)/)
+  for (const css of [shell, phone(src('styles/foundation/responsive.css'))])
+    assert.match(css, /:root:has\(\.upgrade-banner\)\{--topbar-h:calc\([^}]*var\(--control-lg\) \+/)
+})
+
 test('the link opens the Connection panel’s picker, not just Settings', () => {
   assert.match(src('components/UpgradeBanner.tsx'), /replaceState\(null, '', '\/settings#connect'\)/)
   assert.match(

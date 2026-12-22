@@ -98,7 +98,7 @@ export function BackupsRow() {
                   <span className="file-name" title={f.name}>
                     {new Date(f.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · {KIND[f.kind]}
                   </span>
-                  <span className="file-size">{fmtSize(f.size)}</span>
+                  <span className="file-size meta">{fmtSize(f.size)}</span>
                 </div>
                 <Button asChild>
                   <a href={API.links.backup(f.name)} download>

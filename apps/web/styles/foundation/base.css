@@ -39,19 +39,20 @@ body{
 @media (prefers-reduced-motion:reduce){
   ::view-transition-old(root),::view-transition-new(root){animation:none}}
 
-/* Headings: semibold, lightly tightened — the Ask landing headline's treatment,
-   adopted app-wide. */
+/* Headings: the reading weight, larger and lightly tightened. Size and the space
+   round them do the work a heavier weight used to. */
 h1,h2,h3,h4{font-weight:var(--fw-heading);letter-spacing:var(--tracking-heading);
   line-height:var(--leading-tight);margin:0}
 
 /* Two faces, two jobs. Geist is everything a person reads; Geist Mono is only
    literal text they might copy or type — code, a file name, a token, a model
    id — and arrives through <code> or .mono, never a hand-written font-family
-   (lint-tokens guards it). Mono had spread to section labels, counts, hosts
+   (lint-tokens guards it). The one exception is .meta in primitives.css: a
+   count or a time, small and in caps. Mono had spread to section labels, counts, hosts
    and loading text, and a Settings row switched face twice in one line.
    <code> is listed because it had no face at all: Settings' file names rendered
    in the browser's own monospace, a third typeface on a page that loads two. */
-.mono,code,kbd,pre,samp{font-family:var(--font-mono);letter-spacing:var(--tracking-mono)}
+.mono,code,kbd,pre,samp{font-family:var(--font-mono);letter-spacing:var(--tracking-normal)}
 /* Type is never bold, and a bare <b> is 700 by browser default — Settings'
    "Idle ≈ 4.8 GB" rendered its numbers at 700 for that reason alone. */
 b,strong{font-weight:var(--fw-medium)}
@@ -68,12 +69,3 @@ a{color:inherit}
 /* The one focus ring. :focus-visible, so a Tab draws it and a click does not;
    offset so it reads against the page rather than the control's own fill. */
 :focus-visible{outline:var(--focus-ring);outline-offset:2px}
-
-/* Background: Behold is flat & imagery-led; for an app we keep a single,
-   near-invisible top vignette for depth. No scanlines / grid / glow. */
-#bg-fx{position:fixed;inset:0;z-index:var(--z-base);pointer-events:none}
-#bg-fx::before{content:"";position:absolute;inset:0;
-  background:
-    radial-gradient(140% 90% at 50% -20%, rgba(255,255,255,.035), transparent 60%),
-    radial-gradient(100% 100% at 50% 120%, rgba(0,0,0,.5), transparent 60%);
-}

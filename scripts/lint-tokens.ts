@@ -22,6 +22,7 @@ import {
   countRawSizes,
   findBtnClass,
   findButtonChrome,
+  findCostume,
   findUnreducedMotion,
 } from './button-chrome.ts'
 import { checkAgainstHead } from './lint-shape.ts'
@@ -91,15 +92,6 @@ const RULES = [
     msg: 'raw line-height — use a --leading-* token',
   },
   { id: 'z-index', re: /z-index:\s*[0-9]/g, msg: 'raw z-index — use a --z-* token' },
-  // Labels are sentence case. The small caps label was written thirteen times
-  // across five sheets before .eyebrow existed, and a check that only caught
-  // it at 10px left a canvas frame's name and hint in tracked caps at 12px.
-  // .eyebrow is sentence case now, so caps at any size are the old costume.
-  {
-    id: 'caps',
-    re: /text-transform:\s*uppercase/g,
-    msg: 'caps — labels are sentence case; a section or field name is .eyebrow',
-  },
   // Twelve rules set outline:none, and keyboard focus went with most of them:
   // a tile, a card and a smart-space spark showed it only as their hover
   // state, and a combobox row reached by Tab showed nothing. Everything else
@@ -161,24 +153,15 @@ for (const file of files) {
   }
 }
 
-/* ── the mono face written by hand ────────────────────────────────────────
- * Geist Mono is for literal text — code, a file name, a token, a model id —
- * and reaches it through <code> or the .mono class, both in base.css. Twenty
- * rules across seven sheets set it by hand instead, on section labels, counts,
- * hosts, sizes and loading text, until one Settings row switched face twice
- * and the app read as a terminal costume. */
+/* ── caps and the mono face written by hand ─────────────────────────────── */
 for (const file of files) {
-  if (file === join('foundation', 'base.css')) continue
-  readFileSync(join(STYLES, file), 'utf8')
-    .split('\n')
-    .forEach((line, i) => {
-      if (line.includes('token-lint-ignore')) return
-      if (!/font-family:\s*var\(--font-mono\)/.test(line.replace(/\/\*.*?\*\//g, ''))) return
-      report.push(
-        `  ${file}:${i + 1}  [mono] the mono face is set by hand\n      literal text takes <code> or .mono; everything else is the text face`,
-      )
-      failures++
-    })
+  for (const line of findCostume(file, readFileSync(join(STYLES, file), 'utf8'))) {
+    report.push(
+      `  ${file}:${line}  [costume] caps or the mono face set by hand` +
+        `\n      a count or a time takes .meta, code takes <code> or .mono, a label is .eyebrow`,
+    )
+    failures++
+  }
 }
 
 /* ── motion with no reduced-motion counterpart ─────────────────────────────

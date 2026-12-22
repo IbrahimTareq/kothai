@@ -9,100 +9,71 @@
    widths to board widths (rail + gutters) and asserts against those, so a
    change to the chrome here is caught there. */
 
-/* phone: turn the rail into a bottom tab bar, move the utility pair up into
-   the (otherwise empty) topbar, and reclaim horizontal padding. */
+/* Below a wide window the corner belongs to the page: on Ask the Capture pill
+   sat on the composer's send button (the centred column reaches it under
+   1071px). It becomes a circle at the head of the rail, on every page alike.
+   The phone block below moves it again, into the bar. */
+@media (max-width:1100px){
+  .fab{top:var(--topbar-h);bottom:auto;right:auto;left:calc((var(--rail) - var(--control-xl)) / 2);
+    width:var(--control-xl);height:var(--control-xl);justify-content:center;gap:0;padding:0}
+  /* a circle has no room for the word — the icon's plus/check swap still
+     carries the "Added" confirmation on its own */
+  .fab .fab-label{display:none}
+}
+
+/* phone: turn the sidebar into a bottom tab bar and reclaim horizontal padding. */
 @media (max-width:640px){
   .body{grid-template-columns:1fr}
 
-  /* The rail becomes a floating pill, inset from all three edges, with the
-     capture button as a matching circle beside it — the two together are the
-     bottom cluster. It stops short of the right edge by exactly the circle
-     plus its gap, so the board reads as passing UNDER both.
-     (`right` rather than a width: the pill takes whatever is left, so the
-     three tabs stay even whatever the screen.) */
-  .rail{position:fixed;left:var(--space-14);top:auto;
-    right:calc(var(--space-14) + var(--navbar-pill) + var(--space-12));
-    bottom:calc(var(--space-12) + env(safe-area-inset-bottom, 0px));  /* token-lint-ignore: env() needs a length literal as its fallback — 0px cannot be a --space-* token */
-    flex-direction:row;align-items:center;
-    width:auto;height:var(--navbar-pill);padding:var(--space-4);
-    border-radius:var(--radius-full);
-    /* Above --z-topbar, not at --z-docked: .rail creates a stacking context,
-       so the utility group below is trapped inside it and would otherwise sit
-       under the topbar it is meant to occupy. */
-    gap:0;z-index:calc(var(--z-topbar) + 1)}
-  /* The surface is a pseudo-element, not the bar itself, because
-     backdrop-filter makes an element the containing block for its
-     position:fixed descendants — with the blur on .rail, the utility group
-     below anchored `top:0` to the bar instead of to the viewport and stayed
-     down here in the tab row. */
-  .rail::before{content:"";position:absolute;inset:0;z-index:-1;
-    border-radius:inherit;border:1px solid var(--line-2);
-    background:color-mix(in srgb, var(--bg-raise) 92%, transparent);
-    box-shadow:0 10px 34px -10px rgba(0,0,0,.7);  /* token-lint-ignore: elevation shadow, deliberately black in both themes */
-    -webkit-backdrop-filter:blur(18px) saturate(140%);
-    backdrop-filter:blur(18px) saturate(140%)}
+  /* A flat bar along the bottom edge: four words with Capture between the
+     second and third. It was a floating pill of icons with Capture as a circle
+     beside it, and an icon had to be learned before it could be read. */
+  .rail{position:fixed;left:0;right:0;bottom:0;z-index:calc(var(--z-topbar) + 1);
+    height:var(--navbar-h);padding:0 var(--space-8) env(safe-area-inset-bottom, 0px);  /* token-lint-ignore: env() needs a length literal as its fallback — 0px cannot be a --space-* token */
+    align-items:stretch;border-top:1px solid var(--line-2);background:var(--bg)}
   .rail-spacer{display:none}
 
-  /* Destinations own the bar and split it evenly. The explicit height is
-     what .rail-btn's own `height:100%` resolves against — .rail centres its
-     children, so without it the group is only as tall as its content and the
-     tabs collapsed to 38px, back under the touch floor. */
-  .rail-group{flex-direction:row;gap:0;flex:1;justify-content:space-around;height:100%}
+  /* Five equal slots, the middle one Capture's: a tab is a fifth of the bar and
+     the second leaves the gap. --slot is the marker's place in them, which is
+     --tab (0-based, set in App.tsx) with one skipped after the second. */
+  .rail-tabs{--slot:calc(var(--tab, 0) + clamp(0, var(--tab, 0) - 1, 1));
+    position:relative;flex-direction:row;align-items:stretch;gap:0;height:100%}
+  .rail-tabs > .rail-btn{flex:0 0 20%}
+  .rail-tabs > :nth-child(2){margin-right:20%}
 
-  /* Only the theme switch is left in the second group, and on a phone it lives
-     at the bottom of Settings instead — a tab bar holds places you go. */
+  /* A tab bar holds places you go. The theme switch is at the bottom of
+     Settings on a phone. */
   .rail-group + .rail-group{display:none}
 
-  /* Nothing sits in the topbar now, so stop reserving a 44px band for it and
-     give the height back to content. What remains is the device's own top
-     inset (0 in a normal browser tab) plus a hair, which keeps the frosted
-     strip that content scrolls under. Every view derives its top padding from
-     this token, so they all follow. */
-  :root{--topbar-h:calc(env(safe-area-inset-top, 0px) + var(--space-8))}
-  /* Except while the topbar carries the upgrade notice, which needs the band back: two short lines at phone width. */
-  :root:has(.upgrade-banner){--topbar-h:calc(env(safe-area-inset-top, 0px) + var(--space-44))}
-  :root{--under-head:var(--space-16)}
-  /* One row: the short line (wrapping to two at most), the link and the
-     dismiss button side by side. In a column the × alone outgrew the band. */
-  .upgrade-banner{gap:var(--space-8);padding-top:env(safe-area-inset-top, var(--space-0));text-align:left}
-  .upgrade-banner a{white-space:nowrap}
+  /* Nothing sits in the topbar, so what remains is the device's own top
+     inset (0 in a normal browser tab) plus a hair. Every view derives its top
+     padding from this token, so they all follow. */
+  :root{--topbar-h:calc(env(safe-area-inset-top, 0px) + var(--space-8));
+    --under-head:var(--space-16);--gutter:var(--space-16);--text-3xl:28px}
+  /* Except while the upgrade notice's bar is up, which they sit below. */
+  :root:has(.upgrade-banner){--topbar-h:calc(env(safe-area-inset-top, 0px) + var(--control-lg) + var(--space-8))}
+  /* One row: the short line, the link and the dismiss button side by side. In
+     a column the × alone outgrew the bar. The fill runs up behind the notch. */
+  .upgrade-banner{gap:var(--space-8);padding:env(safe-area-inset-top, var(--space-0)) var(--space-44) 0 var(--space-16)}
   .upgrade-long{display:none}
   .upgrade-short{display:inline}
 
-  /* Icons only, splitting the pill evenly. The old bar was 46px icons whose
-     active tab was marked by nothing but a 5.5%-opacity fill; here the active
-     one sits on its own lighter pill inside the bar, which carries that on
-     its own without a label. */
-  .rail-btn{flex:1;min-width:0;max-width:none;width:auto;height:100%;
-    flex-direction:column;justify-content:center;gap:0;
-    border-radius:var(--radius-full);color:var(--ink-dim)}
-  .rail-btn:hover{background:transparent;color:var(--ink)}
-  /* The fill belongs to the slider below, not to the button — otherwise the
-     old tab's pill would vanish and the new one appear while the slider was
-     still travelling between them. The button only changes colour, which the
-     base rule already crossfades. */
-  .rail-btn.active{background:transparent;color:var(--ink)}
+  .rail-btn{width:auto;height:100%;border-radius:0;font-size:var(--text-xs)}
+  .rail-btn svg{display:none}
+  .rail-label{display:inline}
+  .rail-btn:is(:hover,.active){background:none}
 
-  /* The active marker: one pill that slides, rather than a fill that jumps
-     from tab to tab. --tab (0-based, set in App.tsx) is the only input; the
-     four tabs are flex:1 inside the group, so each is exactly a quarter of it
-     and one tab's travel is one marker width. Holds its last position and
-     fades out where no destination is current. */
-  .rail-tabs{--tab-count:4;position:relative}
-  .rail-tabs::before{content:"";position:absolute;top:0;left:0;
-    width:calc(100% / var(--tab-count));height:100%;  /* token-lint-ignore: --tab-count is this component's own tab count, declared two lines up — a local, not a design token */
-    border-radius:var(--radius-full);background:var(--panel-3);opacity:0;
-    transform:translateX(calc(var(--tab, 0) * 100%));
-    transition:transform var(--dur-mid) var(--ease-out),
-      opacity var(--dur-fast) ease}
-  .rail-tabs.has-active::before{opacity:1}
-  /* the sliding pill marks the active tab now — the desktop edge marker would
-     only read as a stray line on top of it */
-  .rail-btn.active::before{display:none}
+  /* The active marker: one dot that slides, rather than one that vanishes under
+     a tab and appears under another. Holds its last position and fades out
+     where no destination is current. */
+  .rail-tabs::after{content:"";position:absolute;bottom:var(--space-8);left:0;width:20%;height:var(--space-4);
+    background:radial-gradient(circle at center,var(--ink) 2px,transparent 2.5px);opacity:0;
+    transform:translateX(calc(var(--slot) * 100%));  /* token-lint-ignore: --slot is this bar's own arithmetic, declared above — a local, not a design token */
+    transition:transform var(--dur-slower) var(--ease-out),opacity var(--dur-fast) ease}
+  .rail-tabs.has-active::after{opacity:1}
   @media (prefers-reduced-motion:reduce){
-    .rail-tabs::before{transition:none}
+    .rail-tabs::after{transition:none}
   }
-
 
   /* trim the generous desktop gutters */
   .core{padding-left:var(--space-16);padding-right:var(--space-16);
@@ -110,43 +81,29 @@
   /* .core.has-thread's own padding-bottom outranks the rule above on
      specificity, so the pinned composer has to clear the tab bar here too. */
   .core.has-thread{padding-bottom:calc(var(--navbar-h) + var(--space-16))}
-  .page-head{gap:var(--space-12);padding:var(--space-16) var(--space-14) 0}
-  .page-toolbar{gap:var(--space-10)}
+  .page-head{gap:var(--space-12)}
+  .page-toolbar{gap:var(--space-10);padding-bottom:var(--space-12)}
   /* The search field needs the row more than the total or the title does:
-     every chip under it already carries its own count, and the tab bar's
-     active pill already says this is Everything. The search takes the row. */
+     every chip under it already carries its own count, and the tab bar
+     already says this is Everything. The search takes the row. */
   .gallery-view .page-meta{display:none}
   /* Out of sight, not out of the tree: display:none left the page without a
      single heading for a screen reader to land on. */
   .gallery-view .page-title{position:absolute;clip-path:inset(50%);white-space:nowrap}
   .gallery-view .page-actions{flex:1;margin-left:0}
-  /* clears the tab bar AND the FAB parked above it, so the last row of cards
-     can still be read and tapped */
-  .gal-scroll{padding:var(--under-head) var(--space-14) calc(var(--navbar-h) + var(--space-40))}
-  .tagging-bar{margin-left:var(--space-14);margin-right:var(--space-14)}
-  .spaces-scroll{padding:var(--under-head) var(--space-14) calc(var(--navbar-h) + var(--space-24))}
-  /* .settings-view is its own scroller and had only the desktop --space-28
-     bottom padding, so its last row ("Erase all data") sat under the bar */
-  .settings-view{padding:var(--topbar-h) var(--space-14)
-    calc(var(--navbar-h) + var(--space-24))}
+  /* clears the tab bar, so the last row of cards can still be read and tapped */
+  .gal-scroll,.spaces-scroll,.settings-view{padding-bottom:calc(var(--navbar-h) + var(--space-40))}
 
-  /* The capture button is the cluster's right-hand circle: same height as the
-     pill, level with it, one gap away. It is rendered at app level rather
-     than by the gallery, so it is on every page. Previously it overlapped the
-     floated rail cluster and lost the z-index race to it, so the left third
-     of "Capture" silently opened Settings instead — the two no longer share
-     any pixels. */
-  .fab{position:fixed;left:auto;right:var(--space-14);
-    bottom:calc(var(--space-12) + env(safe-area-inset-bottom, 0px));  /* token-lint-ignore: env() needs a length literal as its fallback — 0px cannot be a --space-* token */
-    width:var(--navbar-pill);height:var(--navbar-pill);
-    justify-content:center;gap:0;padding:0;
-    border-radius:var(--radius-circle);
+  /* Capture is a circle in the middle of the bar. It is rendered at app level
+     rather than by the gallery, so it is on every page. It once overlapped the
+     bar's tabs and lost the z-index race to them, so the left third of
+     "Capture" silently opened Settings: the middle fifth is its alone. */
+  .fab{position:fixed;top:auto;left:calc(50% - var(--space-22));
+    bottom:calc(var(--navbar-h) - var(--space-48) - var(--space-2));
+    width:var(--space-44);height:var(--space-44);
     z-index:calc(var(--z-topbar) + 1)}
-  /* a circle has no room for the word — the icon's plus/check swap still
-     carries the "Added" confirmation on its own */
-  .fab .fab-label{display:none}
-  /* above the tab bar and the capture circle, which fill the bar's row */
-  .undo-bar{position:fixed;bottom:calc(var(--navbar-h) + var(--space-8));z-index:calc(var(--z-topbar) + 1)}
+  /* above the tab bar */
+  .undo-bar{position:fixed;bottom:calc(var(--navbar-h) + var(--space-12));z-index:calc(var(--z-topbar) + 1)}
   /* The rule chips used to wrap, which pushed the toolbar onto a third line
      where `margin-left:auto` parked it against the right edge — 160px of the
      347px row, 46% of it, was empty, and the header ran to 184px before any
@@ -155,14 +112,18 @@
   .coll-rule{flex-wrap:nowrap;overflow-x:auto;scrollbar-width:none}
   .coll-rule::-webkit-scrollbar{display:none}
   .coll-ruleadd{flex-shrink:0}
-  .mm-bar{padding-left:var(--space-14);padding-right:var(--space-14)}
 
   /* density toggle is meaningless this narrow — columnCount pins to two */
   .view-toggle{display:none}
-  /* Two up rather than one: a full-width 16:10 tile turns a six-source answer
-     into a page of scrolling. At this width the meta line wraps instead of
-     truncating — a second line of small print costs less than a lost date. */
-  .preview-list{grid-template-columns:repeat(2,1fr)}
+  /* A strip to swipe, bled to the screen's edge so the cut tile says there is
+     more. Two up, a six-source answer was three rows of pictures between a
+     reader and the next question. The meta line wraps instead of truncating: a
+     second line of small print costs less than a lost date. */
+  .preview-list{display:flex;overflow-x:auto;scrollbar-width:none;margin-right:calc(var(--gutter) * -1);padding-right:var(--gutter)}
+  .preview-list::-webkit-scrollbar{display:none}
+  .preview-list>*{flex:0 0 55%}
+  /* A phone draws its scrollbar over the page, so there is no room to keep. */
+  .core.has-thread .thread{scrollbar-gutter:auto;scrollbar-width:none;padding-inline:var(--gutter)}
   .tile-meta{white-space:normal}
   .spaces-grid{grid-template-columns:repeat(2,1fr)}
 }
@@ -180,8 +141,7 @@
    area out to 44. The target grows, the design does not. */
 @media (hover:none){
   /* Reaches .chip (the Everything filter bar), .seg (every <Segmented>),
-     .btn--icon and .coll-act in one move — they are all sized from these
-     two. */
+     and .btn--icon in one move — they are all sized from these two. */
   :root{--control-sm:40px;--control-md:44px}
 
   /* The board's per-card cluster was three 26px buttons 6px apart on a 162px
@@ -194,31 +154,18 @@
 
   /* the input, not its wrapper, carries the tap — nothing focuses it from
      the surrounding box, so a 20px-tall input was the whole target */
-  .search-box{padding-top:0;padding-bottom:0}
-  .search-box input{align-self:stretch;min-height:var(--control-md)}
+  .search-box input{align-self:stretch}
 
-  /* A chat title needs two lines at this width, so every row is the height of
-     two — including the renaming and confirming states, which share the box. */
-  .chat-row{min-height:80px}
-
-  /* Both composers' buttons, and the rename/delete pair on a chat history row.
+  /* Both composers' buttons.
      Scoped to .core alone, this left quick capture's attach and save — the same
      buttons — at 40px on a phone. */
-  .attach-btn,.send-btn,.core .attach-btn,.core .send-btn{width:44px;height:44px}
-  .core .chat-row .card-del{width:var(--control-md);height:var(--control-md)}
+  .attach-btn,.send-btn{width:var(--control-md);height:var(--control-md)}
 
   /* The canonical buttons size to their content, so they had no floor at all:
      Settings' own rows ("Download export", "Erase all data…") measured 36-39px.
      One rule covers .btn wherever it lands — see components/primitives.css.
      .btn--icon pins its own width/height, which this does not fight. */
   .btn{min-height:var(--control-md)}
-
-  /* A segmented control is a border-box trough with pills inset by --space-4,
-     so its buttons come out 10px shorter than the trough: 8px of padding plus
-     the 1px hairline top and bottom. At --control-md the pill you actually tap
-     was 36px. Grow the trough by exactly that, so the pill — not the box
-     around it — is the thing that reaches 44. */
-  .seg{height:calc(var(--control-md) + var(--space-10))}
 
   /* Expanded view */
   .exp-close-m{width:44px;height:44px}

@@ -92,6 +92,15 @@ test('rename refuses an empty or whitespace-only title', async () => {
   assert.equal(chatOf(id).title, 'q1', 'the original title survives a rejected rename')
 })
 
+// The list and the bar over a chat both showed "…and tell me what is mis".
+test('a long first question is cut at a word, and marked as cut', () => {
+  const words = 'Plan me a slow week in Andalusia from what I have saved, and tell me what is missing.'
+  const { title } = chatOf(seed([[words, 'a1']]))
+  assert.equal(title, 'Plan me a slow week in Andalusia from what I have saved, and tell me what is…')
+  assert.equal(chatOf(seed([['x'.repeat(200), 'a1']])).title.length, 80, 'one unbroken word still fits')
+  assert.equal(chatOf(seed([['x'.repeat(80), 'a1']])).title, 'x'.repeat(80), 'one that fits is left alone')
+})
+
 test('rename caps the title at the same length as a derived one', async () => {
   const id = seed([['q1', 'a1']])
   const out = chats.rename(u, id, 'x'.repeat(200))

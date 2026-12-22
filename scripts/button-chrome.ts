@@ -131,3 +131,18 @@ export function findUnreducedMotion(sheets: { file: string; css: string }[]) {
   }
   return found
 }
+
+/** Lines that set caps or the mono face by hand. Both belong to one rule,
+ *  .meta in primitives.css, for a count or a time; code gets the mono face from
+ *  base.css. Free, they spread twice: twenty rules set mono on section labels,
+ *  counts, hosts and loading text until one Settings row switched face twice,
+ *  and tracked caps was written thirteen times before .eyebrow existed. */
+export const findCostume = (file: string, css: string) =>
+  css.split('\n').flatMap((line, i) => {
+    if (line.includes('token-lint-ignore')) return []
+    if (file === 'components/primitives.css' && line.startsWith('.meta{')) return []
+    const code = line.replace(/\/\*.*?\*\//g, '')
+    const caps = /text-transform:\s*uppercase/.test(code)
+    const mono = file !== 'foundation/base.css' && /font-family:\s*var\(--font-mono\)/.test(code)
+    return caps || mono ? [i + 1] : []
+  })

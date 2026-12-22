@@ -10,36 +10,28 @@
      families in full. Removed — an alias nobody calls is a second name for the
      same thing, which is the beginning of drift, not a convenience. */
 
-  /* Weights. Four steps, and every one of them is in use. Headings carry their
-     own token: the Ask headline's semibold 600 was adopted as the app-wide
-     heading weight, replacing the original Behold rule that kept headings at
-     --fw-normal. (A --fw-light:300 sat here unused — the Geist file still
-     covers 300, but nothing in the app is set in it.) */
+  /* Weights. Three, because the design has three voices: reading text and
+     headings at normal, controls and lead-ins at medium. Headings carry their
+     own token although it is the same 400: size and space set them apart, not
+     weight. They were 600 until the redesign of 2026-12-22, and a view writing
+     --fw-medium on a title would quietly bring that back. */
   --fw-normal:400;
-  --fw-medium:500;   /* "Book" */
-  --fw-heading:600;  /* all h1–h4 */
-  --fw-bold:700;
+  --fw-medium:500;
+  --fw-heading:400;
 
-  /* Tracking scales inversely with type size: body sits neutral, and only
-     larger headings are optically tightened. (Previously the whole app was
-     tracked tight from body up; that default was being overridden by hand in
-     seven places, so it was inverted here.) */
-  --tracking-normal:normal;    /* body copy */
-  --tracking-heading:-.025em;  /* h1–h4 — the Ask headline's value */
-  --tracking-tight:-.02em;     /* small UI text; ~29 sites still on this */
-  --tracking-tighter:-.03em;   /* 28px+ */
-  /* Positive tracking has exactly one job: mono text gets --tracking-mono via
-     .mono and <code>. Three elements used to carry .mono and then re-declare
-     letter-spacing on top of it at .05em, .06em and .08em — three hand-picked
-     values for one job. Don't override it. A --tracking-label:.14em spaced the
-     uppercase micro-labels; labels are sentence case now, so it went with
-     them. */
-  --tracking-mono:.06em;   /* literal text — applied by .mono and <code> in base.css */
+  /* Tracking. Body sits neutral and headings are optically tightened. Two more
+     steps (-tight, -tighter) sat between those until every use of them was
+     either body text that wanted neutral or a heading that had its own value. */
+  --tracking-normal:normal;
+  --tracking-heading:-.02em;
+  /* The one positive value: .meta's small caps (primitives.css), which close up
+     without it. Mono text elsewhere tracks neutral like everything else. */
+  --tracking-caps:.06em;
 
   /* Type scale. Everything snaps to these steps — the sweep removed the
      8.5/9.5/10.5/11.5/12.5px half-pixel sizes and the un-tokenized 9/11/13px
      that had accumulated, so there is no size in the app that is off-ladder.
-     The ladder now ends at 28px + the fluid hero. A --text-display:36px and
+     The ladder ends at the page title + the fluid hero. A --text-display:36px and
      --text-display-lg:40px sat above that with --tracking-tightest to match,
      an entire display tier for typography this app does not set. Cutting the
      top of a ladder leaves no gap, so they went.
@@ -49,32 +41,33 @@
      three neighbouring body sizes on one screen, none of which looked chosen.
      Seven steps now, one role each —
 
-       2xs 11  counts, badges, timestamps, tile meta
-       xs  12  labels, descriptions, small controls
-       sm  14  UI body: rows, buttons, the Ask thread, the page default
-       md  16  reading text: a tile's headline, an article's standfirst
-       xl  20  titles: every page, the item panel, onboarding
-       3xl 28  an article's headline
+       2xs 11  counts and times, in .meta
+       xs  13  labels, descriptions, small controls
+       sm  14  UI body: rows, buttons, the page default
+       md  16  reading text: an answer, a headline tile, a settings row's name
+       xl  22  section headings, the item panel's title
+       3xl 32  titles: every page, an article (28 on a phone, responsive.css)
        display-fluid  the Ask hero
 
      The cut names (3xs, base, lg, 2xl, chat) are left as holes rather than
      the survivors renamed to close them: a view still writing --text-xl then
-     gets the 20px it meant, not a silent 28px, and a cut name fails lint as
+     gets the title it meant, not a silent jump, and a cut name fails lint as
      undefined. */
   --text-2xs:11px;
-  --text-xs:12px;
+  --text-xs:13px;
   --text-sm:14px;
   --text-md:16px;
-  --text-xl:20px;
-  --text-3xl:28px;
+  --text-xl:22px;
+  --text-3xl:32px;
   /* Fluid hero size — the Ask landing headline */
-  --text-display-fluid:clamp(24px,3vw,30px);
+  --text-display-fluid:clamp(26px,3vw,36px);
 
   /* Leading */
   --leading-none:1;
   --leading-tight:1.2;
   --leading-snug:1.3;
   --leading-normal:1.5;
+  --leading-read:1.65;   /* running text: an answer, a saved article, a note */
 
   /* ── Colour: monochrome dark ── */
   /* The literal white a label keeps in both themes, over an image or a dark
@@ -87,34 +80,35 @@
      the photo, not a themed surface. Nine such scrims were literals that had
      drifted across .42, .45, .5 and .55, and the tile play badge used a themed
      overlay token (.35 on light), so it paled there while the rest held. */
-  --scrim:rgba(0,0,0,.5);
-  --scrim-hover:rgba(0,0,0,.72);
+  --scrim:rgba(0,0,0,.62);
+  --scrim-hover:rgba(0,0,0,.8);
   /* Danger for a glyph on the scrim. The themed --danger is a dark red on the
      light theme, and a delete reddening on hover sat at 1.43:1 on the scrim —
      under the 3:1 floor, gone. The scrim does not follow the theme, so the red
      on it cannot either: this is the dark theme's --danger, in both. */
-  --scrim-danger:#ff6a7a;
-  /* The dim behind a dialog: the expanded item and quick capture. Theme-
-     invariant like --scrim, since it darkens whatever page sits behind. The two
-     were literals at .66 and .82 for the same job; they share the heavier one,
-     which capture had been tuned to so its bare field reads with no chrome
-     around it. The expanded item has its own opaque shell and loses only a
-     little of the page behind. */
-  --backdrop:rgba(0,0,0,.82);
+  --scrim-danger:#f87171;
+  /* Behind a dialog: the page, faded. It follows the theme because it is the
+     page's own colour turned up, not a shadow over it: on paper, black glass
+     read as a hole. Quick capture and the item view share it. */
+  --backdrop:rgba(0,0,0,.72);
   /* Behind media that may not fill its frame: a photo, a fetched thumbnail, a
      video, a carousel slide. Black in both themes, because it frames the
      picture rather than the page. It was #050505 in two places and #000 in
      three; #000 matches the bars a video carries itself, so no seam shows. */
   --letterbox:#000;
 
-  --bg:#0a0a0a;
-  --bg-2:#0d0d0d;          /* raised rows */
-  --bg-raise:#101010;
+  /* Two surfaces. --bg is the page. --bg-raise is anything that sits over it or
+     has to hold an edge of its own: menus, tooltips, dialogs, a headline tile,
+     the composer. It is opaque in both themes: three popovers once sat on a 3%
+     panel and were unreadable over content (test/client/design-tokens). */
+  --bg:#000;
+  --bg-raise:#0a0a0a;
 
-  /* surfaces = white at low opacity */
-  --panel:rgba(255,255,255,.03);
-  --panel-2:rgba(255,255,255,.055);
-  --panel-3:rgba(255,255,255,.09);
+  /* Washes of ink, for a state rather than a surface: -2 is a hover, a bubble,
+     an empty picture; -3 is one step up, for a glyph or a picked row. Nothing
+     at rest is filled just to group it; a hairline or space does that. */
+  --panel-2:rgba(255,255,255,.07);
+  --panel-3:rgba(255,255,255,.10);
 
   /* ink = white, hierarchy via opacity. --ink-mute is the quietest ink anyone
      reads — labels, counts, dates, placeholders — so it clears AA on the page
@@ -122,29 +116,18 @@
      all of those (technical audit, 2026-10-11). --ink-faint is never text now:
      disabled states, borders, and glyphs whose control is named another way. */
   --ink:#fff;
-  --ink-dim:rgba(255,255,255,.60);
-  --ink-mute:rgba(255,255,255,.48);
-  --ink-faint:rgba(255,255,255,.32);
+  --ink-dim:rgba(255,255,255,.88);
+  --ink-mute:rgba(255,255,255,.60);
+  --ink-faint:rgba(255,255,255,.35);
 
-  /* hairlines. --line-hover/-focus were previously written inline as
+  /* hairlines: --line boxes a control, --line-2 divides rows. --line-hover/-focus were previously written inline as
      rgba(255,255,255,.22)/.28 at ten sites, which stayed white in light mode.
      --line-focus is a field's whole focus cue, so it clears 3:1 against the
      page and inside a field; at .28 it was 2.4:1 (test/client/design-tokens). */
-  --line:rgba(255,255,255,.10);
-  --line-2:rgba(255,255,255,.06);
-  --line-hover:rgba(255,255,255,.22);
-  --line-focus:rgba(255,255,255,.40);
-
-  /* Popover surface. Previously three of the four popovers used --panel (~3%
-     opacity), so they rendered near-transparent and unreadable over content
-     while only .coll-pop was opaque. One token now covers all of them. */
-  --surface-popover:var(--bg-raise);
-  --shadow-popover:0 8px 28px rgba(0,0,0,.28);
-  /* Quick capture's field floats over --backdrop, which is dark in both
-     themes, so it is opaque and a step lighter than the page. It was a literal
-     dark pair plus two light-only rules restating it as white. */
-  --surface-modal:#1e1e21;
-  --surface-modal-focus:#232327;
+  --line:rgba(255,255,255,.14);
+  --line-2:rgba(255,255,255,.09);
+  --line-hover:rgba(255,255,255,.28);
+  --line-focus:var(--ink);
 
   /* Webkit scrollbar thumb. The literal was white-on-transparent, invisible
      against a pale track until a light-only rule restated it. */
@@ -156,56 +139,34 @@
      is the strongest contrast either theme has against its page. */
   --focus-ring:2px solid var(--ink);
 
-  /* "accent" is pure white — CTAs invert (white bg / dark ink), like Behold's
-     "Download on iOS" pill. Ink on an accent fill is --on-accent.
+  /* The accent is the ink, turned round: a filled control is the page reversed.
+     There is one per theme and no setting for it. (The docs described a custom
+     accent for months; no code ever set one.) Ink on an accent fill is
+     --on-accent.
 
-     The pre-Behold palette's --accent-ink, --accent-soft and --accent-glow were
-     kept as aliases remapped to white, so component rules written against the
-     old teal would adopt the monochrome language untouched. That job is long
-     done and all three are gone. --accent-ink was the dangerous one: remapped
-     to the accent itself, it read as "the ink for accent surfaces" while
-     resolving to the fill, and its one user rendered a white label on a white
-     button. Don't reintroduce these names. */
+     The first palette's --accent-ink, --accent-soft and --accent-glow were kept
+     for a while as aliases. --accent-ink was the dangerous one: it read as "the
+     ink for accent surfaces" while resolving to the fill, and its one user
+     rendered a white label on a white button. Don't reintroduce these names. */
   --accent:#fff;
-  --on-accent:#0a0a0a;   /* ink on a white surface */
-  /* Derived so it tracks a user's custom --accent (set at runtime from
-     settings) instead of the hardcoded white it used to be. */
+  --on-accent:#000;
   --accent-hover:color-mix(in srgb, var(--accent) 88%, var(--bg));
 
-  /* Radius. --radius-md was added during the sweep: 8px was the single most
-     used radius in the app (11 sites) yet had no token, which meant the scale
-     was wrong rather than the usage. --radius-circle names the 50% used on
-     avatars and round glyph buttons. */
-  --radius-xs:2px;
-  --radius-sm:4px;
-  --radius:6px;
-  --radius-md:8px;
-  --radius-lg:10px;
-  --radius-xl:14px;
-  --radius-2xl:16px;
-  --radius-full:999px;
+  /* Radius: three shapes and one exception. Media is nearly square, a floating
+     layer is soft, a control is a pill. There were seven steps from 2 to 16px,
+     and neighbours on one screen used four of them. --radius-field is for a box
+     that grows: a pill's radius follows its height, so the composer at five
+     lines turned into a lozenge. */
+  --radius-sm:4px;       /* pictures, headline tiles, code */
+  --radius-lg:12px;      /* menus, dialogs, bubbles, multi-line fields */
+  --radius-field:26px;   /* the composers: a pill at one line, and stays put */
+  --radius-full:999px;   /* buttons, chips, fields, rows in a menu */
   --radius-circle:50%;
 
   /* Functional status hues — the only colour in the system */
-  --danger:#ff6a7a;
+  --danger:#f87171;
   --warn:#ffcf5a;
   --ok:#8fe3b0;
-
-  /* ── Ask surface ──
-     Typography and surface values ported from the ai-sdk chatbot reference
-     (chatbot.ai-sdk.dev): a 1.65 body leading with neutral tracking, a 16px
-     composer/bubble radius, and soft one-pixel shadows in place of the hard
-     hairlines used elsewhere. Dark values here, light ones in the theme block.
-     Its 13px body size came too, as --text-chat; it sat between Settings' 12
-     and 14 as a third body size, and Ask now reads at --text-sm. */
-  --leading-chat:1.65;
-  --chat-surface:rgba(28,28,28,.70);
-  --chat-bubble-from:#242424;
-  --chat-bubble-to:#0e0e0e;
-  --shadow-card:inset 0 1px 0 rgba(255,255,255,.04), 0 1px 2px rgba(0,0,0,.20), 0 .5px 1px rgba(0,0,0,.15);
-  --shadow-float:0 0 0 1px rgba(255,255,255,.06), 0 16px 48px -6px rgba(0,0,0,.35), 0 6px 12px -2px rgba(0,0,0,.20);
-  --shadow-composer:0 1px 3px rgba(0,0,0,.20), inset 0 1px 0 rgba(255,255,255,.03);
-  --shadow-composer-focus:0 0 0 1px rgba(255,255,255,.10), 0 4px 16px -4px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.04);
 
   /* ── Spacing ──
      A 2px grid to 24, then 4px to 48. Named by their px value on purpose:
@@ -223,15 +184,15 @@
 
   /* ── Motion ──
      Interaction feedback snaps to these four steps. Expressive/looping motion
-     (the thinking dots, caret blink, skeleton sheen, fab ring) is deliberately
+     (the thinking dots, caret blink, skeleton pulse, the phone tabs' dot) is deliberately
      NOT on this scale — those are choreography, not feedback, and stay bespoke
      in their @keyframes rules. */
   --dur-fast:.16s;    /* hovers, colour and border changes */
   --dur-mid:.24s;     /* entrances, small transforms */
   --dur-slow:.32s;    /* panel and view transitions */
   --dur-slower:.44s;  /* the largest committed motion */
-  --ease-out:cubic-bezier(.2,.9,.3,1);        /* default: settle out */
-  --ease-entrance:cubic-bezier(.22,.61,.36,1);/* things arriving on screen */
+  /* One curve for everything that settles: quick to leave, long to land. */
+  --ease-out:cubic-bezier(.22,1,.36,1);
   --ease-in-out:cubic-bezier(.65,0,.35,1);    /* symmetric, for draw-on paths */
   /* Delays are their own axis — they must not snap to the duration scale. */
   --delay-sm:.08s;
@@ -239,7 +200,6 @@
   /* ── Stacking ──
      Named for the job each layer does, so a new element is placed by role and
      never by picking a number. Values preserve the existing order exactly. */
-  --z-base:0;             /* background fx */
   --z-raised:1;           /* app root */
   --z-content:3;          /* controls layered on a card or thumbnail */
   --z-sticky:5;           /* close buttons pinned inside a surface */
@@ -263,74 +223,56 @@
 
   /* Control sizes — the square/height footprint of buttons and inputs. */
   --control-sm:28px;
-  --control-md:32px;
+  --control-md:36px;
   --control-lg:40px;
   --control-xl:46px;
 
+  /* The icon rail (views/shell.css). The board's column count depends on it and
+     on the gutter: test/client/masonry-window.test.ts mirrors both. */
   --rail:74px;
-  --topbar-h:44px;
-  /* The gap between a page header's toolbar and the scroller under it, which
-     stays open as a clear band once the page scrolls (components/primitives.css). */
-  --under-head:var(--space-24);
+  /* The page's side margin, on every page. */
+  --gutter:var(--space-36);
+  --topbar-h:var(--space-20);
+  /* The gap between a page header and the first row under it. */
+  --under-head:var(--space-20);
   /* Phone tab bar (see foundation/responsive.css). Unused above --bp-md.
-     --navbar-pill is the floating bar's own height, which the capture button
-     matches so the two read as one cluster; --navbar-h is the space the
-     cluster occupies in total, including the gap above and below it and
-     whatever the device reserves for a home indicator (0 where nothing is). */
-  --navbar-pill:60px;
-  --navbar-h:calc(var(--navbar-pill) + 24px + env(safe-area-inset-bottom, 0px));
+     --navbar-h adds whatever the device reserves for a home indicator (0 where
+     nothing is). */
+  --navbar-h:calc(56px + env(safe-area-inset-bottom, 0px));
 }
 
-/* ── Light theme: override the neutral tokens; everything built on the tokens
-   flips automatically. --accent becomes near-black so filled CTAs stay legible
-   (and, being a stylesheet default, only applies when no custom tint is set). */
+/* ── Light theme: warm paper. Only the neutral tokens are restated; everything
+   built on them flips by itself. --accent becomes near-black so a filled
+   control stays legible. */
 :root[data-theme="light"]{
-  --bg:#ffffff;
-  --bg-2:#f4f4f5;
+  --bg:#f6f5f1;
   --bg-raise:#ffffff;
+  --backdrop:rgba(246,245,241,.8);
 
-  --panel:rgba(0,0,0,.035);
-  --panel-2:rgba(0,0,0,.06);
-  --panel-3:rgba(0,0,0,.10);
+  --panel-2:rgba(17,17,17,.05);
+  --panel-3:rgba(17,17,17,.08);
 
-  --ink:#0a0a0a;
-  /* Light needs .58 for --ink-mute to clear AA in a field, which left it a
-     hair under --ink-dim's .62; dim moved up to keep the ladder's step. */
-  --ink-dim:rgba(10,10,10,.70);
-  --ink-mute:rgba(10,10,10,.58);
-  --ink-faint:rgba(10,10,10,.38);
+  --ink:#111;
+  --ink-dim:rgba(17,17,17,.86);
+  --ink-mute:rgba(17,17,17,.66);
+  --ink-faint:rgba(17,17,17,.42);
 
-  --line:rgba(0,0,0,.12);
-  --line-2:rgba(0,0,0,.07);
-  --line-hover:rgba(0,0,0,.20);
-  --line-focus:rgba(0,0,0,.50);
+  --line:rgba(17,17,17,.14);
+  --line-2:rgba(17,17,17,.09);
+  --line-hover:rgba(17,17,17,.28);
 
-  --surface-modal:#ffffff;
-  --surface-modal-focus:#ffffff;
-  --scrollbar-thumb:rgba(0,0,0,.14);
-  --scrollbar-thumb-hover:rgba(0,0,0,.28);
-  --selection:rgba(0,0,0,.14);
+  --scrollbar-thumb:rgba(17,17,17,.14);
+  --scrollbar-thumb-hover:rgba(17,17,17,.28);
+  --selection:rgba(17,17,17,.14);
 
-  --accent:#141414;
-  --on-accent:#ffffff;
+  --accent:#111;
+  --on-accent:#fff;
 
-  /* Ask surface — the reference's light values */
-  --chat-surface:rgba(255,255,255,.70);
-  --chat-bubble-from:#f3f3f3;
-  --chat-bubble-to:#ebebeb;
-  --shadow-card:0 1px 3px rgba(0,0,0,.05), 0 1px 1px rgba(0,0,0,.03);
-  --shadow-float:0 8px 24px -6px rgba(0,0,0,.10), 0 2px 8px -2px rgba(0,0,0,.04);
-  --shadow-composer:0 1px 2px rgba(0,0,0,.04);
-  --shadow-composer-focus:0 0 0 1px rgba(0,0,0,.06), 0 2px 8px -2px rgba(0,0,0,.06);
-
-  /* The dark-theme status hues were tuned against a near-black surface; on the
-     light panel they land at 1.5-2.8:1, far below AA. Each is darkened here to
-     clear 4.5:1 while keeping its hue. --ok drives the "copied" confirmation on
-     chat answers, which was mint-on-white and effectively invisible. */
-  --danger:#b91c1c;
+  /* The dark-theme status hues were tuned against a near-black surface; on
+     paper they land at 1.5-2.8:1, far below AA. Each is darkened here to clear
+     4.5:1 while keeping its hue. --ok drives the "copied" confirmation on chat
+     answers, which was mint-on-white and effectively invisible. */
+  --danger:#b42318;
   --warn:#92400e;
   --ok:#15803d;
-}
-:root[data-theme="light"] #bg-fx::before{
-  background:radial-gradient(140% 90% at 50% -20%, rgba(0,0,0,.03), transparent 60%);
 }

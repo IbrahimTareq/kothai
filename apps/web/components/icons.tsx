@@ -1,7 +1,7 @@
 // Icon set (minimal line glyphs) + the category registry.
 //
-// Four glyphs are Lucide's (https://lucide.dev, ISC): layout-dashboard,
-// message-square-text, playing-cards-fan and plus. Their path data is inlined
+// Seven glyphs are Lucide's (https://lucide.dev, ISC): layout-dashboard,
+// message-square-text, playing-cards-fan, plus, arrow-up, history and square-pen. Their path data is inlined
 // rather than pulled from lucide-react so the whole set stays one <Icon
 // name="…"> component with no second icon system beside it — Lucide's own SVG
 // attributes (24x24, no fill, currentColor stroke, round caps and joins) are
@@ -138,10 +138,31 @@ export function Icon({ name, size = 18, stroke = 1.6 }: IconProps): ReactElement
           <rect x="17.0" y="17.0" width="2.9" height="2.9" rx="0.7" fill="currentColor" stroke="none" />
         </svg>
       )
+    // lucide: arrow-up. Both composers' send: Ask's wore the nav's own chat
+    // bubble, so the button that sends looked like the one that opens the page.
     case 'send':
       return (
         <svg {...p} aria-hidden="true">
-          <path d="M4 12l16-7-7 16-2.5-6.5L4 12z" />
+          <path d="m5 12 7-7 7 7" />
+          <path d="M12 19V5" />
+        </svg>
+      )
+    // lucide: history
+    case 'history':
+      return (
+        <svg {...p} aria-hidden="true">
+          <path d="M3 12a9 9 0 1 0 9-9 9.75 9.75 0 0 0-6.74 2.74L3 8" />
+          <path d="M3 3v5h5" />
+          <path d="M12 7v5l4 2" />
+        </svg>
+      )
+    // lucide: square-pen. Not a plus: Capture is the plus, and on a phone the
+    // two would be on screen together.
+    case 'compose':
+      return (
+        <svg {...p} aria-hidden="true">
+          <path d="M12 3H5a2 2 0 0 0-2 2v14a2 2 0 0 0 2 2h14a2 2 0 0 0 2-2v-7" />
+          <path d="M18.375 2.625a1 1 0 0 1 3 3l-9.013 9.014a2 2 0 0 1-.853.505l-2.873.84a.5.5 0 0 1-.62-.62l.84-2.873a2 2 0 0 1 .506-.852z" />
         </svg>
       )
     // lucide: plus

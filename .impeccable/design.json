@@ -1,174 +1,24 @@
 {
   "schemaVersion": 2,
-  "generatedAt": "2026-10-11T12:34:08.011321+00:00",
+  "generatedAt": "2026-12-22T13:16:20.297066+00:00",
   "title": "Design System: Kothai",
   "extensions": {
     "colorMeta": {
-      "accent": {
-        "role": "primary",
-        "displayName": "Inverted Ink",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "on-accent": {
-        "role": "primary",
-        "displayName": "Page Ink",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "accent-light": {
-        "role": "primary",
-        "displayName": "Inverted Ink (light theme)",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
       "bg": {
         "role": "neutral",
-        "displayName": "Night Paper",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "bg-2": {
-        "role": "neutral",
-        "displayName": "Night Paper, raised row",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
+        "displayName": "Page"
       },
       "bg-raise": {
         "role": "neutral",
-        "displayName": "Floating Floor",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "surface-modal": {
-        "role": "neutral",
-        "displayName": "Modal Surface",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "letterbox": {
-        "role": "neutral",
-        "displayName": "Letterbox",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "bg-light": {
-        "role": "neutral",
-        "displayName": "Day Paper",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "bg-2-light": {
-        "role": "neutral",
-        "displayName": "Day Paper, raised row",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "ink-light": {
-        "role": "neutral",
-        "displayName": "Page Ink (light theme)",
-        "tonalRamp": [
-          "oklch(15% 0 0)",
-          "oklch(25% 0 0)",
-          "oklch(35% 0 0)",
-          "oklch(45% 0 0)",
-          "oklch(58% 0 0)",
-          "oklch(70% 0 0)",
-          "oklch(82% 0 0)",
-          "oklch(95% 0 0)"
-        ]
-      },
-      "panel": {
-        "role": "neutral",
-        "displayName": "Breath Panel 1"
+        "displayName": "Raised"
       },
       "panel-2": {
         "role": "neutral",
-        "displayName": "Breath Panel 2"
+        "displayName": "Wash"
       },
       "panel-3": {
         "role": "neutral",
-        "displayName": "Breath Panel 3"
+        "displayName": "Wash, one step up"
       },
       "ink": {
         "role": "neutral",
@@ -198,21 +48,25 @@
         "role": "neutral",
         "displayName": "Hairline, touched"
       },
-      "line-focus": {
-        "role": "neutral",
-        "displayName": "Hairline, focused"
+      "accent": {
+        "role": "primary",
+        "displayName": "Turned Ink"
       },
-      "ink-dim-light": {
-        "role": "neutral",
-        "displayName": "Dim Ink (light theme)"
+      "on-accent": {
+        "role": "primary",
+        "displayName": "Page on Ink"
       },
-      "ink-mute-light": {
-        "role": "neutral",
-        "displayName": "Mute Ink (light theme)"
+      "danger": {
+        "role": "status",
+        "displayName": "Danger"
       },
-      "line-light": {
-        "role": "neutral",
-        "displayName": "Hairline (light theme)"
+      "warn": {
+        "role": "status",
+        "displayName": "Warning"
+      },
+      "ok": {
+        "role": "status",
+        "displayName": "Confirm"
       },
       "scrim": {
         "role": "neutral",
@@ -226,155 +80,98 @@
         "role": "neutral",
         "displayName": "Dialog Backdrop"
       },
-      "danger": {
-        "role": "status",
-        "displayName": "Alarm Coral",
-        "canonical": "oklch(71% 0.18 15)",
-        "tonalRamp": [
-          "oklch(15% 0.18 15)",
-          "oklch(25% 0.18 15)",
-          "oklch(35% 0.18 15)",
-          "oklch(45% 0.18 15)",
-          "oklch(58% 0.18 15)",
-          "oklch(70% 0.18 15)",
-          "oklch(82% 0.18 15)",
-          "oklch(95% 0.18 15)"
-        ]
+      "letterbox": {
+        "role": "neutral",
+        "displayName": "Letterbox"
       },
-      "warn": {
-        "role": "status",
-        "displayName": "Signal Amber",
-        "canonical": "oklch(87% 0.15 85)",
-        "tonalRamp": [
-          "oklch(15% 0.15 85)",
-          "oklch(25% 0.15 85)",
-          "oklch(35% 0.15 85)",
-          "oklch(45% 0.15 85)",
-          "oklch(58% 0.15 85)",
-          "oklch(70% 0.15 85)",
-          "oklch(82% 0.15 85)",
-          "oklch(95% 0.15 85)"
-        ]
+      "bg-light": {
+        "role": "neutral",
+        "displayName": "Page (light theme)"
       },
-      "ok": {
-        "role": "status",
-        "displayName": "Mint Confirm",
-        "canonical": "oklch(85% 0.11 155)",
-        "tonalRamp": [
-          "oklch(15% 0.11 155)",
-          "oklch(25% 0.11 155)",
-          "oklch(35% 0.11 155)",
-          "oklch(45% 0.11 155)",
-          "oklch(58% 0.11 155)",
-          "oklch(70% 0.11 155)",
-          "oklch(82% 0.11 155)",
-          "oklch(95% 0.11 155)"
-        ]
+      "bg-raise-light": {
+        "role": "neutral",
+        "displayName": "Raised (light theme)"
+      },
+      "ink-light": {
+        "role": "neutral",
+        "displayName": "Full Ink (light theme)"
+      },
+      "ink-dim-light": {
+        "role": "neutral",
+        "displayName": "Dim Ink (light theme)"
+      },
+      "ink-mute-light": {
+        "role": "neutral",
+        "displayName": "Mute Ink (light theme)"
+      },
+      "line-light": {
+        "role": "neutral",
+        "displayName": "Hairline (light theme)"
+      },
+      "backdrop-light": {
+        "role": "neutral",
+        "displayName": "Dialog Backdrop (light theme)"
+      },
+      "accent-light": {
+        "role": "primary",
+        "displayName": "Turned Ink (light theme)"
+      },
+      "on-accent-light": {
+        "role": "primary",
+        "displayName": "Page on Ink (light theme)"
       },
       "danger-light": {
         "role": "status",
-        "displayName": "Alarm Coral (light theme)",
-        "tonalRamp": [
-          "oklch(15% 0.18 25)",
-          "oklch(25% 0.18 25)",
-          "oklch(35% 0.18 25)",
-          "oklch(45% 0.18 25)",
-          "oklch(58% 0.18 25)",
-          "oklch(70% 0.18 25)",
-          "oklch(82% 0.18 25)",
-          "oklch(95% 0.18 25)"
-        ]
+        "displayName": "Danger (light theme)"
       },
       "warn-light": {
         "role": "status",
-        "displayName": "Signal Amber (light theme)",
-        "tonalRamp": [
-          "oklch(15% 0.12 55)",
-          "oklch(25% 0.12 55)",
-          "oklch(35% 0.12 55)",
-          "oklch(45% 0.12 55)",
-          "oklch(58% 0.12 55)",
-          "oklch(70% 0.12 55)",
-          "oklch(82% 0.12 55)",
-          "oklch(95% 0.12 55)"
-        ]
+        "displayName": "Warning (light theme)"
       },
       "ok-light": {
         "role": "status",
-        "displayName": "Mint Confirm (light theme)",
-        "tonalRamp": [
-          "oklch(15% 0.14 150)",
-          "oklch(25% 0.14 150)",
-          "oklch(35% 0.14 150)",
-          "oklch(45% 0.14 150)",
-          "oklch(58% 0.14 150)",
-          "oklch(70% 0.14 150)",
-          "oklch(82% 0.14 150)",
-          "oklch(95% 0.14 150)"
-        ]
+        "displayName": "Confirm (light theme)"
       }
     },
     "typographyMeta": {
       "display": {
         "displayName": "Display",
-        "purpose": "The Ask landing headline only; it is the prompt, not a page title."
-      },
-      "headline": {
-        "displayName": "Headline",
-        "purpose": "An article's headline in the expanded item."
+        "purpose": "The Ask landing headline only."
       },
       "title": {
         "displayName": "Title",
-        "purpose": "Every page title, the item panel, onboarding."
+        "purpose": "Every page title and an article's headline."
+      },
+      "section": {
+        "displayName": "Section",
+        "purpose": "A page's sections and the item panel's title."
       },
       "body-reading": {
         "displayName": "Reading",
-        "purpose": "A tile's headline, an article's standfirst."
+        "purpose": "An answer or an article."
       },
       "body": {
         "displayName": "Body",
-        "purpose": "The page default: rows, buttons, the Ask thread."
+        "purpose": "The page default."
+      },
+      "control": {
+        "displayName": "Control",
+        "purpose": "Buttons."
       },
       "label": {
-        "displayName": "Eyebrow",
-        "purpose": "The name over a section or beside a field; sentence case in ink-mute."
+        "displayName": "Label",
+        "purpose": "The name beside a field, descriptions; sentence case in ink-mute."
       },
-      "caption": {
-        "displayName": "Caption",
-        "purpose": "Counts, badges, timestamps, tile meta."
+      "meta": {
+        "displayName": "Meta",
+        "purpose": "A count or a time, in small caps, via .meta only."
       },
       "mono": {
         "displayName": "Mono",
-        "purpose": "Only literal text a person might copy or type, via <code> or .mono."
+        "purpose": "Literal text a person might copy or type, via <code> or .mono."
       }
     },
-    "shadows": [
-      {
-        "name": "popover",
-        "value": "0 8px 28px rgba(0,0,0,.28)",
-        "purpose": "Menus, popovers and detail tooltips on the opaque bg-raise."
-      },
-      {
-        "name": "card",
-        "value": "inset 0 1px 0 rgba(255,255,255,.04), 0 1px 2px rgba(0,0,0,.20), 0 .5px 1px rgba(0,0,0,.15)",
-        "purpose": "Ask surface only."
-      },
-      {
-        "name": "float",
-        "value": "0 0 0 1px rgba(255,255,255,.06), 0 16px 48px -6px rgba(0,0,0,.35), 0 6px 12px -2px rgba(0,0,0,.20)",
-        "purpose": "Ask surface only."
-      },
-      {
-        "name": "composer",
-        "value": "0 1px 3px rgba(0,0,0,.20), inset 0 1px 0 rgba(255,255,255,.03)",
-        "purpose": "The Ask composer at rest."
-      },
-      {
-        "name": "composer-focus",
-        "value": "0 0 0 1px rgba(255,255,255,.10), 0 4px 16px -4px rgba(0,0,0,.30), inset 0 1px 0 rgba(255,255,255,.04)",
-        "purpose": "The Ask composer while typing."
-      }
-    ],
+    "shadows": [],
     "motion": [
       {
         "name": "dur-fast",
@@ -398,18 +195,13 @@
       },
       {
         "name": "ease-out",
-        "value": "cubic-bezier(.2,.9,.3,1)",
-        "purpose": "Default: settle out."
-      },
-      {
-        "name": "ease-entrance",
-        "value": "cubic-bezier(.22,.61,.36,1)",
-        "purpose": "Things arriving on screen."
+        "value": "cubic-bezier(.22,1,.36,1)",
+        "purpose": "Everything that settles."
       },
       {
         "name": "ease-in-out",
         "value": "cubic-bezier(.65,0,.35,1)",
-        "purpose": "Symmetric, for draw-on paths and the theme switch."
+        "purpose": "Symmetric, for draw-on paths."
       },
       {
         "name": "delay-sm",
@@ -441,17 +233,17 @@
       "name": "Button",
       "kind": "button",
       "refersTo": "button",
-      "description": "The default control: a hairline box on a faint fill.",
+      "description": "The default control: an outlined pill.",
       "html": "<button class=\"ds-btn\">Export JSON</button>",
-      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;gap:var(--space-8);padding:var(--space-8) var(--space-14);border:1px solid var(--line);border-radius:var(--radius-md);background:var(--panel-2);color:var(--ink);font:inherit;font-size:var(--text-sm);letter-spacing:var(--tracking-tight);cursor:pointer;transition:var(--dur-fast)}.ds-btn:hover{border-color:var(--line-hover)}.ds-btn:focus-visible{outline:var(--focus-ring);outline-offset:2px;border-color:var(--ink)}"
+      "css": ".ds-btn{display:inline-flex;align-items:center;justify-content:center;min-height:var(--control-md);padding:0 var(--space-16);border-radius:var(--radius-full);font:inherit;font-size:var(--text-sm);font-weight:var(--fw-medium);cursor:pointer;transition:var(--dur-fast);gap:var(--space-8);border:1px solid var(--line);background:none;color:var(--ink)}.ds-btn:hover{border-color:var(--ink)}.ds-btn:focus-visible{outline:var(--focus-ring);outline-offset:2px}"
     },
     {
       "name": "Solid Button",
       "kind": "button",
       "refersTo": "button-solid",
-      "description": "The one primary action on a surface; follows the user's accent tint.",
+      "description": "The one filled action on a surface.",
       "html": "<button class=\"ds-btn-solid\">Save</button>",
-      "css": ".ds-btn-solid{display:inline-flex;align-items:center;justify-content:center;padding:var(--space-8) var(--space-14);border:1px solid transparent;border-radius:var(--radius-md);background:var(--accent);color:var(--on-accent);font:inherit;font-size:var(--text-sm);letter-spacing:var(--tracking-tight);cursor:pointer;transition:var(--dur-fast)}.ds-btn-solid:hover{background:var(--accent-hover)}.ds-btn-solid:focus-visible{outline:var(--focus-ring);outline-offset:2px}"
+      "css": ".ds-btn-solid{display:inline-flex;align-items:center;justify-content:center;min-height:var(--control-md);padding:0 var(--space-16);border-radius:var(--radius-full);font:inherit;font-size:var(--text-sm);font-weight:var(--fw-medium);cursor:pointer;transition:var(--dur-fast);border:1px solid transparent;background:var(--accent);color:var(--on-accent)}.ds-btn-solid:hover{background:var(--accent-hover)}.ds-btn-solid:focus-visible{outline:var(--focus-ring);outline-offset:2px}"
     },
     {
       "name": "Ghost Button",
@@ -459,15 +251,15 @@
       "refersTo": "button-ghost",
       "description": "Chrome that recedes until touched.",
       "html": "<button class=\"ds-btn-ghost\">Cancel</button>",
-      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;padding:var(--space-8) var(--space-14);border:1px solid transparent;border-radius:var(--radius-md);background:transparent;color:var(--ink-mute);font:inherit;font-size:var(--text-sm);letter-spacing:var(--tracking-tight);cursor:pointer;transition:var(--dur-fast)}.ds-btn-ghost:hover{color:var(--ink);background:var(--panel-2)}.ds-btn-ghost:focus-visible{outline:var(--focus-ring);outline-offset:2px}"
+      "css": ".ds-btn-ghost{display:inline-flex;align-items:center;justify-content:center;min-height:var(--control-md);padding:0 var(--space-16);border-radius:var(--radius-full);font:inherit;font-size:var(--text-sm);font-weight:var(--fw-medium);cursor:pointer;transition:var(--dur-fast);border:1px solid transparent;background:none;color:var(--ink-mute)}.ds-btn-ghost:hover{color:var(--ink)}.ds-btn-ghost:focus-visible{outline:var(--focus-ring);outline-offset:2px}"
     },
     {
       "name": "Field",
       "kind": "input",
       "refersTo": "field",
-      "description": "Every boxed text field; focus brightens the border instead of drawing a ring.",
+      "description": "Every boxed text field; focus takes the border to full ink.",
       "html": "<input class=\"ds-field\" placeholder=\"https://…\">",
-      "css": ".ds-field{box-sizing:border-box;min-height:var(--control-md);padding:var(--space-8) var(--space-12);background:var(--panel-3);border:1px solid var(--line);border-radius:var(--radius-md);outline:none;color:var(--ink);font:inherit;font-size:var(--text-sm);transition:border-color var(--dur-fast)}.ds-field::placeholder{color:var(--ink-faint)}.ds-field:focus{border-color:var(--line-focus)}"
+      "css": ".ds-field{box-sizing:border-box;min-height:var(--control-lg);padding:0 var(--space-16);background:none;border:1px solid var(--line);border-radius:var(--radius-full);outline:none;color:var(--ink);font:inherit;font-size:var(--text-sm);transition:border-color var(--dur-fast)}.ds-field::placeholder{color:var(--ink-mute)}.ds-field:focus{border-color:var(--line-focus)}"
     },
     {
       "name": "Chip",
@@ -475,15 +267,15 @@
       "refersTo": "chip",
       "description": "One of a set you can pick or drop; on inverts to the accent.",
       "html": "<span style=\"display:flex;gap:8px\"><button class=\"ds-chip\">Videos</button><button class=\"ds-chip on\" aria-pressed=\"true\">Articles</button><button class=\"ds-chip ds-chip--add\">+ Add tag</button></span>",
-      "css": ".ds-chip{display:inline-flex;align-items:center;height:var(--control-md);padding:0 var(--space-14);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-full);color:var(--ink-dim);font:inherit;font-size:var(--text-sm);letter-spacing:var(--tracking-tight);cursor:pointer;transition:var(--dur-fast)}.ds-chip:hover{color:var(--ink);border-color:var(--line-hover)}.ds-chip:focus-visible{outline:var(--focus-ring);outline-offset:2px}.ds-chip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}.ds-chip--add{color:var(--ink-mute);border-style:dashed}"
+      "css": ".ds-chip{display:inline-flex;align-items:center;height:var(--control-md);padding:0 var(--space-14);background:none;border:1px solid var(--line);border-radius:var(--radius-full);color:var(--ink-dim);font:inherit;font-size:var(--text-sm);cursor:pointer;transition:var(--dur-fast)}.ds-chip:hover{color:var(--ink);border-color:var(--ink)}.ds-chip:focus-visible{outline:var(--focus-ring);outline-offset:2px}.ds-chip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}.ds-chip--add{color:var(--ink-mute)}"
     },
     {
       "name": "Segmented",
       "kind": "custom",
       "refersTo": "segmented",
-      "description": "The one box for every pick-one-of-a-few.",
+      "description": "Plain words, the chosen one ringed.",
       "html": "<div class=\"ds-seg\" role=\"radiogroup\"><button class=\"ds-seg-btn on\">Grid</button><button class=\"ds-seg-btn\">Canvas</button></div>",
-      "css": ".ds-seg{display:inline-flex;align-items:center;gap:var(--space-2);height:var(--control-md);box-sizing:border-box;padding:var(--space-4);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-md)}.ds-seg-btn{height:100%;padding:0 var(--space-10);border:0;background:transparent;color:var(--ink-mute);font:inherit;font-size:var(--text-xs);border-radius:var(--radius);cursor:pointer;transition:var(--dur-fast)}.ds-seg-btn:hover{color:var(--ink)}.ds-seg-btn.on{background:var(--accent);color:var(--on-accent)}.ds-seg-btn:focus-visible{outline:var(--focus-ring);outline-offset:2px}"
+      "css": ".ds-seg{display:inline-flex;align-items:center;gap:var(--space-4)}.ds-seg-btn{height:var(--control-md);padding:0 var(--space-12);border:1px solid transparent;border-radius:var(--radius-full);background:none;color:var(--ink-mute);font:inherit;font-size:var(--text-xs);cursor:pointer;transition:var(--dur-fast)}.ds-seg-btn:hover{color:var(--ink)}.ds-seg-btn.on{color:var(--ink);border-color:var(--ink)}.ds-seg-btn:focus-visible{outline:var(--focus-ring);outline-offset:2px}"
     },
     {
       "name": "Menu",
@@ -491,27 +283,29 @@
       "refersTo": "menu",
       "description": "Opaque floating list; the highlight fill is the focus indicator.",
       "html": "<div class=\"ds-menu\" role=\"menu\"><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\">Move to…</div><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\">Rename</div><div class=\"ds-menu-item\" role=\"menuitem\" tabindex=\"0\">Delete</div></div>",
-      "css": ".ds-menu{min-width:190px;padding:var(--space-6);background:var(--surface-popover);border:1px solid var(--line);border-radius:var(--radius-lg);box-shadow:var(--shadow-popover);color:var(--ink)}.ds-menu-item{display:flex;align-items:center;min-height:var(--control-md);padding:var(--space-8) var(--space-6);border-radius:var(--radius-md);font-size:var(--text-sm);cursor:pointer;outline:none}.ds-menu-item:hover,.ds-menu-item:focus-visible{background:color-mix(in srgb,var(--ink) 8%,transparent)}"
+      "css": ".ds-menu{min-width:190px;padding:var(--space-6);background:var(--bg-raise);border:1px solid var(--line);border-radius:var(--radius-lg);color:var(--ink)}.ds-menu-item{display:flex;align-items:center;min-height:var(--control-md);padding:0 var(--space-12);border-radius:var(--radius-full);font-size:var(--text-sm);cursor:pointer;outline:none}.ds-menu-item:hover,.ds-menu-item:focus-visible{background:var(--panel-2)}"
     },
     {
       "name": "Tile",
       "kind": "card",
       "refersTo": "tile",
-      "description": "Flat cover-and-caption: one hairline, one surface, a fixed 16:10 slot.",
+      "description": "A picture with a caption beneath, no box.",
       "html": "<button class=\"ds-tile\"><span class=\"ds-tile-media\"><span class=\"ds-tile-plate\">1</span></span><span class=\"ds-tile-cap\"><span class=\"ds-tile-title\">How self-hosting changed my notes</span><span class=\"ds-tile-meta\">example.com · 3d</span></span></button>",
-      "css": ".ds-tile{display:flex;flex-direction:column;width:220px;overflow:hidden;padding:0;text-align:left;cursor:pointer;background:var(--panel);border:1px solid var(--line-2);border-radius:var(--radius-md);color:inherit;font:inherit;transition:background var(--dur-fast),border-color var(--dur-fast)}.ds-tile:hover,.ds-tile:focus-visible{background:var(--panel-2);border-color:var(--line)}.ds-tile:focus-visible{outline:var(--focus-ring);outline-offset:2px}.ds-tile-media{position:relative;display:block;aspect-ratio:16/10;background:var(--panel-2)}.ds-tile-plate{position:absolute;top:var(--space-6);left:var(--space-6);min-width:18px;height:18px;padding:0 var(--space-4);display:grid;place-items:center;border-radius:var(--radius-sm);background:var(--scrim);color:var(--color-white);font-size:var(--text-2xs)}.ds-tile-cap{display:flex;flex-direction:column;gap:var(--space-4);padding:var(--space-8) var(--space-10) var(--space-10)}.ds-tile-title{font-size:var(--text-xs);line-height:var(--leading-snug);color:var(--ink)}.ds-tile-meta{font-size:var(--text-2xs);color:var(--ink-faint)}"
+      "css": ".ds-tile{display:flex;flex-direction:column;gap:var(--space-10);width:220px;padding:0;text-align:left;cursor:pointer;background:none;border:0;color:inherit;font:inherit}.ds-tile:focus-visible{outline:var(--focus-ring);outline-offset:2px}.ds-tile-media{position:relative;display:block;aspect-ratio:16/10;border-radius:var(--radius-sm);background:var(--panel-2)}.ds-tile-plate{position:absolute;top:var(--space-6);left:var(--space-6);min-width:20px;height:20px;display:grid;place-items:center;border-radius:var(--radius-full);background:var(--scrim);color:var(--color-white);font-family:var(--font-mono);font-size:var(--text-2xs)}.ds-tile-cap{display:flex;flex-direction:column;gap:var(--space-4)}.ds-tile-title{font-size:var(--text-sm);color:var(--ink)}.ds-tile-meta{font-size:var(--text-xs);color:var(--ink-mute)}"
     }
   ],
   "narrative": {
     "northStar": "The Quiet Archive",
-    "overview": "Kothai is a private room for things you kept. The interface uses only black, white and opacity, so the colour on screen comes from what you saved: a video thumbnail, a photo, an article's lead image. Chrome recedes so the archive can be seen. The quiet is structural, not timid: every value on screen comes from a closed scale, so nothing looks improvised.\n\nDensity is that of a working tool. Body text is 14px, controls are 32px tall (44px on touch), and a page opens with one title row and one toolbar row. Hierarchy comes from ink opacity, size and weight, never from a new hue or uppercase labels. Surfaces are white at low opacity over a near-black page, separated by hairlines. Both themes are first-class: every colour is defined twice and tested in both.\n\nTwo looks are ruled out. The first is **terminal costume**: mono type spread across labels, counts and hosts, tracked uppercase micro-labels, scanlines, grids and glow. The codebase spent a whole pass removing these, and the linter now fails `text-transform: uppercase`. The second is **branded SaaS colour**: a signature hue, gradient CTAs, tinted icon tiles. The only hues are the three status colours and whatever accent the user picks in Settings.",
+    "overview": "Kothai is a private room for things you kept. The interface is black, or warm paper in the light theme, with ink and nothing else, so the colour on screen comes from what you saved: a video thumbnail, a photo, an article's lead image. Chrome recedes so the archive can be seen. The quiet is structural, not timid: every value on screen comes from a closed scale, so nothing looks improvised.\n\nLarge light titles, generous margins and thin lines do the organising. Things you press are pills; pictures are nearly square; layers that float are soft-cornered and flat. Body text is 14px, controls are 36px tall (44px on touch), and a page opens with one title row and one toolbar row over a hairline. Both themes are first-class: every colour is defined twice and tested in both.\n\nTwo looks are ruled out. The first is **terminal costume**: mono type spread across labels and hosts, tracked uppercase micro-labels, scanlines, grids and glow. Small mono caps are allowed for a count or a time and nothing else, and the linter holds that to one rule. The second is **branded SaaS colour**: a signature hue, gradient CTAs, tinted icon tiles. The only hues are the three status colours.",
     "keyCharacteristics": [
-      "Monochrome by doctrine; colour comes from saved media and status alone.",
-      "One sans (Geist) for everything a person reads, one mono (Geist Mono) for text a person might copy or type.",
-      "Hairlines, not shadows, separate surfaces. The Ask surface is the documented exception.",
+      "Black or warm paper, ink, and nothing else; colour comes from saved media and status alone.",
+      "Titles are large and light. Size and space rank things, not weight.",
+      "Hairlines, not boxes or shadows, separate things.",
+      "Three shapes: square pictures, soft layers, pill controls.",
+      "One filled control on a page: Capture.",
+      "One sans (Geist) for everything a person reads; Geist Mono for text they might copy, and for counts and times.",
       "Closed token scales for every axis, enforced by `lint:tokens`.",
-      "Dark and light themes defined together and tested together.",
-      "One user-tintable accent that every filled control must follow."
+      "Dark and light themes defined together and tested together."
     ],
     "rules": [
       {
@@ -530,28 +324,23 @@
         "section": "colors"
       },
       {
-        "name": "The Follow The Tint Rule",
-        "body": "Anything filled with the accent uses `--accent` / `--accent-hover` / `--on-accent`, or it will ignore the user's chosen colour.",
+        "name": "The One Fill Rule",
+        "body": "A page has one filled control, Capture. A dialog or form may fill its own confirm, and the alert bar across the top of the window is filled because it has to be noticed once. Every fill uses `--accent` / `--accent-hover` / `--on-accent`.",
         "section": "colors"
       },
       {
         "name": "The Two Faces, Two Jobs Rule",
-        "body": "Geist for everything a person reads; Geist Mono only for text they might copy or type. Never hand-write a `font-family`. Never set a label, count or host in mono.",
+        "body": "Geist for everything a person reads; Geist Mono only for text they might copy or type. Never hand-write a `font-family`.",
+        "section": "typography"
+      },
+      {
+        "name": "The Meta Rule",
+        "body": "A count or a time takes `.meta`: 11px mono in small caps. Nothing else does. Labels, hosts and statuses are sentence-case Geist; `lint:tokens` fails caps or mono set anywhere else.",
         "section": "typography"
       },
       {
         "name": "The Never Bold Rule",
-        "body": "The heaviest reading weight is 600 for headings. `<b>` and `<strong>` are 500. 700 exists for one third-party brand tag and does not spread.",
-        "section": "typography"
-      },
-      {
-        "name": "The Sentence Case Rule",
-        "body": "Labels are sentence case. Hierarchy comes from size, weight and ink, not caps; `lint:tokens` fails `text-transform: uppercase`.",
-        "section": "typography"
-      },
-      {
-        "name": "The Inverse Tracking Rule",
-        "body": "Body tracks neutral. Tracking tightens only as type grows: -.02em for small UI text, -.025em for headings, -.03em at 28px and up. Positive tracking belongs to mono alone.",
+        "body": "Headings are 400. 500 is the heaviest weight, for what you press and for `<b>` and `<strong>`.",
         "section": "typography"
       },
       {
@@ -561,28 +350,29 @@
       },
       {
         "name": "The Hairline Not Shadow Rule",
-        "body": "Separate surfaces with `line` or `line-2`. A shadow means \"this floats above the page\". If it doesn't float, it doesn't get one.",
+        "body": "Separate things with `line-2`, outline controls with `line`. Nothing has a shadow, including what floats.",
         "section": "elevation"
       },
       {
         "name": "The Opaque Float Rule",
-        "body": "Anything that floats over content (menus, popovers, tooltips) sits on `bg-raise`, never a translucent panel. Three popovers on `--panel` once rendered unreadable over content.",
+        "body": "Anything that floats over content (menus, popovers, tooltips, dialogs) sits on `bg-raise`, never a translucent panel. Three popovers on a 3% panel once rendered unreadable over content.",
         "section": "elevation"
       }
     ],
     "dos": [
-      "Do take every value from a token in `client/styles/foundation/tokens.css`, and annotate a genuine exception with `token-lint-ignore` and its reason.",
-      "Do step hierarchy through `ink` → `ink-dim` → `ink-mute` → `ink-faint` and `panel` → `panel-2` → `panel-3`.",
-      "Do use `<Button>`, `<Input>`, `<Chip>`, `<Segmented>`, `<Menu>`, `<Popover>`, `<Tooltip>`, `<Dialog>`, `<Confirm>` and `<PageHeader>` from `client/ui/`, rather than drawing a box in a view.",
+      "Do take every value from a token in `apps/web/styles/foundation/tokens.css`, and annotate a genuine exception with `token-lint-ignore` and its reason.",
+      "Do step hierarchy through size first, then `ink` → `ink-dim` → `ink-mute`.",
+      "Do use `<Button>`, `<Input>`, `<Chip>`, `<Segmented>`, `<Menu>`, `<Popover>`, `<Tooltip>`, `<Dialog>`, `<Confirm>` and `<PageHeader>` from `apps/web/ui/`, rather than drawing a box in a view.",
       "Do check every change in both themes at `/ui` on the dev server (port 5174), and on mobile if it touches the composer or rail.",
       "Do keep the state change and drop the movement under `prefers-reduced-motion`: a fade stays; a slide, scale or sweep does not.",
       "Do put controls that float over media on `scrim` with a white glyph."
     ],
     "donts": [
-      "Don't introduce a brand hue, a gradient CTA or a tinted icon tile. Colour is the user's media, the status hues and the user's own accent.",
-      "Don't dress the app as a terminal: no mono labels, counts or hosts, no tracked uppercase, no scanlines, grids or glow.",
-      "Don't set type at 700, or write `<b>` expecting bold.",
-      "Don't separate surfaces with shadows outside the Ask surface and floating layers.",
+      "Don't introduce a brand hue, a gradient CTA or a tinted icon tile.",
+      "Don't dress the app as a terminal: no mono labels or hosts, no tracked uppercase beyond `.meta`, no scanlines, grids or glow.",
+      "Don't set a heading in medium, or anything at 600 or above.",
+      "Don't box or fill something just to group it. Use a hairline or space.",
+      "Don't add a shadow.",
       "Don't fill anything with a literal white or black where it should follow `--accent` or the theme.",
       "Don't hide the focus ring with a bare `outline: none`. Name what shows focus instead.",
       "Don't add a step to a closed scale. Use the nearest one."

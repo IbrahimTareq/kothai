@@ -191,7 +191,7 @@ export function GalleryView({
                     <Icon name={c.glyph} size={13} />
                   </span>
                   {c.label}
-                  <span className="fc-count">{c.count}</span>
+                  <span className="fc-count meta">{c.count}</span>
                 </Chip>
               ))}
               {sourceChips.length > 0 && <span className="filter-sep" />}
@@ -205,7 +205,7 @@ export function GalleryView({
                     <span className="fc-dot" style={{ background: c.dot }} />
                   )}
                   {c.label}
-                  <span className="fc-count">{c.count}</span>
+                  <span className="fc-count meta">{c.count}</span>
                 </Chip>
               ))}
             </div>
@@ -252,11 +252,6 @@ export function GalleryView({
       <div className="gal-scroll" ref={scrollRef}>
         {total === 0 && ready ? (
           <div className="empty">
-            {nav === 'all' ? (
-              <img src="/empty-2.png" alt="" width={80} height={80} />
-            ) : (
-              <Icon name={cat.glyph} size={40} />
-            )}
             {/* Each empty names its cause and its way out. One message covered
                 all three, and on Everything it read "No everything match this
                 filter"; chips with no search said "Nothing added yet". */}

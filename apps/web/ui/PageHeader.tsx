@@ -55,7 +55,7 @@ export function PageHeader({
       <div className="page-id">
         {lead}
         <h1 className="page-title">{title}</h1>
-        {meta != null && <span className="page-meta">{meta}</span>}
+        {meta != null && <span className="page-meta meta">{meta}</span>}
         {actions && <div className="page-actions">{actions}</div>}
       </div>
       {summary}

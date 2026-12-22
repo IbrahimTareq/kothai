@@ -1,14 +1,10 @@
-// Core.tsx — the Ask (core) view: headline, composer, live thread, chat
-// history, and the AI answer body with citation linkification.
-import { Fragment, useState, useRef, useEffect, useLayoutEffect } from 'react'
-import type { ReactNode } from 'react'
+// Core.tsx — the Ask (core) view: headline, composer, live thread and chat
+// history. What an answer looks like is Answer.tsx.
+import { useState, useRef, useLayoutEffect } from 'react'
 import { Icon } from '../components/icons'
 import { clockTime } from '../util/format'
-import { ChatRow } from '../components/Chats'
-import { CitedCard, PreviewCard } from '../components/Cards'
-import { parseMarkdown, type Inline } from '../util/markdown'
-import { renderBlocks } from '../components/Markdown'
-import { writeClipboard } from '../util/clipboard'
+import { ChatBar, ChatRow } from '../components/Chats'
+import { AiAnswer } from '../components/Answer'
 import type { ChatSummary } from '@kothai/api'
 import type { ThreadMsg, UIItem } from '../types'
 import { Button } from '../ui/Button'
@@ -34,6 +30,7 @@ interface CoreViewProps {
   deleteChat: (id: string) => void
   renameChat: (id: string, title: string) => void
   chatId: string | null
+  chatTitle: string
   chatTotal: number
   loadMoreChats: () => void
   llmOff: boolean
@@ -64,6 +61,7 @@ export function CoreView({
   deleteChat,
   renameChat,
   chatId,
+  chatTitle,
   chatTotal,
   loadMoreChats,
   llmOff,
@@ -108,6 +106,14 @@ export function CoreView({
   useLayoutEffect(() => {
     if (!hasThread) setStick(true)
   }, [hasThread])
+  // The history menu goes from one chat to another with no empty thread in
+  // between, and the next one opened wherever the last had been left. Not on
+  // the first id a chat gets: that is its own answer landing under the reader.
+  const shown = useRef(chatId)
+  useLayoutEffect(() => {
+    if (shown.current && chatId !== shown.current) setStick(true)
+    shown.current = chatId
+  }, [chatId])
   // Streaming rewrites the last message many times a second. This pin is
   // synchronous and cheap, and runs on every one of those commits; the
   // heavier machinery below only rebuilds when a message is added or removed.
@@ -194,11 +200,15 @@ export function CoreView({
 
       <div className="console">
         {hasThread && (
-          <div className="mode-toggle">
-            <button className="newchat" onClick={newChat} title="Start a new chat">
-              ✚ New chat
-            </button>
-          </div>
+          <ChatBar
+            id={chatId}
+            title={chatTitle}
+            recent={chatList}
+            open={openChat}
+            rename={renameChat}
+            remove={deleteChat}
+            newChat={newChat}
+          />
         )}
 
         {hasThread && (
@@ -222,7 +232,7 @@ export function CoreView({
                       {m.img && <img className="msg-img" src={m.img} alt="attachment" />}
                       {m.text}
                     </div>
-                    {m.ts ? <div className="msg-time">{clockTime(m.ts)}</div> : null}
+                    {m.ts ? <div className="msg-time meta">{clockTime(m.ts)}</div> : null}
                   </div>
                 ) : (
                   <div key={i} className="msg-ai">
@@ -239,7 +249,7 @@ export function CoreView({
                         // so none of the answer furniture applies.
                         <div className="msg-stopped">
                           <span>Stopped.</span>
-                          {m.ts ? <span className="msg-time">{clockTime(m.ts)}</span> : null}
+                          {m.ts ? <span className="msg-time meta">{clockTime(m.ts)}</span> : null}
                         </div>
                       ) : (
                         <AiAnswer m={m} jumpTo={jumpTo} />
@@ -260,9 +270,7 @@ export function CoreView({
         {llmOff ? (
           <div className="ask-off">
             <b>Ask is off</b>
-            <span>
-              The language model is disabled, so questions can't be answered. Turn it on under Settings → Model cores.
-            </span>
+            <span>No AI model is connected, so questions can't be answered. Connect one in Settings.</span>
           </div>
         ) : (
           <div className={`input-shell${focus ? ' focus' : ''}`}>
@@ -285,7 +293,7 @@ export function CoreView({
               value={text}
               disabled={llmOff}
               aria-label="Ask a question about your vault"
-              placeholder={`Ask anything…${keywordOnly ? ' Keyword search only' : ''}`}
+              placeholder={`${hasThread ? 'Ask a follow-up…' : 'Ask anything…'}${keywordOnly ? ' Keyword search only' : ''}`}
               onChange={e => setText(e.target.value)}
               onFocus={onFocus}
               onBlur={onBlur}
@@ -330,7 +338,7 @@ export function CoreView({
                 disabled={llmOff || (!text.trim() && !pendingImg)}
                 onClick={send}
               >
-                <Icon name="ask" size={18} />
+                <Icon name="send" size={18} />
               </button>
             )}
           </div>
@@ -339,7 +347,7 @@ export function CoreView({
 
       {!hasThread && chatList.length > 0 && (
         <div className="recent">
-          <div className="recent-h eyebrow">Chat history</div>
+          <h2 className="recent-h">Recent chats</h2>
           <div className="chat-list">
             {chatList.map(c => (
               <ChatRow
@@ -354,171 +362,11 @@ export function CoreView({
           </div>
           {chatList.length < chatTotal && (
             <Button className="chat-more" onClick={loadMoreChats}>
-              Load more{' '}
-              <span className="dim">
-                {chatList.length} / {chatTotal}
-              </span>
+              Show all <span className="meta dim">{chatTotal}</span>
             </Button>
           )}
         </div>
       )}
     </div>
   )
-}
-
-// AI answer body: the lead text (with [n] citations turned into jump buttons),
-// then rich previews of the notes the answer cites, then the rest as "also
-// considered".
-function AiAnswer({ m, jumpTo }: { m: ThreadMsg; jumpTo: (item: UIItem) => void }) {
-  const [showOthers, setShowOthers] = useState(false)
-  const cited = m.cited || []
-  const seen = new Set<number>()
-  const nums: number[] = []
-  for (const match of (m.lead || '').matchAll(/\[(\d+)\]/g)) {
-    const n = parseInt(match[1], 10)
-    if (n >= 1 && n <= cited.length && !seen.has(n)) {
-      seen.add(n)
-      nums.push(n)
-    }
-  }
-  const featured = nums.map(n => ({ n, item: cited[n - 1] }))
-  const featIds = new Set(featured.map(f => f.item.id))
-  const others = cited.filter(c => !featIds.has(c.id))
-  return (
-    <>
-      <div className={`ai-lead${m.streaming ? ' streaming' : ''}`}>{renderLead(m, jumpTo)}</div>
-      {featured.length > 0 && (
-        <div className="preview-list">
-          {featured.map(f => (
-            <PreviewCard key={f.item.id} n={f.n} item={f.item} onJump={jumpTo} />
-          ))}
-        </div>
-      )}
-      {others.length > 0 && (
-        <div className="also">
-          <button className="also-toggle eyebrow" onClick={() => setShowOthers(v => !v)} aria-expanded={showOthers}>
-            <span className={`also-caret${showOthers ? ' open' : ''}`}></span>
-            {featured.length > 0 ? 'Also considered' : 'Sources searched'}{' '}
-            <span className="also-count">{others.length}</span>
-          </button>
-          {showOthers && (
-            <div className="cited-list">
-              {others.map(c => (
-                <CitedCard key={c.id} item={c} onJump={jumpTo} />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {/* Nothing to stamp or copy until the answer has stopped moving. */}
-      {!m.streaming && (
-        <div className="msg-foot">
-          {m.ts ? <span className="msg-time">{clockTime(m.ts)}</span> : null}
-          {m.stopped && <span className="msg-stopped-tag">Stopped</span>}
-          <CopyAnswer text={m.lead || ''} />
-        </div>
-      )}
-    </>
-  )
-}
-
-// Copy the answer as the model wrote it — the Markdown source, not the
-// rendered text, so a list pasted elsewhere is still a list.
-function CopyAnswer({ text }: { text: string }) {
-  const [state, setState] = useState<'idle' | 'done' | 'failed'>('idle')
-  const timer = useRef<number | undefined>(undefined)
-  useEffect(() => () => clearTimeout(timer.current), [])
-  const copy = async () => {
-    const ok = await writeClipboard(text)
-    setState(ok ? 'done' : 'failed')
-    clearTimeout(timer.current)
-    timer.current = window.setTimeout(() => setState('idle'), ok ? 1600 : 2400)
-  }
-  const label = state === 'done' ? 'Copied' : state === 'failed' ? "Couldn't copy" : 'Copy'
-  return (
-    <button
-      className={`msg-copy${state === 'idle' ? '' : ` ${state}`}`}
-      onClick={copy}
-      aria-label={state === 'idle' ? 'Copy answer' : label}
-      title={label}
-    >
-      <Icon name={state === 'done' ? 'check' : 'copy'} size={13} />
-      <span>{label}</span>
-    </button>
-  )
-}
-
-// Turn [n] citation markers in a text fragment into clickable jump buttons.
-function linkifyCites(text: string, m: ThreadMsg, jumpTo: (item: UIItem) => void, keyBase: string): ReactNode[] {
-  const cited = m.cited || []
-  const out: ReactNode[] = []
-  let last = 0
-  for (const match of text.matchAll(/\[(\d+)\]/g)) {
-    const n = parseInt(match[1], 10)
-    const item = n >= 1 && n <= cited.length ? cited[n - 1] : null
-    out.push(text.slice(last, match.index))
-    out.push(
-      item ? (
-        <button key={keyBase + match.index} className="cite-ref" title="Show note" onClick={() => jumpTo(item)}>
-          {n}
-        </button>
-      ) : (
-        match[0]
-      ),
-    )
-    last = match.index + match[0].length
-  }
-  out.push(text.slice(last))
-  return out
-}
-
-// The answer body. Models reply in light Markdown — bullet lists, a bold lead
-// phrase, the odd fenced snippet — so the lead is parsed into blocks rather
-// than dropped in as one raw string, which used to render the syntax itself
-// and collapse every paragraph break. Citation linkification then runs over
-// the text of each span, so an [n] keeps working wherever it lands.
-function renderLead(m: ThreadMsg, jumpTo: (item: UIItem) => void): ReactNode {
-  return renderBlocks(parseMarkdown(m.lead || ''), (spans, key) => renderSpans(spans, m, jumpTo, key))
-}
-
-function renderSpans(spans: Inline[], m: ThreadMsg, jumpTo: (item: UIItem) => void, keyBase: string): ReactNode[] {
-  return spans.map((s, i) => {
-    const k = `${keyBase}:${i}`
-    if (s.kind === 'br') return <br key={k} />
-    // A code span is verbatim by definition — no citations, no question echo.
-    if (s.kind === 'code')
-      return (
-        <code key={k} className="ai-code">
-          {s.text}
-        </code>
-      )
-    if (s.kind === 'strong') return <strong key={k}>{renderSpans(s.spans, m, jumpTo, k)}</strong>
-    if (s.kind === 'em') return <em key={k}>{renderSpans(s.spans, m, jumpTo, k)}</em>
-    const inner = decorate(s.text, m, jumpTo, k)
-    if (s.kind === 'link')
-      return (
-        <a key={k} href={s.href} target="_blank" rel="noopener noreferrer">
-          {inner}
-        </a>
-      )
-    return <Fragment key={k}>{inner}</Fragment>
-  })
-}
-
-// One run of plain text: highlight the question where the model quotes it back,
-// and turn every [n] into a jump button.
-function decorate(text: string, m: ThreadMsg, jumpTo: (item: UIItem) => void, keyBase: string): ReactNode[] {
-  const q = m.q?.trim()
-  if (q) {
-    const parts = text.split(`“${q}”`)
-    if (parts.length === 2)
-      return [
-        ...linkifyCites(parts[0], m, jumpTo, `${keyBase}a`),
-        <Fragment key={`${keyBase}q`}>
-          “<span className="q">{q}</span>”
-        </Fragment>,
-        ...linkifyCites(parts[1], m, jumpTo, `${keyBase}b`),
-      ]
-  }
-  return linkifyCites(text, m, jumpTo, keyBase)
 }

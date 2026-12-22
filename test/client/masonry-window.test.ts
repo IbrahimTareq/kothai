@@ -29,9 +29,9 @@ import {
 // 770px viewport and an iPad in portrait got a phone's two-column board.
 
 // Viewport width -> board width, mirroring the chrome around .board:
-// above the phone breakpoint the rail (--rail) and .gal-scroll's --space-28
-// gutters eat into it; below it there is no rail and the gutters are
-// --space-14. Update this when either of those changes.
+// above the phone breakpoint the rail (--rail) and .gal-scroll's --gutter
+// (--space-36) eat into it; below it there is no rail and the gutter is
+// --space-16. Update this when either of those changes.
 //
 // `scrollbar` is the width .gal-scroll's own scrollbar takes out of
 // clientWidth: 0 with macOS overlay scrollbars, ~9-17px everywhere else.
@@ -41,7 +41,7 @@ import {
 const RAIL = 74
 const SCROLLBARS = [0, 9, 17]
 const boardWidth = (viewport: number, scrollbar = 0) =>
-  (viewport <= 640 ? viewport - 14 * 2 : viewport - RAIL - 28 * 2) - scrollbar
+  (viewport <= 640 ? viewport - 16 * 2 : viewport - RAIL - 36 * 2) - scrollbar
 
 // Every column count this viewport can produce across the scrollbar band.
 const countsAt = (viewport: number, view: 'grid4' | 'grid6' | 'grid8') =>

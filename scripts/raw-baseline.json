@@ -10,13 +10,12 @@
     "fields": 2
   },
   "apps/web/components/Cards.tsx": {
-    "buttons": 3
+    "buttons": 2
   },
   "apps/web/components/Carousel.tsx": {
     "buttons": 1
   },
   "apps/web/components/Chats.tsx": {
-    "buttons": 2,
     "fields": 1
   },
   "apps/web/components/settings/ImportSection.tsx": {
@@ -32,40 +31,37 @@
     "buttons": 1
   },
   "apps/web/styles/components/capture.css": {
-    "sizes": 9
+    "sizes": 7
   },
   "apps/web/styles/components/card.css": {
-    "sizes": 15
+    "sizes": 11
   },
   "apps/web/styles/components/primitives.css": {
-    "sizes": 14
+    "sizes": 13
   },
   "apps/web/styles/foundation/responsive.css": {
-    "sizes": 12
+    "sizes": 10
   },
   "apps/web/styles/views/canvas.css": {
     "sizes": 4
   },
   "apps/web/styles/views/core.css": {
-    "sizes": 26
+    "sizes": 12
   },
   "apps/web/styles/views/expanded.css": {
-    "sizes": 26
+    "sizes": 22
   },
   "apps/web/styles/views/gallery.css": {
     "sizes": 5
   },
   "apps/web/styles/views/settings.css": {
-    "sizes": 7
-  },
-  "apps/web/styles/views/shell.css": {
-    "sizes": 4
+    "sizes": 6
   },
   "apps/web/styles/views/spaces.css": {
     "sizes": 1
   },
   "apps/web/views/Core.tsx": {
-    "buttons": 9,
+    "buttons": 5,
     "fields": 2
   },
   "apps/web/views/Expanded.tsx": {

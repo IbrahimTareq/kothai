@@ -14,6 +14,7 @@ import {
   countRawSizes,
   findBtnClass,
   findButtonChrome,
+  findCostume,
   findUnreducedMotion,
 } from '../../scripts/button-chrome.ts'
 
@@ -173,4 +174,17 @@ test('passes when a reduced-motion block names the selector, in any sheet', () =
 
 test('leaves an animation that only fades alone', () => {
   assert.deepEqual(findUnreducedMotion([{ file: 'a.css', css: `${FADE}\n.panel{animation:fade .3s}` }]), [])
+})
+
+// Small mono caps are for a count or a time, through .meta and nowhere else.
+test('flags caps and the mono face anywhere but the .meta rule', () => {
+  const css = '.a{text-transform:uppercase}\n.b{font-family:var(--font-mono)}\n.c{color:var(--ink)}'
+  assert.deepEqual(findCostume('views/core.css', css), [1, 2])
+  assert.deepEqual(findCostume('components/primitives.css', css), [1, 2])
+  assert.deepEqual(
+    findCostume('components/primitives.css', '.meta{font-family:var(--font-mono);text-transform:uppercase}'),
+    [],
+  )
+  assert.deepEqual(findCostume('views/core.css', '.meta{text-transform:uppercase}'), [1])
+  assert.deepEqual(findCostume('foundation/base.css', 'code{font-family:var(--font-mono)}'), [])
 })

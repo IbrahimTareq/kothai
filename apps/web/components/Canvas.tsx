@@ -73,7 +73,7 @@ function ItemNode({ data }: NodeProps<FlowNode>) {
   const it = items.get(String(data.itemId))
   if (!it) return null // reconcile drops the node on the next pass
   const brand = sourceGlyph(it)
-  const headline = it.type === 'link' && !isMediaFirst(it)
+  const headline = (it.type === 'link' && !isMediaFirst(it)) || it.type === 'pdf' || it.type === 'note'
   const overlay =
     brand && !headline ? (
       <span className="card-src" title={brand}>

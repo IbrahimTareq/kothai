@@ -2,106 +2,96 @@
    Part of the Kothai design system. Loaded via index.css. */
 /* CORE view */
 .core{height:100%;display:flex;flex-direction:column;align-items:center;
-  padding:calc(var(--topbar-h) + clamp(var(--space-40),8vh,96px)) var(--space-24) var(--space-28);overflow-y:auto}
+  padding:calc(var(--topbar-h) + clamp(var(--space-40),12vh,128px)) var(--gutter) var(--space-40);overflow-y:auto}
 /* once a question is asked: pin the composer and let the thread scroll under
    it, dropping the landing headline. */
 .core.has-thread{justify-content:flex-start;overflow:hidden;
-  padding-top:calc(var(--topbar-h) + var(--space-20));padding-bottom:var(--space-20)}
-.core.has-thread .console{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:0}
-.core.has-thread .mode-toggle{align-self:flex-end;margin:0 0 var(--space-12)}
-.core.has-thread .thread{flex:1;min-height:0;overflow-y:auto;width:100%;margin-top:0;
-  padding:var(--space-2) var(--space-4) var(--space-6) 0}
-.core.has-thread .input-shell{flex-shrink:0;margin-top:var(--space-14)}
-.core-prompt{text-align:center;max-width:600px;flex-shrink:0;margin-bottom:var(--space-24)}
+  padding-top:calc(var(--topbar-h) - var(--space-8));padding-bottom:var(--space-20);padding-left:0;padding-right:0}
+/* As wide as the page, and each part insets itself to the column. Capped at the
+   column, the thread's scrollbar stood in the middle of the page. */
+.core.has-thread .console{flex:1;min-height:0;display:flex;flex-direction:column;margin-top:0;width:100%}
+.core.has-thread :is(.chat-bar,.input-shell,.ask-off){margin-left:max(var(--gutter),calc((100% - 680px) / 2));
+  margin-right:max(var(--gutter),calc((100% - 680px) / 2))}
+/* The bar over an open chat (Chats.tsx): history, its name, new chat. */
+.chat-bar{display:flex;align-items:center;gap:var(--space-4);flex-shrink:0;min-height:var(--control-xl)}
+/* the first glyph, not its box, sits on the column's edge */
+.chat-bar>:first-child{margin-left:calc(var(--space-8) * -1)}
+.chat-name{flex:1;min-width:0;font-size:var(--text-md);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-bar .confirm{flex:1}
+/* Each turn is centred in the column rather than the thread padded to it, with
+   the scrollbar's room kept on both sides: kept on one, the text stopped 9px
+   short of the box under it. The ends fade, so a line cut by the scroll reads
+   as more to come. */
+.core.has-thread .thread{flex:1;min-height:0;overflow-y:auto;scrollbar-gutter:stable both-edges;width:100%;margin-top:0;
+  padding:var(--space-20) calc(var(--gutter) - var(--space-8));
+  mask-image:linear-gradient(transparent,#000 var(--space-20),#000 calc(100% - var(--space-20)),transparent)} /* token-lint-ignore: a mask reads alpha, not colour */
+.core.has-thread .thread>*{width:min(680px,100%);margin-inline:auto}
+.core.has-thread :is(.input-shell,.ask-off){flex-shrink:0;margin-top:var(--space-14)}
+.core-prompt{width:min(680px,100%);flex-shrink:0;margin-bottom:var(--space-20)}
 .core-prompt h1{font-size:var(--text-display-fluid)}
-.core-prompt h1 em{font-style:normal;color:var(--ink)}
-.core-prompt p{margin:var(--space-10) 0 0;color:var(--ink-mute);font-size:var(--text-sm);
+.core-prompt p{margin:var(--space-10) 0 0;color:var(--ink-mute);font-size:var(--text-md);
   line-height:var(--leading-normal)}
 
 /* console / the one chat box */
 .console{width:min(680px,100%);margin-top:var(--space-8);flex-shrink:0}
-.mode-toggle{display:flex;gap:var(--space-2);background:var(--panel);border:1px solid var(--line);
-  border-radius:var(--radius-full);padding:var(--space-4);width:max-content;margin:0 auto var(--space-14)}
-.mode-toggle button{display:flex;align-items:center;gap:var(--space-8);border:0;background:transparent;
-  color:var(--ink-mute);font-size:var(--text-sm);font-weight:var(--fw-medium);
-  letter-spacing:var(--tracking-tight);padding:var(--space-8) var(--space-16);border-radius:var(--radius-full);
-  cursor:pointer;transition:var(--dur-fast)} /* token-lint-ignore: segment inside a control trough, sized by the trough */
-.mode-toggle button.on{background:var(--accent);color:var(--on-accent)}
-.mode-toggle button:not(.on):hover{color:var(--ink)}
 
-.input-shell{position:relative;display:flex;align-items:flex-end;gap:var(--space-10);
-  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-xl);
-  padding:var(--space-12) var(--space-12) var(--space-12) var(--space-18);transition:border-color var(--dur-mid), background var(--dur-mid)}
-.input-shell.focus{border-color:var(--line-focus);background:var(--panel-2)}
-.input-shell textarea{flex:1;background:transparent;border:0;outline:none;resize:none;  /* token-lint-ignore: .input-shell.focus shows focus on the whole composer */
+/* The one composer box, Ask's and quick capture's: a pill that starts at one
+   line and grows with what is typed (field-sizing; useChat.ts also sizes Ask's
+   for browsers without it). Its buttons sit on the last line, inside the pill's curve. */
+.input-shell{position:relative;display:flex;align-items:flex-end;gap:var(--space-4);
+  background:var(--bg-raise);border:1px solid var(--line);border-radius:var(--radius-field);
+  padding:var(--space-6) var(--space-6) var(--space-6) var(--space-20);transition:border-color var(--dur-mid)}
+.input-shell.focus{border-color:var(--line-focus)}
+.input-shell textarea{flex:1;min-width:0;background:transparent;border:0;outline:none;resize:none;  /* token-lint-ignore: .input-shell.focus shows focus on the whole composer */
   color:var(--ink);font-family:var(--font-sans);font-size:var(--text-md);
-  letter-spacing:var(--tracking-tight);line-height:var(--leading-normal);
-  max-height:200px;padding:var(--space-6) 0}
+  line-height:var(--leading-normal);field-sizing:content;
+  max-height:200px;padding:var(--space-8) 0}
 .input-shell textarea::placeholder{color:var(--ink-mute)}
 .detect-chip{display:flex;align-items:center;gap:var(--space-6);
-  font-size:var(--text-xs);color:var(--ink);
-  background:var(--panel-2);border:1px solid var(--line);border-radius:var(--radius);
-  padding:var(--space-6) var(--space-10);white-space:nowrap;align-self:center;animation:chip-in var(--dur-mid) ease}
-@keyframes chip-in{from{opacity:0;transform:scale(.9)}to{opacity:1}}
-/* Reduced motion: the chip fades in without growing. */
-@media (prefers-reduced-motion:reduce){.detect-chip{animation-name:exp-fade}}
-.send-btn{width:40px;height:40px;flex-shrink:0;display:grid;place-items:center;border:0;
-  border-radius:var(--radius-lg);background:var(--accent);color:var(--on-accent);cursor:pointer;
+  font-size:var(--text-xs);color:var(--ink-mute);
+  padding:0 var(--space-10);white-space:nowrap;align-self:center;animation:exp-fade var(--dur-mid) ease}
+.send-btn{width:var(--control-lg);height:var(--control-lg);flex-shrink:0;display:grid;place-items:center;border:0;
+  border-radius:var(--radius-circle);background:var(--accent);color:var(--on-accent);cursor:pointer;
   transition:var(--dur-fast)}
-.send-btn:disabled{background:var(--panel-2);color:var(--ink-faint);cursor:default}
-.send-btn:not(:disabled):hover{transform:translateY(-1px);background:var(--accent-hover)}
+.send-btn:disabled{background:var(--panel-3);color:var(--ink-faint);cursor:default}
+.send-btn:not(:disabled):hover{background:var(--accent-hover)}
 
-/* recent strip */
-.recent{width:min(680px,100%);margin-top:var(--space-32)}
-.recent-h{display:flex;align-items:center;gap:var(--space-12);margin-bottom:var(--space-14)}
-.recent-h::after{content:"";flex:1;height:1px;background:var(--line)}
+/* A section's heading with its list under it: Settings' groups. */
+.recent-h{margin:0;padding-bottom:var(--space-12);border-bottom:1px solid var(--line-2);font-size:var(--text-xl)}
+/* Ask's chats under the composer. The headline above is the page's one voice,
+   so this heading is a label. */
+.recent{width:min(680px,100%);margin-top:var(--space-40)}
+.recent .recent-h{font-size:var(--text-xs);color:var(--ink-mute)}
 
 /* saved chat history (ask mode, empty thread) */
 /* One list, not a stack of tiles: a bordered card per row read as seven
    separate objects and cost a gap between each. Rows are flat and divided by
    a hairline, so more of them fit and the highlight is the only thing that
    moves. */
-.chat-list{display:flex;flex-direction:column;gap:var(--space-2)}
-/* One height for every row, whatever its own title needs: without it the list
-   scanned ragged AND the renaming and delete-confirm states — one line each —
-   collapsed the row and jumped everything below. Sharing the box is what those
-   states were written to do. This floor is the one-line height; the phone
-   block raises it, because that is the only width where titles actually wrap
-   (measured: at 1280 the column is 584px and not one of them takes a second
-   line, so forcing two there is 30px of nothing per row). */
-.chat-row{position:relative;display:flex;align-items:center;gap:var(--space-12);width:100%;
-  min-height:64px;text-align:left;cursor:pointer;background:transparent;border:0;
-  border-radius:var(--radius-md);padding:var(--space-12);color:var(--ink);
-  transition:var(--dur-fast)}
-/* inset so it reads as a divider between rows rather than a rule across the
-   panel, and dropped where the highlight would sit under it */
-.chat-row + .chat-row::before{content:"";position:absolute;top:calc(var(--space-2) * -1);
-  left:var(--space-12);right:var(--space-12);height:1px;background:var(--line-2)}
-.chat-row:hover{background:var(--panel-2)}
+.chat-list{display:flex;flex-direction:column}
+/* One line and one height for every row, renaming and delete-confirm included:
+   without it those states collapsed the row and jumped everything below. */
+.chat-row{position:relative;display:flex;align-items:center;gap:var(--space-8);width:100%;
+  min-height:calc(var(--control-xl) + var(--space-6));text-align:left;cursor:pointer;
+  border-bottom:1px solid var(--line-2);color:var(--ink)}
 /* The row's open action (Chats.tsx), over the whole row and under its buttons. */
 .chat-open{position:absolute;inset:0;z-index:var(--z-raised);border-radius:inherit}
-.chat-row>svg{color:var(--ink-dim);flex-shrink:0}
-/* the stacked title + meta column; the actions stay beside it */
-.chat-row-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-4)}
-/* Two lines, not one ellipsised line — see Chats.tsx for why the single line
-   could not identify a conversation on a phone. */
-.chat-title{font-size:var(--text-sm);line-height:var(--leading-snug);
-  display:-webkit-box;-webkit-line-clamp:2;-webkit-box-orient:vertical;overflow:hidden}
-.chat-meta{font-size:var(--text-xs)}
-.chat-row .card-del{opacity:0;display:grid;place-items:center}
-.chat-row:hover .card-del{opacity:1}
+.chat-row:hover .chat-title{text-decoration:underline;text-decoration-color:var(--ink-faint);text-underline-offset:.2em}
+.chat-title{flex:1;min-width:0;font-size:var(--text-md);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-when{flex-shrink:0;font-size:var(--text-xs);color:var(--ink-mute)}
 
 /* ask thread */
 .thread{width:min(720px,100%);margin-top:var(--space-24);display:flex;flex-direction:column;
   gap:var(--space-24);padding-bottom:var(--space-10)}
-.msg-user{align-self:flex-end;max-width:80%;background:var(--panel-3);
-  border:1px solid var(--line);color:var(--ink);padding:var(--space-12) var(--space-16);
-  border-radius:var(--radius-xl) var(--radius-xl) var(--radius-sm) var(--radius-xl);font-size:var(--text-sm);
-  letter-spacing:var(--tracking-tight);line-height:var(--leading-normal)}
+/* Your turn is a quiet bubble on the right; the answer is the page's own text. */
+.msg-user{align-self:flex-end;width:fit-content;max-width:min(80%,56ch);background:var(--panel-2);color:var(--ink);
+  padding:var(--space-10) var(--space-16);border-radius:var(--radius-lg);
+  font-size:var(--text-md);line-height:var(--leading-normal)}
 .msg-ai{display:flex}
 .msg-ai .ai-body{flex:1;min-width:0}
-.ai-lead{font-size:var(--text-md);line-height:var(--leading-chat);letter-spacing:var(--tracking-tight);
-  color:var(--ink)}
+.ai-lead{font-size:var(--text-md);line-height:var(--leading-read);
+  color:var(--ink-dim)}
+.ai-lead strong{color:var(--ink)}
 .ai-lead .q{color:var(--ink)}
 /* Answer body blocks (see lib/markdown.ts). The gap between them is the same
    0.7em everywhere so a list reads as part of the paragraph that introduces
@@ -109,15 +99,15 @@
 .ai-lead>*{margin:.7em 0}
 .ai-lead>*:first-child{margin-top:0}
 .ai-lead>*:last-child{margin-bottom:0}
-.ai-lead .ai-h{font-weight:var(--fw-medium);letter-spacing:var(--tracking-tighter);
+.ai-lead .ai-h{font-weight:var(--fw-medium);
   color:var(--ink);font-size:inherit;line-height:inherit}
 .ai-lead .ai-list{padding-left:1.2em}
 .ai-lead .ai-list li{margin:.25em 0}
 .ai-lead .ai-list li::marker{color:var(--ink-mute)}
 .ai-lead .ai-code{font-size:.88em;background:var(--panel-2);
-  border:1px solid var(--line-2);border-radius:var(--radius-sm);padding:var(--space-2) var(--space-6)}
-.ai-lead .ai-pre{overflow-x:auto;background:var(--panel);border:1px solid var(--line);
-  border-radius:var(--radius);padding:var(--space-12) var(--space-14)}
+  border-radius:var(--radius-sm);padding:var(--space-2) var(--space-6)}
+.ai-lead .ai-pre{overflow-x:auto;background:transparent;border:1px solid var(--line);
+  border-radius:var(--radius-sm);padding:var(--space-12) var(--space-14)}
 .ai-lead .ai-pre code{font-size:var(--text-xs);line-height:var(--leading-normal);
   white-space:pre;color:var(--ink-dim)}
 .ai-lead a{text-underline-offset:.2em;text-decoration-color:var(--ink-faint)}
@@ -127,33 +117,32 @@
 .ai-lead .ai-quote>*{margin:.7em 0}
 .ai-lead .ai-quote>*:first-child{margin-top:0}
 .ai-lead .ai-quote>*:last-child{margin-bottom:0}
-.ai-lead .ai-img{display:block;max-width:100%;height:auto;margin-inline:auto;border-radius:var(--radius-md)}
-.cited-list{display:flex;flex-direction:column;gap:var(--space-6);margin-top:var(--space-14)}
+.ai-lead .ai-img{display:block;max-width:100%;height:auto;margin-inline:auto;border-radius:var(--radius-sm)}
+.cited-list{display:flex;flex-direction:column;margin-top:var(--space-14)}
 
-/* inline [n] citation chip */
-.cite-ref{display:inline-grid;place-items:center;min-width:18px;height:18px;padding:0 var(--space-4);
-  margin:0 var(--space-2);border-radius:var(--radius-sm);font-size:var(--text-2xs);cursor:pointer;
-  vertical-align:text-bottom;background:var(--panel-2);border:1px solid var(--line);
-  color:var(--ink);transition:var(--dur-fast)} /* token-lint-ignore: inline citation reference set in running text */
-.cite-ref:hover{background:var(--panel-3)}
+/* inline [n] citation chip, and the punctuation it holds on to (Answer.tsx) */
+.cite{white-space:nowrap}
+.cite-ref{display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 var(--space-6);
+  margin-left:var(--space-2);border:0;border-radius:var(--radius-full);cursor:pointer;
+  vertical-align:text-bottom;background:var(--panel-3);
+  color:var(--ink);text-decoration:none;transition:var(--dur-fast)}
+.cite-ref:hover{background:var(--accent);color:var(--on-accent)}
 
 /* ── citation tiles ────────────────────────────────────────────────────────
    The shape is the shared .tile primitive in primitives.css — the Spaces
    landing draws the same one. Only the grid it sits in belongs to Ask: three
-   up in a 13px column of prose, narrow enough that a six-source answer stays
+   up in a column of prose, narrow enough that a six-source answer stays
    one glance rather than a page of scrolling. */
 .preview-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(184px,1fr));
-  gap:var(--space-8);margin-top:var(--space-16)}
+  gap:var(--space-20) var(--space-16);margin-top:var(--space-24)}
 /* collapsible "also considered" evidence */
-.also{margin-top:var(--space-16)}
-.also-toggle{display:flex;align-items:center;gap:var(--space-8);padding:0;border:0;background:none;cursor:pointer;
-  transition:color var(--dur-fast)}
-.also-toggle:hover{color:var(--ink-dim)}
+/* pulled out by its own padding, so the label starts at the text's edge */
+.also{margin-top:var(--space-12)}
+.also>.btn{margin-left:calc(var(--space-12) * -1)}
 .also-caret{flex-shrink:0;width:0;height:0;border-style:solid;
-  border-width:4px 0 4px 6px;border-color:transparent transparent transparent var(--ink);
+  border-width:4px 0 4px 6px;border-color:transparent transparent transparent currentColor;
   transition:transform var(--dur-fast) ease}
 .also-caret.open{transform:rotate(90deg)}
-.also-count{opacity:.65}
 .also .cited-list{margin-top:var(--space-12)}
 .thinking{display:flex;gap:var(--space-6);align-items:center;height:20px}
 .thinking span:not(.warming){width:6px;height:6px;border-radius:var(--radius-circle);background:var(--ink-mute);
@@ -166,17 +155,15 @@
 @media (prefers-reduced-motion:reduce){.thinking span:not(.warming){animation-name:slides-dot}}
 
 /* cited card */
-.cited{display:flex;align-items:center;gap:var(--space-10);width:100%;text-align:left;cursor:pointer;
-  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-md);
-  padding:var(--space-8) var(--space-10);color:var(--ink);transition:var(--dur-fast)}
-.cited:hover{border-color:var(--line-hover);background:var(--panel-2)}
-.cited-icon{width:26px;height:26px;flex-shrink:0;display:grid;place-items:center;
-  border-radius:var(--radius-sm);background:var(--panel-2);color:var(--ink-dim)}
+.cited{display:flex;align-items:center;gap:var(--space-12);width:100%;text-align:left;cursor:pointer;
+  border-bottom:1px solid var(--line-2);
+  padding:var(--space-10) 0;color:var(--ink);text-decoration:none}
+.cited-icon{display:grid;place-items:center;flex-shrink:0;color:var(--ink-mute)}
 .cited:hover .cited-icon{color:var(--ink)}
 .cited-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-4)}
 .cited-summary{font-size:var(--text-sm);line-height:var(--leading-snug);overflow:hidden;
   text-overflow:ellipsis;white-space:nowrap}
-.cited-meta{font-size:var(--text-2xs);
+.cited-meta{font-size:var(--text-xs);
   color:var(--ink-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .cited-go{color:var(--ink-faint);flex-shrink:0}
 .cited:hover .cited-go{color:var(--ink)}
@@ -184,72 +171,9 @@
 .thinking .warming { margin-left: var(--space-10); font-size:var(--text-xs); color: var(--ink-dim); }
 
 /* Ask disabled (language model off) */
-.ask-off {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-4);
-  padding: var(--space-12) var(--space-14);
-  margin-bottom: var(--space-10);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-md);
-  color: var(--ink-dim);
-  font-size:var(--text-sm);
-}
-.ask-off b { color: var(--ink); }
-
-/* ────────────────────── ask surface (ai-sdk chatbot language) ──────────────
-   Ported from chatbot.ai-sdk.dev: 13px body text at 1.65 with neutral (not
-   Behold-tight) tracking, a 16px composer with the controls on their own row,
-   a 16px user bubble with the bottom-right corner tucked to 10px, and soft
-   one-pixel shadows instead of hard hairlines. Everything is scoped to .core
-   because .input-shell / .attach-btn are shared with the capture modal, which
-   keeps the app's own language. */
-
-/* composer: textarea claims the first row, controls wrap onto the row below */
-.core .input-shell{display:flex;flex-wrap:wrap;align-items:center;gap:0;
-  background:var(--chat-surface);border:1px solid var(--line-2);
-  border-radius:var(--radius-2xl);padding:0 var(--space-8) var(--space-8);
-  box-shadow:var(--shadow-composer);
-  transition:box-shadow var(--dur-slow) ease, border-color var(--dur-mid) ease, background var(--dur-mid) ease}
-.core .input-shell.focus{background:var(--chat-surface);border-color:var(--line);
-  box-shadow:var(--shadow-composer-focus)}
-.core .input-shell textarea{flex:1 0 100%;width:100%;
-  font-size:var(--text-sm);letter-spacing:normal;line-height:var(--leading-chat);
-  min-height:96px;max-height:192px;padding:var(--space-14) var(--space-8) var(--space-6)}
-.core .input-shell .attach-preview{margin:var(--space-12) var(--space-8) 0}
-.core .attach-btn,.core .send-btn{width:28px;height:28px;flex-shrink:0;
-  border-radius:var(--radius-full);transition:var(--dur-fast)}
-.core .attach-btn svg,.core .send-btn svg{width:16px;height:16px}
-.core .attach-btn{border:0;background:transparent;color:var(--ink-mute)}
-.core .attach-btn:hover{color:var(--ink);background:var(--panel-2)}
-.core .send-btn{margin-left:auto}
-.core .send-btn:not(:disabled):hover{transform:none;background:var(--accent);opacity:.85}
-
-/* user turn */
-.core .msg-user{align-self:flex-end;width:fit-content;max-width:min(80%,56ch);
-  background:linear-gradient(to bottom right,var(--chat-bubble-from),var(--chat-bubble-to));
-  border:1px solid var(--line-2);color:var(--ink);padding:var(--space-8) var(--space-14);
-  border-radius:var(--radius-2xl) var(--radius-2xl) var(--radius-lg) var(--radius-2xl);
-  box-shadow:var(--shadow-card);
-  font-size:var(--text-sm);letter-spacing:normal;line-height:var(--leading-chat)}
-
-/* assistant turn: same measure, no bubble */
-.core .ai-lead{font-size:var(--text-sm);letter-spacing:normal;
-  line-height:var(--leading-chat)}
-
-/* rows pick up the reference's card shadow instead of a hairline */
-.core .chat-row{border-color:var(--line-2);border-radius:var(--radius-xl);
-  box-shadow:var(--shadow-card)}
-.core .chat-row:hover{border-color:var(--line);
-  background:var(--panel-2);box-shadow:var(--shadow-float)}
-.core .chat-title{font-size:var(--text-sm);letter-spacing:normal}
-/* Evidence under an answer stays flat — the shadowed, floating treatment reads
-   as another composer or bubble, and there are up to a dozen of these in a row. */
-.core .cited{border-color:var(--line-2);border-radius:var(--radius-md);box-shadow:none}
-.core .cited:hover{border-color:var(--line);background:var(--panel-2);box-shadow:none}
-.core .cited-summary{font-size:var(--text-xs);letter-spacing:var(--tracking-tight)}
-.core .ask-off{border-color:var(--line-2);border-radius:var(--radius-xl);
-  box-shadow:var(--shadow-card);font-size:var(--text-sm);letter-spacing:normal}
+.ask-off{display:flex;flex-direction:column;gap:var(--space-4);padding:var(--space-14) var(--space-16);
+  border:1px solid var(--line);border-radius:var(--radius-lg);color:var(--ink-dim);font-size:var(--text-sm)}
+.ask-off b{color:var(--ink)}
 
 /* ── thread furniture: clock stamps, copy, stop, jump-to-latest ───────────── */
 /* The thread needs a positioning context for the floating pill, and the pill
@@ -257,21 +181,25 @@
    composer — in flow, showing it would shove the composer down. */
 .core.has-thread .thread-wrap{position:relative;flex:1;min-height:0;display:flex;width:100%}
 
-.core .msg-user-row{display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-6)}
-.core .msg-time{font-size:var(--text-2xs);font-variant-numeric:tabular-nums;color:var(--ink-mute)}
+.core .msg-user-row{position:relative;display:flex;flex-direction:column;align-items:flex-end;gap:var(--space-6)}
+/* When a turn happened is asked for, not read: every message carried a clock,
+   four in a two-question chat. On touch a tap on the message is the hover. */
+.core .msg-time{color:var(--ink-mute);opacity:0;transition:opacity var(--dur-fast)}
+.core :is(.msg-user-row,.msg-ai):hover .msg-time{opacity:1}
+/* in the gap under the bubble, so it takes no room while hidden */
+.core .msg-user-row .msg-time{position:absolute;top:100%;margin-top:var(--space-4)}
 
 /* Footer under a settled answer. It keeps its height whether or not the copy
    button is showing, so revealing it on hover never nudges the thread. */
 .core .msg-foot{display:flex;align-items:center;gap:var(--space-12);margin-top:var(--space-12);min-height:20px}
-.core .msg-copy{display:flex;align-items:center;gap:var(--space-6);border:0;background:none;padding:0;
-  cursor:pointer;font-size:var(--text-xs);letter-spacing:var(--tracking-tight);color:var(--ink-mute);
-  opacity:0;transition:opacity var(--dur-fast), color var(--dur-fast)}
+/* pulled out like .also's button, so the glyph starts at the text's edge */
+.core .msg-copy:first-child{margin-left:calc(var(--space-12) * -1)}
+.core .msg-copy{opacity:0;transition:opacity var(--dur-fast), color var(--dur-fast)}
 .core .msg-ai:hover .msg-copy,.core .msg-copy:focus-visible{opacity:1}
-.core .msg-copy:hover{color:var(--ink)}
 .core .msg-copy.done{opacity:1;color:var(--ok)}
 .core .msg-copy.failed{opacity:1;color:var(--danger)}
 .core .msg-stopped{display:flex;align-items:center;gap:var(--space-12);color:var(--ink-mute);
-  font-size:var(--text-xs);letter-spacing:var(--tracking-tight)}
+  font-size:var(--text-xs)}
 .core .msg-stopped-tag{font-weight:var(--fw-medium);color:var(--ink-mute)}
 
 /* Streaming caret — a block that sits at the end of the answer while tokens
@@ -286,54 +214,39 @@
 /* Nothing hovers on a touch screen — the button would otherwise be unreachable. */
 @media (hover:none){.core .msg-copy{opacity:1}}
 
-/* Stop shares the send button's slot: same size, same weight, so the primary
-   control stays in one place for the whole round trip. */
-.core .send-btn.stop{background:var(--accent);color:var(--on-accent)}
-.core .send-btn.stop:hover{opacity:.85}
-
 .core .jump-latest{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);
   display:flex;align-items:center;gap:var(--space-6);z-index:var(--z-content);
   padding:var(--space-6) var(--space-14) var(--space-6) var(--space-10);border-radius:var(--radius-full);cursor:pointer;
   background:var(--bg-raise);border:1px solid var(--line);color:var(--ink-dim);
-  font-size:var(--text-xs);letter-spacing:var(--tracking-tight);
-  box-shadow:var(--shadow-float);transition:color var(--dur-fast), border-color var(--dur-fast)} /* token-lint-ignore: floating scroll affordance, sized to its own pill */
+  font-size:var(--text-xs);transition:color var(--dur-fast), border-color var(--dur-fast)} /* token-lint-ignore: floating scroll affordance, sized to its own pill */
 .core .jump-latest:hover{color:var(--ink);border-color:var(--ink-faint)}
 
-/* The delete control is a real button now, so it must shed .card-del's
-   absolute placement (card.css pins that to a tile's top-right corner). */
-.core .chat-row .card-del{position:relative;z-index:var(--z-content);width:24px;height:24px;border:0;padding:0;
-  background:none;color:var(--ink-mute);opacity:0;display:grid;place-items:center;
-  border-radius:var(--radius);cursor:pointer;transition:var(--dur-fast)}
-.core .chat-row:hover .card-del,.core .chat-row .card-del:focus-visible{opacity:1}
-.core .chat-row .card-del:hover{color:var(--danger);background:var(--panel-2)}
-@media (hover:none){.core .chat-row .card-del{opacity:1}}
+/* A chat's own menu, over the row's link. With a pointer it takes the time's
+   place while the row is under it: kept beside the time, its hidden box left
+   every time standing short of the column's edge. The bar's is always there. */
+.chat-row .chat-act{position:relative;z-index:var(--z-content);margin-right:calc(var(--space-8) * -1)}
+@media (hover:hover){
+  .chat-row .chat-act{position:absolute;right:0;opacity:0}
+  .chat-row:is(:hover,:has(.chat-act:is(:focus-visible,[data-state="open"]))) .chat-act{opacity:1}
+  .chat-row:is(:hover,:has(.chat-act:is(:focus-visible,[data-state="open"]))) .chat-when{visibility:hidden}
+}
 
 /* ── saved-conversation rows ──────────────────────────────────────────────── */
-/* the border that used to mark the active row is gone, so the fill carries it */
-.chat-row.active{background:var(--panel-3)}
 /* renaming / delete-confirm states share the row's box so nothing jumps */
 .chat-row.renaming,.chat-row.confirming{cursor:default}
 .chat-rename{flex:1;min-width:0;background:transparent;border:0;outline:none;  /* token-lint-ignore: exists only while renaming, opened focused and committed on blur */
-  color:var(--ink);font-family:inherit;font-size:var(--text-sm);
-  letter-spacing:var(--tracking-tight)}
-/* Load more sits under the list rather than paging it: the count says how much
-   is left, so it's clear whether pressing again is worth it. */
-.core .chat-more{width:100%;margin-top:var(--space-8);
-  border-color:var(--line-2);border-radius:var(--radius-lg);
-  background:transparent;color:var(--ink-dim)}
-.core .chat-more:hover{color:var(--ink);border-color:var(--line);background:var(--panel)}
-.core .chat-more .dim{font-size:var(--text-xs);font-variant-numeric:tabular-nums}
+  color:var(--ink);font-family:inherit;font-size:var(--text-md)}
+/* Show all sits under the list, with how many that is. */
+.core .chat-more{margin-top:var(--space-16)}
 
 /* ── mode transition ──────────────────────────────────────────────────────── */
 /* Asking the first question swaps the whole screen. Easing the two halves
    across makes it read as one view rearranging rather than two views cutting. */
 .core .core-prompt{animation:mode-in var(--dur-slow) var(--ease-out)}
 .core.has-thread .thread-wrap{animation:mode-in var(--dur-slow) var(--ease-out)}
-.core.has-thread .mode-toggle{animation:mode-in var(--dur-slow) var(--ease-out)}
 @keyframes mode-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
 @media (prefers-reduced-motion:reduce){
-  .core .core-prompt,.core.has-thread .thread-wrap,
-  .core.has-thread .mode-toggle{animation:none}
+  .core .core-prompt,.core.has-thread .thread-wrap{animation:none}
 }
 
 /* the delete confirm takes the row the title had */

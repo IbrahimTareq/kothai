@@ -39,12 +39,19 @@ export interface Chat extends Omit<ChatSummary, 'questions'> {
 
 const MAX_TITLE = 80
 
+// A question can run past the limit. Cut at a word and marked as cut: sliced at
+// the eightieth character, a chat was listed as "…and tell me what is mis".
+function titleFrom(question: string): string {
+  if (question.length <= MAX_TITLE) return question
+  const cut = question.slice(0, MAX_TITLE - 1)
+  return `${cut.slice(0, cut.lastIndexOf(' ') > 0 ? cut.lastIndexOf(' ') : cut.length)}…`
+}
+
 // Stored by file id and read back through `files`, so a picture that is gone
 // reads as no picture instead of a broken one.
 type StoredSource = Omit<Source, 'thumb' | 'slides'> & { thumb: string | null; slides: string[] }
 
-// Exported for the move, which writes snapshots of its own.
-export function snapshot(item: Source | Item): StoredSource {
+function snapshot(item: Source | Item): StoredSource {
   const picked = Object.fromEntries(SNAPSHOT.map(k => [k, item[k]])) as Pick<Source, (typeof SNAPSHOT)[number]>
   return {
     ...picked,
@@ -149,7 +156,7 @@ export function appendExchange(
       id = randomUUID()
       db()
         .prepare('INSERT INTO chats (id, user_id, title, created_at, updated_at, pos) VALUES (?, ?, ?, ?, ?, 0)')
-        .run(id, userId, (asked.text || 'Image question').slice(0, MAX_TITLE), now, now)
+        .run(id, userId, titleFrom(asked.text || 'Image question'), now, now)
     }
     const add = db().prepare(
       `INSERT INTO chat_messages (id, chat_id, pos, role, text, sources, created_at)

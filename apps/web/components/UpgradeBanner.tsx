@@ -1,4 +1,4 @@
-// The topbar line for an install whose on-device models were removed: it
+// The alert bar across the top of the window, for an install whose on-device models were removed: it
 // points to Settings, where an endpoint turns AI back on.
 import { useState } from 'react'
 import { Button } from '../ui/Button'
@@ -16,7 +16,7 @@ export function UpgradeBanner({ upgradeNeeded, onConnect }: { upgradeNeeded: boo
   return (
     <p className="upgrade-banner">
       {/* The whole sentence ran to three lines plus the link on a phone and
-          pushed its first line off the top of the band; there it is cut to
+          pushed its first line off the top of the bar; there it is cut to
           the fact and the way out. */}
       <span className="upgrade-long">
         On-device models were removed. Connect an endpoint to turn AI back on. Ollama keeps everything on your machine.

@@ -334,7 +334,14 @@ export function Playground() {
         </Section>
 
         <Section name="Eyebrow">
-          <div className="eyebrow">Chat history</div>
+          <div className="eyebrow">Added by tag</div>
+        </Section>
+
+        <Section name="Meta — a count or a time, and nothing else">
+          <div style={row}>
+            <span className="meta">22 items</span>
+            <span className="meta">23:44</span>
+          </div>
         </Section>
       </div>
     </div>

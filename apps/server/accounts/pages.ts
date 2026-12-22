@@ -1,7 +1,9 @@
 // The pages shown to someone not signed in: signing in, creating the account on a
 // new install or after an upgrade, and a link to set a password. Served by the
 // server rather than from ./dist so the gate needs no exception for hashed Vite
-// assets: these depend on nothing but the font.
+// assets: these depend on nothing but the font. The values are the app's tokens
+// written out (test/server/sign-in-page.test.ts holds the colours to them), and
+// the theme is chosen by the app's own rule (App.tsx): dark until told otherwise.
 export type Door = 'sign-in' | 'setup' | 'upgrade' | 'reset'
 
 const HEAD = `<!doctype html>
@@ -12,28 +14,32 @@ const HEAD = `<!doctype html>
 <title>Kothai</title>
 <style>
 @font-face{font-family:"Geist";font-style:normal;font-weight:300 700;font-display:swap;src:url("/vendor/fonts/Geist-latin.woff2") format("woff2")}
-:root{color-scheme:dark light;--bg:#0a0a0a;--ink:#fff;--dim:rgba(255,255,255,.6);--line:rgba(255,255,255,.14);--panel:rgba(255,255,255,.03)}
-@media (prefers-color-scheme:light){:root{--bg:#fff;--ink:#0a0a0a;--dim:rgba(10,10,10,.6);--line:rgba(10,10,10,.14);--panel:rgba(10,10,10,.03)}}
+:root{color-scheme:dark;--bg:#000;--ink:#fff;--ink-mute:rgba(255,255,255,.60);--line:rgba(255,255,255,.14);--accent:#fff;--on-accent:#000;--danger:#f87171}
+:root[data-theme="light"]{color-scheme:light;--bg:#f6f5f1;--ink:#111;--ink-mute:rgba(17,17,17,.66);--line:rgba(17,17,17,.14);--accent:#111;--on-accent:#fff;--danger:#b42318}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);
-  font-family:"Geist",ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:15px;
-  letter-spacing:-.02em;line-height:1.5;-webkit-font-smoothing:antialiased}
-form{width:100%;max-width:320px}
-h1{margin:0 0 4px;font-size:28px;font-weight:500;letter-spacing:-.03em}
-p{margin:0 0 24px;color:var(--dim);font-size:14px}
-label{display:block;margin-bottom:8px;font-size:10px;font-weight:500;letter-spacing:.14em;text-transform:uppercase;color:var(--dim)}
-input{width:100%;padding:11px 13px;border:1px solid var(--line);border-radius:9px;background:var(--panel);
-  color:var(--ink);font:inherit;letter-spacing:normal}
+  font-family:"Geist",ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:14px;
+  line-height:1.5;-webkit-font-smoothing:antialiased}
+form{width:100%;max-width:360px}
+h1{margin:0 0 8px;font-size:32px;font-weight:400;letter-spacing:-.02em;line-height:1.2}
+p{margin:0 0 28px;color:var(--ink-mute);font-size:16px}
+label{display:block;margin-bottom:6px;font-size:13px;color:var(--ink-mute)}
+input{width:100%;height:48px;padding:0 20px;border:1px solid var(--line);border-radius:999px;background:none;
+  color:var(--ink);font:inherit;font-size:16px}
 input:focus{outline:none;border-color:var(--ink)}
-button{width:100%;margin-top:12px;padding:11px;border:0;border-radius:9px;background:var(--ink);color:var(--bg);
-  font:inherit;font-weight:500;letter-spacing:-.02em;cursor:pointer}
+button{width:100%;height:48px;margin-top:12px;padding:0 24px;border:0;border-radius:999px;background:var(--accent);
+  color:var(--on-accent);font:inherit;font-weight:500;cursor:pointer}
+button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 button:disabled{opacity:.5;cursor:default}
-.err{min-height:20px;margin-top:12px;font-size:13px;color:#ef4444}
+.err{min-height:20px;margin-top:12px;font-size:13px;color:var(--danger)}
 code{font-family:ui-monospace,monospace;font-size:13px}
 form>div:not(.err):not([hidden]){margin-bottom:16px}
 .hint{margin:-8px 0 16px;font-size:13px}
 </style>
+<script>
+try { if (localStorage.getItem('kothai-theme') === 'light') document.documentElement.dataset.theme = 'light' } catch {}
+</script>
 </head>
 `
 

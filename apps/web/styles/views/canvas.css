@@ -1,15 +1,15 @@
 /* canvas.css — the space canvas. Monochrome, tokens-driven: cards stay
-   chromeless as in the grid, notes sit on --panel and frames on a faint wash,
-   both with a --line hairline; lines between nodes are --line-2, selection is
+   chromeless as in the grid, notes sit on --bg-raise and frames on a faint
+   wash, both with a --line hairline; lines between nodes are --line-2, selection is
    --line-focus. */
 
 .cv-wrap { flex: 1; display: flex; flex-direction: column; min-height: 0; }
 
-/* The board's own bar sits on the same 28px gutter as the header above; adds
-   on the left, commands on the right, all borderless commands. */
+/* The board's own bar: adds on the left, commands on the right, all borderless,
+   so each one's text lines up with the gutter rather than its box. */
 .cv-bar {
   display: flex; align-items: center; justify-content: space-between;
-  gap: var(--space-12); padding: var(--space-10) var(--space-28); border-bottom: 1px solid var(--line);
+  gap: var(--space-12); padding: var(--space-8) calc(var(--gutter) - var(--space-12)); border-bottom: 1px solid var(--line-2);
 }
 .cv-add, .cv-cmds { display: flex; align-items: center; gap: var(--space-4); }
 /* The .btn--ghost candidate this rule was deferred on: the only thing .btn
@@ -23,14 +23,14 @@
    our theme instead of React Flow's hard-coded light default. */
 .cv-canvas .react-flow {
   background: var(--bg);
-  --xy-controls-button-background-color: var(--bg-2);
+  --xy-controls-button-background-color: var(--bg-raise);
   --xy-controls-button-background-color-hover: var(--bg-raise);
   --xy-controls-button-color: var(--ink);
   --xy-controls-button-color-hover: var(--ink);
   --xy-controls-button-border-color: var(--line);
   --xy-controls-box-shadow: none;
 }
-.cv-canvas .react-flow__controls { border: 1px solid var(--line); border-radius: var(--radius-md); overflow: hidden; }
+.cv-canvas .react-flow__controls { border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
 .cv-canvas .react-flow__node { font: inherit; }
 .cv-canvas .react-flow__edge-path { stroke: var(--line-2); stroke-width: 1.5; }
 .cv-canvas .react-flow__edge.selected .react-flow__edge-path,
@@ -53,14 +53,13 @@
 .cv-canvas .react-flow__node.selected .cv-port,
 .cv-canvas .react-flow.connecting .cv-port { opacity: 1; }
 
-/* Cards: the grid card, without its hover lift (it fights dragging). */
-.cv-item { width: 100%; border-radius: var(--radius-lg); }
-.cv-item:hover { transform: none; }
+/* Cards: the grid card. */
+.cv-item { width: 100%; }
 
 /* Text notes */
 .cv-text {
   position: relative; width: 100%; box-sizing: border-box;
-  background: var(--panel); border: 1px solid var(--line); border-radius: var(--radius-md);
+  background: var(--bg-raise); border: 1px solid var(--line); border-radius: var(--radius-sm);
   padding: var(--space-10) var(--space-12);
 }
 .cv-text textarea {
@@ -85,7 +84,7 @@
 .cv-canvas .react-flow__node-group { padding: 0; border: 0; border-radius: 0; }
 
 /* Frames. .cv-frame-head height must match FRAME_HEAD in layout/canvas.ts.
-   A faint wash rather than --panel, so the cards and notes inside still read
+   A faint wash, not a surface, so the cards and notes inside still read
    as the objects and the frame as the area behind them. */
 .cv-frame {
   position: relative; width: 100%; height: 100%; box-sizing: border-box;

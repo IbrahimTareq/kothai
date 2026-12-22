@@ -1,7 +1,10 @@
 /* settings.css — settings view
    Part of the Kothai design system. Loaded via index.css. */
 /* ─────────────────────────── settings ────────────────────────────────────── */
-.settings-view{padding:var(--topbar-h) var(--space-32) var(--space-28);max-width:760px;width:100%;margin:0 auto;
+/* The view is as wide as the page and its padding makes the column. Capped at
+   the column's width instead, it scrolled there, and its scrollbar stood in the
+   middle of the page beside the text. */
+.settings-view{padding:var(--topbar-h) max(var(--gutter),calc((100% - 760px) / 2 + var(--gutter))) var(--space-48);
   overflow-y:auto;height:100%}
 /* the column is the gutter here, so the header drops its own */
 .settings-view .page-head{padding-left:0;padding-right:0}
@@ -14,38 +17,32 @@
    here, as one selector list each, is what stops that: a new section joins a
    list rather than writing a fifth variant.
 
-     eyebrow  12/500 mute    a group's name (.eyebrow, in primitives.css)
-     title    14/500         the name of the thing a row acts on
-     desc     12/1.55 dim    the sentence explaining it
-     meta     12 faint       a size or a count — tabular, so a column lines up
+     heading  22      a group's name, over its rule (.recent-h, in core.css)
+     title    16      the name of the thing a row acts on
+     desc     13 mute the sentence explaining it
+     meta     11 caps a size or a count (.meta, in primitives.css)
 
-   All four are the text face. The model rows once titled themselves in
-   mono caps ("LANGUAGE") beside sans titles in every other group, and set the
-   picked model in mono too, so one row switched face twice. Mono is only for
-   literal text in a field or <code> (see base.css). */
+   The model rows once titled themselves in mono caps ("LANGUAGE") beside sans
+   titles in every other group, and set the picked model in mono too, so one
+   row switched face twice. Mono is only for literal text in a field or <code>
+   (see base.css), and for .meta. */
 .settings-row-title,
 .conn-where {
-  font-size: var(--text-sm);
-  font-weight: var(--fw-medium);
+  font-size: var(--text-md);
   color: var(--ink);
-  letter-spacing: var(--tracking-tight);
 }
 .settings-row-desc,
+.settings-group-sub,
 .conn-sub,
 .conn-warn,
 .key-label,
 .key-hint,
 .remote-model-desc {
   font-size: var(--text-xs);
-  color: var(--ink-dim);
-  line-height: var(--leading-normal);
-  letter-spacing: var(--tracking-tight);
-}
-.file-size {
-  font-size: var(--text-xs);
   color: var(--ink-mute);
-  font-variant-numeric: tabular-nums;
+  line-height: var(--leading-normal);
 }
+.file-size { color: var(--ink-mute); }
 
 /* Every field here is an <Input> (apps/web/ui/Input.tsx) — the box this surface
    first defined. What is left is layout: the danger confirm's field focuses
@@ -54,10 +51,9 @@
 
 .settings-loading{color:var(--ink-mute);font-size:var(--text-xs);padding:var(--space-32) 0}
 /* modular settings group — one reusable block, drop in a new group to extend */
-.settings-group{margin-top:var(--space-22)}
-.settings-group:first-child{margin-top:var(--space-16)}
-.settings-group-sub{font-size:var(--text-sm);color:var(--ink-dim);line-height:var(--leading-normal);
-  letter-spacing:var(--tracking-tight);margin:var(--space-8) 0 var(--space-2)}
+.settings-group{margin-top:var(--space-48)}
+.settings-group:first-child{margin-top:var(--space-32)}
+.settings-group-sub{margin:var(--space-12) 0 var(--space-4)}
 
 /* ─────────────────────────── first-run onboarding ─────────────────────────── */
 /* brief splash while the first /api/v1/status poll resolves */
@@ -66,37 +62,29 @@
 .onboarding{height:100%;width:100%;overflow-y:auto;display:flex;align-items:flex-start;
   justify-content:center;padding:60px var(--space-24)}
 .onboarding-card{width:100%;max-width:460px;margin:auto 0}
-.onboarding-head{text-align:center;margin-bottom:var(--space-28)}
-.onboarding-head h1{font-size:var(--text-xl);letter-spacing:var(--tracking-heading);margin:0 0 var(--space-10)}
-.onboarding-lede{font-size:var(--text-sm);color:var(--ink-dim);line-height:var(--leading-normal);
-  letter-spacing:var(--tracking-tight);max-width:44ch;margin:0 auto}
+.onboarding-head{margin-bottom:var(--space-28)}
+.onboarding-head h1{font-size:var(--text-3xl);margin:0 0 var(--space-12)}
+.onboarding-lede{font-size:var(--text-md);color:var(--ink-mute);line-height:var(--leading-normal);
+  max-width:44ch;margin:0}
 /* What Ollama lacks, or that a second key is optional. One command to a line. */
 .onboarding-note{font-size:var(--text-sm);line-height:var(--leading-normal);color:var(--ink-dim)}
 .onboarding-note code{display:block;margin-top:var(--space-8);color:var(--ink)}
-.onboarding-foot{display:flex;align-items:center;justify-content:space-between;gap:var(--space-16);margin-top:var(--space-22)}
-.onboarding-foot .btn:last-child{margin-left:auto}
+.onboarding-foot{display:flex;align-items:center;gap:var(--space-16);margin-top:var(--space-22)}
+/* a borderless way out starts where the text does, not its unseen box */
+.onboarding-foot .btn--ghost:first-child{margin-left:calc(var(--space-24) * -1)}
 
-
-/* Settings row list — one bordered card, each row an action: title and
+/* Settings row list — rows divided by hairlines, each an action: title and
    explanation on the left, its control on the right. Confirmation steps and
    result messages expand full-width beneath the row that owns them, so the
-   card never reflows into a different shape. */
-.settings-rows {
-  margin-top: var(--space-12);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  overflow: hidden;
-}
-.settings-row { padding: var(--space-16) var(--space-18); transition: background var(--dur-fast); }
-.settings-row + .settings-row { border-top: 1px solid var(--line); }
+   list never reflows into a different shape. */
+.settings-row { padding: var(--space-18) 0; border-bottom: 1px solid var(--line-2); }
 .settings-row-head { display: flex; align-items: center; gap: var(--space-22); }
 .settings-row-main { flex: 1; min-width: 0; }
 .settings-row-desc { margin-top: var(--space-4); }
 .settings-row-desc b { color: var(--ink); font-weight: var(--fw-medium); }
 .settings-row-action { flex-shrink: 0; }
 .settings-row-extra { margin-top: var(--space-12); }
-/* The erase row keeps the quiet card border; only its own control is red, so
+/* The erase row keeps the quiet rule; only its own control is red, so
    the destructive action reads as one row rather than restyling the list. */
 .settings-row[data-danger] .settings-row-title { color: var(--danger); }
 
@@ -104,8 +92,8 @@
    affordance is the hint line under the button plus the highlight below — no
    resting outline, so the import rows still read as part of the settings list
    rather than as cut-out upload boxes. */
-.settings-row[data-drag] { background: var(--panel-2); }
-.settings-row[data-drag] .btn { border-color: var(--ink-faint); }
+.settings-row[data-drag] { border-color: var(--ink); }
+.settings-row[data-drag] .btn { border-color: var(--ink); }
 /* Sits under the picker so the row states its second, less obvious entry point
    without the description having to spend a sentence on it. Hidden mid-drag,
    where the button itself already says "Drop to import". */
@@ -113,7 +101,7 @@
   margin-top: var(--space-10);
   color: var(--ink-mute);
   font-size: var(--text-xs);
-  letter-spacing: var(--tracking-tight);
+
   text-align: center;
 }
 .settings-row[data-drag] .import-hint { visibility: hidden; }
@@ -132,46 +120,23 @@
    media condition, so the width is written out. */
 @media (min-width: 641px) { .settings-appearance { display: none; } }
 
-/* Narrow screens: the control drops under the text rather than squeezing it,
-   and fills the row it now has to itself. */
+/* Narrow screens: the control drops under the text rather than squeezing it. */
 @media (max-width: 560px) {
-  .settings-row-head { flex-direction: column; align-items: stretch; gap: var(--space-12); }
-  .settings-row-action .btn { width: 100%; }
-  .import-hint { text-align: center; }
-  /* The theme switch is a segmented control, not a .btn, so it kept its
-     content width and sat short beside the full-width buttons above it. The
-     trough spans, and its pills split what it spans. */
-  .settings-row-action .seg { width: 100%; }
-  .settings-row-action .seg-btn { flex: 1; }
+  .settings-row-head { flex-direction: column; align-items: flex-start; gap: var(--space-12); }
+  .import-hint { text-align: left; }
   .settings-row-action .telegram-connect { flex-direction: column; align-items: stretch; }
   .settings-row-action .telegram-connect .settings-input { width: 100%; }
-  /* Beside its buttons the sentence had a third of the card. */
+  /* Beside its buttons the sentence had a third of the row. */
   .conn { flex-direction: column; }
+  .conn > .conn-actions { align-self: flex-start; }
 }
 
-.row-result {
-  margin-top: var(--space-10);
-  padding: var(--space-10) var(--space-14);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  color: var(--ink);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
+/* What a row just did, said under it. */
+.row-result, .row-error { color: var(--ink); font-size: var(--text-sm); line-height: var(--leading-normal); }
 .import-warnings { margin: var(--space-6) 0 0; padding-left: var(--space-18); color: var(--ink-dim);
-  font-size: var(--text-xs); line-height: var(--leading-normal); letter-spacing: var(--tracking-tight); }
+  font-size: var(--text-xs); line-height: var(--leading-normal); }
 .import-warnings li { margin-top: var(--space-2); }
-.row-error {
-  margin-top: var(--space-10);
-  padding: var(--space-10) var(--space-14);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
-  color: var(--danger);
-  font-size: var(--text-sm);
-  line-height: var(--leading-normal);
-}
+.row-error { color: var(--danger); }
 
 /* Endpoint model field — a combobox, not a native datalist. The browser's own
    dropdown cannot be styled, renders differently everywhere, and offered all
@@ -179,9 +144,7 @@
 .remote-model { position: relative; padding: var(--space-12) 0; }
 .remote-model-box { display: flex; align-items: center; gap: var(--space-4); }
 .remote-model-input { flex: 1; }
-/* .btn--icon supplies the square box; it keeps the field's own --panel-3 fill
-   because it is attached to the input rather than sitting on the card. */
-.remote-model-toggle { color: var(--ink-mute); background: var(--panel-3); }
+.remote-model-toggle { color: var(--ink-mute); }
 .remote-model-toggle:hover:not(:disabled) { color: var(--ink); }
 .remote-model-toggle:disabled { opacity: 0.4; }
 
@@ -190,12 +153,12 @@
 .remote-model-list { margin: 0; padding: 0; list-style: none; }
 .remote-model-opt { color: var(--ink-dim); }
 .remote-model-opt.active { color: var(--ink); }
-.remote-model-opt.picked { color: var(--accent); }
-.remote-model-empty { padding: var(--space-8) var(--space-6); font-size: var(--text-xs); color: var(--ink-mute); }
+.remote-model-opt.picked { color: var(--ink); }
+.remote-model-empty { padding: var(--space-8) var(--space-12); font-size: var(--text-xs); color: var(--ink-mute); }
 .remote-model-more {
   display: block; width: 100%;
   margin-top: var(--space-4);
-  padding: var(--space-8) var(--space-6);
+  padding: var(--space-10) var(--space-12);
   text-align: left;
   font-size: var(--text-xs);
   color: var(--ink-mute);
@@ -221,18 +184,14 @@
   margin: var(--space-10) 0 0;
   padding: 0;
   list-style: none;
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: var(--panel);
 }
 .file-row {
   display: flex;
   align-items: center;
   gap: var(--space-10);
-  padding: var(--space-10) var(--space-14);
-  border-top: 1px solid var(--line);
+  padding: var(--space-8) 0;
+  border-top: 1px solid var(--line-2);
 }
-.file-row:first-child { border-top: none; }
 .file-main { display: flex; align-items: baseline; gap: var(--space-8); min-width: 0; flex: 1; }
 .file-name {
   min-width: 0;
@@ -266,13 +225,13 @@
 }
 .usage-table th,
 .usage-table td {
-  padding: var(--space-8) var(--space-10);
-  border-top: 1px solid var(--line);
+  padding: var(--space-10) 0 var(--space-10) var(--space-16);
+  border-top: 1px solid var(--line-2);
   text-align: right;
   white-space: nowrap;
 }
-.usage-table th:first-child { text-align: left; }
-.usage-table thead th { border-top: 0; color: var(--ink-mute); font-weight: var(--fw-medium); }
+.usage-table th:first-child { padding-left: 0; text-align: left; }
+.usage-table thead th { border-top: 0; color: var(--ink-mute); font-weight: var(--fw-normal); }
 .usage-table tbody th { color: var(--ink); font-weight: var(--fw-normal); }
 .usage-failed { color: var(--ink-mute); }
 .usage-empty { margin: var(--space-10) 0 0; color: var(--ink-mute); font-size: var(--text-xs); }
@@ -289,33 +248,32 @@
   font-size:var(--text-xs);line-height:var(--leading-normal);color:var(--ink-dim)}
 .key-asking p{margin:0}
 .key-ollama{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);
-  margin-top:var(--space-14);padding-top:var(--space-14);border-top:1px solid var(--line);
+  margin-top:var(--space-14);padding-top:var(--space-14);border-top:1px solid var(--line-2);
   font-size:var(--text-xs);color:var(--ink-dim)}
 .key-sources{display:flex;flex-direction:column;gap:var(--space-12);margin:0;padding:0;list-style:none;max-width:32ch}
 .key-sources a{display:block;font-size:var(--text-sm);color:var(--ink)}
 .key-sources span{font-size:var(--text-xs);color:var(--ink-dim)}
-.key-hint{margin:var(--space-6) 0 0;color:var(--ink-mute)}
+.key-hint{margin:var(--space-6) 0 0}
 
 /* ---- connection panel ---------------------------------------------------- */
 .conn{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-16);
-  padding:var(--space-16);background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg)}
+  padding:var(--space-18) 0;border-bottom:1px solid var(--line-2)}
 .conn-state{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-6)}
-.conn-actions{display:flex;flex-wrap:wrap;gap:var(--space-8);flex-shrink:0}
+.conn-actions{display:flex;flex-wrap:wrap;gap:var(--space-8);flex-shrink:0;align-self:center}
 /* One gap here and the blocks' own margins off: with each block carrying its
    own, the spacing ran 36/20/14/20/0 down the card. */
 .conn-edit{display:flex;flex-direction:column;gap:var(--space-16);
-  margin-top:var(--space-16);padding:var(--space-16);
-  background:var(--panel);border:1px solid var(--line);border-radius:var(--radius-lg)}
+  padding:var(--space-18) 0;border-bottom:1px solid var(--line-2)}
 .conn-edit > .key-field,
 .conn-edit > .conn-warn{margin:0}
 /* Reads as the panel's footer rather than another line of its body — the same
    move the settings rows make with their own divider. */
-.conn-edit > .conn-actions{padding-top:var(--space-16);border-top:1px solid var(--line)}
+.conn-edit > .conn-actions{padding-top:var(--space-16);border-top:1px solid var(--line-2)}
 .conn-warn{margin:var(--space-12) 0 0}
-/* Full --ink, not the desc role's --ink-dim: this is the failure the user
+/* Full --ink, not the desc role's --ink-mute: this is the failure the user
    has to read before the field above it means anything. */
 .conn-err{margin-top:var(--space-10);font-size:var(--text-xs);line-height:var(--leading-normal);
-  letter-spacing:var(--tracking-tight);color:var(--ink)}
+color:var(--ink)}
 
 /* Telegram. The token field and Connect sit side by side, like a single
    control — stacked, as the row's action column did by default, the button
@@ -326,16 +284,16 @@
 /* Pairing is the one thing left to do, so it sits in its own inset panel
    under the row instead of trailing the description as more grey text. */
 .telegram-pair{display:flex;flex-direction:column;gap:var(--space-12);padding:var(--space-14) var(--space-16);
-  background:var(--panel-2);border-radius:var(--radius-md)}
+  background:var(--panel-2);border-radius:var(--radius-lg)}
 .telegram-pair-step{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-10)}
 .telegram-pair-step .settings-row-desc{margin:0}
 /* Sized to read off the screen and type into a phone's chat with the bot,
    rather than sitting at body size like the rest of the row. */
-.telegram-pairing-code{font-size:var(--text-xl);letter-spacing:var(--tracking-mono);color:var(--ink);
+.telegram-pairing-code{font-size:var(--text-xl);color:var(--ink);
   padding:var(--space-2) var(--space-8);background:var(--panel-3);border-radius:var(--radius-sm)}
 .telegram-waiting{display:flex;align-items:center;justify-content:space-between;gap:var(--space-8);
   padding-top:var(--space-10);border-top:1px solid var(--line);color:var(--ink-mute);
-  font-size:var(--text-xs);letter-spacing:var(--tracking-tight)}
+  font-size:var(--text-xs);}
 .telegram-waiting > span,
 .telegram-live{display:inline-flex;align-items:center;gap:var(--space-8)}
 .telegram-waiting > span::before,

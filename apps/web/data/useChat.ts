@@ -18,8 +18,8 @@ import { API, mapItem } from './api'
 import { chatPath } from '../app/router'
 import type { ThreadMsg } from '../types'
 
-// One screenful to start; "Load more" walks the rest.
-const CHAT_PAGE = 8
+// What the landing shows; "Show all" brings the rest.
+const CHAT_PAGE = 5
 // Tokens arrive far faster than anyone reads, so they accumulate and land on a
 // timer — one setState per token re-renders the whole thread hundreds of times
 // for a single answer. This is deliberately NOT requestAnimationFrame: a
@@ -34,6 +34,7 @@ const MAX_COMPOSER_H = 200
 export function useChat(nav: string) {
   const [thread, setThread] = useState<ThreadMsg[]>([])
   const [chatId, setChatId] = useState<string | null>(null) // active server-side chat
+  const [savedTitle, setSavedTitle] = useState('') // the open chat's, as it was loaded
   const [chatList, setChatList] = useState<ChatSummary[]>([]) // saved chat history (paged)
   const [chatTotal, setChatTotal] = useState(0) // how many exist server-side
   const chatNext = useRef<string | null>(null) // where the rest of the list starts
@@ -77,7 +78,7 @@ export function useChat(nav: string) {
     })
   const refreshChats = () => loadChats(Math.max(CHAT_PAGE, chatList.length)).catch(() => {})
   const loadMoreChats = () =>
-    API.chats({ limit: CHAT_PAGE, cursor: chatNext.current ?? undefined })
+    API.chats({ cursor: chatNext.current ?? undefined })
       .then(({ chats, total, next }) => {
         setChatTotal(total)
         chatNext.current = next
@@ -175,6 +176,7 @@ export function useChat(nav: string) {
   const clearChat = () => {
     setThread([])
     setChatId(null)
+    setSavedTitle('')
   }
 
   // Load a conversation into the thread without touching history — the URL is
@@ -194,6 +196,7 @@ export function useChat(nav: string) {
         }),
       )
       setChatId(chat.id)
+      setSavedTitle(chat.title)
       // Resuming a conversation puts you back at the composer, ready to continue.
       focusComposer()
     } catch {
@@ -226,6 +229,7 @@ export function useChat(nav: string) {
   // authority on the trim/length rules and reconciles on the next fetch.
   const renameChat = (id: string, title: string) => {
     setChatList(prev => prev.map(c => (c.id === id ? { ...c, title } : c)))
+    if (id === chatId) setSavedTitle(title)
     API.renameChat(id, title).then(refreshChats).catch(refreshChats)
   }
 
@@ -236,6 +240,10 @@ export function useChat(nav: string) {
     // A failed delete brings the row back rather than leaving it gone here only.
     API.deleteChat(id).catch(refreshChats)
   }
+
+  // The list holds a rename the moment it is typed; an older chat opened by its
+  // link is not in the list, and a question just asked has no chat yet.
+  const chatTitle = chatList.find(c => c.id === chatId)?.title || savedTitle || thread[0]?.text || ''
 
   return {
     askFresh,
@@ -265,6 +273,7 @@ export function useChat(nav: string) {
     // conversation
     thread,
     chatId,
+    chatTitle,
     chatIdRef,
     sendQuestion,
     stopAsk,

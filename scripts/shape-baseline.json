@@ -23,10 +23,6 @@
     "lines": 250,
     "exports": 17
   },
-  "apps/web/views/Core.tsx": {
-    "lines": 525,
-    "exports": 1
-  },
   "apps/web/views/Expanded.tsx": {
     "lines": 500,
     "exports": 1
@@ -34,7 +30,7 @@
   "_governance": {
     "claudeMdLines": 45,
     "cleanCodeRulesLines": 40,
-    "baselineEntries": 8,
-    "exportTotal": 661
+    "baselineEntries": 7,
+    "exportTotal": 659
   }
 }

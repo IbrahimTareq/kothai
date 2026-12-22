@@ -31,7 +31,7 @@ test("on a phone Everything's title is hidden from sight, not from the accessibi
 // Each now opens through a link to its own address, beside its actions.
 test('an item card opens through a link named by its title, beside its actions', () => {
   const cards = src('components/Cards.tsx')
-  const card = cards.slice(cards.indexOf('export function ItemCard'), cards.indexOf('// ── Ask citation tiles'))
+  const card = cards.slice(cards.indexOf('export function ItemCard'))
   assert.doesNotMatch(card, /role=\{openable|role="button"/)
   assert.doesNotMatch(card, /title=\{item\.url/)
   assert.match(card, /<a\s+className="card-open"[^>]*href=\{/)
@@ -61,7 +61,7 @@ test("a card's keyboard focus ring is drawn by the card, not clipped off its lin
   assert.match(css, /\.item-card:has\(> \.card-open:focus-visible\)\{outline:var\(--focus-ring\)/)
 })
 
-test('a chat row opens through a link, beside its rename and delete', () => {
+test('a chat row opens through a link, beside its own menu', () => {
   const chats = src('components/Chats.tsx')
   assert.doesNotMatch(chats, /role="button"/)
   assert.match(chats, /<a\s+className="chat-open"[^>]*href=\{chatPath\(/)

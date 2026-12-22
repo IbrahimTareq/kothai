@@ -66,8 +66,7 @@ export function SpaceGrid({ spaces, all, creating, onCreate, onCancel, navigate 
   return (
     <div className="spaces-grid">
       {creating && (
-        // Dashed like every other "add one" slot (.chip--add, the item
-        // view's add-to-space): a place for a space, not yet a space.
+        // An outline where a cover goes: a place for a space, not yet a space.
         <div className="tile space-card space-draft">
           <SpaceCover />
           <div className="tile-cap">
@@ -144,7 +143,6 @@ export function SpacesView({ spaces, createSpace, navigate }: SpacesViewProps) {
       <div className="spaces-scroll">
         {roots.length === 0 && !creating ? (
           <div className="empty">
-            <img src="/empty.png" alt="" width={60} height={60} />
             <p>No spaces yet</p>
             {newSpace}
           </div>

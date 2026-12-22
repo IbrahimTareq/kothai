@@ -9,7 +9,7 @@ export interface PdfText {
   pages: number
 }
 
-export const PDF_LIMITS = { heapMb: 256, rssMb: 512, deadlineMs: 60_000, pages: 2_000, chars: 1_000_000 }
+const PDF_LIMITS = { heapMb: 256, rssMb: 512, deadlineMs: 60_000, pages: 2_000, chars: 1_000_000 }
 
 type Reason = 'timeout' | 'memory' | 'password' | 'broken'
 

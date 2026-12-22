@@ -6,37 +6,44 @@ value is not a token, it is either a documented exception or a bug —
 
 ## The rules
 
-1. **Colour carries no brand.** The palette is black, white, and opacity.
+1. **Colour carries no brand.** The palette is black, warm paper, and opacity.
    Hierarchy comes from `--ink` → `--ink-dim` → `--ink-mute` → `--ink-faint`,
    never from a new hue. The only colours in the system are the functional
    status hues `--danger`, `--warn`, `--ok`.
-2. **Headings are semibold and lightly tightened.** `--fw-heading` (600) with
-   `--tracking-heading` (-.025em). This comes from the Ask landing headline,
-   which the whole app was aligned to.
-3. **Body text tracks neutral.** `--tracking-normal`. Tracking tightens only as
-   type gets larger — `--tracking-tight` for small UI text, `--tracking-tighter`
-   at 28px+.
-4. **Type is never bold.** `--fw-bold` exists for one third-party brand tag and
-   should not spread. `<b>` and `<strong>` are medium (`--fw-medium`) in
-   `base.css`; a bare `<b>` had been rendering Settings' RAM figures at 700.
-5. **Two faces, two jobs.** Geist is everything a person reads — headers,
-   labels, counts, sizes, times, status. Geist Mono is only literal text they
-   might copy or type: code, a file name, a token, an endpoint, a model id in
-   its field. It arrives through `<code>` or `.mono`, never a hand-written
-   `font-family`; `lint:tokens` fails one. Mono had spread to section labels,
+2. **Size and space make a heading, not weight.** Headings are `--fw-heading`
+   (400) with `--tracking-heading` (-.02em), set well above the text they head.
+   They were 600 until the redesign of 2026-12-22.
+3. **Body text tracks neutral.** `--tracking-normal`. There is one tightened
+   value, for headings, and one loosened, for `.meta`.
+4. **Type is never bold.** Medium (`--fw-medium`) is the heaviest weight, for
+   what you press and for `<b>`/`<strong>`, which `base.css` sets; a bare `<b>`
+   had been rendering Settings' RAM figures at 700.
+5. **Two faces, two jobs.** Geist is everything a person reads. Geist Mono is
+   literal text they might copy or type: code, a file name, a token, an
+   endpoint, a model id in its field. It arrives through `<code>` or `.mono`,
+   never a hand-written `font-family`. Mono had spread to section labels,
    counts, hosts and loading text in tracked caps until a single Settings row
    switched face twice, and `<code>` had no face at all, so file names fell
-   through to the browser's own monospace — a third typeface. Labels are
-   sentence case; hierarchy comes from size, weight and ink, not caps.
-6. **Surfaces are white at low opacity** (`--panel`, `--panel-2`, `--panel-3`)
-   over `--bg`, separated by hairlines (`--line`, `--line-2`), not by shadows.
-7. **Both themes always.** Every colour must resolve sensibly under
-   `:root` and `:root[data-theme="light"]`. A hardcoded white is a light-theme
-   bug waiting to happen — this is how the send button once became invisible.
-8. **The accent is tintable.** Users can set a custom `--accent` in Settings,
-   written onto `documentElement` at runtime (`App.tsx`). Anything that fills
-   with the accent must use `--accent` / `--accent-hover` / `--on-accent`, never
-   a literal, or it will not follow their choice.
+   through to the browser's own monospace — a third typeface.
+6. **`.meta` is the one exception, for a count or a time.** 11px mono in small
+   caps, so a number is quiet and never mistaken for the thing it counts. It is
+   one line in `primitives.css`, and `lint:tokens` fails caps or a hand-set mono
+   face on any other. A label, a host, a status or a sentence is never `.meta`:
+   labels are sentence case.
+7. **Nothing is filled just to group it.** The page is `--bg`. What floats, or
+   has to hold an edge of its own, is `--bg-raise`. `--panel-2` and `--panel-3`
+   are states: a hover, a bubble, an empty picture. Rows are divided by
+   `--line-2`, controls are outlined by `--line`, and there are no shadows.
+8. **Three shapes.** Pictures are nearly square (`--radius-sm`), layers are soft
+   (`--radius-lg`), and what you press or type in is a pill (`--radius-full`).
+9. **One filled control on a page.** That is Capture. A dialog or form may fill
+   its own confirm.
+10. **Both themes always.** Every colour must resolve sensibly under
+    `:root` and `:root[data-theme="light"]`. A hardcoded white is a light-theme
+    bug waiting to happen — this is how the send button once became invisible.
+    Anything filled uses `--accent` / `--accent-hover` / `--on-accent`. There is
+    one accent per theme, the ink turned round, and no setting for it: this file
+    described a custom accent for months that no code ever set.
 
 ## Choosing a value
 
@@ -45,15 +52,16 @@ the right move is to use the nearest step, not to add one.
 
 | Axis | Tokens | Notes |
 |---|---|---|
-| Type size | `--text-2xs` 11 · `--text-xs` 12 · `--text-sm` 14 · `--text-md` 16 · `--text-xl` 20 · `--text-3xl` 28 | one role per step: counts · labels · UI body · reading text · titles · article headline (roles in `tokens.css`); `--text-display-fluid` for the Ask hero |
-| Weight | `--fw-normal` `--fw-medium` `--fw-heading` `--fw-bold` | headings use `--fw-heading` |
-| Tracking | `--tracking-normal` `--tracking-heading` `--tracking-tight` `--tracking-tighter` `--tracking-mono` | tightens as size grows |
-| Leading | `--leading-none` → `--leading-normal`, plus `--leading-chat` | |
+| Type size | `--text-2xs` 11 · `--text-xs` 13 · `--text-sm` 14 · `--text-md` 16 · `--text-xl` 22 · `--text-3xl` 32 | one role per step: counts · labels · UI body · reading text · section headings · page titles (28 on a phone); `--text-display-fluid` for the Ask hero |
+| Weight | `--fw-normal` `--fw-medium` `--fw-heading` | headings use `--fw-heading` |
+| Tracking | `--tracking-normal` `--tracking-heading` `--tracking-caps` | caps is `.meta`'s alone |
+| Leading | `--leading-none` → `--leading-normal`, plus `--leading-read` | read (1.65) is running text: an answer, a saved article, a note |
 | Spacing | `--space-0` → `--space-48` | named by px on purpose: `--space-12` is 12px, so two people pick the same one |
-| Radius | `--radius-xs` (2px) → `--radius-2xl` (16px), `--radius-full`, `--radius-circle` | `--radius-md` (8px) is the most common |
-| Control size | `--control-sm` (28) `--control-md` (32) `--control-lg` (40) `--control-xl` (46) | button and input footprints |
-| Motion | `--dur-fast` `--dur-mid` `--dur-slow` `--dur-slower`, `--ease-out` `--ease-entrance` `--ease-in-out`, `--delay-sm` | |
-| Stacking | `--z-base` → `--z-modal` | named by job; never pick a number |
+| Page | `--gutter` `--topbar-h` `--under-head` `--rail` | every page's margins; `masonry-window.test.ts` mirrors them |
+| Radius | `--radius-sm` 4 · `--radius-lg` 12 · `--radius-field` 26 · `--radius-full` · `--radius-circle` | by shape, above; `field` is for a composer, which grows |
+| Control size | `--control-sm` (28) `--control-md` (36) `--control-lg` (40) `--control-xl` (46) | button and input footprints; md and lg are 44 on touch |
+| Motion | `--dur-fast` `--dur-mid` `--dur-slow` `--dur-slower`, `--ease-out` `--ease-in-out`, `--delay-sm` | |
+| Stacking | `--z-raised` → `--z-portal` | named by job; never pick a number |
 
 **Spacing above 48px is layout, not rhythm** — mobile composer clearance, hero
 padding. Those stay literal and the linter ignores them.
@@ -67,18 +75,18 @@ focus as its highlight fill instead: Radix focuses the row under the pointer,
 and Chrome counts that as `:focus-visible`, so a ring there followed the
 mouse. A rule may hide the ring only with
 `token-lint-ignore` naming what shows focus instead: a field's border, the
-composer's shell, the search underline, or an editor that exists only while
+composer's shell, the search pill, or an editor that exists only while
 focused. `lint:tokens` fails a bare `outline:none`.
 
 **Reduced motion keeps the state change and drops the movement.** Under
 `prefers-reduced-motion: reduce` a fade stays and a slide, scale or sweep does
-not: the capture modal fades instead of rising, the loading shimmer holds still,
+not: the capture modal fades instead of rising, a loading card holds still,
 the thinking dots pulse without bouncing. `lint:tokens` fails any rule that
 animates `transform` or `background-position` without a rule for the same
 selector in a reduced-motion block.
 
 **Motion at or above .5s is choreography, not feedback** — the thinking dots,
-caret blink, skeleton sheen, fab ring. Those stay bespoke in their `@keyframes`
+caret blink, skeleton pulse, the phone tabs' dot. Those stay bespoke in their `@keyframes`
 and are deliberately off the duration scale.
 
 ## Components
@@ -126,11 +134,11 @@ a smart space's spark) that answered to the mouse only.
 
 **Pills are `<Chip>`** (`apps/web/ui/`): Everything's filters, a space's rule
 tags, an item's tags. `on` for an applied filter (it sets `aria-pressed`),
-`compact` in a list rather than on a toolbar, `add` for the dashed "+ …", and
+`compact` in a list rather than on a toolbar, `add` for the quiet "+ …", and
 `removable` for a pill whose click takes it away — an ×, red on hover. It
 absorbed Expanded's own tag pills, whose annotation had deferred exactly this,
-and settled "add one" on the dashed, quiet pill: "+ Add tag" had been a filled
-accent in the same sidebar as a dashed "Add to space".
+and settled "add one" on the quiet pill: "+ Add tag" had been a filled accent
+in the same sidebar as an outlined "Add to space".
 
 **A modal is `<Dialog>`** (`apps/web/ui/`, on Radix): the item view and quick
 capture. It traps focus, hides the page behind it from a screen reader, names
@@ -147,31 +155,32 @@ word to type first. It moves focus to the decision when it appears, and Escape
 cancels. It replaced six hand-built confirms, of which two answered Escape, one
 moved focus, and one — the chat row's — confirmed with an outline button.
 
-**The name over a section or beside a field is `.eyebrow`**: 12px medium in
-`--ink-mute`, sentence case — the role Settings already called the eyebrow. It
-was mono 10px in tracked caps, the most repeated mark in the app and the one
-that most made it read as a terminal costume.
-Ask's chat history, Settings' groups, Expanded's sections and field labels, a
-menu's title and a code block's language all carry it, and keep only layout in
-their own rule. It had been written thirteen times in three sizes, two
-trackings and three greys; `lint:tokens` now fails `text-transform:uppercase`
-in any sheet. It once failed only 10px caps outside `primitives.css`, which let
-a canvas frame's name and hint keep tracked caps at 12px.
+**The name beside a field or over a short list is `.eyebrow`**: 13px in
+`--ink-mute`, sentence case. A menu's title, a field's label and a code block's
+language carry it, and keep only layout in their own rule. It was mono 10px in
+tracked caps, the most repeated mark in the app and the one that most made it
+read as a terminal costume, written thirteen times in three sizes, two trackings
+and three greys. **A section of a page is a real heading** instead, 22px over a
+hairline (`.recent-h`): Settings' groups. Ask's recent chats are a list under
+the composer rather than a section, so their heading is the quiet one.
 
 **Every page opens with `<PageHeader>`** (`apps/web/ui/`). Two rows: identity
 (`lead`, `title`, a `meta` count, `actions` on the right) over a toolbar
 of `filters` on the left — what is shown — and `display` on the right — how
-it is shown. One title size (`--text-xl`), one gutter, the title at the same
-height on every page, and no rule under it: the toolbar row is the edge.
+it is shown. One title size (`--text-3xl`), one gutter, the title at the same
+height on every page, and a hairline under the toolbar, where the page scrolls
+away.
 Before, Everything had no title, Settings set its own at `--text-2xl` in an
 icon tile, and a space drew a hairline no other page had. The Ask landing is
-the exception — its headline is the prompt, not a page title.
+the exception — its headline is the prompt, not a page title — and so is an
+open chat, whose one-row bar (`ChatBar`) carries history, its name and new chat:
+a 32px title over a conversation is a second headline competing with the answer.
 
 A page inside another (a space in a space) adds a `trail` above the identity
 row: the pages above it, each a way back up.
 
 **Pick-one-of-a-few is `<Segmented>`** (`apps/web/ui/`), on Radix's toggle
-group: a `label`, a `value`, an `onChange` and `options` of `{ value, label,
+group, drawn as plain words with a ring round the chosen one: a `label`, a `value`, an `onChange` and `options` of `{ value, label,
 title? }`, where `title` is also the accessible name of an icon-only option.
 It is a radiogroup with arrow-key movement, and a click on the chosen option
 does not clear it. Five were hand-drawn before, in two boxes and four
@@ -184,7 +193,9 @@ actions and takes its items as data (`label`, `trailing`, `checked`,
 `onSelect`, `keepOpen`), so every row is drawn the same way; a checkable item
 keeps the menu open to toggle several in a row, and a `keepOpen` item is a
 step inside the menu (a space's "Move to…" swaps in its targets) rather than
-an action. `<Popover>` is for anything else: a
+an action. An item that puts a field where the trigger was (a chat's Rename)
+waits for `onClosed`, or the focus Radix hands back to the trigger blurs the
+field as it opens. `<Popover>` is for anything else: a
 field, a hint, a list you filter. Given a `trigger` it is modal; given an
 `anchor` instead it is a combobox's list, which leaves focus in the field —
 the endpoint model field's list was an absolute `ul` its accordion clipped to
@@ -200,22 +211,18 @@ precedent.)
 
 ## Deliberate exceptions
 
-Three things sit outside the system on purpose. Don't "fix" them.
+One thing sits outside the system on purpose. Don't "fix" it. (Ask was another,
+with its own surfaces, leading and shadows, until 2026-12-22; it is now drawn
+like every other page.)
 
-- **The Ask surface.** `.core` uses chat-specific tokens (`--leading-chat`,
-  `--chat-*`, `--shadow-*`) ported from the ai-sdk chatbot reference — a 1.65
-  leading with soft shadows instead of hairlines. Its *type* treatment was
-  promoted to the app-wide default; its *surfaces* remain local. Its 13px size
-  (`--text-chat`) did not survive the ladder cut: it was a third body size
-  between 12 and 14, and Ask now reads at `--text-sm`.
 - **Content overlays.** Controls, badges and labels that float over user
   imagery or video sit on `--scrim` (`--scrim-hover` when pressed) with a
   `--color-white` glyph — tokens that are the same in both themes, because
   their backdrop is the media, not a themed surface. They were literals that
   had drifted across four alphas, and one used a themed overlay token and paled
   on light. The same holds for `--letterbox` behind media that does not fill
-  its frame and `--backdrop` behind a dialog: one value in both themes, on
-  purpose.
+  its frame. `--backdrop` behind a dialog does follow the theme: it is the page
+  faded, not a shadow over it.
 
 ## The guardrail
 
@@ -245,8 +252,8 @@ It also fails any rule outside `primitives.css` that declares a whole button box
 rule that keeps `.btn` the default. It keys on the chrome rather than the class
 name, because a name-shaped rule would be satisfied by calling the next
 hand-rolled button `.wizard-test`, which is precisely how the last one happened.
-Five controls are annotated exceptions: a floating action circle, a segment,
-an inline citation ref, a scroll affordance and a dashed add affordance. Two
+Annotated exceptions carry their reason on the line, such as the floating
+Capture pill and the scroll-to-latest pill. Two
 combobox list rows were exceptions too, until both became `.menu-item`.
 
 The markup half of the same rule: outside `apps/web/ui/`, any `className`
@@ -279,6 +286,10 @@ Two automated layers, and one that is still human.
 body-text tokens clear WCAG AA in both themes, popover surfaces are opaque, the
 accent hover stays visible against the page, and no colour token is defined for
 dark only.
+
+`test/server/sign-in-page.test.ts` holds the signed-out pages to the same
+colours: `apps/server/accounts/pages.ts` carries its own styles, so that the auth
+gate needs no exception for hashed assets, and they had drifted.
 
 `test/client/style-pairings.test.ts` proves the stylesheets *pair* them
 correctly. A token being individually fine says nothing about the rule that puts

@@ -368,8 +368,8 @@ export function ExpandedView({
           </div>
 
           <section className="exp-sec">
-            <div className="exp-sec-h eyebrow">
-              Tags <span className="exp-sec-n">{tags.length}</span>
+            <div className="exp-sec-h">
+              Tags <span className="exp-sec-n meta">{tags.length}</span>
               {item.pending && <span>Tagging…</span>}
             </div>
             <div className="exp-tags">
@@ -402,7 +402,7 @@ export function ExpandedView({
           </section>
 
           <section className="exp-sec">
-            <div className="exp-sec-h eyebrow">{item.type === 'note' ? 'Text' : 'Notes'}</div>
+            <div className="exp-sec-h">{item.type === 'note' ? 'Text' : 'Notes'}</div>
             <Textarea
               className="exp-note"
               placeholder={item.type === 'note' ? 'Type the note…' : 'Type here to add a note…'}
@@ -413,8 +413,8 @@ export function ExpandedView({
           </section>
 
           <section className="exp-sec">
-            <div className="exp-sec-h eyebrow">
-              Spaces <span className="exp-sec-n">{inSpaces.length}</span>
+            <div className="exp-sec-h">
+              Spaces <span className="exp-sec-n meta">{inSpaces.length}</span>
             </div>
             <div className="exp-colls">
               {inSpaces.map(c => (

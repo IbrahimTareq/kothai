@@ -86,7 +86,6 @@ export function SpaceView({
     return (
       <div className="collection-view">
         <div className="empty">
-          <Icon name="spark" size={40} />
           <p>Space not found</p>
         </div>
       </div>
@@ -261,7 +260,7 @@ export function SpaceView({
                   {suggestions.map(({ tag, count }) => (
                     <button key={tag} className="menu-item" onClick={() => addRule(tag)}>
                       <span className="menu-label">{tag}</span>
-                      <span className="menu-trailing rulepop-count">
+                      <span className="menu-trailing meta">
                         {count} item{count === 1 ? '' : 's'}
                       </span>
                     </button>
@@ -269,7 +268,7 @@ export function SpaceView({
                   {canAddNew && (
                     <button className="menu-item rulepop-new" onClick={() => addRule(q)}>
                       <span className="menu-label">+ add “{q}”</span>
-                      <span className="menu-trailing rulepop-count">new</span>
+                      <span className="menu-trailing meta">new</span>
                     </button>
                   )}
                   {!suggestions.length && !canAddNew && (
@@ -364,10 +363,8 @@ export function SpaceView({
             // without the prompt to fill it.
             children.length === 0 &&
             !creating && (
-              // Not the spark: that marks a smart space, and this may not be one.
               // The button is the way to fill it, which the message only named.
               <div className="empty">
-                <Icon name="spaces" size={40} />
                 <p>{space.tags.length > 0 ? 'Nothing matches its tags yet' : 'Nothing here yet'}</p>
                 <Button className="coll-browse" onClick={() => navigate('all')}>
                   Browse Everything

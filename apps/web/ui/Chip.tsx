@@ -9,7 +9,7 @@ import type { ComponentProps } from 'react'
 //
 //   on         a filter that is applied; sets aria-pressed
 //   compact    in a list rather than on a toolbar (Expanded's tags)
-//   add        the dashed "+ …" that adds one to the set
+//   add        the quiet "+ …" that adds one to the set
 //   onRemove   its × takes it away, and reddens the pill on hover
 //
 // A removable chip is text with one button, its ×. The whole pill used to be

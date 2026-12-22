@@ -343,7 +343,7 @@ export default function App() {
         <nav className="rail">
           <div className="rail-spacer"></div>
           {/* destinations sit above the utility pair, split off by the group rule.
-              On phones the active marker is a single pill that slides between
+              On phones the active marker is a single dot that slides between
               them (see foundation/responsive.css), driven by --tab. */}
           <div
             className={`rail-group rail-tabs${tabIndex >= 0 ? ' has-active' : ''}`}
@@ -471,17 +471,17 @@ export default function App() {
       </div>
 
       {/* Capture is a global action, so the button is app-level rather than the
-          gallery's: on phones it is the right-hand circle of the bottom
-          cluster (see foundation/responsive.css) and has to be there on every
-          page, not only Everything.
+          gallery's: on phones it sits in the middle of the tab bar (see
+          foundation/responsive.css), on a tablet at the head of the rail, and has to be there on every page, not
+          only Everything.
           Confirmation lives in the button itself rather than a toast: the
           click happened here, so this is where the answer belongs. Both icon
           and label are rendered at once and cross-faded so the pill never
           resizes mid-transition; `saved` drives the whole sequence. */}
       <button className={`fab${captured ? ' saved' : ''}`} aria-label="Capture" onClick={() => setCaptureOpen(true)}>
         <span className="fab-ico">
-          <Icon name="plus" size={20} stroke={2} />
-          <Icon name="check" size={20} stroke={2.2} />
+          <Icon name="plus" size={18} />
+          <Icon name="check" size={18} />
         </span>
         <span className="fab-label">
           <span>Capture</span>

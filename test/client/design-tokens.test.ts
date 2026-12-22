@@ -5,7 +5,7 @@
 // in a state nobody happened to be looking at.
 //
 //   - .send-btn:hover hardcoded near-white, so it vanished on a white page
-//   - three Spaces popovers used --panel (~3% alpha) and were see-through
+//   - three Spaces popovers used a panel at ~3% alpha and were see-through
 //   - --danger was a hover-tuned red that failed AA as body text on light
 //   - --ok drove the "copied" confirmation as mint-on-white at 1.5:1
 //
@@ -34,18 +34,18 @@ const AA_LARGE = 3
 // Anything that can carry a sentence must clear AA as body text in both themes.
 const BODY_TEXT: [string, string][] = [
   ['--ink', '--bg'],
-  ['--ink', '--panel'],
+  ['--ink', '--bg-raise'],
   ['--ink-dim', '--bg'],
-  ['--ink-dim', '--panel'],
+  ['--ink-dim', '--bg-raise'],
   // Labels, counts, dates and placeholders are --ink-mute, and people read
   // them. It had a 3:1 floor, as "secondary copy", while carrying all of that
   // at 3.77:1 dark and 3.16:1 light (technical audit, 2026-10-11). Placeholders
   // sit in fields, on --panel-3.
   ['--ink-mute', '--bg'],
-  ['--ink-mute', '--panel'],
+  ['--ink-mute', '--bg-raise'],
   ['--ink-mute', '--panel-3'],
   ['--danger', '--bg'],
-  ['--danger', '--panel'],
+  ['--danger', '--bg-raise'],
   ['--warn', '--bg'],
   ['--ok', '--bg'],
   ['--on-accent', '--accent'],
@@ -81,11 +81,9 @@ for (const [themeName, theme] of THEMES) {
     }
   })
 
-  test(`${themeName}: popover and modal surfaces are opaque`, () => {
-    // Three popovers once used --panel and rendered see-through over content.
-    // The capture modal's field floats over the dark backdrop in both themes,
-    // and was a literal dark/light pair until it moved onto tokens.
-    for (const name of ['--surface-popover', '--surface-modal', '--surface-modal-focus']) {
+  test(`${themeName}: the page and everything that floats over it are opaque`, () => {
+    // Three popovers once used a 3% panel and rendered see-through over content.
+    for (const name of ['--bg', '--bg-raise']) {
       const surface = resolve(name, theme)
       assert.ok(surface, `${name} did not resolve in ${themeName}`)
       assert.ok(surface![3] >= 0.95, `${name} has alpha ${surface![3]} in ${themeName} — content will show through`)
@@ -128,11 +126,11 @@ test('the type ladder is the seven documented steps', () => {
   )
   assert.deepEqual(ladder, {
     '--text-2xs': '11px',
-    '--text-xs': '12px',
+    '--text-xs': '13px',
     '--text-sm': '14px',
     '--text-md': '16px',
-    '--text-xl': '20px',
-    '--text-3xl': '28px',
-    '--text-display-fluid': 'clamp(24px,3vw,30px)',
+    '--text-xl': '22px',
+    '--text-3xl': '32px',
+    '--text-display-fluid': 'clamp(26px,3vw,36px)',
   })
 })

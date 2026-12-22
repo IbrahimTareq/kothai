@@ -9,9 +9,8 @@
 .undo-bar{position:absolute;left:50%;bottom:var(--space-28);transform:translateX(-50%);z-index:var(--z-float);
   display:flex;align-items:center;gap:var(--space-12);max-width:min(48ch,calc(100% - var(--space-32)));
   padding:var(--space-6) var(--space-6) var(--space-6) var(--space-16);
-  background:var(--surface-popover);border:1px solid var(--line);border-radius:var(--radius-full);
-  box-shadow:var(--shadow-popover);font-size:var(--text-sm);color:var(--ink-dim);
-  animation:undo-in var(--dur-mid) var(--ease-entrance)}
+  background:var(--bg-raise);border:1px solid var(--line);border-radius:var(--radius-full);font-size:var(--text-sm);color:var(--ink-dim);
+  animation:undo-in var(--dur-mid) var(--ease-out)}
 .undo-bar:empty{display:none}
 /* A failure notice has no Undo to sit against the right edge. */
 .undo-bar:not(:has(button)){padding-right:var(--space-16)}
@@ -22,36 +21,39 @@
 .undo-bar-text b{color:var(--ink)}
 @keyframes undo-in{from{opacity:0}}
 
-/* header overlays the content so it scrolls beneath the frosted glass */
-.topbar{position:absolute;top:0;left:0;right:0;z-index:var(--z-topbar);
-  display:flex;align-items:center;justify-content:flex-end;
-  padding:0 var(--space-28);height:var(--topbar-h);
-  background:color-mix(in srgb, var(--bg) 60%, transparent);
-  -webkit-backdrop-filter:blur(14px) saturate(140%);
-  backdrop-filter:blur(14px) saturate(140%);}
-/* The upgrade notice (components/UpgradeBanner.tsx). It takes the topbar's
-   otherwise empty band, so it costs the page no height on the desktop. */
-.upgrade-banner{flex:1;display:flex;align-items:center;justify-content:center;gap:var(--space-12);margin:0;
-  font-size:var(--text-xs);color:var(--ink-dim);letter-spacing:var(--tracking-tight)}
-.upgrade-banner a{color:var(--ink);text-underline-offset:3px}
+/* The strip over the page that carries the upgrade notice. */
+.topbar{position:absolute;top:0;left:0;right:0;z-index:var(--z-topbar)}
+/* The upgrade notice (components/UpgradeBanner.tsx): a filled bar across the
+   whole window. As plain text on the page it read as part of the page. Every
+   view derives its top padding from --topbar-h, so the bar moves them all down
+   while it is there and nothing slides under it. */
+:root:has(.upgrade-banner){--topbar-h:calc(var(--control-lg) + var(--space-20))}
+.upgrade-banner{display:flex;align-items:center;justify-content:center;gap:var(--space-12);margin:0;
+  min-height:var(--control-lg);padding:0 var(--space-48);font-size:var(--text-xs);line-height:var(--leading-snug);
+  background:var(--accent);color:var(--on-accent)}
+.upgrade-banner a{color:inherit;font-weight:var(--fw-medium);text-underline-offset:3px;white-space:nowrap}
+/* Centred on the window, so the × sits at the edge outside the row. It takes
+   the bar's height: a phone's taller touch size hung it above the middle. */
+.upgrade-banner .btn{position:absolute;right:var(--space-6);bottom:0;height:var(--control-lg);min-height:0}
+/* The ghost button's inks and the focus ring are the page's, and vanish on the fill. */
+.upgrade-banner .btn,.upgrade-banner .btn:hover:not(:disabled):not([aria-disabled="true"]){color:inherit;background:none}
+.upgrade-banner :focus-visible{outline-color:currentColor;outline-offset:-2px}
 .upgrade-short{display:none}
 .body{display:grid;grid-template-columns:var(--rail) 1fr;height:100%;min-height:0}
 
 /* ─────────────────────────── rail ────────────────────────────────────────── */
-.rail{display:flex;flex-direction:column;
-  align-items:center;padding:calc(var(--topbar-h) + var(--space-12)) 0 var(--space-16);gap:var(--space-4);background:transparent}
-.rail-btn{position:relative;width:46px;height:46px;display:grid;place-items:center;
+/* Icons alone, gathered at the foot (RailButton.tsx names each in a tooltip).
+   The redesign of 2026-12-22 tried a wide sidebar of words here; this one was
+   asked back. No line divides it from the page: the space does. */
+.rail{display:flex;flex-direction:column;align-items:center;
+  padding:calc(var(--topbar-h) + var(--space-12)) 0 var(--space-16);gap:var(--space-4)}
+.rail-btn{position:relative;width:var(--control-xl);height:var(--control-xl);display:grid;place-items:center;
   border:0;background:transparent;color:var(--ink-mute);border-radius:var(--radius-lg);
   cursor:pointer;transition:color var(--dur-fast), background var(--dur-fast)}
-.rail-btn:hover{color:var(--ink);background:var(--panel-2)}
-.rail-btn.active{color:var(--ink);background:var(--panel-2)}
-.rail-btn.active::before{content:"";position:absolute;left:-16px;top:50%;
-  transform:translateY(-50%);width:2px;height:20px;border-radius:var(--radius-xs);background:var(--ink)}
-.rail-btn .count{position:absolute;top:5px;right:5px;font-variant-numeric:tabular-nums;
-  font-size:var(--text-2xs);color:var(--ink-mute);line-height:var(--leading-none)}
-.rail-btn.active .count{color:var(--ink)}
+.rail-btn:hover,.rail-btn.active{color:var(--ink);background:var(--panel-2)}
+.rail-label{display:none}
 .rail-spacer{flex:1}
-/* two stacked clusters — destinations on top, theme/settings below — with a
+/* two stacked clusters — destinations on top, theme below — with a
    hairline between them */
 .rail-group{display:flex;flex-direction:column;align-items:center;gap:var(--space-4)}
 .rail-group + .rail-group{border-top:1px solid var(--line);padding-top:var(--space-8);margin-top:var(--space-8)}
@@ -59,6 +61,5 @@
 /* ─────────────────────────── main ────────────────────────────────────────── */
 .main{min-width:0;min-height:0;overflow:hidden;position:relative;
   animation:view-in var(--dur-mid) var(--ease-out)}
-/* subtle fade + soft rise on every view swap (keyed off nav in App.tsx) */
-@keyframes view-in{from{opacity:0;transform:translateY(8px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion: reduce){.main{animation:none}}
+/* a plain fade on every view swap (keyed off nav in App.tsx) */
+@keyframes view-in{from{opacity:0}}

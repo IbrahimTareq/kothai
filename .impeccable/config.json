@@ -17,6 +17,24 @@
         ],
         "createdAt": "2026-12-20T09:09:31.530Z",
         "reason": "Claude decided: this file is a lint script; L176 is a regular expression that looks for --font-mono in stylesheets, not a font in use"
+      },
+      {
+        "rule": "design-system-font",
+        "value": "\\s*var\\(--font-mono\\)/.test(code)",
+        "files": [
+          "scripts/button-chrome.ts"
+        ],
+        "createdAt": "2026-12-22T13:25:24.556Z",
+        "reason": "agent: false positive, this is a regex in the lint script that detects mono type, not a font declaration"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "files": [
+          "apps/web/styles/foundation/base.css"
+        ],
+        "createdAt": "2026-12-22T13:30:31.945Z",
+        "reason": "agent: existing Kothai typeface, declared in DESIGN.md and kept by the redesign"
       }
     ]
   }

@@ -2,15 +2,12 @@
    Part of the Kothai design system. Loaded via index.css. */
 /* ---- Spaces landing ---- */
 .spaces-view { display: flex; flex-direction: column; height: 100%; overflow: hidden; padding-top: var(--topbar-h); }
-.spaces-scroll { flex: 1; overflow-y: auto; padding: var(--under-head) var(--space-28) var(--space-22); }
-.spaces-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: var(--space-14); }
+.spaces-scroll { flex: 1; overflow-y: auto; padding: var(--under-head) var(--gutter) var(--space-40); }
+.spaces-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-32) var(--space-20); }
 /* The card itself is the shared .tile (primitives.css). All that is left here
-   is scale: these run about half again as wide as an Ask citation, so the name
-   and the count each step up one size rather than reading as small print on a
-   large card. The cover also gets a little more room to breathe. */
-.space-card .tile-cap { padding: var(--space-10) var(--space-12) var(--space-12); }
-.space-card .tile-title { font-size: var(--text-sm); }
-.space-card .tile-meta { font-size: var(--text-xs); }
+   is scale: these run wider than an Ask citation, so the name steps up one
+   size rather than reading as small print on a large card. */
+.space-card .tile-title { font-size: var(--text-md); }
 /* The cover mosaic: the newest member large, the next two stacked beside it.
    The gutters are the page showing through, so the three read as separate
    things gathered together rather than one picture cut into pieces. */
@@ -22,10 +19,10 @@
 .space-cover-cell .tile-excerpt { display: -webkit-box; padding: var(--space-10); }
 .space-meta { display: flex; align-items: center; gap: var(--space-6); }
 .space-smart { display: inline-flex; color: var(--ink-mute); }
-/* The draft card is a slot: dashed and unfilled, like .chip--add. It is not a
-   button, so it takes none of the tile's hover. */
-.space-draft, .space-draft:hover { cursor: default; border-style: dashed; border-color: var(--line); background: transparent; }
-.space-draft .tile-media { background: transparent; }
+/* The draft card is a slot: outlined and unfilled, a place for a space. It is
+   not a button, so it takes none of the tile's hover. */
+.space-draft { cursor: default; }
+.space-draft .tile-media { background: none; border: 1px solid var(--line); }
 .space-draft .field { width: 100%; }
 
 /* ---- Collection detail ---- */
@@ -39,13 +36,14 @@
 .coll-name { cursor: pointer; }
 /* renaming swaps the name for a field that takes the rest of the row. It
    inherits the title's size, weight and tracking, which a field never takes
-   from its parent: the name used to drop from 600 to 400 when you began. */
+   from its parent: the name used to change weight when you began. */
 .page-title:has(> .coll-name-input) { flex: 1; }
-.coll-name-input { width: 100%; box-sizing: border-box; min-width: 0; font: inherit; letter-spacing: inherit; background: var(--panel); border: 1px solid var(--line); color: var(--ink); border-radius: var(--radius-md); padding: var(--space-4) var(--space-10); margin: 0; }
+.coll-name-input { width: 100%; box-sizing: border-box; min-width: 0; font: inherit; letter-spacing: inherit; background: none; border: 0; border-bottom: 1px solid var(--line-focus); color: var(--ink); border-radius: 0; padding: 0; margin: 0; outline: none; } /* token-lint-ignore: exists only while renaming, opened focused; its underline is the cue */
 /* The description, under the name: what the space is for. Click it to edit,
    as the name is. Pre-line keeps the line breaks Shift+Enter put in. */
 .coll-desc { margin: 0; max-width: 72ch; font-size: var(--text-sm); line-height: var(--leading-normal); color: var(--ink-dim); white-space: pre-line; cursor: pointer; }
-.coll-desc-add { align-self: flex-start; color: var(--ink-mute); }
+/* its text on the page's edge, not its unseen box */
+.coll-desc-add { align-self: flex-start; margin-left: calc(var(--space-12) * -1); color: var(--ink-mute); }
 .coll-desc-input { width: 100%; max-width: 72ch; }
 .coll-rule { flex: 1; min-width: 0; display: flex; align-items: center; flex-wrap: wrap; gap: var(--space-6); }
 /* Scrolled rather than wrapped on phones (see foundation/responsive.css); the
@@ -63,7 +61,6 @@
 .coll-rule-label { flex: none; }
 .coll-smart { display: inline-flex; flex: none; color: var(--ink-mute); cursor: help; }
 .coll-smart:hover, .coll-smart:focus-visible { color: var(--ink); }
-/* dashed, like the expanded sidebar's "add to space" — a slot, not a value */
 
 /* Rule builder — turns "add a rule tag" into a contextual pick from the vault:
    each row is a real tag with its live item-count (the rule's reach), drawn
@@ -72,16 +69,16 @@
 .rulepop-hint { margin: 0; font-size:var(--text-xs); line-height: var(--leading-normal); color: var(--ink-dim); }
 .rulepop-input { width: 100%; }
 .rulepop-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 210px; overflow-y: auto; }
-.rulepop-count { font-size:var(--text-xs); font-variant-numeric: tabular-nums; }
 .rulepop-new .menu-label { color: var(--ink-dim); }
-.rulepop-empty { margin: 0; padding: var(--space-4) var(--space-6); font-size:var(--text-xs); color: var(--ink-dim); }
+.rulepop-empty { margin: 0; padding: var(--space-4) var(--space-12); font-size:var(--text-xs); color: var(--ink-dim); }
 
 /* ---- Expanded sidebar: Spaces membership ----
-   The list is the item's memberships only — every row is a space it is in, on
-   the same quiet surface as the tag chips above it. The row itself is inert;
-   only its cross removes. Everything else lives behind the add button's menu. */
+   The list is the item's memberships only — every row is a space it is in, a
+   pill like the tag chips above it. The row itself is inert; only its cross
+   removes. Everything else lives behind the add button's menu. */
 .exp-colls { display: flex; flex-direction: column; gap: var(--space-6); }
-.exp-coll { display: flex; align-items: center; gap: var(--space-8); background: var(--panel-2); border: 1px solid var(--line); color: var(--ink-dim); border-radius: var(--radius-md); padding: var(--space-8) var(--space-10); font-size:var(--text-sm); text-align: left; }
+.exp-coll, .exp-coll-plus { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-md); padding: 0 var(--space-14); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-sm); }
+.exp-coll { color: var(--ink-dim); text-align: left; }
 .exp-coll-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .exp-coll-x { display: flex; padding: 0; border: 0; background: transparent; color: var(--ink-mute); cursor: pointer; transition: var(--dur-fast); }
 .exp-coll-x:hover { color: var(--danger); }
@@ -89,6 +86,5 @@
 /* add button for the spaces this item is not in yet. Its <Menu> is portaled,
    so it no longer has to open upward to avoid scrolling .exp-side-scroll —
    Radix flips it above the button when there is no room below. */
-.exp-coll-plus { display: flex; align-items: center; justify-content: center; gap: var(--space-6); width: 100%; padding: var(--space-8) var(--space-10); border: 1px dashed var(--line); border-radius: var(--radius-md); background: transparent; color: var(--ink-mute); font: inherit; font-size:var(--text-sm); cursor: pointer; transition: var(--dur-fast); } /* token-lint-ignore: dashed empty-state add affordance, full width — not a
-   .btn box */
-.exp-coll-plus:hover, .exp-coll-plus[data-state="open"] { border-color: var(--ink-faint); color: var(--ink); }
+.exp-coll-plus { justify-content: center; width: 100%; background: transparent; color: var(--ink-mute); font-family: inherit; cursor: pointer; transition: var(--dur-fast); }
+.exp-coll-plus:hover, .exp-coll-plus[data-state="open"] { border-color: var(--ink); color: var(--ink); }

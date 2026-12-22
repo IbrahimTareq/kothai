@@ -37,8 +37,9 @@ export const GAP = 14
 // everywhere else — so a value on a boundary makes the column count depend on
 // the platform. At 160, grid4 on a 641px window fell either side of the
 // 3-column threshold; at 130, grid8 on a 1280px window fell either side of 8.
-// Both clear their nearest threshold with room on each side now.
-const MIN_COL: Record<ViewMode, number> = { grid4: 150, grid6: 150, grid8: 125 }
+// At 150, once the page's gutters widened, grid4 landed on one again at 641px.
+// All three clear their nearest threshold with room on each side now.
+const MIN_COL: Record<ViewMode, number> = { grid4: 148, grid6: 150, grid8: 125 }
 
 // Columns for a board `width` px wide — the width of the BOARD element, which
 // is what the caller in Board.tsx measures and passes.
