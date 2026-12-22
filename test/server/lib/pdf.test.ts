@@ -139,7 +139,7 @@ test('a reader that runs out of memory dies alone', async () => {
 // pdf.js decodes streams into buffers the heap cap does not count: a review
 // found a 760 KB file whose page inflates to 800 MB read fine at 1.7 GB.
 test('a reader whose memory outgrows its cap off the heap is killed', async () => {
-  const bomb = file(pdfBytes({ pages: ['boom'], inflatesTo: 300_000_000 }))
+  const bomb = file(pdfBytes({ pages: ['boom'], inflatesTo: 200_000_000 }))
   await assert.rejects(readPdf(bomb, { limits: { rssMb: 160 } }), unreadable('memory'))
 })
 
