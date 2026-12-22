@@ -9,9 +9,8 @@
 //
 // Pictures are not fetched here. Each is written as ![alt](kothai-picture:N),
 // N indexing `pictures`, for the fetch job to download and rewrite.
-import { Readability } from '@mozilla/readability'
-import { parseHTML } from 'linkedom'
 import { clip } from '../ai/prompts.ts'
+import { type DomNode, readable } from './readable.ts'
 
 export interface Picture {
   src: string // absolute http(s)
@@ -30,25 +29,9 @@ const MAX_MARKDOWN = 500_000
 const MAX_PICTURES = 30
 // Deeper than this, an element gives only its text. 3,000 nested <span>s — a
 // 40 KB page — overflowed the stack walking them, and failed the whole save.
+// readable.ts now refuses a page past 200 levels; this holds the walk to half.
 const MAX_DEPTH = 100
 const PICTURE_LINE = /^!\[.*\]\(kothai-picture:\d+\)$/
-
-// linkedom's types lean on the DOM lib, which the server does not load; this
-// is the part of a node the walk reads.
-interface DomNode {
-  nodeType: number
-  tagName?: string
-  textContent: string | null
-  childNodes: Iterable<DomNode>
-  getAttribute(name: string): string | null
-}
-
-interface DomElement extends DomNode {
-  previousElementSibling: DomElement | null
-  querySelectorAll(s: string): Iterable<DomElement>
-  replaceWith(n: DomElement): void
-  setAttribute(name: string, value: string): void
-}
 
 // Elements whose content is not text the reader sees.
 const SKIP = new Set(['SCRIPT', 'STYLE', 'TEMPLATE', 'NOSCRIPT', 'IFRAME', 'SVG', 'SELECT', 'TEXTAREA'])
@@ -57,7 +40,6 @@ const BLOCK = new Set(
     ' ',
   ),
 )
-const LAZY_SRC = ['data-src', 'data-original', 'data-lazy-src']
 
 interface Ctx {
   base: string
@@ -79,9 +61,7 @@ export function toArticle(html: string, pageUrl: string): Article | null {
   const ctx: Ctx = { base: pageUrl, pictures: [], seen: new Map(), depth: 0 }
   let markdown: string
   try {
-    const { document } = parseHTML(html)
-    resolveLazyPictures(document)
-    const root = new Readability<DomNode>(document, { serializer: n => n as unknown as DomNode }).parse()?.content
+    const root = readable(html)
     if (!root) return null
     markdown = cut(blocks(root, ctx).join('\n\n'))
   } catch {
@@ -102,12 +82,20 @@ export function toArticle(html: string, pageUrl: string): Article | null {
 // Markdown → the words a reader sees, for search. Link targets and picture
 // references go; their words stay; escapes give back the literal characters.
 export function plainText(markdown: string): string {
-  let fenced = false
+  // The quote prefix an open fence sits under, or null outside a fence. Inside
+  // one, a line is code: only that prefix comes off, never a `>` of its own.
+  let fence: string | null = null
   const lines: string[] = []
   for (const line of markdown.split('\n')) {
+    if (fence !== null) {
+      const code = line.startsWith(fence) ? line.slice(fence.length) : line === fence.trimEnd() ? '' : line
+      if (code.startsWith('```')) fence = null
+      else lines.push(code)
+      continue
+    }
     const bare = line.replace(/^(?:>\s?)*/, '')
-    if (bare.startsWith('```')) fenced = !fenced
-    else lines.push(fenced ? bare : unmark(bare.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?/, '')))
+    if (bare.startsWith('```')) fence = line.slice(0, line.length - bare.length)
+    else lines.push(unmark(bare.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?/, '')))
   }
   return lines.join('\n')
 }
@@ -117,35 +105,6 @@ function unmark(s: string): string {
     /\\([!-/:-@[-`{-~])|`([^`]*)`|!?\[((?:\\.|[^[\]\\])*)\]\([^)\s]*\)|\*\*?/g,
     (_, esc?: string, code?: string, label?: string) => esc ?? code ?? (label === undefined ? '' : unmark(label)),
   )
-}
-
-// Lazy-loading pages keep the real picture out of `src` until a script swaps
-// it in, and that script never runs here — Readability would see placeholders.
-function resolveLazyPictures(document: { querySelectorAll(s: string): Iterable<DomElement> }) {
-  for (const ns of document.querySelectorAll('noscript')) {
-    const imgs = [...ns.querySelectorAll('img')]
-    if (imgs.length === 1 && ns.previousElementSibling?.tagName === 'IMG')
-      ns.previousElementSibling.replaceWith(imgs[0])
-  }
-  for (const img of document.querySelectorAll('img')) {
-    const lazy = LAZY_SRC.map(a => img.getAttribute(a)).find(Boolean)
-    if (lazy) img.setAttribute('src', lazy)
-    // data-srcset first, as data-src beats src: lazysizes puts a data: placeholder in srcset.
-    const best = largest(img.getAttribute('data-srcset') || img.getAttribute('srcset') || '')
-    if (best) img.setAttribute('src', best)
-  }
-}
-
-// The candidate with the largest width descriptor, else the largest density.
-// Split on comma-space: a CDN path can carry bare commas (w_400,h_300).
-function largest(srcset: string): string | null {
-  const found = srcset
-    .split(/,\s+/)
-    .map(c => /^(\S+)(?:\s+(\d+(?:\.\d+)?)([wx]))?$/.exec(c.trim()))
-    .filter(m => m !== null)
-    .map(m => ({ url: m[1], w: m[3] === 'w' ? Number(m[2]) : 0, x: m[3] === 'x' ? Number(m[2]) : 1 }))
-  found.sort((a, b) => b.w - a.w || b.x - a.x)
-  return found[0]?.url ?? null
 }
 
 function blocks(node: DomNode, ctx: Ctx): string[] {

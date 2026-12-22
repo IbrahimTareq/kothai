@@ -146,22 +146,45 @@ test('adjacent marks of one kind are written as one', () => {
 })
 
 // A hostile page must cost the save its article at most, never the save:
-// meta.ts rethrows when a page gave nothing else.
+// meta.ts rethrows when a page gave nothing else. Nesting past 100 levels
+// gives only its text; past 200 the page is no article (see the next tests).
 test('a deeply nested page keeps its words and never throws', () => {
-  const deep = (open: string, close: string) => `${open.repeat(3000)}deep text${close.repeat(3000)}`
-  assert.match(convert(`${PARA}<p>${deep('<span>', '</span>')}</p>`).markdown, /deep text/)
-  assert.doesNotThrow(() => toArticle(articlePage(`${PARA}${deep('<blockquote>', '</blockquote>')}`), PAGE_URL))
+  const deep = (n: number, open: string, close: string) => `${open.repeat(n)}deep text${close.repeat(n)}`
+  assert.match(convert(`${PARA}<p>${deep(190, '<span>', '</span>')}</p>`).markdown, /deep text/)
+  assert.doesNotThrow(() => toArticle(articlePage(`${PARA}${deep(3000, '<blockquote>', '</blockquote>')}`), PAGE_URL))
 })
 
 test('a wide inline element never throws', () => {
-  const { markdown } = convert(`${PARA}<p><span>${'<b>w</b>'.repeat(200_000)}</span></p>`)
+  const { markdown } = convert(`${PARA}<p><span>${'<b>w</b>'.repeat(59_000)}</span></p>`)
   assert.match(markdown, /\*\*w{1000}/)
 })
 
-test('a long run of spaces inside a mark is cut in linear time', () => {
+// Timed against a page carrying the same load that never reaches the code
+// under test, so a busy machine slows both alike.
+function timed(body: string) {
   const started = performance.now()
-  convert(`${PARA}<p>a<strong>x${'<i></i> '.repeat(80_000)}y</strong></p>`)
-  assert.ok(performance.now() - started < 1500, `took ${Math.round(performance.now() - started)}ms`)
+  const article = toArticle(articlePage(PARA + body), PAGE_URL)
+  return { article, ms: performance.now() - started }
+}
+
+test('a long run of spaces inside a mark is cut in linear time', () => {
+  const plain = timed(`<p>a<span>x${'<i></i> '.repeat(80_000)}y</span></p>`)
+  const marked = timed(`<p>a<strong>x${'<i></i> '.repeat(80_000)}y</strong></p>`)
+  assert.ok(marked.ms < 2 * plain.ms + 100, `marked ${Math.round(marked.ms)}ms, plain ${Math.round(plain.ms)}ms`)
+})
+
+// Readability is super-linear on nesting: a 3,000-level list (30 KB) ran for
+// over 150 s, synchronously, freezing the server for one saved link.
+test('a page nested too deep for Readability is not an article, and says so quickly', () => {
+  const flat = timed(`<ul>${'<li>a</li>'.repeat(3000)}</ul>`)
+  assert.ok(flat.article, 'an ordinary long list still converts')
+  const deep = timed(`${'<ul><li>a'.repeat(3000)}${'</li></ul>'.repeat(3000)}`)
+  assert.equal(deep.article, null)
+  assert.ok(deep.ms < 2 * flat.ms + 100, `deep ${Math.round(deep.ms)}ms, flat ${Math.round(flat.ms)}ms`)
+})
+
+test('a page of more than 60,000 elements is not an article', () => {
+  assert.equal(timed('<span></span>'.repeat(60_001)).article, null)
 })
 
 test('plainText reads a fence inside a quote, and a long run of brackets in linear time', () => {
@@ -169,4 +192,8 @@ test('plainText reads a fence inside a quote, and a long run of brackets in line
   const started = performance.now()
   assert.equal(plainText('['.repeat(100_000)), '['.repeat(100_000))
   assert.ok(performance.now() - started < 500, `took ${Math.round(performance.now() - started)}ms`)
+})
+
+test('plainText keeps a code block whole, even lines that look like a quote or a fence', () => {
+  assert.equal(plainText('```\n> quoted\n> ```\na * b * c\n```\n\nafter'), '> quoted\n> ```\na * b * c\n\nafter')
 })
