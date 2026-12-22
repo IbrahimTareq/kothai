@@ -116,6 +116,83 @@ test('a wall changes nothing on the card', async () => {
   assert.equal(existsSync(path.join(UPLOADS, `meta-${id}.jpg`)), false, 'the wall’s picture is not kept')
 })
 
+// A card with an article kept from an earlier read, and what a later read of a
+// moved, parked or emptied page must leave of it.
+const kept = () => {
+  const { id } = add({
+    siteTitle: 'Bread',
+    siteText: 'About bread',
+    siteName: 'Bakery',
+    fetchedAt: 'x',
+    labelledAt: 'x',
+  })
+  setThumb(u, id, { name: picture('meta-old.jpg').thumb, ratio: 1 })
+  setContent(u, id, 'article', 'The article as it was.')
+  return id
+}
+const reread = async (id: string) => {
+  queue(id, 'fetch')
+  await work()
+  const item = get(id)
+  return [item.title, item.siteTitle, item.siteText, item.siteName, item.content?.text, item.thumb?.name]
+}
+const UNCHANGED = ['placeholder', 'Bread', 'About bread', 'Bakery', 'The article as it was.', 'meta-old.jpg']
+
+test('a page that moved elsewhere changes nothing on the card', async t => {
+  const warned = t.mock.method(console, 'warn', () => {})
+  web.page = async () => ({ ...NOTHING, article: article('Buy this domain. '.repeat(20)), moved: true, wall: true })
+  assert.deepEqual(await reread(kept()), UNCHANGED)
+  assert.equal(warned.mock.callCount(), 0, 'fetchLinkMeta has said where it went; it is not a wall')
+})
+
+test('a moved page oEmbed still describes keeps the stored article', async () => {
+  web.page = async () => ({
+    ...NOTHING,
+    siteTitle: 'From oEmbed',
+    article: article('Buy this domain. '.repeat(20)),
+    moved: true,
+    wall: false,
+  })
+  const [, siteTitle, , , content] = await reread(kept())
+  assert.deepEqual([siteTitle, content], ['From oEmbed', 'The article as it was.'])
+})
+
+test('a page that once held an article and now holds none changes nothing on the card', async () => {
+  web.page = async (_u, id) => ({
+    ...NOTHING,
+    siteTitle: 'Page not found',
+    siteText: 'Nothing here',
+    siteName: 'Parked',
+    author: 'someone',
+    thumbSrc: 'https://img.example/parked.png',
+    ...picture(`meta-${id}.jpg`),
+  })
+  const id = kept()
+  assert.deepEqual(await reread(id), UNCHANGED)
+  assert.deepEqual([get(id).account, get(id).imageSource ?? null], ['someone', null])
+  assert.deepEqual(jobsLeft(), [])
+})
+
+test('a card with no article takes the copy from a page that moved within its own site', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 'New slug', article: article('The same article.') })
+  const item = await process1({ fetchedAt: 'x', labelledAt: 'x' })
+  assert.deepEqual([item.siteTitle, item.content?.text], ['New slug', 'The same article.'])
+})
+
+test('only a read after the first is a re-read, and it knows the card has an article', async () => {
+  const seen: unknown[] = []
+  web.page = async (_u, _id, opts) => {
+    seen.push(opts)
+    return NOTHING
+  }
+  await process1()
+  await reread(kept())
+  assert.deepEqual(seen, [
+    { reread: false, hasArticle: false },
+    { reread: true, hasArticle: true },
+  ])
+})
+
 test('a much shorter copy never replaces a longer one', async () => {
   const { id } = add({ fetchedAt: 'x', labelledAt: 'x' })
   setContent(u, id, 'article', `**${'a'.repeat(10_000)}**`)

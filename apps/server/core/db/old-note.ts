@@ -3,7 +3,7 @@
 import { basename } from 'node:path'
 import { heuristicType, stripThinking } from '../../ai/normalise.ts'
 import { isInstagramPost } from '../../links/instagram.ts'
-import { isYouTubeVideo } from '../../links/meta.ts'
+import { youtubeVideoId } from '../../links/youtube.ts'
 import type { Item } from './items.ts'
 import type { OldNote } from './old-format.ts'
 
@@ -33,7 +33,7 @@ export const pictures = (n: OldNote) => {
   const [thumb, ...rest] = [n.thumb, n.image].filter(p => typeof p === 'string' && p !== '')
   return { thumb: thumb ? fileName(thumb) : null, slides: [...rest, ...(n.slides ?? [])].map(p => fileName(String(p))) }
 }
-const captionsOf = (n: OldNote) => isYouTubeVideo(n.url ?? '')
+const captionsOf = (n: OldNote) => youtubeVideoId(n.url ?? '') !== null
 
 // A YouTube video that has neither a transcript nor the mark saying it was
 // asked for one is fetched again.

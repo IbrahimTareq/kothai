@@ -1,4 +1,4 @@
-// YouTube captions (links/meta.ts): the pure URL and segment helpers, and which
+// YouTube captions (links/youtube.ts): the pure URL and segment helpers, and which
 // errors are final. What a transcript does for an item is in
 // test/server/understand/steps.test.ts.
 //
@@ -30,9 +30,7 @@ mock.module('youtube-transcript', {
   },
 })
 
-const { youtubeVideoId, isYouTubeVideo, joinCaptions, fetchYouTubeCaptions } = await import(
-  '../../../apps/server/links/meta.ts'
-)
+const { youtubeVideoId, joinCaptions, fetchYouTubeCaptions } = await import('../../../apps/server/links/youtube.ts')
 
 // ---- pure helpers --------------------------------------------------------
 
@@ -57,8 +55,7 @@ test('youtubeVideoId rejects anything that is not a single YouTube video', () =>
   assert.equal(youtubeVideoId('https://www.youtube.com/watch?v=../../etc/passwd'), null)
   assert.equal(youtubeVideoId('javascript:alert(1)'), null)
   assert.equal(youtubeVideoId('not a url'), null)
-  assert.equal(isYouTubeVideo('https://vimeo.com/1'), false)
-  assert.equal(isYouTubeVideo(WATCH), true)
+  assert.equal(youtubeVideoId('https://vimeo.com/1'), null)
 })
 
 test('joinCaptions folds cue-sized segments into one block and caps it at the article limit', () => {

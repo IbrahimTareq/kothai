@@ -10,9 +10,10 @@ import { removeUnused } from '../core/uploads.ts'
 import { type Article, plainText, withPictures } from '../links/article.ts'
 import { saveThumb } from '../links/fetch.ts'
 import { fetchInstagramSlides } from '../links/instagram.ts'
-import { fetchLinkMeta, fetchYouTubeCaptions, isYouTubeVideo } from '../links/meta.ts'
+import { fetchLinkMeta } from '../links/meta.ts'
 import type { LinkMeta } from '../links/meta.ts'
 import { savePictures } from '../links/pictures.ts'
+import { fetchYouTubeCaptions, youtubeVideoId } from '../links/youtube.ts'
 import { complete } from './next-step.ts'
 import { writeWords } from './words.ts'
 
@@ -22,11 +23,14 @@ const PICTURE_RETRY_MS = 60_000
 export async function fetchPage(job: Job): Promise<void> {
   const before = getItem(job.userId, job.itemId)
   if (!before?.url) return void complete(job, () => {})
-  const meta = await fetchLinkMeta(before.url, before.id)
+  const meta = await fetchLinkMeta(before.url, before.id, {
+    reread: Boolean(before.fetchedAt),
+    hasArticle: hasArticle(before),
+  })
   // Captions are the actual content of a saved video, and YouTube publishes
   // them for the asking. `done` tells "this video has none", which is final,
   // from "not right now".
-  const captions = isYouTubeVideo(before.url) ? await fetchYouTubeCaptions(before.url) : null
+  const captions = youtubeVideoId(before.url) ? await fetchYouTubeCaptions(before.url) : null
   const text = captions?.text ?? null
   // The files this may replace, read before anything replaces them, and the
   // new ones as they come; removeUnused keeps whichever are still in use. So a
@@ -57,6 +61,9 @@ export async function fetchPage(job: Job): Promise<void> {
   }
 }
 
+// 'page' is what 1.4 called it.
+const hasArticle = ({ content }: Item) => content?.source === 'article' || content?.source === 'page'
+
 // Only what came back: a page with no description must not blank the one the
 // item already has.
 function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captions: string | null): void {
@@ -65,21 +72,29 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   // A transcript is the text of a video; its page yields only player chrome.
   if (captions) setContent(userId, itemId, 'captions', captions)
   // Nothing on a wall is the saved page's, and asking again meets the same wall.
-  if (meta.wall) return void console.warn(`[fetch] ${new URL(item.url ?? '').host} answered with a wall`)
+  // A moved page with nothing from oEmbed lands here too, already logged.
+  if (meta.wall)
+    return void (meta.moved || console.warn(`[fetch] ${new URL(item.url ?? '').host} answered with a wall`))
+  // A page that held an article and now holds none is a soft 404 or a parked
+  // page, not a new description. Who made it still counts.
+  const page: LinkMeta =
+    hasArticle(item) && !meta.article
+      ? { siteTitle: null, siteText: null, siteName: null, thumb: null, author: meta.author }
+      : meta
   const saidNothing = !item.siteTitle && !item.siteText && !item.content
   patchItem(userId, itemId, {
-    siteTitle: meta.siteTitle || undefined,
-    siteText: meta.siteText || undefined,
-    siteName: meta.siteName || undefined,
+    siteTitle: page.siteTitle || undefined,
+    siteText: page.siteText || undefined,
+    siteName: page.siteName || undefined,
     // An account from the export, or the person, outranks a display name.
-    account: item.account || meta.author || undefined,
+    account: item.account || page.author || undefined,
     // Until a model titles it, the page's own title beats the placeholder the
     // save made up. Not on an item that has been here for a while.
-    title: (!item.labelledAt && reason !== 'boot' && meta.siteTitle) || undefined,
-    imageSource: meta.thumb ? null : meta.thumbSrc || undefined,
+    title: (!item.labelledAt && reason !== 'boot' && page.siteTitle) || undefined,
+    imageSource: page.thumb ? null : page.thumbSrc || undefined,
   })
-  if (meta.thumb) setThumb(userId, itemId, { name: meta.thumb, ratio: meta.thumbRatio ?? null })
-  else if (meta.thumbSrc) queue(userId, itemId, 'image', { priority, reason, runAfter: Date.now() + PICTURE_RETRY_MS })
+  if (page.thumb) setThumb(userId, itemId, { name: page.thumb, ratio: page.thumbRatio ?? null })
+  else if (page.thumbSrc) queue(userId, itemId, 'image', { priority, reason, runAfter: Date.now() + PICTURE_RETRY_MS })
   // Labelled while its page was out of reach, from the bare address. Now that
   // there is something to read, it is owed a proper label.
   if (item.labelledAt && saidNothing && (meta.siteTitle || meta.siteText || meta.article))
@@ -104,13 +119,14 @@ function storeArticle({ userId, itemId }: Job, meta: LinkMeta, captions: string 
   setContent(userId, itemId, 'article', withPictures(article.markdown, fileIds))
 }
 
-// The page's article, when this fetch stores it. Not over a video's transcript
-// or from a wall; and a teaser, or a page cut short, must not replace the whole
-// article an earlier fetch kept: a copy under half as long is not taken. Never
-// over a 1.4 note's own text either: setContent keeps that, and the pictures
+// The page's article, when this fetch stores it. Not over a video's transcript,
+// from a wall or from a page that moved; and a teaser, or a page cut short, must
+// not replace the whole article an earlier fetch kept: a copy under half as long
+// is not taken. Never over a 1.4 note's own text either: setContent keeps that, and the pictures
 // downloaded for it were left as files nothing pointed at (review of 6e3da16).
-function toStore(item: Item, { article, wall }: LinkMeta, captions: string | null): Article | null {
-  if (captions || wall || !article || isYouTubeVideo(item.url ?? '') || item.content?.source === 'typed') return null
+function toStore(item: Item, { article, wall, moved }: LinkMeta, captions: string | null): Article | null {
+  if (captions || wall || moved || !article || youtubeVideoId(item.url ?? '') || item.content?.source === 'typed')
+    return null
   return article.text.length >= textLength(item) / 2 ? article : null
 }
 

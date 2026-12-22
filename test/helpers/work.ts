@@ -25,7 +25,7 @@ export const NOTHING: LinkMeta = { siteTitle: null, siteText: null, siteName: nu
 
 // What the outside world answers. Swapped per test; reset() puts it back.
 export const web = {
-  page: async (_url: string, _id: string): Promise<LinkMeta> => NOTHING,
+  page: async (_url: string, _id: string, _opts?: object): Promise<LinkMeta> => NOTHING,
   captions: async (_url: string): Promise<{ text: string | null; done: boolean }> => ({ text: null, done: true }),
   slides: async (_url: string, _id: string): Promise<string[]> => [],
   image: async (_url: string, _key: string): Promise<{ thumb: string; thumbRatio: number } | null> => null,
@@ -45,18 +45,21 @@ mock.module('../../apps/server/lib/ssrf.ts', {
 })
 
 const meta = await import('../../apps/server/links/meta.ts')
+const youtube = await import('../../apps/server/links/youtube.ts')
 const instagram = await import('../../apps/server/links/instagram.ts')
 const links = await import('../../apps/server/links/fetch.ts')
 export const asked: string[] = [] // every link fetched, in order
 mock.module('../../apps/server/links/meta.ts', {
   namedExports: {
     ...meta,
-    fetchLinkMeta: (url: string, id: string) => {
+    fetchLinkMeta: (url: string, id: string, opts?: object) => {
       asked.push(url)
-      return web.page(url, id)
+      return web.page(url, id, opts)
     },
-    fetchYouTubeCaptions: (url: string) => web.captions(url),
   },
+})
+mock.module('../../apps/server/links/youtube.ts', {
+  namedExports: { ...youtube, fetchYouTubeCaptions: (url: string) => web.captions(url) },
 })
 mock.module('../../apps/server/links/instagram.ts', {
   namedExports: { ...instagram, fetchInstagramSlides: (url: string, id: string) => web.slides(url, id) },
