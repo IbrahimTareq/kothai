@@ -101,7 +101,9 @@ export function useItemWrites(
   const noticeTimer = useRef(0)
   const notify = (message: string) => {
     clearTimeout(noticeTimer.current)
-    setNotice(message)
+    // Cleared first, as in `say`. A timer, since a hidden tab runs no frames.
+    setNotice(null)
+    window.setTimeout(() => setNotice(message))
     noticeTimer.current = window.setTimeout(() => setNotice(null), UNDO_MS)
   }
   const fail = notify
@@ -208,8 +210,11 @@ export function useItemWrites(
   const save = async (input: string | File): Promise<boolean> => {
     const { item, alreadySaved } = await API.save(input)
     if (alreadySaved) {
-      notes.patchLocal(item.id, item)
-      spaceNotes.current?.patchLocal(item.id, item)
+      // Deleted and saved again before the Undo ran out: the server still had
+      // it, so the save succeeded, the card stayed gone, the Undo bar hid the
+      // words, and the held delete then took the item. Saving it again is an Undo.
+      if (held.current?.item.id === item.id) restore(item.id)
+      patch(item.id, item)
       notify('Already saved')
     } else {
       notes.insertLocal(item)
