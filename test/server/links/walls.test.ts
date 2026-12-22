@@ -87,9 +87,9 @@ test('challenge pages, login walls and cookie walls are walls; a real article is
 test('a 5 MB page built to be slow is classified as fast as a plain one', () => {
   const MB5 = 5 * 1024 * 1024
   const fill = (s: string) => s.repeat(Math.ceil(MB5 / s.length)).slice(0, MB5)
-  const time = (html: string) => {
+  const time = (html: string, title = 'x') => {
     const started = performance.now()
-    isWall({ title: 'x', html, text: '' })
+    isWall({ title, html, text: '' })
     return performance.now() - started
   }
   const plain = Math.min(time(fill('a')), time(fill('a')))
@@ -105,5 +105,16 @@ test('a 5 MB page built to be slow is classified as fast as a plain one', () => 
   ]) {
     const ms = time(hostile)
     assert.ok(ms < 20 * plain + 100, `${hostile.slice(0, 20)}…: ${Math.round(ms)} ms, plain ${Math.round(plain)} ms`)
+  }
+  // A <title> runs to whatever length the page gives it, up to the 1 MB read
+  // for tags. 64,000 dashes in this shape once took 1.6 s.
+  const dashes = '-'.repeat(100_000)
+  for (const title of [
+    `checking your browser before accessing ${dashes}\nX`,
+    `just a moment${' .'.repeat(50_000)}x`,
+    `access denied ${dashes}${' '.repeat(100_000)}x`,
+  ]) {
+    const ms = time('', title)
+    assert.ok(ms < 20 * plain + 100, `${title.slice(0, 30)}…: ${Math.round(ms)} ms, plain ${Math.round(plain)} ms`)
   }
 })

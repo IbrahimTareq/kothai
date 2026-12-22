@@ -20,7 +20,8 @@ import { tiktokPost } from './tiktok.ts'
 import { isWall, openingTags } from './walls.ts'
 
 const MAX_CAPTIONS = 8000 // chars of a transcript kept per item
-// As much of a page as is read: res.text() buffered whatever the site sent.
+// As much of a page as is read. Past it, res.text() would buffer whatever the
+// site sends; an article is far shorter.
 const MAX_PAGE = 5 * 1024 * 1024
 const MAX_OEMBED = 1024 * 1024 // a few fields of JSON; anything near this is not an answer
 
@@ -41,8 +42,7 @@ function metaTag(html: string, prop: string): string | null {
 // The first <title> closed before any other tag opens.
 function titleTag(html: string): string | null {
   for (const { end } of openingTags(html, 'title')) {
-    const close = html.indexOf('<', end)
-    if (close === -1) return null
+    const close = html.indexOf('<', end) // -1 when none: no </title>, and no <title> after
     if (html.slice(close, close + 8).toLowerCase() === '</title>')
       return decodeEntities(html.slice(end + 1, close)).trim() || null
   }

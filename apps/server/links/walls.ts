@@ -9,9 +9,15 @@
 import { MIN_ARTICLE } from './article.ts'
 
 // The whole title, give or take punctuation and a "| Site" after it: an
-// article called "Access Denied: how DRM failed" is no wall.
+// article called "Access Denied: how DRM failed" is no wall. Tested on a
+// title cut to TITLE_READ with its spaces collapsed, and no two unbounded runs
+// in it can match the same characters: `before accessing .*` then whitespace
+// then `.*` took 1.6 s on a 64,000-character title.
 const WALL_TITLE =
-  /^\s*(?:just a moment|attention required|checking your browser(?: before accessing\b.*)?|access denied|verify you are human|please enable cookies)[\s.!…]*(?:[|–—-].*)?$/i
+  /^(?:(?:just a moment|attention required|access denied|verify you are human|please enable cookies)[ .!…]*|checking your browser(?: before accessing\b[^|–—-]*|[ .!…]*))(?:[|–—-].*)?$/i
+// A challenge page's title is a few words; a page's <title> can run to the
+// whole 1 MB read for tags.
+const TITLE_READ = 300
 // What only a challenge page carries. Not `challenge-platform` alone, nor
 // `datadome`: Cloudflare's JavaScript detection (challenge-platform/scripts/)
 // and DataDome's tag (js.datadome.co) sit on pages they let through.
@@ -34,7 +40,7 @@ export function* openingTags(html: string, name: string): Generator<{ tag: strin
 // og:title: plenty of pages without an article (a home page, a shop, a forum
 // index) carry a sign-in box, a cookie form or a bot check that let them by.
 export function isWall({ title, html, text }: { title: string | null; html: string; text: string }): boolean {
-  if (title && WALL_TITLE.test(title)) return true
+  if (title && WALL_TITLE.test(title.slice(0, TITLE_READ).replace(/\s+/g, ' ').trim())) return true
   if (text.trim().length >= MIN_ARTICLE) return false
   for (const { tag } of openingTags(html, 'meta')) if (/og:title/i.test(tag)) return false
   if (CHALLENGE.test(html)) return true
