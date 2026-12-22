@@ -43,14 +43,14 @@ export async function fetchPage(job: Job): Promise<void> {
     // Only while the job is still this run's: a stale run, its lease run out,
     // overwrote a newer run's fields and orphaned that run's thumb (piece 3
     // handover). renew answers that; extending the lease as it does is harmless,
-    // since the run goes on working on the job.
-    const current = transaction(() => {
-      if (!renew(job, Date.now())) return false
+    // since the run goes on working on the job. Outside the transaction: renew
+    // also moves job.leaseUntil, which a rollback does not undo, and fail() then
+    // took the job for someone else's and recorded nothing.
+    if (!renew(job, Date.now())) return
+    transaction(() => {
       apply(job, meta, text)
       writeWords(job.userId, job.itemId)
-      return true
     })
-    if (!current) return
     if (captions && !captions.done)
       throw Object.assign(new Error('YouTube would not give the captions for now'), { transient: true })
     // Only once the text is known, and only for an article that will be

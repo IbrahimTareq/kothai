@@ -28,7 +28,7 @@ import { writeMissingWords, writeWords } from '../../../apps/server/understand/w
 import { deleteItem, getItem, patchItem, setContent, setTags } from '../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../apps/server/core/db/files.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
-import { claim, reclaimExpired } from '../../../apps/server/core/db/jobs.ts'
+import { claim, fail, reclaimExpired } from '../../../apps/server/core/db/jobs.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { FeatureDisabledError } from '../../../apps/server/ai/roles.ts'
 import { plainText } from '../../../apps/server/links/article.ts'
@@ -310,6 +310,27 @@ test('a run whose job was taken over writes nothing on the card', async () => {
   )
   assert.equal(existsSync(path.join(UPLOADS, `meta-${id}.jpg`)), false, 'its picture is removed')
   assert.deepEqual(jobsLeft(), ['fetch running 1'], 'the other run still has the job')
+})
+
+// The lease was renewed inside the write, so its rollback left the run holding a
+// lease the database had not kept: fail() took the job for someone else's and
+// recorded nothing.
+test('a run whose first write fails can still record why', async t => {
+  const { id } = add()
+  queue(id, 'fetch')
+  // A millisecond early, so that a renewed lease cannot equal the claimed one.
+  const job = claim('web', Date.now() - 1)
+  assert.ok(job)
+  web.page = async () => ({ ...NOTHING, siteTitle: 'Bread' })
+  db().exec("CREATE TRIGGER full BEFORE UPDATE OF site_title ON items BEGIN SELECT RAISE(ABORT, 'disk full'); END")
+  t.after(() => db().exec('DROP TRIGGER full'))
+  const error = await fetchPage(job).then(
+    () => assert.fail('the write went through'),
+    (e: unknown) => e,
+  )
+  fail(job, error, { transient: true })
+  const row = db().prepare('SELECT state, error FROM jobs WHERE id = ?').get(job.id)
+  assert.deepEqual([row?.state, row?.error], ['waiting', 'disk full'])
 })
 
 // ---- pictures ---------------------------------------------------------------------
