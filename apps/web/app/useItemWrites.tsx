@@ -22,7 +22,9 @@
 // a tag or note saved from a panel since closed — so `fail` says so here too.
 // They had been swallowed, and the screen kept a change the server never took.
 // `say` is the unseen half: capture's "Added" is shown on its own button, but
-// a fade on a button is never announced (test/client/accessible-names).
+// a fade on a button is never announced (test/client/accessible-names). A link
+// saved again changes nothing on the board or the button, so "Already saved" is
+// a line in the bar, seen as well as announced.
 //
 // While the item view is open the bar lives inside it. That view is a modal:
 // everything outside it is hidden from a screen reader, blocked to the pointer
@@ -97,11 +99,12 @@ export function useItemWrites(
     requestAnimationFrame(() => setSpoken(words))
   }
   const noticeTimer = useRef(0)
-  const fail = (message: string) => {
+  const notify = (message: string) => {
     clearTimeout(noticeTimer.current)
     setNotice(message)
     noticeTimer.current = window.setTimeout(() => setNotice(null), UNDO_MS)
   }
+  const fail = notify
 
   const commit = () => {
     const h = held.current
@@ -206,7 +209,8 @@ export function useItemWrites(
     const { item, alreadySaved } = await API.save(input)
     if (alreadySaved) {
       notes.patchLocal(item.id, item)
-      say('Already saved')
+      spaceNotes.current?.patchLocal(item.id, item)
+      notify('Already saved')
     } else {
       notes.insertLocal(item)
       notes.refreshCounts()

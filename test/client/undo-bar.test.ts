@@ -37,3 +37,13 @@ test('removing a tag offers Undo, in the open dialog', () => {
   // and on a timer, since a hidden tab runs no animation frames.
   assert.match(src, /setTimeout\(look,/)
 })
+
+// A link saved again changes nothing on the board or the capture button, so
+// words for a screen reader alone left a sighted user watching the modal close
+// on nothing. Read from the source: nothing here can mount a .tsx hook.
+test('a link saved again is said where it can be seen, and updated wherever it is drawn', () => {
+  const save = src.slice(src.indexOf('const save ='), src.indexOf('\n  }\n', src.indexOf('const save =')))
+  assert.match(save, /notify\('Already saved'\)/)
+  assert.match(save, /notes\.patchLocal\(item\.id, item\)/)
+  assert.match(save, /spaceNotes\.current\?\.patchLocal\(item\.id, item\)/)
+})

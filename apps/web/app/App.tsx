@@ -166,8 +166,8 @@ export default function App() {
   useEffect(() => () => clearTimeout(capturedTimer.current), [])
 
   // Store: persist a captured item. Called by the capture modal; resolves to
-  // null on success (the modal closes; the button flashes "Added" if the save
-  // was new) or to the failure message, which the modal shows inline over the still-filled
+  // null on success (the modal closes; a new save flashes "Added", a link saved
+  // before is said in the bar) or to the failure message, which the modal shows inline over the still-filled
   // input — the one place the user can actually retry from.
   const saveCapture = async (raw: string | File): Promise<string | null> => {
     try {
