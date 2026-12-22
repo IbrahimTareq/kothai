@@ -1,5 +1,5 @@
 // What the screens pass around. What the server sends is in packages/api.
-import type { ItemType, Space as SentSpace } from '@kothai/api'
+import type { ItemDetail, ItemType, Space as SentSpace } from '@kothai/api'
 
 export type ViewMode = 'grid4' | 'grid6' | 'grid8'
 export type CaptureMode = 'store' | 'ask'
@@ -27,6 +27,10 @@ export interface UIItem {
   thumbRatio?: number | null
   file?: string | null // the original image or PDF, an address on this server
   problem?: string | null // why its PDF could not be read; only on an item fetched whole
+  // What was kept of its page — an article's Markdown, or older plain text —
+  // likewise only on an item fetched whole: the board's cards carry none.
+  text?: string | null
+  textSource?: ItemDetail['textSource']
   slides?: string[]
   siteName?: string | null
   seed?: number

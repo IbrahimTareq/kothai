@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon, CAT } from '../components/icons'
 import { Carousel } from '../components/Carousel'
+import { ArticlePanel } from './ArticlePanel'
 import { OwnPanel } from './OwnPanel'
 import { relTime, imgGradient } from '../util/format'
 import { isMediaFirst, sourceGlyph, sourceLabel, githubParts } from '../domain/source'
@@ -123,45 +124,6 @@ function SlidesLoading(): ReactElement {
         <span />
       </span>
       Loading carousel
-    </div>
-  )
-}
-
-// The stage for a saved article — anything linked that is not a repo, a Reddit
-// post or a piece of platform media.
-//
-// What it replaces: a bare screenshot of the page with a host pill over it, which
-// showed the reader the one thing they had already seen (the page) and none of
-// what they saved it for. An article reads top-down — image, masthead, headline,
-// standfirst, way in — so this is laid out as the article itself is: the hero
-// above, the publisher named under it, the headline set large and centred, the
-// description as a standfirst, and the way back to the original as the one
-// filled control on the stage.
-function ArticlePanel({ item }: { item: UIItem }): ReactElement {
-  const brand = sourceGlyph(item)
-  const lede = item.note || item.summary
-  return (
-    <div className="exp-article">
-      {item.thumb && (
-        <img
-          className="exp-article-hero"
-          src={item.thumb}
-          alt={item.title || ''}
-          loading="lazy"
-          onClick={() => openUrl(item.url)}
-        />
-      )}
-      <div className="exp-article-src">
-        <Icon name={brand || 'article'} size={15} />
-        {item.siteName || item.host || sourceLabel(item)}
-      </div>
-      <h1 className="exp-article-title">{item.title || item.host || 'Untitled'}</h1>
-      {lede && <p className="exp-article-lede">{lede}</p>}
-      {item.url && (
-        <a className="exp-article-cta" href={item.url} target="_blank" rel="noreferrer">
-          <Icon name="article" size={14} /> Read the article
-        </a>
-      )}
     </div>
   )
 }

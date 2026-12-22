@@ -1,63 +1,166 @@
-// markdown.ts — the small subset of Markdown an answer model actually emits.
+// markdown.ts — the small subset of Markdown that Kothai reads: what an answer
+// model emits, what a person types in a note, and what the server writes when
+// it saves an article (apps/server/links/article.ts).
 //
 // Answers used to be dropped into the DOM as one raw string, so a model that
 // replied with a bullet list, a **bold** phrase or two paragraphs showed its
 // own syntax instead of the formatting it meant. This parses just enough —
-// paragraphs, headings, lists, fenced code and the three inline marks — and
-// leaves anything it doesn't recognise as literal text, so no part of an
-// answer can be swallowed by a rule the model didn't intend.
+// paragraphs, headings, lists (one nested level), quotes, pictures, fenced
+// code, links and the three inline marks — and leaves anything it doesn't
+// recognise as literal text, so no part of an answer can be swallowed by a
+// rule the model didn't intend.
 //
-// Rendering lives in views/Core.tsx: the parse is kept pure (and free of React)
-// so the [n] citation linkifier can run over the text spans afterwards.
+// A saved article is a stranger's page, read in the browser, so every scan
+// here stops at the next character that could start another: nothing rescans
+// from each position. The server's converter shipped three patterns that did
+// (ed0f3c6 is one), and test/client/markdown.test.ts times a hostile article.
+//
+// Rendering lives in components/Markdown.tsx: the parse is kept pure (and free
+// of React) so Ask's [n] citation linkifier can run over the text spans.
 
 export type Inline =
   | { kind: 'text'; text: string }
   | { kind: 'strong'; text: string }
   | { kind: 'em'; text: string }
   | { kind: 'code'; text: string }
+  | { kind: 'link'; text: string; href: string }
   | { kind: 'br' }
+
+export type List = { kind: 'ul'; items: ListItem[] } | { kind: 'ol'; items: ListItem[]; start: number }
+export interface ListItem {
+  spans: Inline[]
+  sub?: List
+}
 
 export type Block =
   | { kind: 'p'; spans: Inline[] }
   | { kind: 'h'; level: number; spans: Inline[] }
-  | { kind: 'ul'; items: Inline[][] }
-  | { kind: 'ol'; items: Inline[][]; start: number }
+  | List
   | { kind: 'pre'; text: string; lang: string }
+  | { kind: 'img'; alt: string; src: string }
+  | { kind: 'quote'; blocks: Block[] }
 
-// Inline marks, in priority order: a code span wins over emphasis, and `**`
-// is tried before `*` so bold isn't read as two italics. Both emphasis forms
-// require a non-space, non-asterisk character at each end, which is what keeps
-// arithmetic ("2 * 3 * 4") and stray asterisks from turning into <em>.
-const INLINE = /`([^`\n]+)`|\*\*([^*\s]|[^*\s][^*\n]*?[^*\s])\*\*|\*([^*\s]|[^*\s][^*\n]*?[^*\s])\*/g
-
-const FENCE = /^\s*```(.*)$/
+const FENCE = /^\s*(```|~~~)(.*)$/
 const HEADING = /^(#{1,6})\s+(.*)$/
-const BULLET = /^\s*[-*+]\s+(.*)$/
-const NUMBER = /^\s*(\d{1,9})[.)]\s+(.*)$/
+const BULLET = /^(\s*)[-*+]\s+(.*)$/
+const NUMBER = /^(\s*)(\d{1,9})[.)]\s+(.*)$/
+const QUOTE = /^ {0,3}> ?/
 // A horizontal rule carries no information in an answer, and rendering it
 // literally ("---") reads as a bug. Recognised only so it can be dropped.
 const RULE = /^\s*([-*_])\1{2,}\s*$/
+// What a backslash can escape: ASCII punctuation, as in CommonMark. The
+// converter escapes page text this way, so "\[x\](javascript:…)" stays words.
+const PUNCT = /^[!-/:-@[-`{-~]$/
+// A picture the server stored. Anything else — a remote address that would
+// tell its site the article was opened, a data: URL — is dropped.
+const STORED = /^\/api\/v1\/files\/[\w-]+$/
+const WEB = /^https?:\/\//i
+// Deeper than this, a quote's ">" stays text. Each level re-reads its lines,
+// so a line of 250,000 "> " would otherwise cost the square of its length.
+const MAX_QUOTE = 8
 
 /** Split one line into its inline spans. Never returns a `br`. */
 export function parseInline(src: string): Inline[] {
   const out: Inline[] = []
-  let last = 0
-  INLINE.lastIndex = 0
-  for (let m = INLINE.exec(src); m; m = INLINE.exec(src)) {
-    if (m.index > last) out.push({ kind: 'text', text: src.slice(last, m.index) })
-    if (m[1] != null) out.push({ kind: 'code', text: m[1] })
-    else if (m[2] != null) out.push({ kind: 'strong', text: m[2] })
-    else out.push({ kind: 'em', text: m[3] })
-    last = m.index + m[0].length
+  let text = ''
+  const push = (span: Inline) => {
+    if (text) out.push({ kind: 'text', text })
+    text = ''
+    out.push(span)
   }
-  if (last < src.length) out.push({ kind: 'text', text: src.slice(last) })
+  let i = 0
+  while (i < src.length) {
+    const c = src[i]
+    if (c === '\\' && PUNCT.test(src[i + 1] || '')) {
+      text += src[i + 1]
+      i += 2
+      continue
+    }
+    if (c === '`') {
+      const end = src.indexOf('`', i + 1)
+      if (end > i + 1) {
+        push({ kind: 'code', text: src.slice(i + 1, end) })
+        i = end + 1
+        continue
+      }
+    }
+    if (c === '*') {
+      const em = emphasis(src, i)
+      if (em.span) push(em.span)
+      else text += src.slice(i, em.end)
+      i = em.end
+      continue
+    }
+    if (c === '[') {
+      const link = bracket(src, i)
+      if (link) {
+        const words = plain(parseInline(link.text))
+        if (WEB.test(link.url) && URL.canParse(link.url)) push({ kind: 'link', text: words, href: link.url })
+        else text += words // a javascript: or relative link keeps only its words
+        i = link.end
+        continue
+      }
+    }
+    text += c
+    i++
+  }
+  if (text) out.push({ kind: 'text', text })
   return out
 }
 
-/** Parse an answer into renderable blocks. Unknown syntax stays literal. */
+// A run of asterisks opens a mark only if a matching run closes it on the same
+// line around words that neither start nor end with a space — that is what
+// keeps arithmetic ("2 * 3 * 4") and stray asterisks from turning into <em>.
+// `**` and `***` are bold, so bold isn't read as two italics. A run that opens
+// nothing is passed over whole: stepping one asterisk at a time recounted the
+// run from every position.
+function emphasis(src: string, i: number): { span?: Inline; end: number } {
+  let open = i
+  while (src[open] === '*') open++
+  const run = open - i
+  let j = open
+  while (j < src.length && src[j] !== '*' && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1
+  const body = src.slice(open, j)
+  if (src[j] !== '*' || !body.trim() || body !== body.trim()) return { end: open }
+  let close = 1
+  while (close < 3 && src[j + close] === '*') close++
+  const marks = Math.min(run, close, 3)
+  // Asterisks the closing run doesn't match stay text, and the mark opens after them.
+  if (run > marks) return { end: i + run - marks }
+  return { span: { kind: marks > 1 ? 'strong' : 'em', text: plain(parseInline(body)) }, end: j + marks }
+}
+
+// "[words](url)" from the "[" at i: the words run to the first unescaped "]"
+// and may hold no "[", the url to the ")" and holds no "(" or space — the
+// converter writes a url's parentheses as %28 and %29. Null when it isn't one.
+function bracket(src: string, i: number): { text: string; url: string; end: number } | null {
+  let j = i + 1
+  while (j < src.length && src[j] !== ']') {
+    if (src[j] === '[' || src[j] === '\n') return null
+    j += src[j] === '\\' ? 2 : 1
+  }
+  if (src[j] !== ']' || src[j + 1] !== '(') return null
+  let k = j + 2
+  while (k < src.length && src[k] !== ')') {
+    if (src[k] === '(' || /\s/.test(src[k])) return null
+    k++
+  }
+  if (src[k] !== ')') return null
+  return { text: src.slice(i + 1, j), url: src.slice(j + 2, k), end: k + 1 }
+}
+
+// A mark or a link holds words only: what was marked up inside it keeps its text.
+function plain(spans: Inline[]): string {
+  return spans.map(s => (s.kind === 'br' ? ' ' : s.text)).join('')
+}
+
+/** Parse Markdown into renderable blocks. Unknown syntax stays literal. */
 export function parseMarkdown(src: string): Block[] {
-  const lines = (src || '').replace(/\r\n?/g, '\n').split('\n')
-  const blocks: Block[] = []
+  return blocks((src || '').replace(/\r\n?/g, '\n').split('\n'), 0)
+}
+
+function blocks(lines: string[], depth: number): Block[] {
+  const out: Block[] = []
   let para: string[] = []
 
   // A run of plain lines is one paragraph. A single newline inside it becomes a
@@ -65,12 +168,14 @@ export function parseMarkdown(src: string): Block[] {
   // lone newline is nearly always a break the model meant.
   const flush = () => {
     if (!para.length) return
+    // One at a time, not push(...spans): a line of 160,000 code spans
+    // overflowed the stack as spread arguments.
     const spans: Inline[] = []
     para.forEach((line, i) => {
       if (i) spans.push({ kind: 'br' })
-      spans.push(...parseInline(line))
+      for (const span of parseInline(line)) spans.push(span)
     })
-    blocks.push({ kind: 'p', spans })
+    out.push({ kind: 'p', spans })
     para = []
   }
 
@@ -82,8 +187,10 @@ export function parseMarkdown(src: string): Block[] {
       flush()
       const body: string[] = []
       i++
-      while (i < lines.length && !FENCE.test(lines[i])) body.push(lines[i++])
-      blocks.push({ kind: 'pre', text: body.join('\n'), lang: fence[1].trim() })
+      // ~~~ does not close ```, nor the reverse: the converter fences code
+      // that holds the other marker.
+      while (i < lines.length && !lines[i].trimStart().startsWith(fence[1])) body.push(lines[i++])
+      out.push({ kind: 'pre', text: body.join('\n'), lang: fence[2].trim() })
       continue // i sits on the closing fence (or past the end); the loop steps over it
     }
 
@@ -96,10 +203,19 @@ export function parseMarkdown(src: string): Block[] {
       continue
     }
 
+    if (depth < MAX_QUOTE && QUOTE.test(line)) {
+      flush()
+      const inner: string[] = []
+      for (; i < lines.length && QUOTE.test(lines[i]); i++) inner.push(lines[i].replace(QUOTE, ''))
+      i--
+      out.push({ kind: 'quote', blocks: blocks(inner, depth + 1) })
+      continue
+    }
+
     const heading = HEADING.exec(line)
     if (heading) {
       flush()
-      blocks.push({ kind: 'h', level: heading[1].length, spans: parseInline(heading[2].trim()) })
+      out.push({ kind: 'h', level: heading[1].length, spans: parseInline(heading[2].trim()) })
       continue
     }
 
@@ -108,32 +224,53 @@ export function parseMarkdown(src: string): Block[] {
     const bullet = BULLET.exec(line)
     if (bullet) {
       flush()
-      addItem(blocks, 'ul', parseInline(bullet[1]), 1)
+      addItem(out, 'ul', bullet[1].length, parseInline(bullet[2]), 1)
       continue
     }
 
     const numbered = NUMBER.exec(line)
     if (numbered) {
       flush()
-      addItem(blocks, 'ol', parseInline(numbered[2]), parseInt(numbered[1], 10))
+      addItem(out, 'ol', numbered[1].length, parseInline(numbered[3]), parseInt(numbered[2], 10))
+      continue
+    }
+
+    const picture = image(line.trim())
+    if (picture !== undefined) {
+      flush()
+      if (picture) out.push(picture)
       continue
     }
 
     para.push(line)
   }
   flush()
-  return blocks
+  return out
 }
 
-// Consecutive list lines join the list already in progress. Nesting is
-// flattened: an indented sub-list becomes another item at the same level,
-// which loses the hierarchy but never loses the text.
-function addItem(blocks: Block[], kind: 'ul' | 'ol', spans: Inline[], start: number) {
-  const open = blocks[blocks.length - 1]
-  if (open && open.kind === kind) {
-    open.items.push(spans)
+// A picture is a line of its own, "![alt](src)". Undefined when the line is
+// not one; null when it is, but its src is not a stored file.
+function image(line: string): Block | null | undefined {
+  const m = line.startsWith('![') ? bracket(line, 1) : null
+  if (!m || m.end !== line.length) return undefined
+  return STORED.test(m.url) ? { kind: 'img', alt: plain(parseInline(m.text)), src: m.url } : null
+}
+
+// Consecutive list lines join the list already in progress. A line indented
+// two spaces or more is a sub-item of the last item; nesting deeper than that
+// is flattened into it, which loses the hierarchy but never loses the text.
+function addItem(out: Block[], kind: 'ul' | 'ol', indent: number, spans: Inline[], start: number) {
+  const open = out[out.length - 1]
+  if (indent >= 2 && open && (open.kind === 'ul' || open.kind === 'ol')) {
+    const last = open.items[open.items.length - 1]
+    if (last.sub) last.sub.items.push({ spans })
+    else last.sub = list(kind, spans, start)
     return
   }
-  if (kind === 'ul') blocks.push({ kind: 'ul', items: [spans] })
-  else blocks.push({ kind: 'ol', items: [spans], start })
+  if (open && open.kind === kind) open.items.push({ spans })
+  else out.push(list(kind, spans, start))
+}
+
+function list(kind: 'ul' | 'ol', spans: Inline[], start: number): List {
+  return kind === 'ul' ? { kind, items: [{ spans }] } : { kind, items: [{ spans }], start }
 }

@@ -24,11 +24,11 @@
     "exports": 17
   },
   "apps/web/views/Core.tsx": {
-    "lines": 550,
+    "lines": 525,
     "exports": 1
   },
   "apps/web/views/Expanded.tsx": {
-    "lines": 533,
+    "lines": 500,
     "exports": 1
   },
   "_governance": {

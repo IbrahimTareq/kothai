@@ -42,14 +42,20 @@ test('consecutive bullets collapse into one list', () => {
   assert.equal(b.length, 1)
   const list = b[0] as Extract<Block, { kind: 'ul' }>
   assert.equal(list.kind, 'ul')
-  assert.deepEqual(list.items.map(text), ['alpha', 'beta', 'gamma'])
+  assert.deepEqual(
+    list.items.map(it => text(it.spans)),
+    ['alpha', 'beta', 'gamma'],
+  )
 })
 
 test('numbered lists keep the number they started at', () => {
   const list = parseMarkdown('3. third\n4. fourth')[0] as Extract<Block, { kind: 'ol' }>
   assert.equal(list.kind, 'ol')
   assert.equal(list.start, 3)
-  assert.deepEqual(list.items.map(text), ['third', 'fourth'])
+  assert.deepEqual(
+    list.items.map(it => text(it.spans)),
+    ['third', 'fourth'],
+  )
 })
 
 test('a paragraph before a list is not absorbed into it', () => {
@@ -131,4 +137,131 @@ test('a bold run at the start of a line is not mistaken for a bullet', () => {
 test('citation markers pass through untouched for the linkifier', () => {
   const spans = parseInline('The note [1] and the other [2].')
   assert.equal(text(spans), 'The note [1] and the other [2].')
+})
+
+// A saved article is stored as Markdown (apps/server/links/article.ts) and read
+// through this same parser, so it also reads what that converter writes: links,
+// pictures on their own line, quotes, one nested list level and its escapes.
+
+test('links, pictures, quotes and nested lists parse', () => {
+  const b = parseMarkdown(
+    [
+      'See [the report](https://example.com/a%28b%29) now.',
+      '',
+      '![A heron](/api/v1/files/3f2a-9c_1)',
+      '*The heron at dawn.*',
+      '',
+      '> Said once.',
+      '>',
+      '> > Said twice.',
+      '',
+      '- one',
+      '  - one a',
+      '  1. one b',
+      '- two',
+      '',
+      '~~~',
+      '```not closed by this',
+      '~~~',
+    ].join('\n'),
+  )
+  assert.deepEqual(
+    b.map(x => x.kind),
+    ['p', 'img', 'p', 'quote', 'ul', 'pre'],
+  )
+  assert.deepEqual((b[0] as Extract<Block, { kind: 'p' }>).spans, [
+    { kind: 'text', text: 'See ' },
+    { kind: 'link', text: 'the report', href: 'https://example.com/a%28b%29' },
+    { kind: 'text', text: ' now.' },
+  ])
+  assert.deepEqual(b[1], { kind: 'img', alt: 'A heron', src: '/api/v1/files/3f2a-9c_1' })
+  assert.deepEqual((b[2] as Extract<Block, { kind: 'p' }>).spans, [{ kind: 'em', text: 'The heron at dawn.' }])
+  const quote = b[3] as Extract<Block, { kind: 'quote' }>
+  assert.deepEqual(
+    quote.blocks.map(x => x.kind),
+    ['p', 'quote'],
+  )
+  assert.deepEqual((quote.blocks[1] as Extract<Block, { kind: 'quote' }>).blocks, [
+    { kind: 'p', spans: [{ kind: 'text', text: 'Said twice.' }] },
+  ])
+  const list = b[4] as Extract<Block, { kind: 'ul' }>
+  assert.deepEqual(
+    list.items.map(it => text(it.spans)),
+    ['one', 'two'],
+  )
+  assert.deepEqual(
+    list.items[0].sub?.items.map(it => text(it.spans)),
+    ['one a', 'one b'],
+  )
+  assert.equal((b[5] as Extract<Block, { kind: 'pre' }>).text, '```not closed by this')
+})
+
+test('only safe links and stored pictures render', () => {
+  for (const href of ['javascript:alert%281%29', 'JaVaScRiPt:x', 'data:text/html,x', '/relative', 'mailto:a@b.c'])
+    assert.deepEqual(parseInline(`[click](${href})`), [{ kind: 'text', text: 'click' }], href)
+  // Parentheses in a url are written %28 and %29, so this is not a link at all.
+  assert.deepEqual(parseInline('[click](javascript:alert(1))'), [
+    { kind: 'text', text: '[click](javascript:alert(1))' },
+  ])
+  for (const src of ['https://evil.example/p.png', 'data:image/png;base64,AAAA', '/api/v1/files/../x', '/elsewhere'])
+    assert.deepEqual(parseMarkdown(`![pic](${src})`), [], src)
+  assert.deepEqual(parseInline('<script>alert(1)</script>'), [{ kind: 'text', text: '<script>alert(1)</script>' }])
+  // A picture is a whole line; one inside a sentence is not drawn.
+  assert.ok(parseMarkdown('see ![pic](/api/v1/files/a) here').every(x => x.kind === 'p'))
+})
+
+test('escaped characters are shown, never read as syntax', () => {
+  assert.deepEqual(parseInline('\\[x\\](javascript:alert\\(1\\)) \\*no\\* \\_ \\` \\< \\\\'), [
+    { kind: 'text', text: '[x](javascript:alert(1)) *no* _ ` < \\' },
+  ])
+  assert.deepEqual(
+    parseMarkdown('\\# not a heading\n\n\\> not a quote\n\n\\- not a bullet\n\n1\\. not a number').map(x =>
+      x.kind === 'p' ? text(x.spans) : x.kind,
+    ),
+    ['# not a heading', '> not a quote', '- not a bullet', '1. not a number'],
+  )
+  // Escapes inside a mark or a link's words are undone too; code is verbatim.
+  assert.deepEqual(parseInline('**a\\*b** [c\\]d](https://e.f) `g\\*h`'), [
+    { kind: 'strong', text: 'a*b' },
+    { kind: 'text', text: ' ' },
+    { kind: 'link', text: 'c]d', href: 'https://e.f' },
+    { kind: 'text', text: ' ' },
+    { kind: 'code', text: 'g\\*h' },
+  ])
+  assert.deepEqual(parseMarkdown('![a \\[1\\]](/api/v1/files/x)'), [
+    { kind: 'img', alt: 'a [1]', src: '/api/v1/files/x' },
+  ])
+})
+
+test('marks inside a link or a bold run leave their words', () => {
+  assert.deepEqual(parseInline('**see [this](https://a.b)**'), [{ kind: 'strong', text: 'see this' }])
+  assert.deepEqual(parseInline('[**bold** words](https://a.b)'), [
+    { kind: 'link', text: 'bold words', href: 'https://a.b' },
+  ])
+  assert.deepEqual(parseInline('***both***'), [{ kind: 'strong', text: 'both' }])
+})
+
+// The parser runs in the browser on a saved page's text, which anyone could
+// have written. The server's converter shipped three patterns this week that
+// rescanned from every position (ed0f3c6 among them); a hostile article must
+// cost what a plain one of the same length costs.
+test('a hostile article parses in linear time', () => {
+  const n = 500_000
+  const fill = (unit: string) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
+  const time = (src: string) => {
+    const t = performance.now()
+    parseMarkdown(src)
+    return performance.now() - t
+  }
+  const plain = Math.max(time(fill('lorem ipsum dolor ')), 5)
+  // Each in a paragraph ("x" first: a bare line of asterisks is a rule), then
+  // as the line kinds that read their own prefix.
+  const units = ['[a](', '![', '![a](', '\\', '*', '`', '**a ', '*a\\', '[a](b[', '[', '[a\\', '`a`', '*a*']
+  for (const src of [...units.map(u => `x${fill(u)}`), fill('> '), fill('- '), fill('a\n'), `- a\n${fill('  - ')}`]) {
+    const took = time(src)
+    assert.ok(
+      took < plain * 25,
+      `${JSON.stringify(src.slice(0, 8))}: ${took.toFixed(0)}ms vs plain ${plain.toFixed(0)}ms`,
+    )
+  }
 })

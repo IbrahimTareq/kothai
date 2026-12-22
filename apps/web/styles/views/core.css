@@ -110,7 +110,7 @@
 .ai-lead>*:first-child{margin-top:0}
 .ai-lead>*:last-child{margin-bottom:0}
 .ai-lead .ai-h{font-weight:var(--fw-medium);letter-spacing:var(--tracking-tighter);
-  color:var(--ink)}
+  color:var(--ink);font-size:inherit;line-height:inherit}
 .ai-lead .ai-list{padding-left:1.2em}
 .ai-lead .ai-list li{margin:.25em 0}
 .ai-lead .ai-list li::marker{color:var(--ink-mute)}
@@ -120,6 +120,14 @@
   border-radius:var(--radius);padding:var(--space-12) var(--space-14)}
 .ai-lead .ai-pre code{font-size:var(--text-xs);line-height:var(--leading-normal);
   white-space:pre;color:var(--ink-dim)}
+.ai-lead a{text-underline-offset:.2em;text-decoration-color:var(--ink-faint)}
+.ai-lead a:hover{text-decoration-color:var(--ink-mute)}
+.ai-lead .ai-quote{margin-inline:0;padding-left:var(--space-14);border-left:2px solid var(--line-2);
+  color:var(--ink-dim)}
+.ai-lead .ai-quote>*{margin:.7em 0}
+.ai-lead .ai-quote>*:first-child{margin-top:0}
+.ai-lead .ai-quote>*:last-child{margin-bottom:0}
+.ai-lead .ai-img{display:block;max-width:100%;height:auto;margin-inline:auto;border-radius:var(--radius-md)}
 .cited-list{display:flex;flex-direction:column;gap:var(--space-6);margin-top:var(--space-14)}
 
 /* inline [n] citation chip */

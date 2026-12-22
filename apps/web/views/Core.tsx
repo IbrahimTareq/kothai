@@ -7,6 +7,7 @@ import { clockTime } from '../util/format'
 import { ChatRow } from '../components/Chats'
 import { CitedCard, PreviewCard } from '../components/Cards'
 import { parseMarkdown, type Inline } from '../util/markdown'
+import { renderBlocks } from '../components/Markdown'
 import { writeClipboard } from '../util/clipboard'
 import type { ChatSummary } from '@kothai/api'
 import type { ThreadMsg, UIItem } from '../types'
@@ -477,40 +478,7 @@ function linkifyCites(text: string, m: ThreadMsg, jumpTo: (item: UIItem) => void
 // and collapse every paragraph break. Citation linkification then runs over
 // the text of each span, so an [n] keeps working wherever it lands.
 function renderLead(m: ThreadMsg, jumpTo: (item: UIItem) => void): ReactNode {
-  return parseMarkdown(m.lead || '').map((b, i) => {
-    switch (b.kind) {
-      case 'pre':
-        return (
-          <pre key={i} className="ai-pre">
-            <code>{b.text}</code>
-          </pre>
-        )
-      case 'h':
-        return (
-          <p key={i} className="ai-h">
-            {renderSpans(b.spans, m, jumpTo, String(i))}
-          </p>
-        )
-      case 'ul':
-        return (
-          <ul key={i} className="ai-list">
-            {b.items.map((it, j) => (
-              <li key={j}>{renderSpans(it, m, jumpTo, `${i}.${j}`)}</li>
-            ))}
-          </ul>
-        )
-      case 'ol':
-        return (
-          <ol key={i} className="ai-list" start={b.start}>
-            {b.items.map((it, j) => (
-              <li key={j}>{renderSpans(it, m, jumpTo, `${i}.${j}`)}</li>
-            ))}
-          </ol>
-        )
-      default:
-        return <p key={i}>{renderSpans(b.spans, m, jumpTo, String(i))}</p>
-    }
-  })
+  return renderBlocks(parseMarkdown(m.lead || ''), (spans, key) => renderSpans(spans, m, jumpTo, key))
 }
 
 function renderSpans(spans: Inline[], m: ThreadMsg, jumpTo: (item: UIItem) => void, keyBase: string): ReactNode[] {
@@ -527,6 +495,12 @@ function renderSpans(spans: Inline[], m: ThreadMsg, jumpTo: (item: UIItem) => vo
     const inner = decorate(s.text, m, jumpTo, k)
     if (s.kind === 'strong') return <strong key={k}>{inner}</strong>
     if (s.kind === 'em') return <em key={k}>{inner}</em>
+    if (s.kind === 'link')
+      return (
+        <a key={k} href={s.href} target="_blank" rel="noopener noreferrer">
+          {inner}
+        </a>
+      )
     return <Fragment key={k}>{inner}</Fragment>
   })
 }

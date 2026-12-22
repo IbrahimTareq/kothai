@@ -108,6 +108,10 @@
   text-decoration:none;transition:var(--dur-fast)}
 .exp-article-cta:hover{opacity:.85}
 .exp-article-problem{margin:0;color:var(--ink-mute);font-size:var(--text-xs)}
+/* the article as saved, under its masthead: left-set at a reading measure, its
+   headings a step up from the note-sized ones an answer uses */
+.exp-article-body{width:min(65ch,100%);margin-top:var(--space-12);text-align:start}
+.exp-article-body :is(h2,h3).ai-h{font-size:var(--text-xl);line-height:var(--leading-tight)}
 /* note stage — the note itself, set as an Ask answer is (.ai-lead), at a
    reading measure and centred the way the article is */
 .exp-note-body{width:min(65ch,100%);margin:auto}
