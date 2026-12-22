@@ -21,9 +21,11 @@ mock.module('node:fs/promises', {
   exports: { ...realFs, statfs: async () => ({ bavail: freeBytes / 4096, bsize: 4096 }) },
 })
 
-// moveFiles as it is, unless a test asks it to fail on a given call.
+// moveFiles as it is, unless a test asks it to fail on a given call; and
+// isFileUsed, unless a test makes the clean-up after a merge fail.
 let failOnCall = 0
 let calls = 0
+let cleanUpFails = false
 const realFiles = await import('../../../apps/server/core/db/files.ts')
 mock.module('../../../apps/server/core/db/files.ts', {
   exports: {
@@ -32,16 +34,25 @@ mock.module('../../../apps/server/core/db/files.ts', {
       if (++calls === failOnCall) throw new Error('disk on fire')
       return realFiles.moveFiles(...args)
     },
+    isFileUsed: (...args: Parameters<typeof realFiles.isFileUsed>) => {
+      if (cleanUpFails) throw new Error('disk on fire')
+      return realFiles.isFileUsed(...args)
+    },
   },
 })
 
 // What would reach the owner's Telegram chat.
 const sent: string[] = []
+let telegramHangs = false
 const realTelegramApi = await import('../../../apps/server/telegram/api.ts')
 mock.module('../../../apps/server/telegram/api.ts', {
   exports: {
     ...realTelegramApi,
-    sendMessage: async (_token: string, _chatId: number, text: string) => sent.push(text),
+    sendMessage: async (_token: string, _chatId: number, text: string) => {
+      // As api.telegram.org out of reach: fetch there has no timeout.
+      if (telegramHangs) return new Promise(() => {})
+      sent.push(text)
+    },
   },
 })
 
@@ -69,6 +80,7 @@ beforeEach(() => {
   freeBytes = 100 * 1024 ** 3
   failOnCall = 0
   calls = 0
+  cleanUpFails = false
 })
 
 const URL_A = 'https://example.com/story'
@@ -256,15 +268,57 @@ test('with no room for the backup, nothing is merged', async () => {
   sent.length = 0
   const error = mock.method(console, 'error', () => {})
 
-  assert.deepEqual(await mergeDuplicates({ backUp: true }), { groups: 0, merged: 0 })
-  error.mock.restore()
-  assert.ok(live(one.id))
-  assert.ok(live(two.id))
-  // Said where the owner will see it, not only in the container log.
-  assert.equal(error.mock.callCount(), 1)
-  assert.equal(sent.length, 1)
-  assert.match(sent[0], /share a link.*disk space/s)
-  clearTelegram()
+  try {
+    assert.deepEqual(await mergeDuplicates({ backUp: true }), { groups: 0, merged: 0 })
+    assert.ok(live(one.id))
+    assert.ok(live(two.id))
+    // Said where the owner will see it, not only in the container log. Not
+    // awaited by the merge, so looked for until it arrives.
+    assert.equal(error.mock.callCount(), 1)
+    for (let i = 0; i < 100 && !sent.length; i++) await new Promise(r => setTimeout(r, 5))
+    assert.equal(sent.length, 1)
+    assert.match(sent[0], /share a link.*disk space/s)
+  } finally {
+    error.mock.restore()
+    clearTelegram()
+  }
+})
+
+test('a slow Telegram does not hold up the start when no backup could be made', async () => {
+  lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
+  lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
+  freeBytes = 0
+  writeTelegram({ botToken: '123:abc', boundChatId: 42 })
+  telegramHangs = true
+  const error = mock.method(console, 'error', () => {})
+  try {
+    const done = await Promise.race([
+      mergeDuplicates({ backUp: true }).then(() => 'merged'),
+      new Promise(r => setTimeout(r, 500, 'held')),
+    ])
+    assert.equal(done, 'merged')
+  } finally {
+    telegramHangs = false
+    error.mock.restore()
+    clearTelegram()
+  }
+})
+
+test('a clean-up that fails after the merge is saved leaves the merge reported, and says so', async () => {
+  const keeper = lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
+  const copy = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
+  setThumb(lib.u, copy.id, { name: onDisk('thumb-copy.jpg'), ratio: null })
+  cleanUpFails = true
+  const error = mock.method(console, 'error', () => {})
+  try {
+    assert.deepEqual(await merge(), { groups: 1, merged: 1 })
+    assert.ok(live(keeper.id))
+    assert.equal(live(copy.id), null)
+    assert.equal(error.mock.callCount(), 1)
+    assert.match(String(error.mock.calls[0].arguments[0]), /merged.*could not remove/i)
+  } finally {
+    error.mock.restore()
+  }
 })
 
 test('a merge that fails part-way changes nothing', async () => {

@@ -36,9 +36,12 @@ export async function mergeDuplicates({ backUp }: { backUp: boolean }): Promise<
       // Left for the next start rather than merged with no way back, and the
       // library still opens: a full disk must not lock anyone out of Kothai.
       console.error('[library] did not merge cards that share a link, as no backup could be made first:', e)
-      // The log alone left a full disk unnoticed, start after start.
+      // The log alone left a full disk unnoticed, start after start. Not
+      // awaited: the request has no timeout, and an unreachable Telegram
+      // held the start, and the healthcheck with it, for minutes. It cannot
+      // reject: a failed send is logged.
       const why = e instanceof Error ? e.message : String(e)
-      await tellOwner(
+      void tellOwner(
         `Kothai couldn't merge the cards that share a link, as it couldn't back up your library first. ${why} It will try again at the next start.`,
       )
       return { groups: 0, merged: 0 }
@@ -67,8 +70,12 @@ export async function mergeDuplicates({ backUp }: { backUp: boolean }): Promise<
     return { groups: groups.length, merged }
   })
   // Only once the merge is saved: removed before, a failure would roll the
-  // cards back to files that are gone.
-  await removeUnused(unused)
+  // cards back to files that are gone. Its own failure is not the merge's:
+  // let through, it was logged as cards that "stay as they are" when they had
+  // merged, and a restore counted them unmerged.
+  await removeUnused(unused).catch(e =>
+    console.error('[library] merged cards that shared a link, but could not remove the files they no longer use:', e),
+  )
   if (report.merged) console.log(`[library] merged ${report.merged} cards that shared a link into ${report.groups}`)
   return report
 }
