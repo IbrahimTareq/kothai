@@ -20,8 +20,8 @@
 
 export type Inline =
   | { kind: 'text'; text: string }
-  | { kind: 'strong'; text: string }
-  | { kind: 'em'; text: string }
+  | { kind: 'strong'; spans: Inline[] } // text, code and links: a mark holds no other mark
+  | { kind: 'em'; spans: Inline[] }
   | { kind: 'code'; text: string }
   | { kind: 'link'; text: string; href: string }
   | { kind: 'br' }
@@ -41,6 +41,8 @@ export type Block =
   | { kind: 'quote'; blocks: Block[] }
 
 const FENCE = /^\s*(```|~~~)(.*)$/
+// Only a bare run of the opening marker closes a fence: "```js" inside one is code.
+const CLOSE: Record<string, RegExp> = { '`': /^\s*`{3,}\s*$/, '~': /^\s*~{3,}\s*$/ }
 const HEADING = /^(#{1,6})\s+(.*)$/
 const BULLET = /^(\s*)[-*+]\s+(.*)$/
 const NUMBER = /^(\s*)(\d{1,9})[.)]\s+(.*)$/
@@ -55,8 +57,9 @@ const PUNCT = /^[!-/:-@[-`{-~]$/
 // tell its site the article was opened, a data: URL — is dropped.
 const STORED = /^\/api\/v1\/files\/[\w-]+$/
 const WEB = /^https?:\/\//i
-// Deeper than this, a quote's ">" stays text. Each level re-reads its lines,
-// so a line of 250,000 "> " would otherwise cost the square of its length.
+// Deeper than this, a quote's ">" stays text. Each level is a call: uncapped,
+// a line of 5,000 "> " overflowed the stack and blanked the article's stage,
+// and every level re-reads its lines, so depth also multiplies the cost.
 const MAX_QUOTE = 8
 
 /** Split one line into its inline spans. Never returns a `br`. */
@@ -113,13 +116,15 @@ export function parseInline(src: string): Inline[] {
 // keeps arithmetic ("2 * 3 * 4") and stray asterisks from turning into <em>.
 // `**` and `***` are bold, so bold isn't read as two italics. A run that opens
 // nothing is passed over whole: stepping one asterisk at a time recounted the
-// run from every position.
+// run from every position. A link is stepped over whole too, so an asterisk in
+// its url ("https://x.y/*z") never closes the mark around it.
 function emphasis(src: string, i: number): { span?: Inline; end: number } {
   let open = i
   while (src[open] === '*') open++
   const run = open - i
   let j = open
-  while (j < src.length && src[j] !== '*' && src[j] !== '\n') j += src[j] === '\\' ? 2 : 1
+  while (j < src.length && src[j] !== '*' && src[j] !== '\n')
+    j = (src[j] === '[' && bracket(src, j)?.end) || j + (src[j] === '\\' ? 2 : 1)
   const body = src.slice(open, j)
   if (src[j] !== '*' || !body.trim() || body !== body.trim()) return { end: open }
   let close = 1
@@ -127,7 +132,7 @@ function emphasis(src: string, i: number): { span?: Inline; end: number } {
   const marks = Math.min(run, close, 3)
   // Asterisks the closing run doesn't match stay text, and the mark opens after them.
   if (run > marks) return { end: i + run - marks }
-  return { span: { kind: marks > 1 ? 'strong' : 'em', text: plain(parseInline(body)) }, end: j + marks }
+  return { span: { kind: marks > 1 ? 'strong' : 'em', spans: parseInline(body) }, end: j + marks }
 }
 
 // "[words](url)" from the "[" at i: the words run to the first unescaped "]"
@@ -151,7 +156,7 @@ function bracket(src: string, i: number): { text: string; url: string; end: numb
 
 // A mark or a link holds words only: what was marked up inside it keeps its text.
 function plain(spans: Inline[]): string {
-  return spans.map(s => (s.kind === 'br' ? ' ' : s.text)).join('')
+  return spans.map(s => (s.kind === 'br' ? ' ' : 'spans' in s ? plain(s.spans) : s.text)).join('')
 }
 
 /** Parse Markdown into renderable blocks. Unknown syntax stays literal. */
@@ -182,14 +187,16 @@ function blocks(lines: string[], depth: number): Block[] {
   for (let i = 0; i < lines.length; i++) {
     const line = lines[i]
 
+    // A fence's info string never holds its own marker, so a "~~~ scene
+    // break ~~~" saved before the server escaped it is not one.
     const fence = FENCE.exec(line)
-    if (fence) {
+    if (fence && !fence[2].includes(fence[1][0])) {
       flush()
       const body: string[] = []
       i++
       // ~~~ does not close ```, nor the reverse: the converter fences code
       // that holds the other marker.
-      while (i < lines.length && !lines[i].trimStart().startsWith(fence[1])) body.push(lines[i++])
+      while (i < lines.length && !CLOSE[fence[1][0]].test(lines[i])) body.push(lines[i++])
       out.push({ kind: 'pre', text: body.join('\n'), lang: fence[2].trim() })
       continue // i sits on the closing fence (or past the end); the loop steps over it
     }

@@ -7,7 +7,8 @@ import type { Block, Inline } from '../../apps/web/util/markdown.ts'
 // the handful of marks a local answer model emits, and leave everything else
 // alone rather than guess.
 
-const text = (spans: Inline[]) => spans.map(s => (s.kind === 'br' ? '\n' : s.text)).join('')
+const text = (spans: Inline[]): string =>
+  spans.map(s => (s.kind === 'br' ? '\n' : 'spans' in s ? text(s.spans) : s.text)).join('')
 
 test('plain prose is one paragraph', () => {
   const b = parseMarkdown('The notes do not mention Kubernetes.')
@@ -102,9 +103,9 @@ test('a horizontal rule is dropped rather than shown as dashes', () => {
 test('bold, italic and code spans are recognised', () => {
   assert.deepEqual(parseInline('a **b** c *d* e `f` g'), [
     { kind: 'text', text: 'a ' },
-    { kind: 'strong', text: 'b' },
+    { kind: 'strong', spans: [{ kind: 'text', text: 'b' }] },
     { kind: 'text', text: ' c ' },
-    { kind: 'em', text: 'd' },
+    { kind: 'em', spans: [{ kind: 'text', text: 'd' }] },
     { kind: 'text', text: ' e ' },
     { kind: 'code', text: 'f' },
     { kind: 'text', text: ' g' },
@@ -112,7 +113,7 @@ test('bold, italic and code spans are recognised', () => {
 })
 
 test('bold is not read as two italics', () => {
-  assert.deepEqual(parseInline('**loud**'), [{ kind: 'strong', text: 'loud' }])
+  assert.deepEqual(parseInline('**loud**'), [{ kind: 'strong', spans: [{ kind: 'text', text: 'loud' }] }])
 })
 
 test('a code span wins over emphasis inside it', () => {
@@ -175,7 +176,9 @@ test('links, pictures, quotes and nested lists parse', () => {
     { kind: 'text', text: ' now.' },
   ])
   assert.deepEqual(b[1], { kind: 'img', alt: 'A heron', src: '/api/v1/files/3f2a-9c_1' })
-  assert.deepEqual((b[2] as Extract<Block, { kind: 'p' }>).spans, [{ kind: 'em', text: 'The heron at dawn.' }])
+  assert.deepEqual((b[2] as Extract<Block, { kind: 'p' }>).spans, [
+    { kind: 'em', spans: [{ kind: 'text', text: 'The heron at dawn.' }] },
+  ])
   const quote = b[3] as Extract<Block, { kind: 'quote' }>
   assert.deepEqual(
     quote.blocks.map(x => x.kind),
@@ -222,7 +225,7 @@ test('escaped characters are shown, never read as syntax', () => {
   )
   // Escapes inside a mark or a link's words are undone too; code is verbatim.
   assert.deepEqual(parseInline('**a\\*b** [c\\]d](https://e.f) `g\\*h`'), [
-    { kind: 'strong', text: 'a*b' },
+    { kind: 'strong', spans: [{ kind: 'text', text: 'a*b' }] },
     { kind: 'text', text: ' ' },
     { kind: 'link', text: 'c]d', href: 'https://e.f' },
     { kind: 'text', text: ' ' },
@@ -233,12 +236,45 @@ test('escaped characters are shown, never read as syntax', () => {
   ])
 })
 
-test('marks inside a link or a bold run leave their words', () => {
-  assert.deepEqual(parseInline('**see [this](https://a.b)**'), [{ kind: 'strong', text: 'see this' }])
+test('a link inside a mark keeps its href, and a mark never cuts through a link', () => {
+  assert.deepEqual(parseInline('**see [this](https://a.b)**'), [
+    {
+      kind: 'strong',
+      spans: [
+        { kind: 'text', text: 'see ' },
+        { kind: 'link', text: 'this', href: 'https://a.b' },
+      ],
+    },
+  ])
+  assert.deepEqual(parseInline('*[a](https://x.y/*z)*'), [
+    { kind: 'em', spans: [{ kind: 'link', text: 'a', href: 'https://x.y/*z' }] },
+  ])
+  // A link's own words keep only their text.
   assert.deepEqual(parseInline('[**bold** words](https://a.b)'), [
     { kind: 'link', text: 'bold words', href: 'https://a.b' },
   ])
-  assert.deepEqual(parseInline('***both***'), [{ kind: 'strong', text: 'both' }])
+  assert.deepEqual(parseInline('***both***'), [{ kind: 'strong', spans: [{ kind: 'text', text: 'both' }] }])
+})
+
+// A "~~~" scene break used to turn the rest of an article into one code block.
+// The server escapes it now (and "1)"); an article saved before that still
+// reads, because a fence's info string may not hold its own marker.
+test('a scene break is not a fence, and a fence closes only on a bare line', () => {
+  const kinds = (src: string) => parseMarkdown(src).map(x => (x.kind === 'p' ? text(x.spans) : x.kind))
+  assert.deepEqual(kinds('Before.\n\n\\~~~ scene break ~~~\n\nAfter one.'), [
+    'Before.',
+    '~~~ scene break ~~~',
+    'After one.',
+  ])
+  assert.deepEqual(kinds('Before.\n\n~~~ scene break ~~~\n\nAfter one.'), [
+    'Before.',
+    '~~~ scene break ~~~',
+    'After one.',
+  ])
+  assert.deepEqual(kinds('1\\) not a list\n\n2) a list'), ['1) not a list', 'ol'])
+  const pre = parseMarkdown('```\n```js\nstill code\n```\nafter')
+  assert.deepEqual(pre[0], { kind: 'pre', text: '```js\nstill code', lang: '' })
+  assert.equal(pre[1].kind, 'p')
 })
 
 // The parser runs in the browser on a saved page's text, which anyone could
@@ -246,22 +282,26 @@ test('marks inside a link or a bold run leave their words', () => {
 // rescanned from every position (ed0f3c6 among them); a hostile article must
 // cost what a plain one of the same length costs.
 test('a hostile article parses in linear time', () => {
-  const n = 500_000
-  const fill = (unit: string) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
-  const time = (src: string) => {
-    const t = performance.now()
-    parseMarkdown(src)
-    return performance.now() - t
-  }
-  const plain = Math.max(time(fill('lorem ipsum dolor ')), 5)
-  // Each in a paragraph ("x" first: a bare line of asterisks is a rule), then
-  // as the line kinds that read their own prefix.
-  const units = ['[a](', '![', '![a](', '\\', '*', '`', '**a ', '*a\\', '[a](b[', '[', '[a\\', '`a`', '*a*']
-  for (const src of [...units.map(u => `x${fill(u)}`), fill('> '), fill('- '), fill('a\n'), `- a\n${fill('  - ')}`]) {
-    const took = time(src)
-    assert.ok(
-      took < plain * 25,
-      `${JSON.stringify(src.slice(0, 8))}: ${took.toFixed(0)}ms vs plain ${plain.toFixed(0)}ms`,
-    )
+  // Each size in turn: a quadratic parse fails in a second at the small one
+  // instead of hanging the suite for minutes at the large one.
+  for (const n of [20_000, 500_000]) {
+    const fill = (unit: string) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
+    const time = (src: string) => {
+      const t = performance.now()
+      parseMarkdown(src)
+      return performance.now() - t
+    }
+    const plain = Math.max(time(fill('lorem ipsum dolor ')), 5)
+    // Each in a paragraph ("x" first: a bare line of asterisks is a rule), then
+    // as the line kinds that read their own prefix.
+    const units = ['[a](', '![', '![a](', '\\', '*', '`', '**a ', '*a\\', '[a](b[', '[', '[a\\', '`a`', '*a*']
+    units.push('*[a](b*', '**[a](https://x)', '*[a](')
+    for (const src of [...units.map(u => `x${fill(u)}`), fill('> '), fill('- '), fill('a\n'), `- a\n${fill('  - ')}`]) {
+      const took = time(src)
+      assert.ok(
+        took < plain * 25,
+        `${n} of ${JSON.stringify(src.slice(0, 8))}: ${took.toFixed(0)}ms vs plain ${plain.toFixed(0)}ms`,
+      )
+    }
   }
 })

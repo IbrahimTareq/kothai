@@ -365,7 +365,9 @@ function escapeText(text: string): string {
 }
 
 // One block's text: spaces collapsed, blank lines gone, and a line that would
-// open a heading, quote or list escaped.
+// open a heading, quote, list or code fence escaped. A "~~~" scene break
+// between paragraphs turned the rest of an article into one code block, and
+// "1)" opens a list in the web app as "1." does.
 function tidy(text: string): string {
   return text
     .split('\n')
@@ -373,8 +375,8 @@ function tidy(text: string): string {
       l
         .replace(/ +/g, ' ')
         .trim()
-        .replace(/^[#>+-]/, '\\$&')
-        .replace(/^(\d+)\./, '$1\\.'),
+        .replace(/^([#>+~-]|```)/, '\\$&')
+        .replace(/^(\d+)([.)])/, '$1\\$2'),
     )
     .filter(Boolean)
     .join('\n')

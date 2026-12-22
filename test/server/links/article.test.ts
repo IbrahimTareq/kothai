@@ -92,16 +92,25 @@ test('a lazy picture is found through data-src, srcset and noscript', () => {
 test('text that looks like Markdown stays text', () => {
   const { markdown, pictures } = convert(
     `${PARA}<p>[x](javascript:alert(1)) and ![y](https://e.example/z.png) and *not em* and _nor this_ and \`tick\` and &lt;i&gt;.</p>
-    <p># Not a heading</p><p>> Not a quote</p><p>- Not a bullet</p><p>12. Not a list</p>`,
+    <p># Not a heading</p><p>> Not a quote</p><p>- Not a bullet</p><p>12. Not a list</p>
+    <p>~~~ A scene break ~~~</p><p>3) Not a list either</p>`,
   )
   assert.equal(pictures.length, 0)
   const line = markdown.split('\n').find(l => l.includes('javascript')) || ''
   assert.doesNotMatch(line, /(?<!\\)[[\]()*_`<]/, 'every Markdown-special character is escaped')
-  assert.doesNotMatch(markdown, /^(#|>|-|\d+\.)/m)
+  // ~~~ opens a code fence in the web app, and "3)" a numbered list.
+  assert.doesNotMatch(markdown, /^(#|>|-|~|\d+[.)])/m)
   const text = plainText(markdown)
   assert.match(text, /\[x\]\(javascript:alert\(1\)\) and !\[y\]\(https:\/\/e\.example\/z\.png\) and \*not em\*/)
   assert.match(text, /_nor this_ and `tick` and <i>\./)
-  for (const line of ['# Not a heading', '> Not a quote', '- Not a bullet', '12. Not a list'])
+  for (const line of [
+    '# Not a heading',
+    '> Not a quote',
+    '- Not a bullet',
+    '12. Not a list',
+    '~~~ A scene break ~~~',
+    '3) Not a list either',
+  ])
     assert.ok(text.split('\n').includes(line), `plainText lost "${line}"`)
 })
 

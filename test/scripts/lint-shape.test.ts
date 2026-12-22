@@ -311,7 +311,22 @@ test('an inherited GIT_DIR never reaches the repository it names', () => {
   const decoy = mkdtempSync(join(tmpdir(), 'shape-decoy-'))
   const inDecoy = (...args: string[]) => execFileSync('git', args, { cwd: decoy, stdio: 'pipe', env: ownEnv() })
   inDecoy('init', '-q')
-  inDecoy('-c', 'user.name=t', '-c', 'user.email=t@t', 'commit', '-q', '--allow-empty', '-m', 'root')
+  // Unsigned: a person's global signing setting reached this scratch commit, and
+  // with their signing agent locked the test failed for a reason it isn't about
+  // (2026-12-22).
+  inDecoy(
+    '-c',
+    'user.name=t',
+    '-c',
+    'user.email=t@t',
+    '-c',
+    'commit.gpgsign=false',
+    'commit',
+    '-q',
+    '--allow-empty',
+    '-m',
+    'root',
+  )
   inDecoy('worktree', 'add', '-q', join(decoy, 'wt'))
   process.env.GIT_DIR = join(decoy, '.git', 'worktrees', 'wt')
   try {

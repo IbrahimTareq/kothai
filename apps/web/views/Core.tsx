@@ -492,9 +492,9 @@ function renderSpans(spans: Inline[], m: ThreadMsg, jumpTo: (item: UIItem) => vo
           {s.text}
         </code>
       )
+    if (s.kind === 'strong') return <strong key={k}>{renderSpans(s.spans, m, jumpTo, k)}</strong>
+    if (s.kind === 'em') return <em key={k}>{renderSpans(s.spans, m, jumpTo, k)}</em>
     const inner = decorate(s.text, m, jumpTo, k)
-    if (s.kind === 'strong') return <strong key={k}>{inner}</strong>
-    if (s.kind === 'em') return <em key={k}>{inner}</em>
     if (s.kind === 'link')
       return (
         <a key={k} href={s.href} target="_blank" rel="noopener noreferrer">

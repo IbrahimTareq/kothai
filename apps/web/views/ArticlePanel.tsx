@@ -9,7 +9,7 @@
 // description as a standfirst, and the way back to the original as the one
 // filled control on the stage. Under that, the article as it was saved, so it
 // still reads once its site is gone.
-import { useEffect, useState } from 'react'
+import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../components/icons'
 import { Markdown } from '../components/Markdown'
@@ -49,23 +49,34 @@ export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
 }
 
 // The board's cards carry no page text, so it is asked for when the stage
-// opens, and again once a fetch still under way has finished.
+// opens, and again once a fetch still under way has finished. The answer is
+// kept with the id it is for: cleared only by the effect, the last article
+// showed under the next one's masthead for a frame after a swipe.
 function useSavedText(item: UIItem): ReactElement | null {
-  const [fresh, setFresh] = useState<UIItem | null>(null)
+  const [got, setGot] = useState<{ id: string; item?: UIItem } | null>(null)
   useEffect(() => {
-    setFresh(null)
     if (item.pending) return
     let live = true
     API.item(item.id)
-      .then(got => live && setFresh(got))
-      .catch(() => {})
+      .then(fresh => live && setGot({ id: item.id, item: fresh }))
+      .catch(() => live && setGot({ id: item.id }))
     return () => {
       live = false
     }
   }, [item.id, item.pending])
-  if (!fresh?.text) return null
-  if (fresh.textSource === 'article') return <Markdown text={fresh.text} />
+  const fresh = got?.id === item.id ? got : null
+  // Memoised with Markdown for the same reason: this re-renders per keystroke.
+  const page = useMemo(
+    () =>
+      fresh?.item?.textSource === 'page' && fresh.item.text
+        ? fresh.item.text.split(/\n+/).map((p, i) => (p.trim() ? <p key={i}>{p}</p> : null))
+        : null,
+    [fresh?.item],
+  )
+  if (!fresh) return null
+  // Quiet, but said: a failed fetch is not the same as no saved copy.
+  if (!fresh.item) return <p className="exp-article-problem">Couldn't load the saved copy.</p>
+  if (fresh.item.textSource === 'article' && fresh.item.text) return <Markdown text={fresh.item.text} />
   // Saved before articles were kept as Markdown: plain text, a paragraph a line.
-  if (fresh.textSource !== 'page') return null
-  return <div className="ai-lead">{fresh.text.split(/\n+/).map((p, i) => (p.trim() ? <p key={i}>{p}</p> : null))}</div>
+  return page && <div className="ai-lead">{page}</div>
 }

@@ -2,15 +2,18 @@
 // saved article. Nothing here writes HTML: an article is a stranger's page, so
 // every word reaches the DOM as a text node, a link only with an http(s) href
 // and a picture only from this server's own files (the parser drops the rest).
-import { Fragment } from 'react'
+import { Fragment, memo } from 'react'
 import type { ReactElement, ReactNode } from 'react'
 import { parseMarkdown, type Block, type Inline, type List } from '../util/markdown'
 
 type Spans = (spans: Inline[], key: string) => ReactNode[]
 
-export function Markdown({ text }: { text: string }): ReactElement {
+// Memoised on its text: the expanded view re-renders on every keystroke in
+// its sidebar and every pointermove of a swipe, and a 500,000-character
+// article took 8–19 ms to parse and ~2,500 blocks to draw each time.
+export const Markdown = memo(function Markdown({ text }: { text: string }): ReactElement {
   return <div className="ai-lead">{renderBlocks(parseMarkdown(text), spans)}</div>
-}
+})
 
 /** The blocks, their words drawn by `spans` — Ask passes its citation linkifier. */
 export function renderBlocks(blocks: Block[], spans: Spans, key = ''): ReactNode[] {
@@ -77,8 +80,8 @@ function spans(list: Inline[], key: string): ReactNode[] {
           {s.text}
         </code>
       )
-    if (s.kind === 'strong') return <strong key={k}>{s.text}</strong>
-    if (s.kind === 'em') return <em key={k}>{s.text}</em>
+    if (s.kind === 'strong') return <strong key={k}>{spans(s.spans, k)}</strong>
+    if (s.kind === 'em') return <em key={k}>{spans(s.spans, k)}</em>
     if (s.kind === 'link')
       return (
         <a key={k} href={s.href} target="_blank" rel="noopener noreferrer">
