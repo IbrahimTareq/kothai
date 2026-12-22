@@ -24,7 +24,7 @@
 // `say` is the unseen half: capture's "Added" is shown on its own button, but
 // a fade on a button is never announced (test/client/accessible-names). A link
 // saved again changes nothing on the board or the button, so "Already saved" is
-// a line in the bar, seen as well as announced.
+// a line in the bar, seen as well as announced, beside any Undo it holds.
 //
 // While the item view is open the bar lives inside it. That view is a modal:
 // everything outside it is hidden from a screen reader, blocked to the pointer
@@ -240,15 +240,16 @@ export function useItemWrites(
         onFocus={() => shown && pause()}
         onBlur={() => shown && arm()}
       >
-        {shown ? (
+        {/* Beside an Undo, not under it: drawn in its place, "Already saved"
+            for a link saved while a delete waited was neither seen nor said. */}
+        {notice && <span className="undo-bar-text">{notice}</span>}
+        {shown && (
           <>
             <span className="undo-bar-text">{shown.text}</span>
             <Button size="xs" ref={undoRef} onClick={shown.undo}>
               Undo
             </Button>
           </>
-        ) : (
-          notice && <span className="undo-bar-text">{notice}</span>
         )}
       </div>
       <span className="sr-only" role="status">

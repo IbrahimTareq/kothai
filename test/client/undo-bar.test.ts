@@ -51,3 +51,13 @@ test('a link saved again is kept, said where it can be seen, and never inserted 
   assert.match(known, /held\.current\?\.item\.id === item\.id\) restore\(item\.id\)[\s\S]*patch\(item\.id, item\)/)
   assert.match(known, /notify\('Already saved'\)/)
 })
+
+// Saved again while an Undo was up — after deleting another card, or removing
+// a tag — "Already saved" went to the bar, which drew the Undo instead: the
+// words were neither seen nor announced (piece 4 final review, 2026-12-22).
+// The notice is drawn beside the Undo, in the same status region, not in its place.
+test('a notice is drawn while an Undo is showing, not only when none is', () => {
+  const bar = src.slice(src.indexOf('className="undo-bar"'), src.indexOf('className="sr-only"'))
+  assert.match(bar, /\{notice && <span className="undo-bar-text">\{notice\}<\/span>\}/)
+  assert.doesNotMatch(bar, /shown \?/)
+})
