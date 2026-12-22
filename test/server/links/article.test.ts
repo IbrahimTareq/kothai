@@ -1,0 +1,139 @@
+// Unit tests for toArticle and plainText — the page-to-Markdown converter.
+// Pure (html string in, Markdown out), so no network or fetch mocking.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { plainText, toArticle } from '../../../apps/server/links/article.ts'
+
+const PAGE_URL = 'https://bake.example/posts/1'
+
+// Readability needs a real-ish document: a <title>, and enough prose in a
+// single container to beat the nav/footer noise around it.
+function articlePage(body: string) {
+  return `<!DOCTYPE html><html><head><title>Test Article</title></head><body>
+    <nav><a href="/">Home</a><a href="/about">About</a></nav>
+    <article><h1>Test Article</h1>${body}</article>
+    <footer>Copyright 2026</footer>
+  </body></html>`
+}
+
+const PROSE = 'Sourdough fermentation depends on wild yeast and lactic acid bacteria working together. '.repeat(6)
+const PARA = `<p>${PROSE}</p>`
+
+function convert(body: string) {
+  const article = toArticle(articlePage(body), PAGE_URL)
+  assert.ok(article, 'expected an article, got null')
+  return article
+}
+
+test('headings, lists, quotes, links, emphasis and code survive as Markdown', () => {
+  const { markdown } = convert(
+    `${PARA}<h2>Rising</h2>
+    <p>Use <strong>warm</strong> water and <em>patience</em>, then run <code>proof()</code>.
+    See <a href="https://example.com/guide">the guide</a>.<br>Next line.</p>
+    <ul><li>flour</li><li>water<ul><li>filtered</li></ul></li></ul>
+    <ol><li>mix</li><li>wait</li></ol>
+    <blockquote><p>Bread is life.</p></blockquote>
+    <pre><code>let x = 1\nlet y = [2]</code></pre>`,
+  )
+  assert.match(markdown, /^## Rising$/m)
+  assert.match(markdown, /Use \*\*warm\*\* water and \*patience\*, then run `proof\(\)`\./)
+  assert.match(markdown, /See \[the guide\]\(https:\/\/example\.com\/guide\)\.\nNext line\./)
+  assert.match(markdown, /^- flour\n- water\n {2}- filtered$/m)
+  assert.match(markdown, /^1\. mix\n2\. wait$/m)
+  assert.match(markdown, /^> Bread is life\.$/m)
+  assert.match(markdown, /^```\nlet x = 1\nlet y = \[2\]\n```$/m)
+  assert.doesNotMatch(markdown, /Copyright 2026/)
+})
+
+test('scripts, styles, forms, iframes and inline HTML leave only their text', () => {
+  const { markdown } = convert(
+    `${PARA}<p>Before <script>alert("x")</script><style>p { color: red }</style><span class="x">spanned</span>
+    <iframe src="https://evil.example/frame"></iframe> after &lt;b&gt;bold&lt;/b&gt;.</p>
+    <form><label>Your email</label><input name="email"></form>`,
+  )
+  assert.match(markdown, /Before spanned after <b>bold<\/b>\./)
+  assert.doesNotMatch(markdown, /alert|color: red|evil\.example|<span|<iframe|<input|<form/)
+})
+
+test('a relative link and picture are made absolute; javascript: and data: are dropped', () => {
+  const { markdown, pictures } = convert(
+    `${PARA}<p>Read <a href="/more">more here</a> or <a href="javascript:alert(1)">click me</a>.</p>
+    <figure><img src="/img/a.jpg" alt="A loaf"><figcaption>The crumb</figcaption></figure>
+    <p><img src="data:image/png;base64,AAAA" alt="dot"> trailing words.</p>`,
+  )
+  assert.match(markdown, /Read \[more here\]\(https:\/\/bake\.example\/more\) or click me\./)
+  assert.doesNotMatch(markdown, /javascript|data:/)
+  assert.deepEqual(pictures, [{ src: 'https://bake.example/img/a.jpg', alt: 'A loaf' }])
+  assert.match(markdown, /^!\[A loaf\]\(kothai-picture:0\)$/m)
+  assert.match(markdown, /The crumb/)
+})
+
+test('a lazy picture is found through data-src, srcset and noscript', () => {
+  const { pictures } = convert(
+    `${PARA}<p><img src="/placeholder.gif" data-src="/lazy/one.jpg" alt="one"></p>
+    <p><img srcset="/s/small.jpg 400w, /s/big.jpg 1200w, /s/mid.jpg 800w" alt="two"></p>
+    <p><img data-srcset="/x/1.jpg 1x, /x/2.jpg 2x" alt="three"></p>
+    <p><img src="/blank.gif" alt=""><noscript><img src="/real/four.jpg" alt="four"></noscript></p>
+    <p><img src="/lazy/one.jpg" alt="one again"></p>`,
+  )
+  assert.deepEqual(
+    pictures.map(p => p.src),
+    [
+      'https://bake.example/lazy/one.jpg',
+      'https://bake.example/s/big.jpg',
+      'https://bake.example/x/2.jpg',
+      'https://bake.example/real/four.jpg',
+    ],
+  )
+})
+
+test('text that looks like Markdown stays text', () => {
+  const { markdown, pictures } = convert(
+    `${PARA}<p>[x](javascript:alert(1)) and ![y](https://e.example/z.png) and *not em* and _nor this_ and \`tick\`.</p>
+    <p># Not a heading</p><p>> Not a quote</p><p>- Not a bullet</p><p>12. Not a list</p>`,
+  )
+  assert.equal(pictures.length, 0)
+  const line = markdown.split('\n').find(l => l.includes('javascript')) || ''
+  assert.doesNotMatch(line, /(?<!\\)[[\]()*_`]/, 'every Markdown-special character is escaped')
+  assert.doesNotMatch(markdown, /^(#|>|-|\d+\.)/m)
+  const text = plainText(markdown)
+  assert.match(text, /\[x\]\(javascript:alert\(1\)\) and !\[y\]\(https:\/\/e\.example\/z\.png\) and \*not em\*/)
+  assert.match(text, /_nor this_ and `tick`\./)
+  for (const line of ['# Not a heading', '> Not a quote', '- Not a bullet', '12. Not a list'])
+    assert.ok(text.split('\n').includes(line), `plainText lost "${line}"`)
+})
+
+test('a page with under 200 characters of text is not an article', () => {
+  assert.equal(toArticle(articlePage('<p>Subscribe to continue reading this article.</p>'), PAGE_URL), null)
+  assert.equal(toArticle('<!DOCTYPE html><html><body><div id="root"></div></body></html>', PAGE_URL), null)
+})
+
+test('an article stops at 30 pictures', () => {
+  const figures = Array.from({ length: 40 }, (_, i) => `<p>Step ${i} of the bake.</p><p><img src="/p/${i}.jpg"></p>`)
+  const { markdown, pictures } = convert(PARA + figures.join(''))
+  assert.equal(pictures.length, 30)
+  assert.equal(pictures[29].src, 'https://bake.example/p/29.jpg')
+  assert.match(markdown, /kothai-picture:29\)/)
+  assert.doesNotMatch(markdown, /kothai-picture:30\)/)
+  // A dropped picture's words stay: only the picture goes.
+  assert.match(markdown, /Step 39 of the bake\./)
+})
+
+test('an article stops at 500,000 characters, never inside a picture reference', () => {
+  const page = (filler: string) => `${PARA}<p>${filler}</p><p><img src="/p/last.jpg" alt="last"></p>`
+  // Where the picture reference starts depends on the prose before it; measure
+  // that once, then size the filler so the cut lands mid-reference.
+  const small = convert(page('w'.repeat(10)))
+  const offset = small.markdown.indexOf('![last]') - 10
+  const big = convert(page('w'.repeat(500_000 - offset - 5)))
+  assert.ok(big.markdown.length <= 500_000, `markdown is ${big.markdown.length} characters`)
+  assert.doesNotMatch(big.markdown, /!\[/)
+  assert.deepEqual(big.pictures, [])
+})
+
+test('plainText drops picture references and link targets but keeps their words', () => {
+  const text = plainText(
+    '## Title\n\n![A loaf](kothai-picture:0)\n\nSee [the guide](https://example.com/x) **now**, *gently*, `run()`.\n\n- one\n  - two\n\n> quoted',
+  )
+  assert.equal(text, 'Title\n\nA loaf\n\nSee the guide now, gently, run().\n\none\ntwo\n\nquoted')
+})
