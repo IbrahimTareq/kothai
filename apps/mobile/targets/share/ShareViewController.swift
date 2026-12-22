@@ -60,7 +60,9 @@ final class ShareViewController: UIViewController {
     defer { try? FileManager.default.removeItem(at: inbox) }
     let shared = await load(into: inbox)
     let saves = classify(text: shared.text, url: shared.url, files: shared.files)
-    guard !saves.isEmpty else { return finish("Nothing here Kothai can save") }
+    guard !saves.isEmpty else {
+      return finish(shared.unread > 0 ? unreadLine(shared.unread) : "Nothing here Kothai can save")
+    }
 
     let entries: [Entry]
     do {
@@ -77,7 +79,8 @@ final class ShareViewController: UIViewController {
     // Read after the probe: an answer can land during its 2 s, and that save
     // must not then read as still sending.
     let waiting = !ids.isSubset(of: answers.keys)
-    finish(message(entries.compactMap { answers[$0.clientId] }, waiting: waiting, offline: offline))
+    let summary = message(entries.compactMap { answers[$0.clientId] }, waiting: waiting, offline: offline)
+    finish(shared.unread > 0 ? "\(summary)\n\(unreadLine(shared.unread))" : summary)
   }
 
   private func start(_ entry: Entry, _ sender: Sender) {
@@ -116,23 +119,34 @@ final class ShareViewController: UIViewController {
 
   /// Images and PDFs are copied as files, one at a time, never read into
   /// memory: a share extension is killed past ~120 MB, and a PDF can be 50.
-  private func load(into inbox: URL) async -> (text: String?, url: URL?, files: [URL]) {
+  /// `unread` counts what could not be read, so "3 photos" never reads as
+  /// "Saved 2" with no word about the third.
+  private func load(into inbox: URL) async -> (text: String?, url: URL?, files: [URL], unread: Int) {
     var text: String?
     var url: URL?
     var files: [URL] = []
+    var unread = 0
     let providers = (extensionContext?.inputItems as? [NSExtensionItem] ?? []).flatMap { $0.attachments ?? [] }
     for provider in providers {
       if let type = provider.registeredContentTypes.first(where: { $0.conforms(to: .pdf) || $0.conforms(to: .image) }) {
-        guard let file = try? await copy(provider, type, into: inbox) else { continue }
+        guard let file = try? await copy(provider, type, into: inbox) else {
+          unread += 1
+          continue
+        }
         // Off the main thread: the one moment an image is decoded.
         files.append(await Task.detached { (try? toJpegIfNeeded(file)) ?? file }.value)
       } else if url == nil, provider.hasItemConformingToTypeIdentifier(UTType.url.identifier) {
-        url = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier) as? URL
+        // Some apps hand a URL over as its string or as bytes, not as a URL.
+        let item = try? await provider.loadItem(forTypeIdentifier: UTType.url.identifier)
+        url = item as? URL ?? string(item).flatMap { URL(string: $0) }
+        if url == nil { unread += 1 }
       } else if text == nil, provider.hasItemConformingToTypeIdentifier(UTType.plainText.identifier) {
-        text = try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier) as? String
+        // Notes and others hand text over as UTF-8 Data rather than a String.
+        text = string(try? await provider.loadItem(forTypeIdentifier: UTType.plainText.identifier))
+        if text == nil { unread += 1 }
       }
     }
-    return (text, url, files)
+    return (text, url, files, unread)
   }
 
   private func copy(_ provider: NSItemProvider, _ type: UTType, into inbox: URL) async throws -> URL {
@@ -155,6 +169,14 @@ final class ShareViewController: UIViewController {
       }
     }
   }
+}
+
+private func string(_ item: NSSecureCoding?) -> String? {
+  item as? String ?? (item as? Data).flatMap { String(data: $0, encoding: .utf8) }
+}
+
+private func unreadLine(_ count: Int) -> String {
+  count == 1 ? "1 item couldn't be read" : "\(count) items couldn't be read"
 }
 
 /// Whether the server answers at all. A background session does not fail on a
