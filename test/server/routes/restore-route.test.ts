@@ -5,7 +5,7 @@
 // WAL mode like production. Every new-style backup used here is one the backup
 // route itself produced.
 import type { Item } from '../../../apps/server/core/db/items.ts'
-import { test, after, beforeEach } from 'node:test'
+import { test, after, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
 import { existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
@@ -23,6 +23,19 @@ const UPLOADS = path.join(DATA_DIR, 'uploads')
 // Unpacked archives go here rather than into DATA_DIR, whose listing the
 // tests read to catch anything the restore left behind.
 const SCRATCH = mkdtempSync(path.join(os.tmpdir(), 'kothai-restore-scratch-'))
+
+// The merge after a restore as it is, unless a test makes it fail.
+let mergeFails = false
+const realMerge = await import('../../../apps/server/core/merge-duplicates.ts')
+mock.module('../../../apps/server/core/merge-duplicates.ts', {
+  exports: {
+    ...realMerge,
+    mergeDuplicates: async (...args: Parameters<typeof realMerge.mergeDuplicates>) => {
+      if (mergeFails) throw new Error('disk on fire')
+      return realMerge.mergeDuplicates(...args)
+    },
+  },
+})
 
 const { db, libraryId, openLibrary, ownerId } = await import('../../../apps/server/core/db/open.ts')
 const items = await import('../../../apps/server/core/db/items.ts')
@@ -134,6 +147,46 @@ test('items, spaces, chats and pictures come back as they were when the backup w
   assert.deepEqual(look(), before)
   assert.deepEqual(readdirSync(UPLOADS), ['kept.png'])
   assert.equal(readFileSync(path.join(UPLOADS, 'kept.png'), 'utf8'), 'kept')
+  assert.deepEqual(leftovers(), [])
+})
+
+test('cards in the backup that share a link come back as one, and are counted as one', async () => {
+  add('https://twice.example', { createdAt: '2024-01-01T00:00:00.000Z' })
+  add('https://twice.example', { createdAt: '2024-02-01T00:00:00.000Z' })
+  add('https://once.example')
+  const backup = await takeBackup()
+  empty()
+
+  const answer = await restored(backup)
+  assert.equal(items.listItems(u).length, 2)
+  assert.deepEqual(answer.restored, { items: 2, spaces: 0, chats: 0 })
+})
+
+test('a merge that fails after the restore leaves the restore done, and says why in the log', async () => {
+  add('https://twice.example', { createdAt: '2024-01-01T00:00:00.000Z' })
+  add('https://twice.example', { createdAt: '2024-02-01T00:00:00.000Z' })
+  const backup = await takeBackup()
+  empty()
+  add('https://replaced.example')
+  mergeFails = true
+  const error = mock.method(console, 'error', () => {})
+
+  try {
+    const answer = await restored(backup)
+    assert.deepEqual(answer.restored, { items: 2, spaces: 0, chats: 0 })
+  } finally {
+    mergeFails = false
+    error.mock.restore()
+  }
+  assert.deepEqual(urls(), ['https://twice.example', 'https://twice.example'])
+  assert.deepEqual(
+    error.mock.calls.map(c => c.arguments),
+    [
+      [
+        '[library] could not merge cards that share a link: disk on fire; they stay as they are and the merge is tried again next start',
+      ],
+    ],
+  )
   assert.deepEqual(leftovers(), [])
 })
 

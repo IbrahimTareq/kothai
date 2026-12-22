@@ -5,7 +5,7 @@ import path from 'node:path'
 import { DATA_DIR, UPLOAD_DIR } from '../config.ts'
 import { moveLibrary, MoveError } from './db/move.ts'
 import { openLibrary } from './db/open.ts'
-import { mergeDuplicates } from './merge-duplicates.ts'
+import { mergeDuplicates, mergeFailed } from './merge-duplicates.ts'
 
 export async function openOrMoveLibrary(): Promise<void> {
   mkdirSync(UPLOAD_DIR, { recursive: true })
@@ -28,5 +28,5 @@ export async function openOrMoveLibrary(): Promise<void> {
   openLibrary(file)
   // A library from before a second save of a link found its first card holds
   // a card for each save.
-  await mergeDuplicates({ backUp: true })
+  await mergeDuplicates({ backUp: true }).catch(mergeFailed)
 }

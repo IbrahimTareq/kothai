@@ -13,7 +13,7 @@ import { DATA_DIR, UPLOAD_DIR } from '../config.ts'
 import { saveBackup, writeBackup } from '../backups.ts'
 import { checkLibraryFile, isOldLibrary, replaceLibrary } from '../core/db/backup.ts'
 import { moveLibrary } from '../core/db/move.ts'
-import { mergeDuplicates } from '../core/merge-duplicates.ts'
+import { mergeDuplicates, mergeFailed } from '../core/merge-duplicates.ts'
 import { extractTar } from '../lib/tar.ts'
 import { json } from '../lib/http.ts'
 import { writeMissingWords } from '../understand/words.ts'
@@ -95,10 +95,12 @@ async function restore(userId: string, source: AsyncIterable<Buffer>): Promise<[
     const savedAs = await saveBackup('before-restore')
     const { items, spaces, chats } = swapIn(userId, file, uploads, staging)
     // A backup from before a second save of a link found its first card brings
-    // back a card for each save.
-    await mergeDuplicates({ backUp: false })
+    // back a card for each save. The restore is done by now, merged or not.
+    const { merged } = (await mergeDuplicates({ backUp: false }).catch(mergeFailed)) ?? { merged: 0 }
     writeMissingWords(userId)
-    return [200, { restored: { items, spaces, chats }, savedAs }]
+    // Counted after the merge: swapIn counts the backup's cards, every copy of
+    // a link among them, and the reply said more came back than are there.
+    return [200, { restored: { items: items - merged, spaces, chats }, savedAs }]
   } catch (err) {
     const code = (err as { code?: string }).code
     if (code === 'backup_in_progress') return [409, { error: (err as Error).message, code }]

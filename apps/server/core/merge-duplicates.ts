@@ -3,7 +3,7 @@
 // before that, and backups of them, hold a card for every save. Runs when the
 // library opens and after a restore, and loses nothing: the kept card takes
 // every tag, note, space and picture its copies had.
-import { saveBackup } from '../backups.ts'
+import { report as tellOwner, saveBackup } from '../backups.ts'
 import { fileNames, moveFiles } from './db/files.ts'
 import { duplicateGroups, rekeyLinks } from './db/duplicates.ts'
 import { deleteItem, getItem, patchItem, setContent, setTags } from './db/items.ts'
@@ -36,6 +36,11 @@ export async function mergeDuplicates({ backUp }: { backUp: boolean }): Promise<
       // Left for the next start rather than merged with no way back, and the
       // library still opens: a full disk must not lock anyone out of Kothai.
       console.error('[library] did not merge cards that share a link, as no backup could be made first:', e)
+      // The log alone left a full disk unnoticed, start after start.
+      const why = e instanceof Error ? e.message : String(e)
+      await tellOwner(
+        `Kothai couldn't merge the cards that share a link, as it couldn't back up your library first. ${why} It will try again at the next start.`,
+      )
       return { groups: 0, merged: 0 }
     }
   }
@@ -66,6 +71,17 @@ export async function mergeDuplicates({ backUp }: { backUp: boolean }): Promise<
   await removeUnused(unused)
   if (report.merged) console.log(`[library] merged ${report.merged} cards that shared a link into ${report.groups}`)
   return report
+}
+
+// For the merge's callers, which go on without it. One transaction, so a
+// merge that fails leaves the library as it was. Let through, it stopped the
+// server at start with a stack trace and Docker restarted it into the same
+// failure, and it answered a restore that had worked with a 500.
+export function mergeFailed(e: unknown): void {
+  const why = e instanceof Error ? e.message : String(e)
+  console.error(
+    `[library] could not merge cards that share a link: ${why}; they stay as they are and the merge is tried again next start`,
+  )
 }
 
 function found(userId: string, id: string): Item {

@@ -253,8 +253,9 @@ export async function backupIfDue(): Promise<void> {
 }
 
 // To the Telegram chat the owner paired, when there is one. The container log
-// is the only other place a failure shows, and nobody reads that daily.
-async function report(text: string): Promise<void> {
+// is the only other place a failure shows, and nobody reads that daily. Also
+// the merge's, when no backup could be made before it (merge-duplicates.ts).
+export async function report(text: string): Promise<void> {
   const config = readTelegram()
   if (config?.botToken && config.boundChatId !== null) await sendMessage(config.botToken, config.boundChatId, text)
 }
