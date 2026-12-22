@@ -116,7 +116,8 @@ export async function handleSaveItem(who: Who, req: IncomingMessage, res: Server
   if (typeof input === 'string') return fail(res, 400, input, REFUSED[input])
   const { item, alreadySaved } = await saveCapture(who.userId, input, { clientId })
   // A save-only key gets no card: a leaked one must not read a note, tags or a
-  // summary, nor learn whether a link was already saved.
+  // summary. It does learn that a link was already saved, so the phone can say
+  // "Already saved" (ruled in piece 1's handover): that a link exists, never its card.
   const body: Saved =
     who.scope === 'save' ? { id: item.id, alreadySaved } : { id: item.id, alreadySaved, item: toDetail(item) }
   json(res, 200, body)
@@ -185,7 +186,10 @@ export async function handleUpdateItem(userId: string, req: IncomingMessage, res
     if (!before) return null
     if (tags) setTags(u, id, normalizeTags(tags, { max: 40 }), { edited: true })
     // A note card's note is the card itself: clipped as capture.ts saves it.
-    if (note !== undefined) patchItem(u, id, { note: note.slice(0, before.type === 'note' ? 100_000 : 4000) })
+    // A link's note grows past 4000 when the link is saved again with a note
+    // (capture.ts saveAgain): an edit of one word must not cut what was there.
+    const room = before.type === 'note' ? 100_000 : Math.max(4000, before.note.length)
+    if (note !== undefined) patchItem(u, id, { note: note.slice(0, room) })
     // Both are searched, so the index follows the edit.
     writeWords(u, id)
     queue(u, id, 'index', { priority: PRIORITY.edit, reason: 'tag-edit' })

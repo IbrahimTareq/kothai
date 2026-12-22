@@ -243,3 +243,137 @@ test('a client id sent twice at once saves once, and the second file goes', asyn
   assert.deepEqual(left(), [])
   assert.equal(originals(), before + 1)
 })
+
+// ---- a link saved again -----------------------------------------------------
+
+const { createKey } = await import('../../../apps/server/accounts/index.ts')
+const board = async () => records((await call('GET', '/api/v1/items')).body.items).map(i => i.id)
+const card = (id: unknown) => getItem(library.u, String(id))
+
+test('a link saved twice is one card, in its first place', async () => {
+  fresh()
+  const a = save({ url: 'https://example.com/a', createdAt: '2024-01-01T00:00:00.000Z' })
+  const b = record((await post({ url: 'https://example.com/b' })).body.item)
+  const again = await post({ url: 'https://example.com/a' })
+  assert.equal(again.body.alreadySaved, true)
+  const item = record(again.body.item)
+  assert.deepEqual([item.id, item.createdAt], [a.id, '2024-01-01T00:00:00.000Z'])
+  assert.deepEqual(await board(), [b.id, a.id])
+  assert.equal(countItems(library.u), 2)
+})
+
+test('forms of one link find one card; different links stay apart', async () => {
+  const same = [
+    ['http://example.com/a', 'https://example.com/a'],
+    ['https://example.com/a', 'https://www.example.com/a'],
+    ['https://example.com/a', 'https://example.com/a/'],
+    ['https://example.com/a', 'https://example.com/a#frag'],
+    ['https://example.com/a', 'https://example.com/a?utm_source=x'],
+    ['https://example.com/a', 'https://example.com/a?fbclid=x'],
+    ['https://www.instagram.com/p/CODE/', 'https://www.instagram.com/reel/CODE/?igsh=x'],
+    ['https://www.tiktokv.com/share/video/1/', 'https://www.tiktok.com/@a/video/1'],
+  ]
+  const apart = [
+    ['https://www.youtube.com/watch?v=AAA', 'https://www.youtube.com/watch?v=BBB'],
+    ['https://example.com:8443/a', 'https://example.com:9999/a'],
+    ['https://example.com/A', 'https://example.com/a'],
+  ]
+  for (const [pairs, alreadySaved] of [
+    [same, true],
+    [apart, false],
+  ] as const)
+    for (const [first, second] of pairs) {
+      fresh()
+      const one = record((await post({ url: first })).body.item)
+      const two = await post({ url: second })
+      assert.equal(two.body.alreadySaved, alreadySaved, `${first} ${second}`)
+      assert.equal(record(two.body.item).id === one.id, alreadySaved, `${first} ${second}`)
+      assert.equal(countItems(library.u), alreadySaved ? 1 : 2, `${first} ${second}`)
+    }
+})
+
+test('a new note is added to the card’s note after a blank line', async () => {
+  fresh()
+  const { id } = record((await post({ url: 'https://example.com/a', note: 'first' })).body.item)
+  const again = await post({ url: 'https://example.com/a', note: 'second' })
+  assert.equal(record(again.body.item).note, 'first\n\nsecond')
+  assert.equal(card(id)?.note, 'first\n\nsecond')
+  assert.deepEqual(indexed('text:second'), [id])
+})
+
+test('an empty note, or one already there, changes nothing', async () => {
+  fresh()
+  const { id } = record((await post({ url: 'https://example.com/a', note: 'first' })).body.item)
+  const rev = card(id)?.rev
+  for (const note of ['  ', 'first']) await post({ url: 'https://example.com/a', note })
+  assert.deepEqual([countItems(library.u), card(id)?.note, card(id)?.rev], [1, 'first', rev])
+})
+
+// The card was there before the share, so its client id is not on it: the
+// retry finds the card by its link, and must not add the note a second time.
+test('a retried save with a note adds it once', async () => {
+  fresh()
+  const { id } = save({ url: 'https://example.com/a' })
+  const retry = { 'X-Kothai-Client-Id': 'share-3' }
+  for (let i = 0; i < 2; i++) await call('POST', '/api/v1/items', { url: 'https://example.com/a', note: 'n' }, retry)
+  assert.deepEqual([countItems(library.u), card(id)?.note], [1, 'n'])
+})
+
+test('two saves of one link at once leave one card', async () => {
+  fresh()
+  const [a, b] = await Promise.all([
+    post({ url: 'https://example.com/a' }),
+    post({ url: 'https://example.com/a', note: 'n' }),
+  ])
+  assert.deepEqual([a.body.alreadySaved, b.body.alreadySaved].sort(), [false, true])
+  assert.equal(countItems(library.u), 1)
+  assert.equal(card(record(a.body.item).id)?.note, 'n')
+})
+
+test('the page is read again only when it was last read over a day ago', async () => {
+  const ago = (ms: number) => new Date(Date.now() - ms).toISOString()
+  for (const [fetchedAt, fetched] of [
+    [ago(2 * 86_400_000), true],
+    [ago(3_600_000), false],
+    [null, true],
+  ] as const) {
+    fresh()
+    save({ url: 'https://example.com/a', fetchedAt })
+    await post({ url: 'https://example.com/a' })
+    assert.deepEqual(
+      jobs()
+        .filter(j => j.kind === 'fetch')
+        .map(j => j.reason),
+      fetched ? ['save'] : [],
+      String(fetchedAt),
+    )
+  }
+})
+
+test('a deleted card does not count: the link saves as a new card', async () => {
+  fresh()
+  const first = record((await post({ url: 'https://example.com/a' })).body.item)
+  await call('DELETE', `/api/v1/items/${first.id}`)
+  const again = await post({ url: 'https://example.com/a' })
+  assert.equal(again.body.alreadySaved, false)
+  assert.notEqual(record(again.body.item).id, first.id)
+  assert.equal(countItems(library.u), 1)
+})
+
+// Ruled in piece 1's handover: the phone must say "Already saved", so a leaked
+// key learns that a link exists, and never its card.
+test('a save key learns only that the link was already saved', async () => {
+  fresh()
+  const { id } = save({ url: 'https://example.com/a', note: 'private' })
+  const { token } = createKey(library.u, 'Shortcut', 'save')
+  const r = await call('POST', '/api/v1/items', { url: 'https://example.com/a' }, { authorization: `Bearer ${token}` })
+  assert.deepEqual(r.body, { id, alreadySaved: true })
+})
+
+test('editing a long note keeps it whole', async () => {
+  fresh()
+  const note = 'word '.repeat(900)
+  const { id } = save({ url: 'https://example.com/a', note })
+  await call('PATCH', `/api/v1/items/${id}`, { note: `char${note.slice(4)}` })
+  assert.equal(card(id)?.note, `char${note.slice(4)}`)
+})

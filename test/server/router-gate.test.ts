@@ -45,8 +45,8 @@ test('a save-only key refused elsewhere is told what it can do', async () => {
   )
 })
 
-// A leaked save key must not tell whether a link is saved, nor read the card
-// it saved: its note, tags or summary.
+// A leaked save key must not read the card it saved: its note, tags or
+// summary. It learns only that the link was saved (items-route.test.ts).
 test('a save-only key gets back an id and nothing it could read', async () => {
   fresh()
   const { token } = createKey(lib.u || u, 'Shortcut', 'save')

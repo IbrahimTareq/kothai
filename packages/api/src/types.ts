@@ -63,7 +63,8 @@ export interface ItemDetail extends Item {
 }
 
 // What a save answers. `alreadySaved` when the client's id for it was seen
-// before. `item` only for a caller allowed to read the library.
+// before, or the link was already saved: `item` is then that card. `item` only
+// for a caller allowed to read the library.
 export interface Saved {
   id: string
   alreadySaved: boolean

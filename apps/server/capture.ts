@@ -8,7 +8,7 @@ import path from 'node:path'
 import * as ai from './ai/index.ts'
 import { UPLOAD_DIR } from './config.ts'
 import { setOriginal, setThumb } from './core/db/files.ts'
-import { addItem, getItem, selectItems } from './core/db/items.ts'
+import { addItem, findByCanonicalUrl, getItem, patchItem, selectItems } from './core/db/items.ts'
 import type { Item, NewItem } from './core/db/items.ts'
 import { PRIORITY, queue } from './core/db/jobs.ts'
 import { transaction } from './core/db/open.ts'
@@ -82,11 +82,17 @@ export async function saveCapture(
   const id = randomUUID()
   const written = input.kind === 'file' ? [input.path] : []
   try {
-    // Before the transaction, so it holds no I/O beyond SQLite.
+    // Before the transaction, so it holds no I/O beyond SQLite. A link awaits
+    // nothing here.
     const files = input.kind === 'file' ? await moveIn(id, input, written) : null
     // The item and its first job together: a server killed between the two would
     // otherwise leave a save that nothing ever does anything with.
-    const saved = transaction(() => {
+    return transaction(() => {
+      // In the same transaction as the insert, with nothing awaited between:
+      // looked up before it, two saves of one link at once could both miss it
+      // and make two cards, the duplicates Settings → Duplicates cleans up.
+      const had = input.kind === 'link' && findByCanonicalUrl(u, input.url)
+      if (had) return { item: saveAgain(u, had, input.note ?? ''), alreadySaved: true }
       addItem(u, { id, ...columnsOf(input), clientId: clientId ?? null })
       if (files) setOriginal(u, id, files.original)
       if (files?.thumb) setThumb(u, id, files.thumb)
@@ -95,9 +101,8 @@ export async function saveCapture(
       // save too: both arrive through this function.
       queue(u, id, first, { priority: PRIORITY.now, reason: 'save' })
       writeWords(u, id)
-      return found(u, id)
+      return { item: found(u, id), alreadySaved: false }
     })
-    return { item: saved, alreadySaved: false }
   } catch (e) {
     // Settled, not all: a removal that fails must not hide why the save did.
     await Promise.allSettled(written.map(f => rm(f, { force: true })))
@@ -107,6 +112,29 @@ export async function saveCapture(
     if (first) return { item: first, alreadySaved: true }
     throw e
   }
+}
+
+const DAY = 86_400_000
+
+// A link saved again is the card already there, which keeps its place on the
+// board. Its client id is not recorded: the card keeps its own, and the
+// column is unique. So a retry of this save finds the card by its link, not
+// its id, and a note already in the card's note is not added a second time.
+function saveAgain(userId: string, id: string, note: string): Item {
+  const card = found(userId, id)
+  // Clipped as a first save clips it, so saving again cannot grow a note
+  // without bound.
+  const added = note.trim().slice(0, 4000)
+  if (added && !card.note.includes(added)) {
+    patchItem(userId, id, { note: card.note ? `${card.note}\n\n${added}` : added })
+    writeWords(userId, id)
+    queue(userId, id, 'index', { priority: PRIORITY.edit, reason: 'save' })
+  }
+  // Saved again because it changed, perhaps: a page read over a day ago is read
+  // again, and one read since is not fetched twice for a double tap.
+  if (!card.fetchedAt || Date.now() - Date.parse(card.fetchedAt) > DAY)
+    queue(userId, id, 'fetch', { priority: PRIORITY.now, reason: 'save' })
+  return found(userId, id)
 }
 
 const byClient = (userId: string, clientId: string): Item | undefined =>

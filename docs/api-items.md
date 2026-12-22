@@ -76,7 +76,7 @@ Saves a link. This is the route for scripts and Shortcuts, and the only one a [`
 
 Answers `{ "item": { … } }` at once. The page is fetched, labelled and indexed in the background, and `pending` stays `true` until that is done. An Instagram post waits its turn on a slower lane, so after a large import they stay pending longest.
 
-Sending the same link twice saves it twice. **Settings → Duplicates** finds those.
+Saving a link that is already saved answers that card with `alreadySaved: true`, adds the note to its note, and reads the page again if it was last read over a day ago. The card keeps its place on the board.
 
 ## Other endpoints
 

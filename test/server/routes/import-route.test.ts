@@ -1139,3 +1139,38 @@ test('a Raindrop import files its folders into Spaces, and a re-import does not 
   assert.equal(all().length, 1, 're-import must not mint a second Space')
   assert.equal(all()[0].itemIds.length, 1)
 })
+
+// ---- a link already saved ---------------------------------------------------
+
+test('an import skips a link saved by hand and still files it', async () => {
+  reset()
+  const mine = save({ url: 'https://www.instagram.com/p/AAA111/', note: 'mine', createdAt: '2024-01-01T00:00:00.000Z' })
+  const zip = savedPostsAndCollectionsZip(
+    [post('natgeo', 'AAA111')],
+    [{ title: 'Reads', list: [{ href: 'https://www.instagram.com/p/AAA111/' }] }],
+  )
+  const { res, sent } = mockRes()
+  await handleImport(me(), fakeReq({ name: 'export.zip', data: zip.toString('base64') }), res)
+  assert.deepEqual([sent.json().imported, sent.json().skipped], [0, 1])
+  assert.deepEqual(
+    all().map(s => [s.name, s.itemIds]),
+    [['Reads', [mine.id]]],
+  )
+  const after = getItem(u, mine.id)
+  assert.deepEqual([after?.note, after?.createdAt], ['mine', '2024-01-01T00:00:00.000Z'])
+})
+
+test('a link imported with an old date stays in its place when saved again', async () => {
+  reset()
+  const { call } = await import('../../helpers/call.ts')
+  const { initProvider } = await import('../../../apps/server/ai/index.ts')
+  const { provider } = await import('../../helpers/providers.ts')
+  await initProvider({}, { load: () => provider() })
+  const in2021 = Date.parse('2021-06-01T00:00:00.000Z') / 1000
+  const payload = savedPostsPayload([post('natgeo', 'AAA111', in2021)])
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), mockRes().res)
+  const r = await call('POST', '/api/v1/items', { url: 'https://www.instagram.com/p/AAA111/' })
+  assert.equal(r.body.alreadySaved, true)
+  assert.equal(notes().length, 1)
+  assert.equal(getItem(u, notes()[0].id)?.createdAt, '2021-06-01T00:00:00.000Z')
+})
