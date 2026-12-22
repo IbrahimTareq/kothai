@@ -17,7 +17,10 @@ async function timed(html: string) {
   const start = Date.now()
   try {
     const article = await readArticle(html, PAGE_URL, { limits: { deadlineMs: 1_000 } })
-    return { article, ticks, expected: (Date.now() - start) / 50 }
+    const elapsed = Date.now() - start
+    // Well inside the 15 s default: the test's deadline reached the child.
+    assert.ok(elapsed < 3_000, `stopped after ${elapsed} ms`)
+    return { article, ticks, expected: elapsed / 50 }
   } finally {
     clearInterval(tick)
   }
@@ -68,6 +71,10 @@ test('a malformed answer is no article', async t => {
     { article: { ...ok, pictures: 'none' } },
     { article: { ...ok, pictures: [{ src: 7, alt: '' }] } },
     { article: { ...ok, pictures: [null] } },
+    { article: { ...ok, pictures: [{ src: 'javascript:alert(1)', alt: '' }] } },
+    { article: { ...ok, pictures: [{ src: '/relative.jpg', alt: '' }] } },
+    { article: { ...ok, markdown: 'x'.repeat(500_001) } },
+    { article: { ...ok, pictures: Array.from({ length: 31 }, () => ok.pictures[0]) } },
   ]
   for (const answer of odd) assert.equal(await readArticle(JSON.stringify(answer), PAGE_URL, { child }), null)
   assert.deepEqual(await readArticle(JSON.stringify({ article: ok }), PAGE_URL, { child }), ok, 'the fixture answers')

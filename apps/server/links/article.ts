@@ -27,6 +27,8 @@ const MIN_ARTICLE = 200 // below this it's a paywall/cookie-wall stub, not conte
 // Not a length any article reaches; a ceiling against a page built to fill the disk.
 const MAX_MARKDOWN = 500_000
 const MAX_PICTURES = 30
+// Also bound the child's answer in read-article.ts.
+export { MAX_MARKDOWN, MAX_PICTURES }
 // Deeper than this, an element gives only its text. 3,000 nested <span>s — a
 // 40 KB page — overflowed the stack walking them, and failed the whole save.
 // readable.ts now refuses a page past 200 levels; this holds the walk to half.

@@ -117,6 +117,28 @@ test('a slow memory check is never asked again before it answers', async () => {
   assert.equal(most, 1)
 })
 
+// A child that answered and then sent 20 MB messages had the parent parse
+// each until the deadline: +252 MB resident and 251 ms of lag in 5 s.
+test('a child is stopped once it has answered', async () => {
+  const pid = (await runChild(fixture('flood'), { limits })) as number
+  assert.ok(pid > 0, 'the child answered')
+  await gone(pid)
+})
+
+// One exit hook per child: twelve at once passed Node's limit of ten
+// listeners and warned of a leak.
+test('children running at once share one exit hook', async () => {
+  const before = process.listenerCount('exit')
+  const running = Array.from({ length: 12 }, () =>
+    assert.rejects(
+      runChild(fixture('hang'), { args: [pidFile()], limits: { ...limits, deadlineMs: 1_000 } }),
+      failed('timeout'),
+    ),
+  )
+  assert.ok(process.listenerCount('exit') - before <= 1, `${process.listenerCount('exit') - before} exit listeners`)
+  await Promise.all(running)
+})
+
 test('the input is sent to the child', async () => {
   const echo = join(dir, 'echo.ts')
   writeFileSync(echo, `process.once('message', m => process.send?.(m, () => process.exit(0)))\n`)

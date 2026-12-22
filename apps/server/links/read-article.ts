@@ -8,19 +8,21 @@
 // Readability. Any of these froze the whole server on one saved link.
 import { fileURLToPath } from 'node:url'
 import { type ChildFailed, runChild } from '../lib/child.ts'
-import type { Article } from './article.ts'
+import { type Article, MAX_MARKDOWN, MAX_PICTURES } from './article.ts'
 
 const ARTICLE_LIMITS = { deadlineMs: 15_000, rssMb: 256, heapMb: 192 }
 
 // The answer crosses a process boundary from code reading untrusted input:
-// anything not shaped like one is no article.
+// anything not shaped like one, or past the limits toArticle keeps, is no
+// article. A picture's src is fetched later, so only http(s) passes.
 function answer(m: unknown): Article | null | 'broken' {
   if (typeof m !== 'object' || m === null || !('article' in m)) return 'broken'
   const { article } = m
   if (article === null) return null
   const { markdown, text, pictures } = article as Record<string, unknown>
   if (typeof markdown !== 'string' || typeof text !== 'string' || !Array.isArray(pictures)) return 'broken'
-  const shaped = pictures.every(p => typeof p?.src === 'string' && typeof p.alt === 'string')
+  if (markdown.length > MAX_MARKDOWN || pictures.length > MAX_PICTURES) return 'broken'
+  const shaped = pictures.every(p => typeof p?.src === 'string' && /^https?:/.test(p.src) && typeof p.alt === 'string')
   return shaped ? { markdown, text, pictures: pictures.map(p => ({ src: p.src, alt: p.alt })) } : 'broken'
 }
 

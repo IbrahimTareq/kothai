@@ -8,7 +8,7 @@
 // page inflates to 800 MB was read at 1.7 GB resident under a 256 MB heap cap.
 // So the parent also watches the child's resident memory and kills it past
 // rssMb.
-import { execFile, fork, type Serializable } from 'node:child_process'
+import { type ChildProcess, execFile, fork, type Serializable } from 'node:child_process'
 import { readFile } from 'node:fs/promises'
 import { basename } from 'node:path'
 import { promisify } from 'node:util'
@@ -24,6 +24,14 @@ export class ChildFailed extends Error {
 }
 
 const POLL_MS = 100
+
+// Outside Docker nothing reaps a child whose server has exited: it would read
+// on, holding its memory, with no one to answer. One hook for them all: one
+// per child passed Node's limit of ten listeners with twelve running.
+const live = new Set<ChildProcess>()
+process.on('exit', () => {
+  for (const child of live) child.kill('SIGKILL')
+})
 
 // /proc first: the runtime image (node:24-bookworm-slim) has it but may lack ps.
 // ps is only the fallback for development hosts without /proc.
@@ -62,10 +70,7 @@ export function runChild(
   })
   // Drained so a chatty child never blocks on a full pipe.
   child.stderr?.resume()
-  // Outside Docker nothing reaps a child whose server has exited: it would
-  // read on, holding its memory, with no one to answer.
-  const orphaned = () => child.kill('SIGKILL')
-  process.once('exit', orphaned)
+  live.add(child)
   // Over IPC, not argv: a saved page's HTML can be 5 MB.
   if (opts.input !== undefined) child.send(opts.input)
   return new Promise((resolve, reject) => {
@@ -104,9 +109,16 @@ export function runChild(
     const stop = () => {
       clearTimeout(timer)
       clearInterval(watchdog)
-      process.off('exit', orphaned)
+      live.delete(child)
     }
-    child.on('message', resolve)
+    // Killed once it answers: a child that answered and then sent 20 MB
+    // messages had this process parse each until the deadline, +252 MB
+    // resident and 251 ms of lag in 5 s.
+    child.once('message', (m: unknown) => {
+      stop()
+      child.kill('SIGKILL')
+      resolve(m)
+    })
     child.on('error', () => {
       stop()
       child.kill('SIGKILL')
