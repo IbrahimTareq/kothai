@@ -32,6 +32,23 @@ async function startsAsPdf(at: string): Promise<boolean> {
   }
 }
 
+// Shown inline with no name, a PDF downloaded from the browser's viewer was
+// saved under its id. Its title names it instead, less what no file name may
+// hold; RFC 5987's form, so any language survives the header.
+function inlineAs(title: string | null): string {
+  const name = (title ?? '')
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what it strips
+    .replace(/[\\/:*?"<>|\u0000-\u001f\u007f]/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+  if (!name) return 'inline'
+  const encoded = encodeURIComponent(`${name}.pdf`).replace(
+    /['()]/g,
+    c => `%${c.charCodeAt(0).toString(16).toUpperCase()}`,
+  )
+  return `inline; filename*=UTF-8''${encoded}`
+}
+
 export async function handleFile(userId: string, req: IncomingMessage, res: ServerResponse, id: string): Promise<void> {
   const file = fileFor(userId, id)
   if (!file) return fail(res, 404, 'not_found', 'file not found')
@@ -39,7 +56,11 @@ export async function handleFile(userId: string, req: IncomingMessage, res: Serv
   const pdf = file.role === 'original' && file.name.toLowerCase().endsWith('.pdf') && (await startsAsPdf(at))
   await sendFile(req, res, at, {
     ...(pdf
-      ? { 'Content-Type': 'application/pdf', 'Content-Disposition': 'inline', 'Content-Security-Policy': 'sandbox' }
+      ? {
+          'Content-Type': 'application/pdf',
+          'Content-Disposition': inlineAs(file.title),
+          'Content-Security-Policy': 'sandbox',
+        }
       : { 'Content-Type': IMAGES[path.extname(file.name).toLowerCase()] ?? 'application/octet-stream' }),
     'X-Content-Type-Options': 'nosniff',
     // The id outlives the picture, which is replaced when a page is read again,

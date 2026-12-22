@@ -89,6 +89,24 @@ test('only an original whose bytes are a PDF is shown inline', async () => {
   assert.deepEqual(await served('orig-c.pdf', '<script>alert(1)</script>'), download, 'not a PDF inside')
 })
 
+// Shown inline with no name, a PDF downloaded from the browser's viewer was
+// saved under its id.
+test('a PDF shown inline keeps its title as its file name', async () => {
+  fresh()
+  const named = async (title: string) => {
+    put('orig-d.pdf', '%PDF-1.4\n%%EOF\n')
+    const { id } = save({ type: 'pdf', url: null, title })
+    setOriginal(library.u, id, 'orig-d.pdf')
+    const item = record((await call('GET', `/api/v1/items/${id}`)).body.item)
+    return (await call('GET', String(item.file))).headers.get('content-disposition')
+  }
+  assert.equal(
+    await named('Lease: 2027 / "final" (signed) — résumé'),
+    "inline; filename*=UTF-8''Lease%202027%20final%20%28signed%29%20%E2%80%94%20r%C3%A9sum%C3%A9.pdf",
+  )
+  assert.equal(await named('  ?*  '), 'inline', 'nothing left to name it')
+})
+
 test('another person’s picture, an unknown one and one lost from the disk are all a 404', async () => {
   fresh()
   put('meta-c.jpg')

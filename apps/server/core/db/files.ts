@@ -45,11 +45,18 @@ export function setSlides(userId: string, itemId: string, names: string[]): void
   })
 }
 
-export function fileFor(userId: string, id: string): (StoredFile & { role: string }) | null {
-  const r = db().prepare('SELECT id, name, ratio, role FROM files WHERE id = ? AND user_id = ?').get(id, userId)
-  return r
-    ? { id: String(r.id), name: String(r.name), ratio: r.ratio === null ? null : Number(r.ratio), role: String(r.role) }
-    : null
+// `title` is its item's, for a PDF's download name; a chat's picture has none.
+export function fileFor(userId: string, id: string): (StoredFile & { role: string; title: string | null }) | null {
+  const r = db()
+    .prepare(
+      `SELECT f.id, f.name, f.ratio, f.role, i.title FROM files f LEFT JOIN items i ON i.id = f.item_id
+       WHERE f.id = ? AND f.user_id = ?`,
+    )
+    .get(id, userId)
+  if (!r) return null
+  const ratio = r.ratio === null ? null : Number(r.ratio)
+  const title = r.title === null ? null : String(r.title)
+  return { id: String(r.id), name: String(r.name), ratio, role: String(r.role), title }
 }
 
 export const fileNames = (userId: string, itemId: string): string[] =>
