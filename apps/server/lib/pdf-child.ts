@@ -1,18 +1,42 @@
 // The child half of readPdf (pdf.ts): reads one PDF, answers once, exits.
 import { readFile } from 'node:fs/promises'
-import { extractText, getDocumentProxy, getMeta } from 'unpdf'
+import { getDocumentProxy, getMeta } from 'unpdf'
 
 const [path, json] = process.argv.slice(2)
 const limits: { pages: number; chars: number } = JSON.parse(json)
 
+// Copied from unpdf's normalizeMergedText, which it does not export: collapse
+// runs of spaces but keep line breaks, and at most one blank line.
+const normalize = (s: string) =>
+  s
+    .replace(/[^\S\n]+/g, ' ')
+    .replace(/ ?\n ?/g, '\n')
+    .replace(/\n{3,}/g, '\n\n')
+
+// Page by page, not unpdf's extractText: that holds every page's text and
+// pdf.js keeps each page's parsed state, so a review's ordinary 1.6 MB,
+// 2,000-page text PDF was killed for memory at 418 MB. Each page is cleaned up
+// once read, and reading stops once there is text enough.
 async function read() {
   const buf = await readFile(path)
-  const pdf = await getDocumentProxy(new Uint8Array(buf))
+  // A view, not a copy: the file is held once. (No isEvalSupported: pdf.js 6
+  // dropped the option along with every eval and `new Function` it had.)
+  const pdf = await getDocumentProxy(new Uint8Array(buf.buffer, buf.byteOffset, buf.byteLength))
   const { info } = await getMeta(pdf)
-  const first = Array.from({ length: Math.min(pdf.numPages, limits.pages) }, (_, i) => i + 1)
-  const { totalPages, text } = await extractText(pdf, { mergePages: true, pages: first })
+  const texts: string[] = []
+  let length = 0
+  for (let i = 1; i <= Math.min(pdf.numPages, limits.pages) && length < limits.chars; i++) {
+    const page = await pdf.getPage(i)
+    const { items } = await page.getTextContent()
+    const text = items.map(item => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join('')
+    page.cleanup()
+    texts.push(text)
+    length += normalize(text).length + 1
+  }
+  const pages = pdf.numPages
   await pdf.loadingTask.destroy()
-  return { ok: true, title: info.Title || null, text: text.slice(0, limits.chars), pages: totalPages }
+  const text = normalize(texts.join('\n')).slice(0, limits.chars)
+  return { ok: true, title: info.Title || null, text, pages }
 }
 
 read().then(

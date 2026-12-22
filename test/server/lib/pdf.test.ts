@@ -41,6 +41,18 @@ test('only the first pages are read, and the text is cut at its limit', async ()
   assert.equal(cut.text.length, 5)
 })
 
+// A review's ordinary 2,000-page text PDF was killed for memory at 418 MB:
+// every page's text and parsed state were held until the end.
+test('a long, dense PDF is read in a reader with little memory', async () => {
+  const line = (p: number, l: number) => `page ${p} line ${l} the quick brown fox jumps over the lazy dog`
+  const page = (p: number) => Array.from({ length: 90 }, (_, l) => line(p, l)).join('\n')
+  const long = file(pdfBytes({ pages: Array.from({ length: 1_000 }, (_, p) => page(p)) }))
+  const pdf = await readPdf(long, { limits: { chars: 100_000, rssMb: 200 } })
+  assert.equal(pdf.text.length, 100_000)
+  assert.match(pdf.text, /^page 0 line 0 the quick brown fox/)
+  assert.equal(pdf.pages, 1_000)
+})
+
 test('a reader that runs past its deadline is killed and the job fails', async () => {
   const pidFile = file('')
   const start = Date.now()

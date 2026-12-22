@@ -1,4 +1,4 @@
-// Small text PDFs for tests: one line of Helvetica per page, an /Info title,
+// Small text PDFs for tests: Helvetica text, one line per `\n` in a page, an /Info title,
 // and a real xref table so pdf.js reads them without falling back to repair.
 // `inflatesTo` FlateDecodes each page's content stream, padded with spaces to
 // that many bytes: a small file that pdf.js decodes into a huge buffer.
@@ -14,8 +14,9 @@ export function pdfBytes(o: { title?: string; pages: string[]; inflatesTo?: numb
   add(`<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${o.pages.length} >>`)
   add('<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>')
   add(o.title === undefined ? '<< >>' : `<< /Title (${literal(o.title)}) >>`)
-  for (const [i, line] of o.pages.entries()) {
-    const stream = `BT /F1 12 Tf 72 720 Td (${literal(line)}) Tj ET`
+  for (const [i, text] of o.pages.entries()) {
+    const lines = text.split('\n').map(l => `(${literal(l)}) Tj`)
+    const stream = `BT /F1 12 Tf 14 TL 72 720 Td ${lines.join(' T* ')} ET`
     add(
       `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageIds[i] + 1} 0 R >>`,
     )
