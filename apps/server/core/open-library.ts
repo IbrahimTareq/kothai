@@ -28,5 +28,5 @@ export async function openOrMoveLibrary(): Promise<void> {
   openLibrary(file)
   // A library from before a second save of a link found its first card holds
   // a card for each save.
-  await mergeDuplicates()
+  await mergeDuplicates({ backUp: true })
 }

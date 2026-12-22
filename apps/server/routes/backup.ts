@@ -96,7 +96,7 @@ async function restore(userId: string, source: AsyncIterable<Buffer>): Promise<[
     const { items, spaces, chats } = swapIn(userId, file, uploads, staging)
     // A backup from before a second save of a link found its first card brings
     // back a card for each save.
-    await mergeDuplicates()
+    await mergeDuplicates({ backUp: false })
     writeMissingWords(userId)
     return [200, { restored: { items, spaces, chats }, savedAs }]
   } catch (err) {

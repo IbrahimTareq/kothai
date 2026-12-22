@@ -12,7 +12,7 @@ import type { Backups } from '@kothai/api'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
 
-const KIND = { daily: 'Daily', 'before-restore': 'Before a restore' }
+const KIND = { daily: 'Daily', 'before-restore': 'Before a restore', 'before-merge': 'Before merging duplicates' }
 
 export function BackupsRow() {
   const [data, setData] = useState<Backups | null>(null)

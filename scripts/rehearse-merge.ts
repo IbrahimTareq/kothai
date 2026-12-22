@@ -43,6 +43,9 @@ const before = duplicateGroups().map(({ userId, ids }) => {
     keeper,
     tags: new Set(members.flatMap(m => m.tags)),
     notes: members.map(m => m.note.trim()).filter(Boolean),
+    // Every copy's 1.4 note text, not only the one kept: the others are the
+    // only copy of someone's words, and a merge once deleted them.
+    typed: members.flatMap(m => (m.content?.source === 'typed' ? [m.content.text.trim()] : [])).filter(Boolean),
     // Every space the group was in, and whether the kept card was itself
     // taken out of it by hand, which stands.
     spaces: all
@@ -52,14 +55,17 @@ const before = duplicateGroups().map(({ userId, ids }) => {
   }
 })
 
-const report = await mergeDuplicates()
+const report = await mergeDuplicates({ backUp: false })
 
 function check(): string | null {
   for (const g of before) {
     const kept = getItem(g.userId, g.keeper)
     if (!kept) return `the oldest card ${g.keeper} is gone`
     for (const t of g.tags) if (!kept.tags.includes(t)) return `${g.keeper} lost the tag "${t}"`
-    for (const n of g.notes) if (!kept.note.includes(n)) return `${g.keeper} lost a note`
+    // A note already in the kept typed text is not added twice, so either counts.
+    const holds = (words: string) => kept.note.includes(words) || (kept.content?.text ?? '').includes(words)
+    for (const n of g.notes) if (!holds(n)) return `${g.keeper} lost a note`
+    for (const t of g.typed) if (!holds(t)) return `${g.keeper} lost a copy's typed text`
     for (const s of g.spaces) {
       const now = spaces.get(g.userId, s.id)
       const held = now?.itemIds.includes(g.keeper) || (s.removed && now?.removedIds.includes(g.keeper))

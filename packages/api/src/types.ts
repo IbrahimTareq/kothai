@@ -307,7 +307,7 @@ export interface Usage {
 // What apps/server/backups.ts keeps in data/backups.
 export interface Backups {
   enabled: boolean
-  files: { name: string; kind: 'daily' | 'before-restore'; at: string; size: number }[]
+  files: { name: string; kind: 'daily' | 'before-restore' | 'before-merge'; at: string; size: number }[]
   failure: { at: string; error: string } | null
 }
 

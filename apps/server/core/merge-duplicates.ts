@@ -3,6 +3,7 @@
 // before that, and backups of them, hold a card for every save. Runs when the
 // library opens and after a restore, and loses nothing: the kept card takes
 // every tag, note, space and picture its copies had.
+import { saveBackup } from '../backups.ts'
 import { fileNames, moveFiles } from './db/files.ts'
 import { duplicateGroups, rekeyLinks } from './db/duplicates.ts'
 import { deleteItem, getItem, patchItem, setContent, setTags } from './db/items.ts'
@@ -22,13 +23,27 @@ export interface MergeReport {
 // Taken from a copy only where the kept card has none.
 const FILLED = ['summary', 'siteTitle', 'siteText', 'siteName', 'account', 'imageText'] as const
 
-export async function mergeDuplicates(): Promise<MergeReport> {
+// `backUp`: a copy of the library is kept first, when there is anything to
+// merge, because the first open after an upgrade merges a whole library by
+// itself. A restore passes false: it has just kept the library it replaced,
+// and the one merged is the backup it was given.
+export async function mergeDuplicates({ backUp }: { backUp: boolean }): Promise<MergeReport> {
+  transaction(rekeyLinks)
+  if (backUp && duplicateGroups().length) {
+    try {
+      await saveBackup('before-merge')
+    } catch (e) {
+      // Left for the next start rather than merged with no way back, and the
+      // library still opens: a full disk must not lock anyone out of Kothai.
+      console.error('[library] did not merge cards that share a link, as no backup could be made first:', e)
+      return { groups: 0, merged: 0 }
+    }
+  }
   const unused: string[] = []
   // One transaction for every group: a merge that fails part-way would
   // otherwise leave some cards folded and the rest not, with files already
   // moved between them.
   const report = transaction(() => {
-    rekeyLinks()
     const groups = duplicateGroups()
     let merged = 0
     for (const { userId, ids } of groups) {
@@ -36,7 +51,9 @@ export async function mergeDuplicates(): Promise<MergeReport> {
       const [keeper, ...losers] = cards
       const text = bestText(cards)
       for (const loser of losers) {
-        unused.push(...fileNames(userId, loser.id), ...fold(userId, found(userId, keeper.id), loser, text))
+        // Read before fold deletes the loser and its rows.
+        unused.push(...fileNames(userId, loser.id))
+        unused.push(...fold(userId, found(userId, keeper.id), loser, text))
         merged++
       }
       writeWords(userId, keeper.id)
@@ -69,10 +86,16 @@ function fold(userId: string, keeper: Item, loser: Item, text: Item): string[] {
   setTags(userId, keeper.id, [...new Set([...keeper.tags, ...loser.tags])], {
     edited: keeper.tagsEdited || loser.tagsEdited,
   })
+  // A copy's 1.4 note text that is not the one kept is the only copy of
+  // someone's own words: it goes into the note, as the note itself does. It
+  // was once deleted with its card.
+  const typed = text.content?.source === 'typed' ? text.content.text : ''
+  const theirs = loser.content?.source === 'typed' && text.id !== loser.id ? loser.content.text : ''
+  let note = keeper.note
   // As a second save of the link adds its note (capture.ts).
-  const added = loser.note.trim()
-  const patch: Patch = {}
-  if (added && !keeper.note.includes(added)) patch.note = keeper.note ? `${keeper.note}\n\n${added}` : added
+  for (const added of [loser.note.trim(), theirs.trim()])
+    if (added && !note.includes(added) && !typed.includes(added)) note = note ? `${note}\n\n${added}` : added
+  const patch: Patch = { note }
   for (const k of FILLED) if (!keeper[k] && loser[k]) patch[k] = loser[k]
   patchItem(userId, keeper.id, patch)
   moveMembership(userId, loser.id, keeper.id)

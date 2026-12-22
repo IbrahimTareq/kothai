@@ -128,14 +128,19 @@ async function write(out: Writable, onSnapshot: () => void): Promise<void> {
 
 // ---- kept on disk -------------------------------------------------------------
 
-type Kind = 'daily' | 'before-restore'
+type Kind = 'daily' | 'before-restore' | 'before-merge'
 // A daily backup is named like a download, so a file copied off the volume is
 // recognisably the same thing.
-const PREFIX: Record<Kind, string> = { daily: 'kothai-backup', 'before-restore': 'before-restore' }
+const PREFIX: Record<Kind, string> = {
+  daily: 'kothai-backup',
+  'before-restore': 'before-restore',
+  'before-merge': 'before-merge',
+}
 // Each copy is the whole library, so every one kept costs its full size. Five
 // days is time to notice a problem before the last good copy rotates out; a
-// restore's copy only has to outlast finding out the restore was a mistake.
-const KEEP: Record<Kind, number> = { daily: 5, 'before-restore': 3 }
+// restore's copy, or a merge's (core/merge-duplicates.ts), only has to outlast
+// finding out it was a mistake.
+const KEEP: Record<Kind, number> = { daily: 5, 'before-restore': 3, 'before-merge': 3 }
 const DAY = 24 * 60 * 60 * 1000
 // What a backup must leave free. SQLite fails a write it has no room for, and
 // the live database shares this disk.
@@ -143,7 +148,7 @@ const HEADROOM = 256 * 1024 * 1024
 
 const BACKUP_DIR = path.join(DATA_DIR, 'backups')
 // Also what the download route trusts: a name has to match this to be served.
-const NAME = /^(kothai-backup|before-restore)-[0-9T-]+Z\.tar\.gz$/
+const NAME = /^(kothai-backup|before-restore|before-merge)-[0-9T-]+Z\.tar\.gz$/
 
 interface BackupFile {
   name: string
@@ -165,7 +170,7 @@ export async function listBackups(): Promise<{ files: BackupFile[]; failure: typ
         // Gone between the listing and the stat when pruning ran meanwhile.
         const info = await stat(path.join(BACKUP_DIR, name)).catch(() => null)
         if (!info) return null
-        const kind: Kind = name.startsWith(PREFIX['before-restore']) ? 'before-restore' : 'daily'
+        const kind = (Object.keys(PREFIX) as Kind[]).find(k => name.startsWith(`${PREFIX[k]}-`)) ?? 'daily'
         return { name, kind, at: new Date(info.mtimeMs).toISOString(), size: info.size }
       }),
   )

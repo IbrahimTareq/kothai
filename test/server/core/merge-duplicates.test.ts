@@ -2,7 +2,7 @@
 // before Kothai found the first card looks like afterwards.
 import { test, beforeEach, after, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { Writable } from 'node:stream'
@@ -11,7 +11,15 @@ import { Writable } from 'node:stream'
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-merge-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
 const UPLOADS = path.join(DATA_DIR, 'uploads')
+const BACKUPS = path.join(DATA_DIR, 'backups')
 after(() => rmSync(DATA_DIR, { recursive: true, force: true }))
+
+// Free space as statfs reports it, for the backup taken before a merge.
+let freeBytes = 100 * 1024 ** 3
+const realFs = await import('node:fs/promises')
+mock.module('node:fs/promises', {
+  exports: { ...realFs, statfs: async () => ({ bavail: freeBytes / 4096, bsize: 4096 }) },
+})
 
 // moveFiles as it is, unless a test asks it to fail on a given call.
 let failOnCall = 0
@@ -33,6 +41,7 @@ const spaces = await import('../../../apps/server/core/db/spaces.ts')
 const { currentRev, db } = await import('../../../apps/server/core/db/open.ts')
 const { writeBackup } = await import('../../../apps/server/backups.ts')
 const { mergeDuplicates } = await import('../../../apps/server/core/merge-duplicates.ts')
+const merge = () => mergeDuplicates({ backUp: false })
 const lib = await import('../../helpers/library.ts')
 const { call } = await import('../../helpers/call.ts')
 
@@ -45,6 +54,8 @@ beforeEach(() => {
   lib.fresh()
   rmSync(UPLOADS, { recursive: true, force: true })
   mkdirSync(UPLOADS)
+  rmSync(BACKUPS, { recursive: true, force: true })
+  freeBytes = 100 * 1024 ** 3
   failOnCall = 0
   calls = 0
 })
@@ -55,6 +66,7 @@ const onDisk = (name: string) => {
   return name
 }
 const uploads = () => readdirSync(UPLOADS).sort()
+const backups = () => (existsSync(BACKUPS) ? readdirSync(BACKUPS) : [])
 const live = (id: string) => items.getItem(lib.u, id)
 const board = () => items.listItems(lib.u).map(i => i.id)
 const space = (id: string) => spaces.get(lib.u, id)
@@ -76,7 +88,7 @@ test('duplicates fold into the oldest card, which keeps its date and place', asy
   const newest = lib.save({ url: URL_A, createdAt: '2024-05-01T00:00:00.000Z' })
   const before = board()
 
-  assert.deepEqual(await mergeDuplicates(), { groups: 1, merged: 2 })
+  assert.deepEqual(await merge(), { groups: 1, merged: 2 })
   assert.deepEqual(logged, ['[library] merged 2 cards that shared a link into 1'])
 
   assert.deepEqual(
@@ -104,7 +116,7 @@ test('a merged card keeps everything its duplicates had', async () => {
   spaces.update(lib.u, s.id, { canvas: { nodes: [node('n1', loser.id)], edges: [] } })
   const files = uploads()
 
-  await mergeDuplicates()
+  await merge()
 
   const kept = live(keeper.id)
   assert.ok(kept)
@@ -131,7 +143,7 @@ test('the longer text is kept, and a typed text is never replaced', async () => 
   const longer = lib.save({ url: 'https://example.com/note', createdAt: '2024-02-01T00:00:00.000Z' })
   withArticle(longer.id, 'an article far longer than the note')
 
-  assert.deepEqual(await mergeDuplicates(), { groups: 2, merged: 2 })
+  assert.deepEqual(await merge(), { groups: 2, merged: 2 })
 
   assert.deepEqual(live(short.id)?.content, { source: 'page', text: 'a much longer page of words' })
   assert.deepEqual(live(typed.id)?.content, { source: 'typed', text: 'mine' })
@@ -145,7 +157,7 @@ test('the losing copy’s files go once nothing uses them', async () => {
   const loser = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
   setThumb(lib.u, loser.id, { name: onDisk('thumb-loser.jpg'), ratio: null })
 
-  await mergeDuplicates()
+  await merge()
 
   assert.equal(live(keeper.id)?.thumb?.name, 'thumb-keeper.jpg')
   assert.deepEqual(uploads(), ['thumb-keeper.jpg'])
@@ -157,7 +169,7 @@ test('links keyed by an older rule are found', async () => {
   const loser = lib.save({ url: raw, createdAt: '2024-02-01T00:00:00.000Z' })
   db().prepare('UPDATE items SET canonical_url = ? WHERE id = ?').run(raw, loser.id)
 
-  assert.deepEqual(await mergeDuplicates(), { groups: 1, merged: 1 })
+  assert.deepEqual(await merge(), { groups: 1, merged: 1 })
   assert.ok(live(keeper.id))
   assert.equal(live(loser.id), null)
 })
@@ -168,7 +180,7 @@ test('deleted cards and different links are left alone', async () => {
   const one = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
   const other = lib.save({ url: 'https://example.com/other', createdAt: '2024-03-01T00:00:00.000Z' })
 
-  assert.deepEqual(await mergeDuplicates(), { groups: 0, merged: 0 })
+  assert.deepEqual(await merge(), { groups: 0, merged: 0 })
   assert.deepEqual(board().sort(), [one.id, other.id].sort())
 })
 
@@ -177,9 +189,64 @@ test('a library with nothing to merge is unchanged', async () => {
   lib.save({ content: 'a note' })
   const rev = currentRev()
 
-  assert.deepEqual(await mergeDuplicates(), { groups: 0, merged: 0 })
+  assert.deepEqual(await merge(), { groups: 0, merged: 0 })
   assert.equal(currentRev(), rev)
   assert.deepEqual(logged, [])
+})
+
+test('two typed copies keep both texts', async () => {
+  const keeper = lib.save({ url: URL_A, note: 'a note', createdAt: '2024-01-01T00:00:00.000Z' })
+  items.setContent(lib.u, keeper.id, 'typed', 'my first thoughts')
+  const loser = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
+  items.setContent(lib.u, loser.id, 'typed', '  my second thoughts ')
+  const same = lib.save({ url: URL_A, createdAt: '2024-03-01T00:00:00.000Z' })
+  items.setContent(lib.u, same.id, 'typed', 'my first thoughts')
+
+  await merge()
+
+  const kept = live(keeper.id)
+  assert.deepEqual(kept?.content, { source: 'typed', text: 'my first thoughts' })
+  assert.equal(kept?.note, 'a note\n\nmy second thoughts')
+})
+
+test('a loser’s typed text replaces the keeper’s article', async () => {
+  const keeper = lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
+  withArticle(keeper.id, 'the page, which can be read again from the link')
+  const loser = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
+  items.setContent(lib.u, loser.id, 'typed', 'mine')
+
+  await merge()
+
+  assert.deepEqual(live(keeper.id)?.content, { source: 'typed', text: 'mine' })
+  // The article's pictures go with it: nothing links to them any more.
+  assert.deepEqual(uploads(), [])
+})
+
+test('a library with duplicates is backed up before it is merged', async () => {
+  lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
+  lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
+
+  assert.deepEqual(await mergeDuplicates({ backUp: true }), { groups: 1, merged: 1 })
+  assert.equal(backups().filter(f => /^before-merge-.+\.tar\.gz$/.test(f)).length, 1)
+})
+
+test('a library with nothing to merge is not backed up', async () => {
+  lib.save({ url: URL_A })
+
+  await mergeDuplicates({ backUp: true })
+  assert.deepEqual(backups(), [])
+})
+
+test('with no room for the backup, nothing is merged', async () => {
+  const one = lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
+  const two = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
+  freeBytes = 0
+  const error = mock.method(console, 'error', () => {})
+
+  assert.deepEqual(await mergeDuplicates({ backUp: true }), { groups: 0, merged: 0 })
+  error.mock.restore()
+  assert.ok(live(one.id))
+  assert.ok(live(two.id))
 })
 
 test('a merge that fails part-way changes nothing', async () => {
@@ -195,7 +262,7 @@ test('a merge that fails part-way changes nothing', async () => {
   const before = { cards: ids.map(live), space: space(s.id), files: uploads() }
   failOnCall = 2
 
-  await assert.rejects(mergeDuplicates(), /disk on fire/)
+  await assert.rejects(merge(), /disk on fire/)
 
   assert.deepEqual({ cards: ids.map(live), space: space(s.id), files: uploads() }, before)
 })
@@ -225,4 +292,6 @@ test('a restored backup with duplicates is merged', async () => {
     [keeper.id],
   )
   assert.equal(cards[0].note, 'mine\n\ntheirs')
+  // The library it replaced is kept already; the one merged is the backup sent.
+  assert.equal(backups().filter(f => f.startsWith('before-merge-')).length, 0)
 })
