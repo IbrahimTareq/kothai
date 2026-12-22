@@ -2,8 +2,6 @@
 // provider registry knows the URL, OpenGraph tags for everything else), with
 // the thumbnail downloaded into data/uploads — so cards show real titles and
 // previews without ever hitting the network again.
-import { Readability } from '@mozilla/readability'
-import { parseHTML } from 'linkedom'
 import { findProvider } from '@extractus/oembed-extractor'
 import {
   fetchTranscript,
@@ -13,12 +11,18 @@ import {
   YoutubeTranscriptVideoUnavailableError,
 } from 'youtube-transcript'
 import type { TranscriptResponse } from 'youtube-transcript'
+import { readCapped } from '../lib/ssrf.ts'
+import type { Article } from './article.ts'
 import { MAX_HTML, decodeEntities, get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
 import { fetchInstagramMeta, isInstagramPost } from './instagram.ts'
+import { readArticle } from './read-article.ts'
 import { tiktokPost } from './tiktok.ts'
+import { isWall } from './walls.ts'
 
-const MAX_ARTICLE = 8000 // chars of extracted body text persisted per note
-const MIN_ARTICLE = 200 // below this it's a paywall/cookie-wall stub, not content
+const MAX_CAPTIONS = 8000 // chars of a transcript kept per item
+// As much of a page as is read. Past it, res.text() would buffer whatever the
+// site sends; an article is far shorter.
+const MAX_PAGE = 5 * 1024 * 1024
 
 // <meta property="og:title" content="..."> (handles either attribute order)
 function metaTag(html: string, prop: string): string | null {
@@ -215,11 +219,11 @@ export function isYouTubeVideo(url: string): boolean {
 // with spaces rather than newlines — the result is read as text by classify
 // and embedText, not displayed.
 //
-// Capped at MAX_ARTICLE like every other article body. Worth knowing: embed
-// providers clip their input at 4000 chars, so only roughly the first half of
-// a long transcript reaches the embedding. That is deliberate rather than a
-// bug to fix here — chunking a note into multiple vectors is explicitly out
-// of scope — and the full 8000 is still searched, in passages.
+// Capped at MAX_CAPTIONS, the length every article body was once cut to. Worth
+// knowing: embed providers clip their input at 4000 chars, so only roughly the
+// first half of a long transcript reaches the embedding. That is deliberate
+// rather than a bug to fix here — chunking a note into multiple vectors is
+// explicitly out of scope — and the full 8000 is still searched, in passages.
 export function joinCaptions(
   segments: readonly (TranscriptResponse | null | undefined)[] | null | undefined,
 ): string | null {
@@ -229,7 +233,7 @@ export function joinCaptions(
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return text ? text.slice(0, MAX_ARTICLE) : null
+  return text ? text.slice(0, MAX_CAPTIONS) : null
 }
 
 // Errors that mean this video will NEVER have captions, as opposed to "not
@@ -288,35 +292,13 @@ export function mergeSiteText(ogDesc: string | null, oembedDesc: string | null):
   return [ogDesc, oembedDesc].filter(Boolean).join('\n\n') || null
 }
 
-// Pure html → article body text (exported for tests; no network).
-//
-// Readability is doing the actual work here: separating the article body from
-// nav, related-post widgets, comment threads and ad slots is a genuinely hard
-// structural problem, and the regex-scraping approach the og-tag helpers above
-// use does not generalize to it.
-//
-// Returns null rather than throwing on anything unusable, matching how the
-// rest of this module treats optional enrichment (see saveThumb's callers):
-// a missing article is fine, it just means classify/embed fall back to the
-// og-description as before.
-export function extractArticle(html: string): string | null {
-  try {
-    const { document } = parseHTML(html)
-    const parsed = new Readability(document).parse()
-    const text = (parsed?.textContent || '').replace(/\s+/g, ' ').trim()
-    if (text.length < MIN_ARTICLE) return null
-    return text.slice(0, MAX_ARTICLE)
-  } catch {
-    return null
-  }
-}
-
 // What a link contributes, whichever of the three routes above produced it.
 // `article` and `author` are optional because only some routes can fill them:
 // Instagram has neither, Reddit has an article and no author, the generic
 // oEmbed + OpenGraph path has both. Callers treat the whole thing as
-// optional-per-field anyway — applyMeta (links/meta-fields.ts) copies across
-// whichever fields came back truthy.
+// optional-per-field anyway — apply (understand/fetch.ts) copies across
+// whichever fields came back truthy. `wall` too: only a page read here can be
+// one.
 export interface LinkMeta {
   siteTitle: string | null
   siteText: string | null
@@ -324,8 +306,9 @@ export interface LinkMeta {
   thumb: string | null
   thumbRatio?: number | null // width / height; see fetch.ts's saveThumb
   thumbSrc?: string | null // an image that failed only for now; see understand/fetch.ts's fetchImage
-  article?: string | null
+  article?: Article | null
   author?: string | null
+  wall?: boolean // see walls.ts; nothing here is the saved page's
 }
 
 // `thumb` is the name of a file in data/uploads. Throws on total failure; partial results are fine.
@@ -334,7 +317,15 @@ export async function fetchLinkMeta(rawUrl: string, itemId: string): Promise<Lin
   // Resolved before anything else looks at it, so oEmbed and the OpenGraph
   // scrape both see a canonical post URL — see isRedditShare.
   const url = isRedditShare(rawUrl) ? (await resolveRedditShare(rawUrl)) || rawUrl : rawUrl
-  const meta: LinkMeta = { siteTitle: null, siteText: null, siteName: null, thumb: null, article: null, author: null }
+  const meta: LinkMeta = {
+    siteTitle: null,
+    siteText: null,
+    siteName: null,
+    thumb: null,
+    article: null,
+    author: null,
+    wall: false,
+  }
   let thumbUrl: string | null = null
 
   let oembedDesc: string | null = null
@@ -367,22 +358,28 @@ export async function fetchLinkMeta(rawUrl: string, itemId: string): Promise<Lin
   // description is what's worth having, and oEmbed never provides it.
   try {
     const res = await get(url, 'text/html,*/*')
-    const html = (await res.text()).slice(0, MAX_HTML)
-    const tt = tiktokPost(url, html) // null off TikTok; see tiktok.ts for why its <title> is never read
-    meta.siteTitle ||=
-      tt?.siteTitle || metaTag(html, 'og:title') || metaTag(html, 'twitter:title') || (tt ? null : titleTag(html))
-    meta.author ||= tt?.author ?? null
-    if (!meta.siteName) meta.siteName = metaTag(html, 'og:site_name')
-    const desc = metaTag(html, 'og:description') || metaTag(html, 'description') || tt?.siteText
-    meta.siteText = mergeSiteText(desc ?? null, oembedDesc)
-    thumbUrl = thumbUrl || tt?.cover || metaTag(html, 'og:image') || metaTag(html, 'twitter:image')
-
+    const page = await readCapped(res, MAX_PAGE)
+    const html = page.slice(0, MAX_HTML)
     // Only parse when the body is actually HTML — a PDF or JSON response can
     // reach here (nothing upstream constrains the URL to a web page), and
     // handing either to Readability is wasted work at best. Mirrors the
     // content-type check saveThumb already does for images.
-    if ((res.headers.get('content-type') || '').includes('html')) {
-      meta.article = extractArticle(html)
+    const article = (res.headers.get('content-type') || '').includes('html') ? await readArticle(page, url) : null
+    if (isWall({ title: titleTag(html), html: page, text: article?.text ?? '' })) {
+      // What oEmbed said stands: YouTube shows a server in the EU a consent
+      // page, while its oEmbed answers with the video's title all the same.
+      meta.wall = !meta.siteTitle && !oembedDesc && !thumbUrl
+      meta.siteText = oembedDesc
+    } else {
+      const tt = tiktokPost(url, html) // null off TikTok; see tiktok.ts for why its <title> is never read
+      meta.siteTitle ||=
+        tt?.siteTitle || metaTag(html, 'og:title') || metaTag(html, 'twitter:title') || (tt ? null : titleTag(html))
+      meta.author ||= tt?.author ?? null
+      if (!meta.siteName) meta.siteName = metaTag(html, 'og:site_name')
+      const desc = metaTag(html, 'og:description') || metaTag(html, 'description') || tt?.siteText
+      meta.siteText = mergeSiteText(desc ?? null, oembedDesc)
+      thumbUrl = thumbUrl || tt?.cover || metaTag(html, 'og:image') || metaTag(html, 'twitter:image')
+      meta.article = article
     }
   } catch (e) {
     // oEmbed's weaker signal is still better than nothing. Nothing at all is

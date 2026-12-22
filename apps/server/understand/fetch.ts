@@ -2,10 +2,12 @@
 // model.
 import { setSlides, setThumb } from '../core/db/files.ts'
 import { getItem, patchItem, setContent } from '../core/db/items.ts'
+import type { Item } from '../core/db/items.ts'
 import { queue } from '../core/db/jobs.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { removeUnused } from '../core/uploads.ts'
+import { type Article, plainText, withoutPictures } from '../links/article.ts'
 import { saveThumb } from '../links/fetch.ts'
 import { fetchInstagramSlides } from '../links/instagram.ts'
 import { fetchLinkMeta, fetchYouTubeCaptions, isYouTubeVideo } from '../links/meta.ts'
@@ -49,6 +51,10 @@ export async function fetchPage(job: Job): Promise<void> {
 function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captions: string | null): void {
   const item = getItem(userId, itemId)
   if (!item) return
+  // A transcript is the text of a video; its page yields only player chrome.
+  if (captions) setContent(userId, itemId, 'captions', captions)
+  // Nothing on a wall is the saved page's, and asking again meets the same wall.
+  if (meta.wall) return void console.warn(`[fetch] ${new URL(item.url ?? '').host} answered with a wall`)
   const saidNothing = !item.siteTitle && !item.siteText && !item.content
   patchItem(userId, itemId, {
     siteTitle: meta.siteTitle || undefined,
@@ -63,13 +69,20 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   })
   if (meta.thumb) setThumb(userId, itemId, { name: meta.thumb, ratio: meta.thumbRatio ?? null })
   else if (meta.thumbSrc) queue(userId, itemId, 'image', { priority, reason, runAfter: Date.now() + PICTURE_RETRY_MS })
-  // A transcript is the text of a video; its page yields only player chrome.
-  if (captions) setContent(userId, itemId, 'captions', captions)
-  else if (meta.article && !isYouTubeVideo(item.url ?? '')) setContent(userId, itemId, 'page', meta.article)
+  if (!captions && meta.article && !isYouTubeVideo(item.url ?? '') && fuller(meta.article, item))
+    setContent(userId, itemId, 'article', withoutPictures(meta.article.markdown))
   // Labelled while its page was out of reach, from the bare address. Now that
   // there is something to read, it is owed a proper label.
   if (item.labelledAt && saidNothing && (meta.siteTitle || meta.siteText || meta.article))
     patchItem(userId, itemId, { labelledAt: null })
+}
+
+// A teaser, or a page cut short, must not replace the whole article an earlier
+// fetch kept: a copy under half as long is not taken.
+function fuller(article: Article, { content }: Item): boolean {
+  if (!content) return true
+  const had = content.source === 'article' ? plainText(content.text) : content.text
+  return article.text.length >= had.length / 2
 }
 
 // A picture that could not be fetched the first time. Only the picture: asking

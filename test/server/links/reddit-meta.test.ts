@@ -28,6 +28,7 @@ function respond(url: string) {
     // to turn a /s/ share link back into the canonical post URL.
     url: r.redirectsTo || url,
     text: async () => r.text ?? '',
+    body: new Response(r.text ?? '').body, // a page is read as a stream (readCapped)
     json: async () => r.json ?? {},
   }
 }

@@ -25,11 +25,12 @@ import {
 } from '../../helpers/work.ts'
 import { relabel } from '../../../apps/server/understand/requests.ts'
 import { writeMissingWords, writeWords } from '../../../apps/server/understand/words.ts'
-import { deleteItem, getItem, patchItem, setTags } from '../../../apps/server/core/db/items.ts'
+import { deleteItem, getItem, patchItem, setContent, setTags } from '../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../apps/server/core/db/files.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { FeatureDisabledError } from '../../../apps/server/ai/roles.ts'
+import { plainText } from '../../../apps/server/links/article.ts'
 
 beforeEach(reset)
 
@@ -45,6 +46,7 @@ const words = (q: string) =>
     .prepare('SELECT p.item_id FROM passage_words w JOIN passages p ON p.id = w.rowid WHERE passage_words MATCH ?')
     .all(`text:"${q}"`)
     .map(r => r.item_id)
+const article = (markdown: string) => ({ markdown, text: plainText(markdown), pictures: [] })
 const vectors = () => Number(db().prepare('SELECT count(*) AS n FROM vectors').get()?.n)
 
 // ---- fetch ----------------------------------------------------------------------
@@ -55,13 +57,13 @@ test('a new link ends up fetched, labelled, indexed, and no longer pending', asy
     siteTitle: 'Site title',
     siteText: LONG,
     siteName: 'Example',
-    article: 'All about Ouagadougou.',
+    article: article('All about Ouagadougou.'),
     ...picture(`meta-${id}.jpg`),
   })
   const item = await process1()
   assert.deepEqual(
     [item.siteTitle, item.siteText, item.siteName, item.content, item.thumb?.ratio],
-    ['Site title', LONG, 'Example', { source: 'page', text: 'All about Ouagadougou.' }, 1.5],
+    ['Site title', LONG, 'Example', { source: 'article', text: 'All about Ouagadougou.' }, 1.5],
   )
   assert.deepEqual([item.title, item.category, item.tags], ['Labelled title', 'Labelled', ['topic']])
   assert.ok(item.fetchedAt && item.labelledAt)
@@ -86,6 +88,60 @@ test('a fetch that finds nothing blanks nothing the item already had', async () 
   const item = await process1({ siteTitle: 'From the export', account: 'me' })
   assert.deepEqual([item.siteTitle, item.account, item.title], ['From the export', 'me', 'placeholder'])
   assert.ok(item.fetchedAt)
+})
+
+test('a wall changes nothing on the card', async () => {
+  model.on.llm = false
+  const { id } = add({ siteTitle: 'Bread', siteText: 'About bread', siteName: 'Bakery' })
+  setThumb(u, id, { name: picture('meta-old.jpg').thumb, ratio: 1 })
+  setContent(u, id, 'page', 'The page as it was.')
+  web.page = async (_u, id) => ({
+    siteTitle: 'Just a moment...',
+    siteText: 'Checking your browser',
+    siteName: 'Cloudflare',
+    author: 'Cloudflare',
+    article: article('Verify you are human. '.repeat(20)),
+    ...picture(`meta-${id}.jpg`),
+    wall: true,
+  })
+  queue(id, 'fetch')
+  await work()
+  const item = get(id)
+  assert.deepEqual(
+    [item.siteTitle, item.siteText, item.siteName, item.account, item.content, item.thumb?.name],
+    ['Bread', 'About bread', 'Bakery', null, { source: 'page', text: 'The page as it was.' }, 'meta-old.jpg'],
+  )
+  assert.ok(item.fetchedAt)
+  assert.deepEqual(jobsLeft(), [])
+  assert.equal(existsSync(path.join(UPLOADS, `meta-${id}.jpg`)), false, 'the wall’s picture is not kept')
+})
+
+test('a much shorter copy never replaces a longer one', async () => {
+  const { id } = add({ fetchedAt: 'x', labelledAt: 'x' })
+  setContent(u, id, 'article', `**${'a'.repeat(10_000)}**`)
+  const fetch = async (text: string) => {
+    web.page = async () => ({ ...NOTHING, article: article(text) })
+    queue(id, 'fetch')
+    await work()
+    return get(id).content?.text
+  }
+  assert.equal(await fetch('b'.repeat(3_000)), `**${'a'.repeat(10_000)}**`, 'a teaser keeps the article')
+  assert.equal(await fetch('c'.repeat(6_000)), 'c'.repeat(6_000), 'a fuller copy replaces it')
+  setContent(u, id, 'article', `[${'a'.repeat(4_000)}](https://x.example/${'y'.repeat(8_000)})`)
+  assert.equal(await fetch('f'.repeat(2_500)), 'f'.repeat(2_500), 'measured on its words, not its Markdown')
+  setContent(u, id, 'page', 'd'.repeat(10_000))
+  assert.equal(await fetch('e'.repeat(4_000)), 'd'.repeat(10_000), 'a page’s text is measured as it is')
+})
+
+test('a saved article is stored as Markdown, without its pictures for now', async () => {
+  const code = '```\n![b](kothai-picture:2)\n```'
+  const markdown = `![A loaf](kothai-picture:0)\n\n## Rising\n\nThe dough rises.\n\n> ![c](kothai-picture:1)\n\nWrite \`![a](kothai-picture:1)\` for one.\n\n${code}\n\n![d](kothai-picture:3)`
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: article(markdown) })
+  const item = await process1()
+  assert.deepEqual(item.content, {
+    source: 'article',
+    text: `## Rising\n\nThe dough rises.\n\nWrite \`![a](kothai-picture:1)\` for one.\n\n${code}`,
+  })
 })
 
 test('the page’s author becomes the account when there is none, and its tag lands in the same run', async () => {
@@ -346,7 +402,7 @@ test('a role switched off after its job was queued runs nothing and leaves nothi
 
 test('a video’s transcript is its text, not the page around it, and needs no model', async () => {
   model.on = { llm: false, embed: false, vision: false }
-  web.page = async () => ({ ...NOTHING, siteTitle: 'A talk', article: 'player chrome' })
+  web.page = async () => ({ ...NOTHING, siteTitle: 'A talk', article: article('player chrome') })
   web.captions = async () => ({ text: 'never gonna give you up', done: true })
   const item = await process1({ url: YT })
   assert.deepEqual(item.content, { source: 'captions', text: 'never gonna give you up' })
@@ -380,7 +436,7 @@ test('only YouTube is asked for captions', async () => {
 
 test('what a page says is found while its label is still waiting', async () => {
   model.on.embed = false
-  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: 'All about Ouagadougou.' })
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: article('All about Ouagadougou.') })
   let found: unknown[] = []
   model.classify = async () => {
     found = words('Ouagadougou')
@@ -442,7 +498,7 @@ test('a library that arrived without words is found by them before any job runs'
 // ---- index ---------------------------------------------------------------------------
 
 test('only what changed is embedded again', async () => {
-  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: 'The article.' })
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: article('The article.') })
   const { id } = await process1()
   calls.embed.length = 0
   patchItem(u, id, { note: 'for mum' })
@@ -472,7 +528,7 @@ test('an item changed while it is being indexed is indexed again', async () => {
 })
 
 test('one passage the endpoint refuses does not cost the others their vectors', async () => {
-  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: 'refuse me' })
+  web.page = async () => ({ ...NOTHING, siteTitle: 't', article: article('refuse me') })
   model.embed = async text => {
     if (text === 'refuse me') throw Object.assign(new Error('too long'), { transient: false, code: 'bad_request' })
     return [1, 0, 0]

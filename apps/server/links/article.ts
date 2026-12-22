@@ -27,8 +27,9 @@ const MIN_ARTICLE = 200 // below this it's a paywall/cookie-wall stub, not conte
 // Not a length any article reaches; a ceiling against a page built to fill the disk.
 const MAX_MARKDOWN = 500_000
 const MAX_PICTURES = 30
-// Also bound the child's answer in read-article.ts.
-export { MAX_MARKDOWN, MAX_PICTURES }
+// Also bound the child's answer in read-article.ts; MIN_ARTICLE also tells a
+// wall from a page in walls.ts.
+export { MAX_MARKDOWN, MAX_PICTURES, MIN_ARTICLE }
 // Deeper than this, an element gives only its text. 3,000 nested <span>s — a
 // 40 KB page — overflowed the stack walking them, and failed the whole save.
 // readable.ts now refuses a page past 200 levels; this holds the walk to half.
@@ -100,6 +101,33 @@ export function plainText(markdown: string): string {
     else lines.push(unmark(bare.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?/, '')))
   }
   return lines.join('\n')
+}
+
+// Until the fetch job downloads pictures, a reference to one leads nowhere.
+// Only a line that is a picture and nothing else goes, never one inside a code
+// block, where the same characters are the article's own text; and the blank
+// line after it, so paragraphs stay one blank line apart.
+export function withoutPictures(markdown: string): string {
+  let fence: string | null = null // as in plainText
+  let dropped = false
+  const lines: string[] = []
+  for (const line of markdown.split('\n')) {
+    const bare = line.replace(/^(?:>\s?)*/, '')
+    if (fence !== null) {
+      const code = line.startsWith(fence) ? line.slice(fence.length) : line === fence.trimEnd() ? '' : line
+      if (code.startsWith('```')) fence = null
+    } else if (bare.startsWith('```')) fence = line.slice(0, line.length - bare.length)
+    else if (PICTURE_LINE.test(bare)) {
+      dropped = true
+      continue
+    } else if (dropped && line === '') {
+      dropped = false
+      continue
+    }
+    dropped = false
+    lines.push(line)
+  }
+  return lines.join('\n').trimEnd()
 }
 
 function unmark(s: string): string {

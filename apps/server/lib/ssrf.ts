@@ -230,3 +230,22 @@ export async function safeFetch(
   }
   throw new Error(`too many redirects (>${maxHops})`)
 }
+
+// A fetched body, read no further than `maxBytes`. res.text() buffers whatever
+// the far end sends, and a page is the far end's choice: an endless one fills
+// the server's memory. Reading stops at the cap and cancels the body, which
+// closes the connection rather than draining the rest. A cut can split a
+// character, which decodes as U+FFFD.
+export async function readCapped(res: Response, maxBytes: number): Promise<string> {
+  const chunks: Uint8Array[] = []
+  let size = 0
+  const reader = res.body?.getReader()
+  while (reader && size < maxBytes) {
+    const { done, value } = await reader.read()
+    if (done) break
+    chunks.push(value.subarray(0, maxBytes - size))
+    size += value.length
+    if (size >= maxBytes) await reader.cancel()
+  }
+  return Buffer.concat(chunks).toString('utf8')
+}
