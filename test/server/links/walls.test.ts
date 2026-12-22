@@ -16,10 +16,11 @@ test('challenge pages, login walls and cookie walls are walls; a real article is
     { title: 'Please enable cookies.', html: page(''), text: '' },
     { title: 'Bread', html: page('<script src="/cdn-cgi/challenge-platform/h/b/orchestrate"></script>'), text: '' },
     { title: 'Bread', html: page('<div id="cf-chl-widget"></div>'), text: '' },
+    { title: 'Bread', html: page('<script>window._cf_chl_opt = {}</script>'), text: '' },
     { title: 'Bread', html: page('<script src="/_Incapsula_Resource?x=1"></script>'), text: '' },
     {
       title: 'Bread',
-      html: page('<script src="https://ct.captcha-delivery.com/c.js" data-cfasync></script>datadome'),
+      html: page('<script src="https://ct.captcha-delivery.com/c.js" data-cfasync></script>'),
       text: '',
     },
     { title: 'Bread', html: page('<div id="px-captcha"></div>'), text: '' },
@@ -53,6 +54,30 @@ test('challenge pages, login walls and cookie walls are walls; a real article is
       html: page('<div class="cookie-note">We use cookies.</div><form><input type=search></form>'),
       text: '',
     },
+    // No article, under scripts that pass ordinary visitors through: Cloudflare's
+    // JavaScript detection and DataDome's tag sit on pages they let by.
+    {
+      title: 'Shop',
+      html: page('Products', '<script src="/cdn-cgi/challenge-platform/scripts/jsd/main.js"></script>'),
+      text: '',
+    },
+    { title: 'Shoe', html: page('Buy', '<script src="https://js.datadome.co/tags.js"></script>'), text: '' },
+    // A page that describes itself is not a wall around itself.
+    {
+      title: 'Forum',
+      html: page(
+        '<form action=/login><input type=password></form><ul><li>Topic</li></ul>',
+        '<meta property="og:title" content="Forum">',
+      ),
+      text: '',
+    },
+    {
+      title: 'Bread',
+      html: page('<div id="px-captcha"></div><form class=cookie-consent>', '<META content="Bread" property=OG:TITLE>'),
+      text: '',
+    },
+    { title: 'Access Denied: how DRM failed', html: page(''), text: '' },
+    { title: 'Just a moment in time', html: page(''), text: '' },
   ]
   for (const p of pages) assert.equal(isWall(p), false, `${p.title}: ${p.html}`)
 })
@@ -70,6 +95,8 @@ test('a 5 MB page built to be slow is classified as fast as a plain one', () => 
   const plain = Math.min(time(fill('a')), time(fill('a')))
   for (const hostile of [
     fill('<form'),
+    `<form>${fill('<meta ')}`,
+    `<form><meta ${fill(' og:title')}>`,
     `<form>${fill('<input')}`,
     fill('<form class='),
     `<form ${fill(' class=class=')}>`,

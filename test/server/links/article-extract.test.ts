@@ -43,7 +43,7 @@ test('fetchLinkMeta: populates the article as Markdown alongside og tags for an 
   assert.ok(meta.article, 'expected article to be extracted')
   assert.match(meta.article.markdown, /^## Rising$/m)
   assert.match(meta.article.text, /Sourdough fermentation depends on wild yeast/)
-  assert.equal(meta.wall, false)
+  assert.ok(!meta.wall)
 })
 
 test('fetchLinkMeta: skips extraction when the response is not html', async t => {
@@ -81,9 +81,82 @@ test('fetchLinkMeta: a wall in front of a page oEmbed already described keeps wh
   )
   const meta = await fetchLinkMeta('https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'note-5')
   assert.deepEqual(
-    [meta.wall, meta.siteTitle, meta.siteName, meta.author, meta.siteText],
+    [Boolean(meta.wall), meta.siteTitle, meta.siteName, meta.author, meta.siteText],
     [false, 'A talk', 'YouTube', 'Someone', 'by Someone'],
   )
+})
+
+test('fetchLinkMeta: only an html page is judged a wall', async t => {
+  stubFetch(t, () => html('Notes on _cf_chl_opt and cf-chl- tokens.', 'text/plain'))
+  const meta = await fetchLinkMeta('https://example.com/notes.txt', 'note-6')
+  assert.ok(!meta.wall)
+})
+
+const MB = 1024 * 1024
+// 100 MB in 64 KB chunks, counting what was asked for.
+function endless(head = '') {
+  let pulled = 0
+  const chunk = new TextEncoder().encode('a'.repeat(64 * 1024))
+  const stream = new ReadableStream<Uint8Array>({
+    start(c) {
+      c.enqueue(new TextEncoder().encode(head))
+    },
+    pull(c) {
+      if (pulled >= 100 * MB) return c.close()
+      pulled += chunk.length
+      c.enqueue(chunk)
+    },
+  })
+  return { stream, pulled: () => pulled }
+}
+
+test('fetchLinkMeta: an oEmbed answer is read no further than its cap', async t => {
+  const answer = endless('{"title":"')
+  stubFetch(t, url =>
+    url.includes('/oembed')
+      ? new Response(answer.stream, { headers: { 'content-type': 'application/json' } })
+      : html('<html><head><meta property="og:title" content="The page"></head></html>', 'text/plain'),
+  )
+  const meta = await fetchLinkMeta('https://www.youtube.com/watch?v=dQw4w9WgXcQ', 'note-7')
+  assert.equal(meta.siteTitle, 'The page')
+  assert.ok(answer.pulled() < 20 * MB, `read ${Math.round(answer.pulled() / MB)} MB`)
+})
+
+// The tags are read in the server's own process, from a page of a stranger's
+// choosing: one unclosed <meta repeated took 840 ms at 100 KB, and ~80 s at
+// the 1 MB scanned, six times a page.
+test('fetchLinkMeta: a page built to be slow is read as fast as a plain one', async t => {
+  const fill = (s: string) => s.repeat(Math.ceil(MB / s.length)).slice(0, MB)
+  let body = ''
+  stubFetch(t, () => html(body, 'text/plain'))
+  const time = async (page: string) => {
+    body = page
+    const started = performance.now()
+    await fetchLinkMeta('https://example.com/slow', 'note-8')
+    return performance.now() - started
+  }
+  const plain = Math.min(await time(fill('a')), await time(fill('a')))
+  for (const hostile of [
+    fill('<meta x'),
+    fill('<title '),
+    `<meta property="og:title" ${fill(' content=')}>`,
+    `<title>${fill('a')}`,
+  ]) {
+    const ms = await time(hostile)
+    assert.ok(ms < 20 * plain + 200, `${hostile.slice(0, 20)}…: ${Math.round(ms)} ms, plain ${Math.round(plain)} ms`)
+  }
+})
+
+test('fetchLinkMeta: tags are read in either attribute order and any case, and the first title wins', async t => {
+  stubFetch(t, () =>
+    html(
+      `<html><HEAD><Title data-x=1>First &amp; best</Title><title>Second</title>
+      <meta content="Desc" NAME='description'><META PROPERTY="og:site_name" CONTENT="Site"></HEAD></html>`,
+      'text/plain',
+    ),
+  )
+  const meta = await fetchLinkMeta('https://example.com/order', 'note-9')
+  assert.deepEqual([meta.siteTitle, meta.siteText, meta.siteName], ['First & best', 'Desc', 'Site'])
 })
 
 test('mergeSiteText: real og:description wins position, oEmbed author still kept; either alone still works', () => {

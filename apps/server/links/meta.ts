@@ -17,25 +17,36 @@ import { MAX_HTML, decodeEntities, get, isSafeFetchUrl, isTransient, saveThumb }
 import { fetchInstagramMeta, isInstagramPost } from './instagram.ts'
 import { readArticle } from './read-article.ts'
 import { tiktokPost } from './tiktok.ts'
-import { isWall } from './walls.ts'
+import { isWall, openingTags } from './walls.ts'
 
 const MAX_CAPTIONS = 8000 // chars of a transcript kept per item
-// As much of a page as is read. Past it, res.text() would buffer whatever the
-// site sends; an article is far shorter.
+// As much of a page as is read: res.text() buffered whatever the site sent.
 const MAX_PAGE = 5 * 1024 * 1024
+const MAX_OEMBED = 1024 * 1024 // a few fields of JSON; anything near this is not an answer
+
+// Each tag alone is matched, never the page: a regex over it backtracked, and
+// one unclosed <meta repeated held the server ~80 s per 1 MB read, six reads a page.
 
 // <meta property="og:title" content="..."> (handles either attribute order)
 function metaTag(html: string, prop: string): string | null {
-  const re = new RegExp(`<meta[^>]+(?:property|name)=["']${prop}["'][^>]*>`, 'i')
-  const m = re.exec(html)
-  if (!m) return null
-  const c = /content=["']([^"']*)["']/i.exec(m[0])
-  return c?.[1] ? decodeEntities(c[1]).trim() : null
+  const named = new RegExp(`(?:property|name)=["']${prop}["']`, 'i')
+  for (const { tag } of openingTags(html, 'meta')) {
+    if (!named.test(tag)) continue
+    const c = /content=["']([^"']*)["']/i.exec(tag)
+    return c?.[1] ? decodeEntities(c[1]).trim() : null
+  }
+  return null
 }
 
+// The first <title> closed before any other tag opens.
 function titleTag(html: string): string | null {
-  const m = /<title[^>]*>([^<]*)<\/title>/i.exec(html)
-  return m?.[1] ? decodeEntities(m[1]).trim() : null
+  for (const { end } of openingTags(html, 'title')) {
+    const close = html.indexOf('<', end)
+    if (close === -1) return null
+    if (html.slice(close, close + 8).toLowerCase() === '</title>')
+      return decodeEntities(html.slice(end + 1, close)).trim() || null
+  }
+  return null
 }
 
 // ---- oEmbed --------------------------------------------------------------
@@ -66,7 +77,7 @@ function titleTag(html: string): string | null {
 const AUTHED_OEMBED_HOSTS = ['graph.facebook.com']
 
 // The four fields of an oEmbed response this reads, out of the many the spec
-// defines. Every one is `unknown`: res.json() answers unknown, and for this
+// defines. Every one is `unknown`: JSON.parse answers unknown, and for this
 // document that is the honest type — it comes from whichever site the user
 // saved, and nothing here has checked it. str() below is how each is read.
 interface OembedResponse {
@@ -317,22 +328,14 @@ export async function fetchLinkMeta(rawUrl: string, itemId: string): Promise<Lin
   // Resolved before anything else looks at it, so oEmbed and the OpenGraph
   // scrape both see a canonical post URL — see isRedditShare.
   const url = isRedditShare(rawUrl) ? (await resolveRedditShare(rawUrl)) || rawUrl : rawUrl
-  const meta: LinkMeta = {
-    siteTitle: null,
-    siteText: null,
-    siteName: null,
-    thumb: null,
-    article: null,
-    author: null,
-    wall: false,
-  }
+  const meta: LinkMeta = { siteTitle: null, siteText: null, siteName: null, thumb: null, article: null, author: null }
   let thumbUrl: string | null = null
 
   let oembedDesc: string | null = null
   const endpoint = oembedEndpoint(url)
   if (endpoint) {
     try {
-      const body: unknown = await (await get(endpoint, 'application/json')).json()
+      const body: unknown = JSON.parse(await readCapped(await get(endpoint, 'application/json'), MAX_OEMBED))
       const d: OembedResponse = isRecord(body) ? body : {}
       meta.siteTitle = str(d.title)
       meta.siteName = str(d.provider_name)
@@ -364,8 +367,9 @@ export async function fetchLinkMeta(rawUrl: string, itemId: string): Promise<Lin
     // reach here (nothing upstream constrains the URL to a web page), and
     // handing either to Readability is wasted work at best. Mirrors the
     // content-type check saveThumb already does for images.
-    const article = (res.headers.get('content-type') || '').includes('html') ? await readArticle(page, url) : null
-    if (isWall({ title: titleTag(html), html: page, text: article?.text ?? '' })) {
+    const isHtml = (res.headers.get('content-type') || '').includes('html')
+    const article = isHtml ? await readArticle(page, url) : null
+    if (isHtml && isWall({ title: titleTag(html), html: page, text: article?.text ?? '' })) {
       // What oEmbed said stands: YouTube shows a server in the EU a consent
       // page, while its oEmbed answers with the video's title all the same.
       meta.wall = !meta.siteTitle && !oembedDesc && !thumbUrl

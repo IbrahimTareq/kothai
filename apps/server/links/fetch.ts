@@ -7,7 +7,7 @@ import { readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { UPLOAD_DIR } from '../config.ts'
-import { safeFetch } from '../lib/ssrf.ts'
+import { readCappedBytes, safeFetch } from '../lib/ssrf.ts'
 import { MAX_PIXELS } from '../lib/upload.ts'
 
 const FETCH_TIMEOUT_MS = 8000
@@ -98,7 +98,8 @@ export async function saveThumb(url: string, key: string): Promise<SavedThumb | 
   const res = await get(url, 'image/*')
   const ct = res.headers.get('content-type') || ''
   if (!ct.startsWith('image/')) return null
-  const buf = Buffer.from(await res.arrayBuffer())
+  // One byte past the cap is enough to know it is too big.
+  const buf = await readCappedBytes(res, MAX_THUMB + 1)
   if (!buf.length || buf.length > MAX_THUMB) return null
   const { data, ext, width, height } = await shrinkThumb(buf)
   const name = `meta-${key}.${ext}`

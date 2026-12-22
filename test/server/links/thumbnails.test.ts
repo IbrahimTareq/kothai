@@ -22,7 +22,7 @@ const solid = (width: number, height: number, alpha = 1) =>
   sharp({ create: { width, height, channels: 4, background: { r: 200, g: 80, b: 40, alpha } } })
 
 // What the image URL answers. Swapped per test.
-let image: { status?: number; error?: Error; body?: Buffer } = {}
+let image: { status?: number; error?: Error; body?: Buffer | ReadableStream<Uint8Array> } = {}
 const serve = async (body: Buffer | Promise<Buffer>) => {
   image = { body: await body }
 }
@@ -89,6 +89,24 @@ test('saving: bytes that are not an image leave no thumbnail, and are not retrie
   const meta = await fetchLinkMeta(PAGE, 'junk')
   assert.equal(meta.thumb, null)
   assert.ok(!meta.thumbSrc)
+})
+
+test('saving: a picture past its cap is not read to its end', async () => {
+  const MB = 1024 * 1024
+  let pulled = 0
+  const chunk = new Uint8Array(64 * 1024)
+  image = {
+    body: new ReadableStream<Uint8Array>({
+      pull(c) {
+        if (pulled >= 100 * MB) return c.close()
+        pulled += chunk.length
+        c.enqueue(chunk)
+      },
+    }),
+  }
+  const meta = await fetchLinkMeta(PAGE, 'huge')
+  assert.equal(meta.thumb, null)
+  assert.ok(pulled < 20 * MB, `read ${Math.round(pulled / MB)} MB`)
 })
 
 // ---- retrying -----------------------------------------------------------------

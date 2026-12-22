@@ -8,34 +8,44 @@
 // backtrack over the page. Parsing is what froze the server (read-article.ts).
 import { MIN_ARTICLE } from './article.ts'
 
+// The whole title, give or take punctuation and a "| Site" after it: an
+// article called "Access Denied: how DRM failed" is no wall.
 const WALL_TITLE =
-  /^\s*(?:just a moment|attention required|checking your browser|access denied|verify you are human|please enable cookies)/i
-const CHALLENGE = ['cf-chl-', 'challenge-platform', '_incapsula_resource', 'datadome', 'px-captcha']
+  /^\s*(?:just a moment|attention required|checking your browser(?: before accessing\b.*)?|access denied|verify you are human|please enable cookies)[\s.!…]*(?:[|–—-].*)?$/i
+// What only a challenge page carries. Not `challenge-platform` alone, nor
+// `datadome`: Cloudflare's JavaScript detection (challenge-platform/scripts/)
+// and DataDome's tag (js.datadome.co) sit on pages they let through.
+const CHALLENGE = /cf-chl-|_cf_chl_opt|challenge-platform\/h\/|_incapsula_resource|captcha-delivery\.com|px-captcha/i
 
-// The opening tag of each <name …> in `html` (lowercased), up to its `>`. The
-// next search starts past that `>`, so no part of the page is read twice.
-function* openingTags(html: string, name: string): Generator<string> {
-  for (let at = html.indexOf(`<${name}`); at !== -1; ) {
-    const end = html.indexOf('>', at)
+// Each opening tag <name …> in `html`, any case, up to its `>`, and where that
+// `>` is. The next search starts past it, so no part of the page is read twice.
+export function* openingTags(html: string, name: string): Generator<{ tag: string; end: number }> {
+  const open = new RegExp(`<${name}`, 'gi')
+  for (let m = open.exec(html); m; m = open.exec(html)) {
+    const end = html.indexOf('>', m.index)
     if (end === -1) return
-    yield html.slice(at, end)
-    at = html.indexOf(`<${name}`, end)
+    yield { tag: html.slice(m.index, end), end }
+    open.lastIndex = end
   }
 }
 
 // `text` is the page's article text, empty when it has none. A page with an
-// article is no wall whatever else it carries: Cloudflare puts
-// challenge-platform on pages it lets through, and plenty of articles sit
-// under a sign-in box or a cookie form.
+// article is no wall whatever else it carries, and neither is one with its own
+// og:title: plenty of pages without an article (a home page, a shop, a forum
+// index) carry a sign-in box, a cookie form or a bot check that let them by.
 export function isWall({ title, html, text }: { title: string | null; html: string; text: string }): boolean {
   if (title && WALL_TITLE.test(title)) return true
   if (text.trim().length >= MIN_ARTICLE) return false
-  const page = html.toLowerCase()
-  if (CHALLENGE.some(marker => page.includes(marker))) return true
-  if (!page.includes('<form')) return false
+  for (const { tag } of openingTags(html, 'meta')) if (/og:title/i.test(tag)) return false
+  if (CHALLENGE.test(html)) return true
   // Any mention in the form's own tag, not only its id or class: close enough,
   // and an action="/cookie-consent" is the same form.
-  for (const tag of openingTags(page, 'form')) if (tag.includes('consent') || tag.includes('cookie')) return true
-  for (const tag of openingTags(page, 'input')) if (/\stype\s*=\s*["']?password\b/.test(tag)) return true
+  let forms = false
+  for (const { tag } of openingTags(html, 'form')) {
+    if (/consent|cookie/i.test(tag)) return true
+    forms = true
+  }
+  if (!forms) return false
+  for (const { tag } of openingTags(html, 'input')) if (/\stype\s*=\s*["']?password\b/i.test(tag)) return true
   return false
 }

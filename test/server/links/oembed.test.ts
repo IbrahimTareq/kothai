@@ -35,7 +35,8 @@ function respond(url: string) {
     status: 200,
     headers: new Headers({ 'content-type': r.contentType || 'application/json' }),
     text: async () => r.text ?? '',
-    body: new Response(r.text ?? '').body, // a page is read as a stream (readCapped)
+    // Pages and oEmbed answers are read as a stream (readCapped).
+    body: new Response(r.json === undefined ? (r.text ?? '') : JSON.stringify(r.json)).body,
     json: async () => r.json ?? {},
   }
 }

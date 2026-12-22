@@ -231,12 +231,12 @@ export async function safeFetch(
   throw new Error(`too many redirects (>${maxHops})`)
 }
 
-// A fetched body, read no further than `maxBytes`. res.text() buffers whatever
-// the far end sends, and a page is the far end's choice: an endless one fills
-// the server's memory. Reading stops at the cap and cancels the body, which
-// closes the connection rather than draining the rest. A cut can split a
-// character, which decodes as U+FFFD.
-export async function readCapped(res: Response, maxBytes: number): Promise<string> {
+// A fetched body, read no further than `maxBytes`. res.text() and
+// res.arrayBuffer() buffer whatever the far end sends, and a page or a picture
+// is the far end's choice: an endless one fills the server's memory. Reading
+// stops at the cap and cancels the body, which closes the connection rather
+// than draining the rest.
+export async function readCappedBytes(res: Response, maxBytes: number): Promise<Buffer> {
   const chunks: Uint8Array[] = []
   let size = 0
   const reader = res.body?.getReader()
@@ -247,5 +247,10 @@ export async function readCapped(res: Response, maxBytes: number): Promise<strin
     size += value.length
     if (size >= maxBytes) await reader.cancel()
   }
-  return Buffer.concat(chunks).toString('utf8')
+  return Buffer.concat(chunks)
+}
+
+// The same, as UTF-8. A cut can split a character, which decodes as U+FFFD.
+export async function readCapped(res: Response, maxBytes: number): Promise<string> {
+  return (await readCappedBytes(res, maxBytes)).toString('utf8')
 }
