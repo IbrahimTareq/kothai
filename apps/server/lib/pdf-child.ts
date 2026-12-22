@@ -42,6 +42,12 @@ async function read() {
   return { ok: true, title: info.Title || null, text, pages }
 }
 
+// A server killed outright (SIGKILL) never runs the exit handler that kills
+// this reader, and outside Docker nothing else would: its channel closing is
+// the sign it has gone. SIGKILL, not process.exit: exit waits on libuv's
+// threads, and its test's reader, stuck reading a FIFO, never left.
+process.on('disconnect', () => process.kill(process.pid, 'SIGKILL'))
+
 read().then(
   answer => process.send?.(answer, () => process.exit(0)),
   (e: unknown) => {

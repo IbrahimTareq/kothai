@@ -87,6 +87,10 @@ export function readPdf(
   )
   // Drained so a chatty child never blocks on a full pipe.
   child.stderr?.resume()
+  // Outside Docker nothing reaps a reader whose server has exited: it would
+  // read on, holding its memory, with no one to answer.
+  const orphaned = () => child.kill('SIGKILL')
+  process.once('exit', orphaned)
   return new Promise((resolve, reject) => {
     let killedFor: Reason | null = null
     const kill = (reason: Reason) => {
@@ -123,6 +127,7 @@ export function readPdf(
     const stop = () => {
       clearTimeout(timer)
       clearInterval(watchdog)
+      process.off('exit', orphaned)
     }
     child.on('message', (m: unknown) => {
       const got = answer(m)

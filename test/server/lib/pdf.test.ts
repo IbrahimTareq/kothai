@@ -1,10 +1,12 @@
 // The PDF reader: what it reads, and the limits on a child that reads it.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFile, execFileSync, fork } from 'node:child_process'
 import { mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { PdfUnreadable, readPdf } from '../../../apps/server/lib/pdf.ts'
 import { pdfBytes } from '../../helpers/pdf.ts'
 
@@ -17,6 +19,18 @@ function file(bytes: Buffer | string) {
 }
 const fixture = (name: string) => fileURLToPath(new URL(`../../fixtures/pdf-child-${name}.ts`, import.meta.url))
 const lease = file(pdfBytes({ title: 'Lease agreement', pages: ['ouagadougou clause', 'second page'] }))
+// Waits up to 2 s for a process to be gone.
+async function gone(pid: number) {
+  for (let i = 0; i < 40; i++) {
+    try {
+      process.kill(pid, 0)
+    } catch {
+      return
+    }
+    await new Promise(r => setTimeout(r, 50))
+  }
+  assert.fail(`process ${pid} is still running`)
+}
 const unreadable = (reason: string) => (e: unknown) => e instanceof PdfUnreadable && e.reason === reason
 
 test('the text and title of a PDF come back from the child', async () => {
@@ -74,6 +88,47 @@ test('a reader that runs past its deadline is killed and the job fails', async (
   const pid = Number(readFileSync(pidFile, 'utf8'))
   assert.ok(pid > 0, 'the child started')
   assert.throws(() => process.kill(pid, 0), { code: 'ESRCH' }, 'no child left')
+})
+
+// Outside Docker nothing reaps a reader whose server has gone: it would read
+// on, holding its memory, with no one to answer.
+test('a reader dies with the server that started it', async () => {
+  const pidFile = file('')
+  const server = [
+    `import { readPdf } from ${JSON.stringify(new URL('../../../apps/server/lib/pdf.ts', import.meta.url).href)}`,
+    `import { readFileSync } from 'node:fs'`,
+    `readPdf(${JSON.stringify(pidFile)}, { child: ${JSON.stringify(fixture('hang'))} }).catch(() => {})`,
+    `setInterval(() => { if (readFileSync(${JSON.stringify(pidFile)}, 'utf8')) process.exit(0) }, 20)`,
+  ].join('\n')
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', server])
+  const pid = Number(readFileSync(pidFile, 'utf8'))
+  assert.ok(pid > 0, 'the reader started')
+  try {
+    await gone(pid)
+  } finally {
+    try {
+      process.kill(pid, 'SIGKILL')
+    } catch {}
+  }
+})
+
+// The other half: a reader whose server died without its exit handler running
+// (a SIGKILL) sees its IPC channel close, and stops.
+test('a reader stops when its channel to the server closes', async () => {
+  const fifo = join(dir, 'never-written')
+  execFileSync('mkfifo', [fifo])
+  // Reading a FIFO no one writes to blocks: a reader stuck mid-read.
+  const reader = fork(fileURLToPath(new URL('../../../apps/server/lib/pdf-child.ts', import.meta.url)), [
+    fifo,
+    JSON.stringify({ pages: 1, chars: 1 }),
+  ])
+  try {
+    await new Promise(r => setTimeout(r, 300))
+    reader.disconnect()
+    await gone(reader.pid ?? 0)
+  } finally {
+    reader.kill('SIGKILL')
+  }
 })
 
 test('a reader that runs out of memory dies alone', async () => {
