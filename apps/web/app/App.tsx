@@ -166,14 +166,12 @@ export default function App() {
   useEffect(() => () => clearTimeout(capturedTimer.current), [])
 
   // Store: persist a captured item. Called by the capture modal; resolves to
-  // null on success (the modal closes and the button flashes "Added") or to
-  // the failure message, which the modal shows inline over the still-filled
+  // null on success (the modal closes; the button flashes "Added" if the save
+  // was new) or to the failure message, which the modal shows inline over the still-filled
   // input — the one place the user can actually retry from.
   const saveCapture = async (raw: string | File): Promise<string | null> => {
     try {
-      notes.insertLocal(await API.save(raw))
-      notes.refreshCounts()
-      flashCaptured()
+      if (!(await writes.save(raw))) flashCaptured()
       return null
     } catch (e) {
       return (e as Error).message || 'Could not save that.'

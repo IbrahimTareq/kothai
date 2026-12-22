@@ -200,6 +200,19 @@ export function useItemWrites(
         () => update(id, { tags: before.tags ?? [] }),
       )
   }
+  // Answers whether the link was already saved. That card is updated where it
+  // is: inserting it would put an old card at the top as if it were new.
+  const save = async (input: string | File): Promise<boolean> => {
+    const { item, alreadySaved } = await API.save(input)
+    if (alreadySaved) {
+      notes.patchLocal(item.id, item)
+      say('Already saved')
+    } else {
+      notes.insertLocal(item)
+      notes.refreshCounts()
+    }
+    return alreadySaved
+  }
   // force a fresh classify/embed pass for one item, discarding its current
   // tags; the server flips `pending` immediately so the existing pending-item
   // UI (already used for fresh saves) shows progress with no new loading state
@@ -234,5 +247,5 @@ export function useItemWrites(
       </span>
     </>
   )
-  return { remove, update, retag, patch, offer, fail, say, bar: host ? createPortal(bar, host) : bar }
+  return { save, remove, update, retag, patch, offer, fail, say, bar: host ? createPortal(bar, host) : bar }
 }

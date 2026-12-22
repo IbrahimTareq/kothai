@@ -73,14 +73,15 @@ export const API = {
   },
   item: (id: string) => one(api.item(id)),
   // A lone link saves as a link, any other text as a note, a file as itself.
-  async save(input: string | File): Promise<UIItem> {
-    const { item } = await (typeof input !== 'string'
+  // `alreadySaved` when the link was here before: `item` is then its first card.
+  async save(input: string | File): Promise<{ item: UIItem; alreadySaved: boolean }> {
+    const { item, alreadySaved } = await (typeof input !== 'string'
       ? api.saveFile(input, input.name)
       : api.saveItem(captureKind(input) === 'link' ? { url: input } : { text: input }))
     // Only a save-only key is answered without the card, and this app is a
     // person signed in.
     if (!item) throw new Error('Saved, but the server sent back no card.')
-    return mapItem(item)
+    return { item: mapItem(item), alreadySaved }
   },
   updateItem: (id: string, patch: { tags?: string[]; note?: string }) => one(api.updateItem(id, patch)),
   relabelItem: (id: string) => one(api.relabelItem(id)),
