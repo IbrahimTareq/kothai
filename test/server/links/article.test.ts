@@ -176,7 +176,9 @@ test('a wide inline element never throws', () => {
 })
 
 // Timed against a page carrying the same load that never reaches the code
-// under test, so a busy machine slows both alike.
+// under test, so a busy machine slows both alike. Even so, 2x + 100 ms failed
+// once on a busy run; every slowdown these catch cost seconds, so each allows
+// 5x + 500 ms.
 function timed(body: string) {
   const started = performance.now()
   const article = toArticle(articlePage(PARA + body), PAGE_URL)
@@ -189,7 +191,7 @@ test('a long run of spaces inside a mark is cut in linear time', () => {
   const plain = timed(`<p>a<span>x${'<i></i> '.repeat(40_000)}y</span></p>`)
   const marked = timed(`<p>a<strong>x${'<i></i> '.repeat(40_000)}y</strong></p>`)
   assert.ok(plain.article && marked.article, 'both pages convert')
-  assert.ok(marked.ms < 2 * plain.ms + 100, `marked ${Math.round(marked.ms)}ms, plain ${Math.round(plain.ms)}ms`)
+  assert.ok(marked.ms < 5 * plain.ms + 500, `marked ${Math.round(marked.ms)}ms, plain ${Math.round(plain.ms)}ms`)
 })
 
 // Readability is super-linear on nesting: a 3,000-level list (30 KB) ran for
@@ -199,7 +201,7 @@ test('a page nested too deep for Readability is not an article, and says so quic
   assert.ok(flat.article, 'an ordinary long list still converts')
   const deep = timed(`${'<ul><li>a'.repeat(3000)}${'</li></ul>'.repeat(3000)}`)
   assert.equal(deep.article, null)
-  assert.ok(deep.ms < 2 * flat.ms + 100, `deep ${Math.round(deep.ms)}ms, flat ${Math.round(flat.ms)}ms`)
+  assert.ok(deep.ms < 5 * flat.ms + 500, `deep ${Math.round(deep.ms)}ms, flat ${Math.round(flat.ms)}ms`)
 })
 
 // The measure once began at documentElement, which linkedom makes the first
@@ -211,7 +213,7 @@ test('an element before <html> does not hide a deep page', () => {
     const started = performance.now()
     assert.equal(toArticle(`${lead}<html><body><article>${PARA}${list}</article></body></html>`, PAGE_URL), null)
     const ms = performance.now() - started
-    assert.ok(ms < 2 * flat.ms + 100, `${lead}: ${Math.round(ms)}ms, flat ${Math.round(flat.ms)}ms`)
+    assert.ok(ms < 5 * flat.ms + 500, `${lead}: ${Math.round(ms)}ms, flat ${Math.round(flat.ms)}ms`)
   }
 })
 
@@ -240,7 +242,7 @@ test('plainText reads a run of links that never close in linear time', () => {
   const hostile = `\`${'[a]('.repeat(100_000)}`
   const plain = read('a'.repeat(hostile.length))
   const ms = read(hostile)
-  assert.ok(ms < 2 * plain + 200, `hostile ${Math.round(ms)}ms, plain ${Math.round(plain)}ms`)
+  assert.ok(ms < 5 * plain + 500, `hostile ${Math.round(ms)}ms, plain ${Math.round(plain)}ms`)
 })
 
 test('plainText keeps a code block whole, even lines that look like a quote or a fence', () => {

@@ -16,7 +16,7 @@ import { add, get, guardedFetch, NOTHING, queue, reset, u, UPLOADS, web, work } 
 import { record } from '../../helpers/http.ts'
 
 const { call } = await import('../../helpers/call.ts')
-const { deleteItem } = await import('../../../apps/server/core/db/items.ts')
+const { deleteItem, setContent } = await import('../../../apps/server/core/db/items.ts')
 const { db } = await import('../../../apps/server/core/db/open.ts')
 const { plainText } = await import('../../../apps/server/links/article.ts')
 const { savePictures } = await import('../../../apps/server/links/pictures.ts')
@@ -206,7 +206,8 @@ test('saving the article again replaces its old pictures and removes their files
     [`inline-${id}-0.png`, `inline-${id}-1.jpg`],
   )
   routes['/a.png'] = { body: await solid(20, 20) }
-  const item = await fetchArticle(id, withLines([`${PICS}/a.png`]))
+  // Rewritten, longer: with fewer pictures, the same text is not taken.
+  const item = await fetchArticle(id, article(`${PROSE} ${PROSE}\n\n![picture 0](kothai-picture:0)`, [`${PICS}/a.png`]))
   const now = inline(id)
   assert.deepEqual(
     now.map(f => f.as),
@@ -225,6 +226,69 @@ test('pictures are not downloaded for an article that will not be stored', async
   const { id } = add({ url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' })
   await fetchArticle(id, withLines([`${PICS}/a.png`]))
   assert.deepEqual(requested, [])
+})
+
+// setInline and removeUnused delete the stored pictures with the article they
+// belonged to, so a re-fetch whose pictures all failed (a rate-limited CDN, the
+// budget spent) left the same article with every picture gone (review of 6e3da16).
+test('a copy that lost its pictures does not replace one that has them', async () => {
+  const { id } = add()
+  const loaf = (prose: string) => article(`${prose}\n\n![a loaf](kothai-picture:0)`, [`${PICS}/a.png`])
+  routes = { '/a.png': { body: await solid(10, 10) } }
+  const first = (await fetchArticle(id, loaf('a'.repeat(1_000)))).content?.text
+  const [kept] = inline(id)
+  assert.equal(first, `${'a'.repeat(1_000)}\n\n![a loaf](/api/v1/files/${kept.id})`)
+  routes = { '/a.png': { status: 429, body: '' } }
+  assert.equal((await fetchArticle(id, loaf('b'.repeat(1_050)))).content?.text, first, 'barely longer, no picture')
+  assert.deepEqual(onDisk(id), [kept.name], 'its picture is kept')
+  const fuller = (await fetchArticle(id, loaf('c'.repeat(1_200)))).content?.text
+  assert.equal(fuller, 'c'.repeat(1_200), 'a fuller copy is taken even so')
+  assert.deepEqual(onDisk(id), [])
+})
+
+// A 1.4 note's own text is never replaced by a page (setContent), so pictures
+// fetched for its link were only ever files nothing pointed at (review of 6e3da16).
+test('pictures are not downloaded for a note whose text the person typed', async () => {
+  routes = { '/a.png': { body: await solid(20, 20) } }
+  const { id } = add()
+  setContent(u, id, 'typed', 'My own words about the loaf.')
+  await fetchArticle(id, withLines([`${PICS}/a.png`]))
+  assert.deepEqual(requested, [])
+  assert.deepEqual(get(id).content, { source: 'typed', text: 'My own words about the loaf.' })
+})
+
+// A flat 10,000 x 10,000 PNG is 406 KB on the wire, so some twenty-five fit
+// the 10 MB budget, and each took 759 MB and 2.5 s to decode; four at once
+// held 2.4 GB (review of 6e3da16). Its header gives it away before any decode.
+test('a picture of too many pixels is left out, however small its file', async () => {
+  const flat = sharp({ create: { width: 8000, height: 8000, channels: 3, background: '#c85028' } })
+  routes = { '/vast.png': { body: await flat.png().toBuffer() }, '/ok.png': { body: await solid(10, 10) } }
+  const names = await savePictures('vast', [
+    { src: `${PICS}/vast.png`, alt: '' },
+    { src: `${PICS}/ok.png`, alt: '' },
+  ])
+  assert.deepEqual(
+    names.map(n => n !== null),
+    [false, true],
+  )
+})
+
+test('pictures download four at once but are decoded one at a time', async () => {
+  for (let n = 0; n < 4; n++) routes[`/${n}.png`] = { body: await heavy(1) }
+  let most = 0
+  const watch = setInterval(() => {
+    most = Math.max(most, sharp.counters().process)
+  }, 1)
+  try {
+    const names = await savePictures(
+      'one-by-one',
+      [0, 1, 2, 3].map(n => ({ src: `${PICS}/${n}.png`, alt: '' })),
+    )
+    assert.equal(names.filter(n => n !== null).length, 4)
+  } finally {
+    clearInterval(watch)
+  }
+  assert.equal(most, 1, 'decodes under way at once')
 })
 
 test('an item deleted while its pictures download keeps none of them', async () => {

@@ -2,7 +2,7 @@
 // that get() really routes through the SSRF guard in apps/server/lib/ssrf.ts.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { isSafeFetchUrl, isTransient, get } from '../../../apps/server/links/fetch.ts'
+import { decodeEntities, isSafeFetchUrl, isTransient, get } from '../../../apps/server/links/fetch.ts'
 
 test('isSafeFetchUrl: allows http(s), rejects data: URLs and malformed input (attacker-controlled thumb/og:image guard)', () => {
   assert.equal(isSafeFetchUrl('https://scontent.cdninstagram.com/x.jpg'), true)
@@ -38,4 +38,12 @@ test('isTransient: what may pass is asked for again, a definite no is not', () =
     assert.equal(isTransient(e), true, e.message)
   for (const e of [http(404), http(403), dns('ENOTFOUND'), new Error('blocked address')])
     assert.equal(isTransient(e), false, e.message)
+})
+
+// String.fromCodePoint threw a RangeError on &#99999999;, and every HTML page's
+// <title> goes through here on the way to isWall: one typo failed the whole fetch.
+test('decodeEntities: a code point that is no character stays as written', () => {
+  assert.equal(decodeEntities('A &#99999999; title'), 'A &#99999999; title')
+  assert.equal(decodeEntities('&#x110000; &#xD800; &#55296;'), '&#x110000; &#xD800; &#55296;')
+  assert.equal(decodeEntities('&#233;t&#xE9; &#x1F35E;'), 'été 🍞')
 })

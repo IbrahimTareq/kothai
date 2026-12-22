@@ -72,10 +72,17 @@ export function isTransient(e: unknown): boolean {
   return e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError' || e.message === 'fetch failed')
 }
 
+// A number that names no character stays as written: String.fromCodePoint
+// threw a RangeError on a typo'd &#99999999;, and every HTML page's <title>
+// comes through here, so one typo failed the whole fetch (review of 6e3da16).
+// A lone surrogate is no character either.
+const codePoint = (entity: string, n: number) =>
+  n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff) ? entity : String.fromCodePoint(n)
+
 export function decodeEntities(s: string): string {
   return (s || '')
-    .replace(/&#(\d+);/g, (_, n) => String.fromCodePoint(+n))
-    .replace(/&#x([0-9a-f]+);/gi, (_, n) => String.fromCodePoint(parseInt(n, 16)))
+    .replace(/&#(\d+);/g, (e, n) => codePoint(e, +n))
+    .replace(/&#x([0-9a-f]+);/gi, (e, n) => codePoint(e, parseInt(n, 16)))
     .replace(/&amp;/g, '&')
     .replace(/&lt;/g, '<')
     .replace(/&gt;/g, '>')
@@ -150,15 +157,34 @@ export async function shrinkStoredThumbs() {
 // rotate() applies the EXIF orientation before the metadata carrying it is
 // dropped, or a phone photo lands on its side. A saved image's thumb is made
 // here too (capture.ts), and an article's pictures, larger (pictures.ts).
-export const shrinkThumb = (buf: Buffer) => shrink(buf, THUMB_EDGE)
-export const shrinkPicture = (buf: Buffer) => shrink(buf, PICTURE_EDGE)
+export const shrinkThumb = (buf: Buffer) => shrink(buf, THUMB_EDGE, MAX_PIXELS)
 
-async function shrink(buf: Buffer, edge: number) {
-  const { hasAlpha } = await sharp(buf).metadata()
+// An article's pictures, one at a time in the whole process, and none past
+// MAX_ARTICLE_PIXELS. A flat 10,000 x 10,000 PNG is 406 KB on the wire, so
+// some twenty-five fit one article's 10 MB; each took 759 MB and 2.5 s to
+// decode, and pictures.ts's four downloads at once held 2.4 GB and every
+// thread sharp had (review of 6e3da16). The downloads stay four wide.
+const MAX_ARTICLE_PIXELS = 40_000_000
+let shrinking: Promise<unknown> = Promise.resolve()
+export function shrinkPicture(buf: Buffer) {
+  const done = shrinking.then(() => shrink(buf, PICTURE_EDGE, MAX_ARTICLE_PIXELS))
+  shrinking = done.catch(() => {}) // the caller has the failure; the next picture still goes
+  return done
+}
+
+async function shrink(buf: Buffer, edge: number, maxPixels: number) {
+  // The header only: a picture too large to decode is refused before it is.
+  const { hasAlpha, width = 0, height = 0 } = await sharp(buf).metadata()
+  if (width * height > maxPixels) throw new Error(`${width}x${height} is past the ${maxPixels} pixel limit`)
   // A link's picture is decoded here without passing lib/upload.ts.
-  const img = sharp(buf, { limitInputPixels: MAX_PIXELS })
+  const { data: pixels, info: size } = await sharp(buf, { limitInputPixels: maxPixels })
     .rotate()
     .resize(edge, edge, { fit: 'inside', withoutEnlargement: true })
+    .raw()
+    .toBuffer({ resolveWithObject: true })
+  // Read from the shrunk pixels: stats() on the input decoded it whole a
+  // second time, at full size.
+  const img = sharp(pixels, { raw: { width: size.width, height: size.height, channels: size.channels } })
   const png = hasAlpha && !(await img.clone().stats()).isOpaque
   const { data, info } = await (png ? img.png() : img.jpeg({ quality: 80, mozjpeg: true })).toBuffer({
     resolveWithObject: true,

@@ -93,6 +93,12 @@ function storeArticle({ userId, itemId }: Job, meta: LinkMeta, captions: string 
   const article = item && toStore(item, meta, captions)
   if (!article) return
   const kept = pictures.filter(n => n !== null)
+  // setInline and removeUnused take the stored pictures with the article they
+  // belonged to, so a re-fetch whose pictures all failed (a rate-limited CDN,
+  // the budget spent) left the same article with none (review of 6e3da16).
+  // Lost pictures are worth it only for meaningfully more text.
+  const had = fileNames(userId, itemId).filter(n => n.startsWith('inline-')).length
+  if (kept.length < had && article.text.length < textLength(item) * 1.1) return
   const ids = setInline(userId, itemId, kept)
   const fileIds = pictures.map(n => n && ids[kept.indexOf(n)])
   setContent(userId, itemId, 'article', withPictures(article.markdown, fileIds))
@@ -100,16 +106,19 @@ function storeArticle({ userId, itemId }: Job, meta: LinkMeta, captions: string 
 
 // The page's article, when this fetch stores it. Not over a video's transcript
 // or from a wall; and a teaser, or a page cut short, must not replace the whole
-// article an earlier fetch kept: a copy under half as long is not taken.
+// article an earlier fetch kept: a copy under half as long is not taken. Never
+// over a 1.4 note's own text either: setContent keeps that, and the pictures
+// downloaded for it were left as files nothing pointed at (review of 6e3da16).
 function toStore(item: Item, { article, wall }: LinkMeta, captions: string | null): Article | null {
-  return !captions && !wall && article && !isYouTubeVideo(item.url ?? '') && fuller(article, item) ? article : null
+  if (captions || wall || !article || isYouTubeVideo(item.url ?? '') || item.content?.source === 'typed') return null
+  return article.text.length >= textLength(item) / 2 ? article : null
 }
 
-// Both copies measured by their words, a picture's alt text among them.
-function fuller(article: Article, { content }: Item): boolean {
-  if (!content) return true
-  const had = content.source === 'article' ? plainText(content.text) : content.text
-  return article.text.length >= had.length / 2
+// Both copies are measured by their words, a picture's alt text among them,
+// not by Markdown: this is the stored one's.
+function textLength({ content }: Item): number {
+  if (!content) return 0
+  return (content.source === 'article' ? plainText(content.text) : content.text).length
 }
 
 // A picture that could not be fetched the first time. Only the picture: asking
