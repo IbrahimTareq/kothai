@@ -1,0 +1,32 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
+<plist version="1.0">
+<dict>
+  <key>KothaiKeychainGroup</key>
+  <string>$(AppIdentifierPrefix)app.kothai.mobile</string>
+  <key>NSExtension</key>
+  <dict>
+    <key>NSExtensionAttributes</key>
+    <dict>
+      <!-- A link, text, up to 20 images or up to 5 PDFs. The dictionary form of
+           these rules cannot say "files, but only PDFs", so it is a predicate. -->
+      <key>NSExtensionActivationRule</key>
+      <string>SUBQUERY (
+  extensionItems, $item,
+  SUBQUERY ($item.attachments, $a,
+    ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf"
+    OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image"
+    OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.url"
+    OR ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.plain-text"
+  ).@count &gt;= 1
+  AND SUBQUERY ($item.attachments, $a, ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "public.image").@count &lt;= 20
+  AND SUBQUERY ($item.attachments, $a, ANY $a.registeredTypeIdentifiers UTI-CONFORMS-TO "com.adobe.pdf").@count &lt;= 5
+).@count &gt;= 1</string>
+    </dict>
+    <key>NSExtensionPrincipalClass</key>
+    <string>$(PRODUCT_MODULE_NAME).ShareViewController</string>
+    <key>NSExtensionPointIdentifier</key>
+    <string>com.apple.share-services</string>
+  </dict>
+</dict>
+</plist>

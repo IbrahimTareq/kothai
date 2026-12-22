@@ -9,7 +9,21 @@
     "userInterfaceStyle": "light",
     "ios": {
       "bundleIdentifier": "app.kothai.mobile",
-      "supportsTablet": true
+      "supportsTablet": true,
+      "infoPlist": {
+        "KothaiKeychainGroup": "$(AppIdentifierPrefix)app.kothai.mobile",
+        "NSAppTransportSecurity": {
+          "NSAllowsLocalNetworking": true
+        }
+      },
+      "entitlements": {
+        "com.apple.security.application-groups": [
+          "group.app.kothai.mobile"
+        ],
+        "keychain-access-groups": [
+          "$(AppIdentifierPrefix)app.kothai.mobile"
+        ]
+      }
     },
     "android": {
       "package": "app.kothai.mobile",
@@ -22,20 +36,7 @@
       "predictiveBackGestureEnabled": false
     },
     "plugins": [
-      "expo-secure-store",
-      [
-        "expo-share-intent",
-        {
-          "iosActivationRules": {
-            "NSExtensionActivationSupportsText": true,
-            "NSExtensionActivationSupportsWebURLWithMaxCount": 1,
-            "NSExtensionActivationSupportsWebPageWithMaxCount": 1
-          },
-          "androidIntentFilters": [
-            "text/*"
-          ]
-        }
-      ]
+      "@bacons/apple-targets"
     ]
   }
 }

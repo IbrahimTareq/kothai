@@ -69,7 +69,9 @@ public struct Sender: Sendable {
     return outcomes
   }
 
-  private func send(_ entry: Entry) async -> Outcome {
+  /// One entry, without settling it: the app's note box sends its own note
+  /// at once rather than behind every older save.
+  public func send(_ entry: Entry) async -> Outcome {
     let (request, bodyFile) = request(for: entry)
     do {
       let (data, response) =

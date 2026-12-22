@@ -1,23 +1,45 @@
-# Kothai mobile (prototype)
+# Kothai for iPhone
 
-An Expo dev build with one screen: server URL and a key made in Settings (kept in
-`expo-secure-store`) and a "Check server" button that calls `/api/v1/info`.
-A link shared to Kothai from another app (iOS share extension, Android
-`text/*` intent, through `expo-share-intent`) is saved with `/api/v1/items`.
-An "Ask test" panel posts a question to the server's `/api/v1/ask` (or, with the
-toggle on, to a scratch SSE endpoint on `localhost:5198`) and lists each
-streamed chunk with its arrival time. Results are in `FINDINGS.md`.
-One share at a time: there is no outbox yet, so a second share arriving while
-the first is still saving replaces its status line and Retry target.
+An Expo app with two screens and a share extension.
+
+- **Connect** takes a server address, email and password, checks the address
+  is a Kothai this app can talk to (`check.ts`), and trades the password for a
+  save key named `iPhone · <date>` (`connect.ts`). The key goes in the keychain;
+  the password is never kept.
+- **Home** has a note box, the last five saves, what is still waiting to send,
+  and Disconnect. Disconnect only forgets the key on this phone: remove it in
+  Kothai's Settings → Keys to revoke it.
+- **The share extension** (`targets/share/`, native Swift) saves links, text,
+  images and PDFs from the share sheet without opening the app.
+
+Both sides use one Swift core, `modules/kothai-share/ios/Core/`: the outbox
+(kept in the app group, so a save made offline waits there), the sender, the
+keychain and the HEIC-to-JPEG step. The app reaches it through the local Expo
+module in `modules/kothai-share/`; the extension compiles the same files
+through the symlinks in `targets/share/Core/`. Run its tests on the Mac:
+
+```sh
+cd modules/kothai-share && swift test
+```
+
+`connect.ts` is tested from the repo root (`test/mobile/connect.test.ts`, part
+of `pnpm test`).
+
+Plain http works only to local addresses (IPs and `.local` names,
+`NSAllowsLocalNetworking`). Anything else needs https; on Tailscale,
+`tailscale serve --bg 5173` on the server gives it an https address.
+
 Not part of the root pnpm workspace: it installs on its own with npm, and
 `ios/` / `android/` are generated, never committed.
+
+## Build
 
 Needs Node 24, Xcode and CocoaPods.
 
 ```sh
 cd apps/mobile
 npm install
-LANG=en_US.UTF-8 npx expo prebuild --platform ios --clean   # regenerates ios/ (and the share extension) from app.json
+LANG=en_US.UTF-8 npx expo prebuild --platform ios --clean   # regenerates ios/, the extension and the module's pod
 npx expo run:ios                   # builds and installs the dev client
 npx expo start --dev-client        # Metro
 xcrun simctl launch <udid> app.kothai.mobile
@@ -38,10 +60,9 @@ Never point the app at a real library. From the repo root:
 KOTHAI_DATA_DIR=$(mktemp -d) PORT=5199 node apps/server/index.ts
 ```
 
-In the app, enter `http://localhost:5199` (the simulator reaches the Mac at
-`localhost`) and tap "Check server". It reports sign-in `password`; saving needs
-a key from Settings → Keys.
+Open the setup link it prints to make an account, then connect the app to
+`http://localhost:5199` (the simulator reaches the Mac at `localhost`) with
+that email and password.
 
-The scratch SSE endpoint on `localhost:5198` is a throwaway script: any POST
-gets 20 `event: delta` / `data: {"text":"tick n"}` events 100 ms apart, then
-the response closes.
+The prototype's findings (share capture, the iOS 26 share-extension bug,
+streaming) are in `git show 60dde1e:apps/mobile/FINDINGS.md`.

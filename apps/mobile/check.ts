@@ -5,6 +5,8 @@ export type ServerStatus =
   | { kind: 'update-server'; detail: string }
   | { kind: 'update-app'; detail: string }
   | { kind: 'unreachable'; detail: string }
+  | { kind: 'not-kothai' }
+  | { kind: 'needs-https' }
 
 // Follows docs/api.md "Checking compatibility". Resolves for every outcome so
 // the screen never sees a rejection: self-hosted servers lag app releases, and
@@ -22,7 +24,7 @@ export async function checkServer(baseUrl: string, fetch: typeof globalThis.fetc
       !Array.isArray(info.signIn) ||
       !info.signIn.every((m) => typeof m === 'string')
     )
-      return { kind: 'unreachable', detail: 'not a Kothai server' }
+      return { kind: 'not-kothai' }
     if (info.minClientVersion > API_VERSION)
       return { kind: 'update-app', detail: `server needs app API ${info.minClientVersion}, this app speaks ${API_VERSION}` }
     if (info.apiVersion < API_VERSION)
@@ -30,10 +32,20 @@ export async function checkServer(baseUrl: string, fetch: typeof globalThis.fetc
     return { kind: 'ok', apiVersion: info.apiVersion, signIn: info.signIn }
   } catch (e) {
     if (!(e instanceof ApiRequestError)) return { kind: 'unreachable', detail: String(e) }
-    // A pre-v1 server has no /api/v1/info: 401 behind a password, and the SPA's
-    // 200 HTML without one, which the client reports as code `network`.
-    if (e.status === 401 || (e.status === 200 && e.code === 'network'))
-      return { kind: 'update-server', detail: 'server predates API v1' }
+    // iOS blocks plain http to anything but a local address (NSAllowsLocalNetworking
+    // in app.json) before a byte is sent: NSURLErrorAppTransportSecurityRequiresSecureConnection,
+    // -1022. Read as "unreachable" it would send people to check a server that is fine.
+    if (e.status === 0 && /-1022|App Transport Security/.test(e.message)) return { kind: 'needs-https' }
+    // A pre-v1 server has no /api/v1/info, and behind a password answers 401.
+    if (e.status === 401) return { kind: 'update-server', detail: 'server predates API v1' }
+    // Something answered, but not with Kothai's JSON (the client reports that as
+    // code `network`): a router's page, a portal, or a website's 404 at this
+    // path, which read as "can't reach" though the server was reached. Kothai's
+    // own errors always carry a code. A 200 here can also be a pre-v1 Kothai
+    // without a password serving its web app; it cannot be told from the others,
+    // and 2.0 has shipped, so it is the one left out. A 5xx stays unreachable:
+    // a proxy's 502 usually means Kothai behind it is down.
+    if (e.code === 'network' && e.status >= 200 && e.status < 500) return { kind: 'not-kothai' }
     return { kind: 'unreachable', detail: e.status ? `${e.status} ${e.code}: ${e.message}` : e.message }
   }
 }

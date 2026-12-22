@@ -1,200 +1,217 @@
-import { fetch as expoFetch } from 'expo/fetch'
-import * as SecureStore from 'expo-secure-store'
-import { useShareIntent } from 'expo-share-intent'
+import { fetch } from 'expo/fetch'
 import { StatusBar } from 'expo-status-bar'
-import { useEffect, useRef, useState } from 'react'
-import { Button, ScrollView, StyleSheet, Switch, Text, TextInput, View } from 'react-native'
-import { checkServer, type ServerStatus } from './check'
-import { linkFrom, saveLink } from './share'
-import { type Chunk, streamAsk } from './stream'
+import { useEffect, useState } from 'react'
+import { AppState, Button, ScrollView, StyleSheet, Text, TextInput, View } from 'react-native'
+import { connect } from './connect.ts'
+import * as share from './modules/kothai-share'
+import type { Outcome } from './modules/kothai-share'
 
-const URL_KEY = 'serverUrl'
-const TOKEN_KEY = 'captureToken'
-// The scratch SSE script (plan ruling E3): 20 events 100 ms apart, for when the
-// scratch Kothai has AI off and /api/v1/ask answers 409 instead of streaming.
-const SCRATCH_SSE = 'http://localhost:5198/'
-
-function describe(s: ServerStatus): string {
-  switch (s.kind) {
-    case 'ok':
-      return `Connected. API ${s.apiVersion}, sign-in: ${s.signIn.join(', ')}`
-    case 'update-server':
-      return `Update your server (${s.detail})`
-    case 'update-app':
-      return `Update the app (${s.detail})`
-    case 'unreachable':
-      return `Can't reach server (${s.detail})`
-  }
-}
+type Account = { server: string; keyName: string }
 
 export default function App() {
-  const [url, setUrl] = useState('')
-  const [token, setToken] = useState('')
-  const [message, setMessage] = useState('')
-  const { hasShareIntent, shareIntent, resetShareIntent, error: shareError } = useShareIntent()
-  const [shared, setShared] = useState<string | null>(null)
-  const [shareMessage, setShareMessage] = useState('')
-  const [canRetry, setCanRetry] = useState(false)
-  const [question, setQuestion] = useState('What have I saved?')
-  const [useScratch, setUseScratch] = useState(false)
-  const [chunks, setChunks] = useState<Chunk[]>([])
-  const [askStatus, setAskStatus] = useState('')
-  const askRun = useRef<AbortController | null>(null)
+  // undefined while the keychain is read, so Connect does not flash first.
+  const [account, setAccount] = useState<Account | null>()
+  const [notice, setNotice] = useState('')
 
   useEffect(() => {
-    if (!hasShareIntent) return
-    const link = linkFrom(shareIntent)
-    // Clearing the intent, native store included, is what stops a re-save: the hook
-    // re-reads the share from the app group every time the app returns to the foreground.
-    resetShareIntent()
-    setShared(link)
-    if (link) saveShared(link)
-    else {
-      setCanRetry(false)
-      setShareMessage('Kothai saves links')
-    }
-  }, [hasShareIntent])
-
-  // A share the native module could not read never sets hasShareIntent.
-  useEffect(() => {
-    if (shareError) setShareMessage(`Could not read the share: ${shareError}`)
-  }, [shareError])
-
-  // Reads the settings from SecureStore, not from state: a share can cold-start
-  // the app before the load effect above has filled the fields in.
-  async function saveShared(link: string) {
-    setCanRetry(false)
-    setShareMessage(`Saving ${link}…`)
-    try {
-      const [baseUrl, token] = await Promise.all([SecureStore.getItemAsync(URL_KEY), SecureStore.getItemAsync(TOKEN_KEY)])
-      if (!baseUrl) {
-        setShareMessage('Set the server URL and key first, then Retry.')
-        setCanRetry(true)
-        return
-      }
-      const outcome = await saveLink(link, { baseUrl, token: token || undefined }, expoFetch)
-      if (outcome.kind === 'saved') setShareMessage(`Saved: ${outcome.title}`)
-      else {
-        setShareMessage(`Not saved (${outcome.code}): ${outcome.message}`)
-        setCanRetry(true)
-      }
-    } catch (e) {
-      setShareMessage(`Not saved: ${String(e)}`)
-      setCanRetry(true)
-    }
-  }
-
-  useEffect(() => {
-    Promise.all([SecureStore.getItemAsync(URL_KEY), SecureStore.getItemAsync(TOKEN_KEY)])
-      .then(([u, t]) => {
-        setUrl(u ?? '')
-        setToken(t ?? '')
-      })
-      .catch((e) => setMessage(`Could not read saved settings: ${String(e)}`))
+    share.connected().then(setAccount)
   }, [])
 
-  async function save() {
-    try {
-      await SecureStore.setItemAsync(URL_KEY, url.trim())
-      await SecureStore.setItemAsync(TOKEN_KEY, token.trim())
-      setMessage('Saved.')
-    } catch (e) {
-      setMessage(`Could not save: ${String(e)}`)
-    }
+  async function disconnect(keyName: string) {
+    await share.clearCredentials()
+    // The phone only forgets the key: a save key cannot remove itself
+    // (apps/server/router.ts), so the server still holds it until removed there.
+    setNotice(`Remove "${keyName}" in Kothai's Settings → Keys to revoke it`)
+    setAccount(null)
   }
 
-  async function check() {
-    setMessage('Checking…')
-    try {
-      setMessage(describe(await checkServer(url.trim(), expoFetch)))
-    } catch (e) {
-      setMessage(`Check failed: ${String(e)}`)
-    }
-  }
-
-  // No key: Ask needs a full key, which this prototype does not hold, so this
-  // runs against a scratch SSE server (plan ruling E3).
-  async function ask() {
-    askRun.current?.abort()
-    const run = new AbortController()
-    askRun.current = run
-    setChunks([])
-    setAskStatus('Asking…')
-    const target = useScratch ? SCRATCH_SSE : `${url.trim().replace(/\/+$/, '')}/api/v1/ask`
-    try {
-      const { status, ok } = await streamAsk(
-        target,
-        question,
-        expoFetch,
-        (c) => setChunks((prev) => [...prev, c]),
-        run.signal,
-      )
-      setAskStatus(ok ? `Done, HTTP ${status}` : `Error, HTTP ${status}`)
-    } catch (e) {
-      // An aborted run was replaced or unmounted; the status line is not its own.
-      if (!run.signal.aborted) setAskStatus(`Ask failed: ${String(e)}`)
-    }
-  }
-
-  useEffect(() => () => askRun.current?.abort(), [])
-
+  if (account === undefined) return null
   return (
-    // contentInsetAdjustmentBehavior keeps the screen clear of the notch:
-    // React Native's SafeAreaView is deprecated and logs a warning on every load.
     <ScrollView
-      style={styles.screen}
-      contentContainerStyle={styles.body}
       contentInsetAdjustmentBehavior="automatic"
+      contentContainerStyle={styles.page}
       keyboardShouldPersistTaps="handled"
     >
-      <Text style={styles.title}>Kothai</Text>
-      <Text>Server URL</Text>
-      <TextInput
-        style={styles.input}
-        value={url}
-        onChangeText={setUrl}
-        placeholder="http://localhost:5199"
-        autoCapitalize="none"
-        autoCorrect={false}
-        keyboardType="url"
-      />
-      <Text>Key (a save-only one is enough to share links)</Text>
-      <TextInput
-        style={styles.input}
-        value={token}
-        onChangeText={setToken}
-        autoCapitalize="none"
-        autoCorrect={false}
-        secureTextEntry
-      />
-      <Button title="Save" onPress={save} />
-      <Button title="Check server" onPress={check} />
-      <Text testID="status">{message}</Text>
-      {shareMessage ? <Text testID="share-status">{shareMessage}</Text> : null}
-      {canRetry && shared ? <Button title="Retry" onPress={() => saveShared(shared)} /> : null}
-      <Text style={styles.title}>Ask test</Text>
-      <TextInput style={styles.input} value={question} onChangeText={setQuestion} />
-      <View style={styles.row}>
-        <Switch value={useScratch} onValueChange={setUseScratch} />
-        <Text>{useScratch ? `Scratch SSE ${SCRATCH_SSE}` : 'Server /api/v1/ask'}</Text>
-      </View>
-      <Button title="Ask" onPress={ask} />
-      <Text testID="ask-status">{askStatus}</Text>
-      {chunks.map((c, i) => (
-        <Text key={i} style={styles.chunk}>
-          {`+${c.ms}ms ${c.text.trim()}`}
-        </Text>
-      ))}
-      <StatusBar style="auto" />
+      <StatusBar style="dark" />
+      {account ? (
+        <Home account={account} onDisconnect={() => disconnect(account.keyName)} />
+      ) : (
+        <Connect notice={notice} onConnected={setAccount} />
+      )}
     </ScrollView>
   )
 }
 
+function Connect({ notice, onConnected }: { notice: string; onConnected: (a: Account) => void }) {
+  const [server, setServer] = useState('')
+  const [email, setEmail] = useState('')
+  const [password, setPassword] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [error, setError] = useState('')
+
+  async function submit() {
+    setBusy(true)
+    setError('')
+    // expo/fetch, not React Native's: RN's rejects every failure as "Network
+    // request failed", which hides the App Transport Security error (-1022)
+    // that connect() turns into "iOS needs an https address".
+    try {
+      const result = await connect({ server, email, password }, fetch as typeof globalThis.fetch)
+      if (!result.ok) return setError(result.message)
+      await share.setCredentials(result)
+      onConnected({ server: result.server, keyName: result.keyName })
+    } catch (e) {
+      // A keychain write that failed, or a fault connect() does not expect:
+      // without this the button stayed on "Connecting…" with nothing said.
+      setError(e instanceof Error ? e.message : String(e))
+    } finally {
+      setBusy(false)
+    }
+  }
+
+  return (
+    <View style={styles.stack}>
+      <Text style={styles.title}>Connect to Kothai</Text>
+      {notice ? <Text style={styles.notice}>{notice}</Text> : null}
+      <TextInput
+        style={styles.field}
+        placeholder="Server address"
+        value={server}
+        onChangeText={setServer}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="url"
+        textContentType="URL"
+      />
+      <TextInput
+        style={styles.field}
+        placeholder="Email"
+        value={email}
+        onChangeText={setEmail}
+        autoCapitalize="none"
+        autoCorrect={false}
+        keyboardType="email-address"
+        textContentType="username"
+      />
+      <TextInput
+        style={styles.field}
+        placeholder="Password"
+        value={password}
+        onChangeText={setPassword}
+        secureTextEntry
+        textContentType="password"
+        onSubmitEditing={submit}
+      />
+      <Button title={busy ? 'Connecting…' : 'Connect'} onPress={submit} disabled={busy || !server.trim() || !email} />
+      {error ? <Text style={styles.error}>{error}</Text> : null}
+    </View>
+  )
+}
+
+function Home({ account, onDisconnect }: { account: Account; onDisconnect: () => void }) {
+  const [note, setNote] = useState('')
+  const [saving, setSaving] = useState(false)
+  const [status, setStatus] = useState('')
+  const [waiting, setWaiting] = useState(0)
+  const [recent, setRecent] = useState<Outcome[]>([])
+
+  async function refresh() {
+    setWaiting(await share.pending())
+    setRecent(await share.recent())
+  }
+
+  // On launch, on coming back to the front, and from Send now. Reads first:
+  // the share extension writes the same outbox and recent list, and reading
+  // only after the drain left its saves off Recent while the drain re-sent
+  // photos or waited out an unreachable server. Reads again after (finally, so
+  // a failed drain still shows what changed).
+  async function send() {
+    await refresh()
+    try {
+      const outcomes = await share.drain()
+      // Otherwise a removed key shows only as a count that never goes down.
+      if (outcomes.some((o) => o.kind === 'signedOut')) setStatus(describe({ kind: 'signedOut' }))
+    } finally {
+      await refresh()
+    }
+  }
+
+  useEffect(() => {
+    send()
+    const sub = AppState.addEventListener('change', (state) => state === 'active' && send())
+    return () => sub.remove()
+  }, [])
+
+  async function save() {
+    setSaving(true)
+    try {
+      const outcome = await share.saveNote(note.trim())
+      setStatus(describe(outcome))
+      // A refused note is not kept anywhere else: leave it in the box to fix.
+      if (outcome.kind !== 'refused') setNote('')
+    } finally {
+      setSaving(false)
+      await refresh()
+    }
+  }
+
+  return (
+    <View style={styles.stack}>
+      <Text style={styles.title}>Connected to {account.server}</Text>
+      <TextInput
+        style={[styles.field, styles.note]}
+        placeholder="A note"
+        value={note}
+        onChangeText={setNote}
+        multiline
+      />
+      <Button title={saving ? 'Saving…' : 'Save'} onPress={save} disabled={saving || !note.trim()} />
+      {status ? <Text>{status}</Text> : null}
+      {waiting > 0 ? (
+        <View style={styles.row}>
+          <Text>{waiting} waiting to send</Text>
+          <Button title="Send now" onPress={send} />
+        </View>
+      ) : null}
+      {recent.length > 0 ? (
+        <View>
+          <Text style={styles.heading}>Recent</Text>
+          {recent.map((o, i) => (
+            <Text key={i}>{describe(o)}</Text>
+          ))}
+        </View>
+      ) : null}
+      <Button title="Disconnect" color="#b3261e" onPress={onDisconnect} />
+    </View>
+  )
+}
+
+// The share sheet's words (targets/share/ShareViewController.swift), so a note
+// saved here reads like one shared from another app. Signed out is the one
+// change: the sheet's "Sign in again in the Kothai app" is this app.
+function describe(outcome: Outcome): string {
+  switch (outcome.kind) {
+    case 'saved':
+      return 'Saved'
+    case 'alreadySaved':
+      return 'Already saved'
+    case 'refused':
+      return outcome.message
+    case 'signedOut':
+      return "This phone's key was removed. Disconnect, then connect again"
+    case 'unreachable':
+      return 'Saved on this phone, will send when Kothai can reach your server'
+  }
+}
+
 const styles = StyleSheet.create({
-  screen: { flex: 1, backgroundColor: '#fff' },
-  body: { padding: 20, gap: 8 },
-  title: { fontSize: 24, fontWeight: '600', marginBottom: 8 },
-  input: { borderWidth: 1, borderColor: '#ccc', borderRadius: 6, padding: 10 },
-  row: { flexDirection: 'row', alignItems: 'center', gap: 8 },
-  chunk: { fontFamily: 'Menlo', fontSize: 12 },
+  page: { padding: 20 },
+  stack: { gap: 12 },
+  title: { fontSize: 20, fontWeight: '600' },
+  heading: { fontWeight: '600', marginBottom: 4 },
+  notice: { color: '#555' },
+  error: { color: '#b3261e' },
+  field: { borderWidth: 1, borderColor: '#ccc', borderRadius: 8, padding: 12, fontSize: 16 },
+  note: { minHeight: 120, textAlignVertical: 'top' },
+  row: { flexDirection: 'row', alignItems: 'center', justifyContent: 'space-between' },
 })
