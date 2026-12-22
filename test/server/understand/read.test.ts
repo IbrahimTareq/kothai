@@ -57,9 +57,8 @@ test('a saved PDF is read first, then found by a word inside it', async () => {
   assert.ok(item.fetchedAt)
 })
 
-// With a language model on, its title would replace either.
-// Not pending, the web client never watched a PDF being read, and its title
-// and text turned up only at the next 15 s poll.
+// A PDF arrived not pending, so the web client never watched it being read:
+// its title and text turned up only at the next 15 s poll.
 test('a PDF being read is pending until it has been', async () => {
   const item = await savePdf({ pages: ['x'] })
   assert.equal(item.pending, true)
@@ -81,6 +80,7 @@ test('a PDF read for a restored library keeps its title', async () => {
   assert.equal(get(id).title, 'Scan 0042')
 })
 
+// With a language model on, its title would replace either.
 test('a good PDF title replaces the file name; a labelled item keeps its title', async () => {
   w.model.on.llm = false
   const good = await savePdf({ title: 'Annual Report 2026', pages: ['x'] })
