@@ -533,11 +533,20 @@ test('a picture missing from an old chat is reported too', () => {
 })
 
 test('a library of thousands moves in seconds, not minutes', () => {
-  const notes = Array.from({ length: 4000 }, (_, i) => ({ id: `n${i}`, url: `https://x/${i}` }))
-  const { file, uploads } = writeOldLibrary(dir, { notes })
-  const started = performance.now()
-  moveLibrary(file, target(), uploads)
-  const ms = performance.now() - started
-  // Four thousand took 7 s when every read looked through every job.
-  assert.ok(ms < 4000, `${Math.round(ms)} ms`)
+  const timeMove = (n: number) => {
+    const at = mkdtempSync(path.join(dir, `${n}-`))
+    const notes = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, url: `https://x/${i}` }))
+    const { file, uploads } = writeOldLibrary(at, { notes })
+    const started = performance.now()
+    moveLibrary(file, path.join(at, 'library.db'), uploads)
+    return performance.now() - started
+  }
+  // Four thousand took 7 s when every read looked through every job. A fixed
+  // limit failed on CI, whose runners took 10 s for what a laptop does in
+  // 2.6 s (2026-12-22), so four times the notes is measured against one
+  // times: about 4x when the move grows with the library, 16x when it is
+  // quadratic as it was.
+  const one = timeMove(1000)
+  const four = timeMove(4000)
+  assert.ok(four < one * 8, `${Math.round(one)} ms for 1000, ${Math.round(four)} ms for 4000`)
 })

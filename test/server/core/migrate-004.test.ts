@@ -126,7 +126,9 @@ test('a step that leaves a broken reference is undone', () => {
   const d = atSchema3()
   assert.throws(
     () => migrate(d, [...steps.slice(0, 3), "-- foreign_keys: off\nDELETE FROM items WHERE id = 'a'"]),
-    /The library has a broken reference: \w+ row \d+ points to a missing items/,
+    // Which reference SQLite names first differs between builds, and a table
+    // without row ids has no row number: CI named space_items, a laptop item_tags.
+    /The library has a broken reference: \w+( row \d+)? points to a missing items/,
   )
   assert.equal(count(d, 'items'), 2)
   assert.equal(d.prepare("SELECT value FROM meta WHERE key = 'schema'").get()?.value, '3')
