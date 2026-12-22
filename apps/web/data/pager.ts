@@ -350,7 +350,7 @@ export class ItemPager {
   }
 
   // Ms until the next poll for changes. It never stops: it used to run only
-  // while something was pending, so an item saved from Telegram onto a quiet
+  // while something was pending, so an item saved from the phone onto a quiet
   // library never reached an open board — nothing was pending when it was saved,
   // and it was enriched before anything asked again. The 15s rate is for a
   // library-wide backlog (a bulk re-tag, a fresh import) nobody watches tick

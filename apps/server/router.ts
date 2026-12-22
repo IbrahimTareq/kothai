@@ -53,7 +53,6 @@ import {
 import { handleJobs, handlePrioritize, handleReadSaved, handleRelabelAll, handleRetryFailed } from './routes/jobs.ts'
 import { match } from './routes/match.ts'
 import type { OpenRoute, Route } from './routes/match.ts'
-import { handleGetTelegram, handleSaveTelegram, handleClearTelegram } from './routes/telegram.ts'
 
 // The ways in, answered with nobody signed in. Kept short on purpose:
 // test/server/router-gate.test.ts fixes what is here, so nothing joins it by accident.
@@ -108,9 +107,6 @@ export const routes: Route[] = [
   ['PUT', '/api/v1/settings/ai', c => handleConnectAi(c.userId, c.req, c.res)],
   ['DELETE', '/api/v1/settings/ai', c => handleClearEndpoint(c.userId, c.req, c.res)],
   ['GET', '/api/v1/settings/ai/ollama', c => handleFindOllama(c.res)],
-  ['GET', '/api/v1/settings/telegram', c => handleGetTelegram(c.res)],
-  ['PUT', '/api/v1/settings/telegram', c => handleSaveTelegram(c.req, c.res)],
-  ['DELETE', '/api/v1/settings/telegram', c => handleClearTelegram(c.res)],
   ['GET', '/api/v1/usage', c => handleUsage(c.userId, c.res, c.url)],
 
   ['GET', '/api/v1/jobs', c => handleJobs(c.userId, c.res)],

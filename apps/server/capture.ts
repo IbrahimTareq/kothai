@@ -1,6 +1,6 @@
 // The one save path: an item written immediately with heuristic metadata, and
-// its first job queued behind it. Extracted from the route when
-// Telegram capture arrived needing the identical sequence — a second copy
+// its first job queued behind it. Extracted from the route when a chat bot
+// (since removed) arrived needing the identical sequence — a second copy
 // would have drifted the first time either side changed.
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
@@ -17,8 +17,8 @@ import { shrinkThumb } from './links/fetch.ts'
 import { nextSteps, rolesOn } from './understand/next-step.ts'
 import { writeWords } from './understand/words.ts'
 
-// `url` has already passed ai.isLikelyUrl: each caller refuses anything else
-// in its own words (a 400 on POST /items, a reply in Telegram). A file's
+// `url` has already passed ai.isLikelyUrl: the caller refuses anything else
+// in its own words (a 400 on POST /items). A file's
 // `type` and `ext` have been decided from its bytes by the caller.
 export type SaveInput =
   | { kind: 'link'; url: string; note?: string }
@@ -97,8 +97,8 @@ export async function saveCapture(
       if (files) setOriginal(u, id, files.original)
       if (files?.thumb) setThumb(u, id, files.thumb)
       const [first] = nextSteps(found(u, id), rolesOn())
-      // Labelled here rather than in the route, so a Telegram save counts as a
-      // save too: both arrive through this function.
+      // Labelled here rather than in the route, so a save by any way in counts
+      // as a save: the chat bot's did too, through this function.
       queue(u, id, first, { priority: PRIORITY.now, reason: 'save' })
       writeWords(u, id)
       return { item: found(u, id), alreadySaved: false }

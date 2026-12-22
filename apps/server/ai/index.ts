@@ -7,8 +7,7 @@
 //
 // Sync accessors (statusSnapshot, roleEnabled) throw if called before
 // initProvider(). That is safe because apps/server/index.ts awaits initProvider()
-// before the HTTP server listens and before Telegram capture starts, so no
-// request and no captured message can arrive first.
+// before the HTTP server listens, so no request can arrive first.
 import { remoteProvider } from './providers/remote-singleton.ts'
 import { withStep } from './usage.ts'
 import type { Role } from './roles.ts'

@@ -23,7 +23,7 @@ import { SpacesView } from '../views/Spaces'
 import { SpaceView } from '../views/Space'
 import type { UIItem, ViewMode } from '../types'
 import { RailButton } from '../components/RailButton'
-import { UpgradeBanner } from '../components/UpgradeBanner'
+import { BackupBanner, UpgradeBanner } from '../components/UpgradeBanner'
 
 // The type ids the board understands, taken from the icon catalogue so the two
 // cannot drift. boardQuery takes it as an argument rather than importing
@@ -31,7 +31,7 @@ import { UpgradeBanner } from '../components/UpgradeBanner'
 const KNOWN_TYPES = new Set(Object.keys(CAT))
 
 export default function App() {
-  const { llmOff, llmWarming, upgradeNeeded, keywordOnly, needsSetup, setNeedsSetup } = useStatusPoll()
+  const { llmOff, llmWarming, upgradeNeeded, keywordOnly, backupFailure, needsSetup, setNeedsSetup } = useStatusPoll()
   const {
     spaces,
     createSpace,
@@ -338,6 +338,7 @@ export default function App() {
     <div className="app">
       <header className="topbar">
         <UpgradeBanner upgradeNeeded={upgradeNeeded} onConnect={() => navigate('settings:ai')} />
+        <BackupBanner failure={backupFailure} onOpen={() => navigate('settings:backups')} />
       </header>
 
       <div className="body">

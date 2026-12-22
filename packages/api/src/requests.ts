@@ -44,7 +44,6 @@ export const bodies = {
   // said, or for Ollama; `baseUrl` for an address of their own.
   connectAi: z.object({ key: z.string().max(1000), providerId: z.string(), baseUrl: z.string(), role }).partial(),
   disconnectAi: z.object({ role: role.optional() }),
-  telegram: z.object({ botToken: z.string() }),
   backups: z.object({ enabled: z.boolean() }),
   prioritize: z.object({ ids: z.array(z.string()) }),
   wipe: z.object({ confirm: z.string() }),

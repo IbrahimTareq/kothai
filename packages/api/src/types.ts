@@ -197,6 +197,8 @@ export interface Status {
   // upgradeNeeded: a library from when AI ran on the device, first run done, no
   // role with an endpoint. keywordOnly: Ask finds by words, not by meaning.
   ai: { upgradeNeeded: boolean; keywordOnly: boolean }
+  // Why the last daily backup failed, until one succeeds.
+  backupFailure: { at: string; error: string } | null
 }
 
 // One entry of an endpoint's model catalogue.
@@ -245,15 +247,6 @@ export interface Settings {
   source: 'env' | 'file' | 'none'
   // The known services: where to get a key, and whose one is.
   catalogue: EndpointOption[]
-}
-
-// Every /settings/telegram route answers with this, never the bot token itself
-// (see apps/server/routes/telegram.ts).
-export interface TelegramState {
-  connected: boolean
-  botUsername: string | null
-  boundChatId: number | null
-  pairingCode: string | null
 }
 
 // A named key, for a Shortcut, a script or the phone. `save` keys can only save

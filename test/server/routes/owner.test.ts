@@ -45,7 +45,7 @@ test('a second user sees only their own items, spaces and backup setting, and sa
 })
 
 // ownerId() is "the only user", right for work no request asked for (boot, the
-// daily backup, Telegram). In a handler it is a bug that one user hides.
+// daily backup). In a handler it is a bug that one user hides.
 test('no handler asks for the only user', () => {
   const server = path.join(import.meta.dirname, '..', '..', '..', 'apps', 'server')
   const files = [...readdirSync(path.join(server, 'routes')).map(f => path.join('routes', f)), 'capture.ts']

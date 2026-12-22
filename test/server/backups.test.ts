@@ -3,8 +3,8 @@
 // backupIfDue() is what the hourly timer in apps/server/index.ts calls, so it is
 // driven directly here: the timer only decides when to ask, and every rule
 // about whether to act — due, switched off, short of disk — lives
-// in the function. Free space and Telegram are the two things mocked; the
-// archive is written for real and unpacked with the system tar.
+// in the function. Free space is the one thing mocked; the archive is written
+// for real and unpacked with the system tar.
 import { test, after, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
@@ -31,23 +31,16 @@ mock.module('node:fs/promises', {
   },
 })
 
-const sent: { chatId: number; text: string }[] = []
-const realTelegramApi = await import('../../apps/server/telegram/api.ts')
-mock.module('../../apps/server/telegram/api.ts', {
-  namedExports: {
-    ...realTelegramApi,
-    sendMessage: async (_token: string, chatId: number, text: string) => {
-      sent.push({ chatId, text })
-    },
-  },
-})
-
 const settings = await import('../../apps/server/core/db/settings.ts')
 const lib = await import('../helpers/library.ts')
-const { writeTelegram, clearTelegram } = await import('../../apps/server/data/telegram.ts')
+const { initProvider } = await import('../../apps/server/ai/index.ts')
+const { handleStatus } = await import('../../apps/server/routes/status.ts')
+const { mockRes } = await import('../helpers/http.ts')
 const backups = await import('../../apps/server/backups.ts')
 
 lib.fresh()
+// Status reports on the AI roles too; with no endpoint each is off.
+await initProvider({})
 
 const DAY = 24 * 60 * 60 * 1000
 const listing = () => (existsSync(BACKUPS) ? readdirSync(BACKUPS).sort() : [])
@@ -71,13 +64,10 @@ function oldBackup(name: string, msAgo: number) {
 beforeEach(async () => {
   rmSync(BACKUPS, { recursive: true, force: true })
   freeBytes = 100 * 1024 ** 3
-  sent.length = 0
-  clearTelegram()
   settings.save(lib.u, { backups: true })
   // A success clears any failure an earlier test left in the module.
   await backups.backupIfDue()
   rmSync(BACKUPS, { recursive: true, force: true })
-  sent.length = 0
 })
 
 test('with no backup yet, one is written to data/backups — the same archive Download backup gives', async () => {
@@ -140,35 +130,20 @@ test('short of disk space it writes nothing, and says why in the listing', async
   assert.match(failure?.error ?? '', /disk space/)
 })
 
-test('a failure is sent to the paired Telegram chat once, not on every hourly retry', async () => {
-  writeTelegram({ botToken: '123:abc', boundChatId: 42 })
+// The container log was the only other place a failure showed, and nobody
+// reads that daily: the web app shows it as a banner from this.
+test('status reports the last backup failure, null after a success', async () => {
+  const status = async () => {
+    const { res, sent } = mockRes()
+    await handleStatus(lib.u, res)
+    return sent.json().backupFailure as { at: string; error: string } | null
+  }
   freeBytes = 1024
   await backups.backupIfDue()
-  await backups.backupIfDue()
-  assert.equal(sent.length, 1)
-  assert.equal(sent[0].chatId, 42)
-  assert.match(sent[0].text, /backup/i)
-})
-
-test('a success clears the failure, so the next one is reported again', async () => {
-  writeTelegram({ botToken: '123:abc', boundChatId: 42 })
-  freeBytes = 1024
-  await backups.backupIfDue()
+  assert.match((await status())?.error ?? '', /disk space/)
   freeBytes = 100 * 1024 ** 3
   await backups.backupIfDue()
-  assert.equal((await backups.listBackups()).failure, null)
-
-  age(daily()[0], DAY + 60_000)
-  freeBytes = 1024
-  await backups.backupIfDue()
-  assert.equal(sent.length, 2)
-})
-
-test('with no bot paired, a failure is still recorded and nothing throws', async () => {
-  freeBytes = 1024
-  await backups.backupIfDue()
-  assert.ok((await backups.listBackups()).failure)
-  assert.equal(sent.length, 0)
+  assert.equal(await status(), null)
 })
 
 test('a backup cut short by a crash is never listed, and is cleared away', async () => {

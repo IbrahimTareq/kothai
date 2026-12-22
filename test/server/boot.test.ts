@@ -132,6 +132,25 @@ test('a database that refuses writes does not stop the server from starting', as
   }
 })
 
+// The bot's token lived in data/telegram.json, outside the library. With the
+// bot gone, the first start removes it, and later starts do without it.
+test('start-up deletes data/telegram.json once and starts without it', async () => {
+  const dir = folder()
+  const file = path.join(dir, 'telegram.json')
+  writeFileSync(file, JSON.stringify({ botToken: '123:abc', boundChatId: 42 }))
+  for (const start of ['first', 'second']) {
+    const server = serve(dir)
+    try {
+      await server.says('running at')
+      assert.ok(!existsSync(file), `${start} start`)
+      assert.doesNotMatch(server.text(), /could not/, `${start} start`)
+    } finally {
+      server.child.kill()
+      await server.gone
+    }
+  }
+})
+
 test('a library that cannot be moved stops the start with the reason, and nothing else', async () => {
   const dir = folder()
   writeOldLibrary(dir, { notes: [{ id: 'a', url: 'https://x/1', mood: 'good' }] })

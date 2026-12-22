@@ -31,8 +31,6 @@ import { DATA_DIR, UPLOAD_DIR } from './config.ts'
 import { copyLibraryTo } from './core/db/backup.ts'
 import { ownerId } from './core/db/open.ts'
 import { backupsOn } from './core/db/settings.ts'
-import { readTelegram } from './data/telegram.ts'
-import { sendMessage } from './telegram/api.ts'
 
 // A backup momentarily needs free space equal to the database's size, so two
 // at once need double. One at a time is also simply all a single-user app can
@@ -157,8 +155,11 @@ interface BackupFile {
   size: number
 }
 
-// Why the last daily backup did not happen, until one does. In memory: after a
-// restart the next hourly check simply tries again, and says so if it fails.
+// Why the last daily backup did not happen, until one does. Settings and the
+// banner across the app show it (routes/status.ts): the container log is the
+// only other place a failure shows, and nobody reads that daily. In memory:
+// after a restart the next hourly check simply tries again, and says so if it
+// fails.
 let failure: { at: string; error: string } | null = null
 
 export async function listBackups(): Promise<{ files: BackupFile[]; failure: typeof failure }> {
@@ -245,17 +246,6 @@ export async function backupIfDue(): Promise<void> {
     // A download or a restore's copy is being written; next hour, then.
     if ((err as { code?: string }).code === 'backup_in_progress') return
     console.error('[backups] daily backup failed:', err)
-    const first = !failure
     failure = { at: new Date().toISOString(), error: err instanceof Error ? err.message : String(err) }
-    // Once per run of failures: the check repeats hourly, and so would this.
-    if (first) await report(`Kothai couldn't make today's backup. ${failure.error} It will keep trying every hour.`)
   }
-}
-
-// To the Telegram chat the owner paired, when there is one. The container log
-// is the only other place a failure shows, and nobody reads that daily. Also
-// the merge's, when no backup could be made before it (merge-duplicates.ts).
-export async function report(text: string): Promise<void> {
-  const config = readTelegram()
-  if (config?.botToken && config.boundChatId !== null) await sendMessage(config.botToken, config.boundChatId, text)
 }

@@ -32,6 +32,16 @@ test('the old save address fails plainly', async () => {
   assert.equal(countItems(u), 0)
 })
 
+// The Telegram bot is gone (the iPhone app saves instead). Its settings
+// address is not kept as a stub: it answers like any address nothing serves.
+test('GET /api/v1/settings/telegram is 404', async () => {
+  fresh()
+  for (const method of ['GET', 'PUT', 'DELETE']) {
+    const r = await call(method, '/api/v1/settings/telegram', method === 'PUT' ? { botToken: 't' } : undefined)
+    assert.deepEqual([r.status, r.body.code], [404, 'not_found'], method)
+  }
+})
+
 test('a known address asked with the wrong method is a 405', async () => {
   fresh()
   const r = await call('PUT', '/api/v1/status', {})

@@ -1,6 +1,6 @@
 // saveCapture is the single save path: the item written immediately, its first
-// job queued with it. Both callers (the HTTP route and Telegram) go through
-// here, so these tests pin the shape both depend on.
+// job queued with it. The HTTP route goes through here, so these tests pin the
+// shape it depends on.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'

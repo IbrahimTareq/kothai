@@ -41,21 +41,6 @@ mock.module('../../../apps/server/core/db/files.ts', {
   },
 })
 
-// What would reach the owner's Telegram chat.
-const sent: string[] = []
-let telegramHangs = false
-const realTelegramApi = await import('../../../apps/server/telegram/api.ts')
-mock.module('../../../apps/server/telegram/api.ts', {
-  exports: {
-    ...realTelegramApi,
-    sendMessage: async (_token: string, _chatId: number, text: string) => {
-      // As api.telegram.org out of reach: fetch there has no timeout.
-      if (telegramHangs) return new Promise(() => {})
-      sent.push(text)
-    },
-  },
-})
-
 const { setInline, setThumb } = await import('../../../apps/server/core/db/files.ts')
 const items = await import('../../../apps/server/core/db/items.ts')
 const spaces = await import('../../../apps/server/core/db/spaces.ts')
@@ -65,7 +50,6 @@ const { mergeDuplicates } = await import('../../../apps/server/core/merge-duplic
 const merge = () => mergeDuplicates({ backUp: false })
 const lib = await import('../../helpers/library.ts')
 const { call } = await import('../../helpers/call.ts')
-const { clearTelegram, writeTelegram } = await import('../../../apps/server/data/telegram.ts')
 
 // What the merge reports at start, kept out of the test output.
 let logged: string[] = []
@@ -264,43 +248,16 @@ test('with no room for the backup, nothing is merged', async () => {
   const one = lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
   const two = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
   freeBytes = 0
-  writeTelegram({ botToken: '123:abc', boundChatId: 42 })
-  sent.length = 0
   const error = mock.method(console, 'error', () => {})
 
   try {
     assert.deepEqual(await mergeDuplicates({ backUp: true }), { groups: 0, merged: 0 })
     assert.ok(live(one.id))
     assert.ok(live(two.id))
-    // Said where the owner will see it, not only in the container log. Not
-    // awaited by the merge, so looked for until it arrives.
     assert.equal(error.mock.callCount(), 1)
-    for (let i = 0; i < 100 && !sent.length; i++) await new Promise(r => setTimeout(r, 5))
-    assert.equal(sent.length, 1)
-    assert.match(sent[0], /share a link.*disk space/s)
+    assert.match(String(error.mock.calls[0].arguments[1]), /disk space/)
   } finally {
     error.mock.restore()
-    clearTelegram()
-  }
-})
-
-test('a slow Telegram does not hold up the start when no backup could be made', async () => {
-  lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
-  lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
-  freeBytes = 0
-  writeTelegram({ botToken: '123:abc', boundChatId: 42 })
-  telegramHangs = true
-  const error = mock.method(console, 'error', () => {})
-  try {
-    const done = await Promise.race([
-      mergeDuplicates({ backUp: true }).then(() => 'merged'),
-      new Promise(r => setTimeout(r, 500, 'held')),
-    ])
-    assert.equal(done, 'merged')
-  } finally {
-    telegramHangs = false
-    error.mock.restore()
-    clearTelegram()
   }
 })
 

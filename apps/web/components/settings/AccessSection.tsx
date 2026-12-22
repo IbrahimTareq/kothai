@@ -1,11 +1,10 @@
 // PHONE & KEYS — keys, which let a Shortcut, a script or the phone reach Kothai
-// without signing in, and the Telegram bot.
+// without signing in.
 // A save-only key opens POST /api/v1/items and nothing else (apps/server/router.ts),
 // so this screen can promise that a leaked one costs junk links, not the library.
 import { useState } from 'react'
 import type { KeyScope } from '@kothai/api'
 import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
-import { TelegramSection } from './TelegramSection'
 import { useKeys } from '../../data/useKeys'
 import { writeClipboard } from '../../util/clipboard'
 import { relTime } from '../../util/format'
@@ -24,7 +23,7 @@ const SCOPE_MEANS: Record<KeyScope, string> = {
 }
 const scopeName = (scope: KeyScope) => SCOPES.find(s => s.value === scope)?.label ?? scope
 
-function KeysSection() {
+export function AccessSection() {
   const { keys, shown, busy, error, create, remove } = useKeys()
   const [making, setMaking] = useState(false)
   const [name, setName] = useState('')
@@ -115,14 +114,5 @@ function KeysSection() {
         </SettingsRow>
       </div>
     </SettingsGroup>
-  )
-}
-
-export function AccessSection() {
-  return (
-    <>
-      <KeysSection />
-      <TelegramSection />
-    </>
   )
 }

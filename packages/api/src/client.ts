@@ -23,7 +23,6 @@ import type {
   Settings,
   Space,
   Status,
-  TelegramState,
   Usage,
   WipeResult,
 } from './types.ts'
@@ -176,10 +175,6 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // Forgets the key, which leaves AI off. With `role`, only that role's
     // own service goes, and it is back on the shared one.
     disconnectAi: (req: Body<'disconnectAi'> = {}) => del<{ ok: true }>('/settings/ai', req),
-    telegram: () => get<TelegramState>('/settings/telegram'),
-    connectTelegram: (botToken: string) =>
-      call<TelegramState>('PUT', '/settings/telegram', { body: { botToken } satisfies Body<'telegram'> }),
-    disconnectTelegram: () => del<TelegramState>('/settings/telegram'),
     // A browser keeps the session as a cookie; a script should use a key instead.
     signIn: (req: Body<'signIn'>) => post<{ ok: true }>('/sessions', req),
     // For an app, which keeps a save key and no cookie.

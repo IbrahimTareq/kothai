@@ -1,17 +1,18 @@
-// GET /api/v1/status: what the AI roles are doing, whether first run is over, and
-// how much is saved.
+// GET /api/v1/status: what the AI roles are doing, whether first run is over, how
+// much is saved, and whether the last daily backup failed.
 import { API_VERSION } from '@kothai/api'
 import type { Info, Status } from '@kothai/api'
 import { setupNeeded } from '../accounts/index.ts'
 import * as ai from '../ai/index.ts'
 import { ROLES } from '../ai/roles.ts'
+import { listBackups } from '../backups.ts'
 import { countItems } from '../core/db/items.ts'
 import { isConfigured, wasOnDevice } from '../core/db/settings.ts'
 import { json } from '../lib/http.ts'
 import { searchKey } from '../understand/embed-key.ts'
 import type { ServerResponse } from 'node:http'
 
-export function handleStatus(userId: string, res: ServerResponse): void {
+export async function handleStatus(userId: string, res: ServerResponse): Promise<void> {
   const u = userId
   const body: Status = {
     ...ai.statusSnapshot(),
@@ -29,6 +30,9 @@ export function handleStatus(userId: string, res: ServerResponse): void {
       // As Ask decides it (routes/ask.ts).
       keywordOnly: !searchKey(u),
     },
+    // Polled by every open window, so the banner shows without visiting
+    // Settings, and goes once a backup succeeds.
+    backupFailure: (await listBackups()).failure,
   }
   json(res, 200, body)
 }

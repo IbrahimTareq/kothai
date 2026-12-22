@@ -152,7 +152,7 @@ export function newLibraryId(): void {
 }
 
 // The only user. Requests use whoever signed in (router.ts); this is for work
-// no request asked for: starting up, the daily backup, Telegram, the record of
+// no request asked for: starting up, the daily backup, the record of
 // AI calls, the move from 1.4, and claiming the account. With a second account
 // each of those has to say whose it is.
 export function ownerId(): string {

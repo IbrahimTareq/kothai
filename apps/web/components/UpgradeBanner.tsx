@@ -1,6 +1,8 @@
-// The alert bar across the top of the window, for an install whose on-device models were removed: it
-// points to Settings, where an endpoint turns AI back on.
+// The alert bars across the top of the window: for an install whose on-device
+// models were removed, pointing to Settings, where an endpoint turns AI back on;
+// and for a daily backup that failed (apps/server/backups.ts).
 import { useState } from 'react'
+import type { Status } from '@kothai/api'
 import { Button } from '../ui/Button'
 import { Icon } from './icons'
 
@@ -44,6 +46,30 @@ export function UpgradeBanner({ upgradeNeeded, onConnect }: { upgradeNeeded: boo
       >
         <Icon name="close" size={14} />
       </Button>
+    </p>
+  )
+}
+
+// Not dismissible, unlike the upgrade notice: a library with no recent backup
+// is worth a nag. The container log was the only other place a failure showed,
+// and nobody reads that daily. It goes by itself once a backup succeeds.
+export function BackupBanner({ failure, onOpen }: { failure: Status['backupFailure']; onOpen: () => void }) {
+  if (!failure) return null
+  return (
+    <p className="upgrade-banner">
+      {/* As above: on a phone the whole sentence pushes its first line off the
+          top of the bar, so there it is cut to the fact. */}
+      <span className="upgrade-long">Kothai couldn't make today's backup. {failure.error}</span>
+      <span className="upgrade-short">Today's backup failed.</span>
+      <a
+        href="/settings/backups"
+        onClick={e => {
+          e.preventDefault()
+          onOpen()
+        }}
+      >
+        See backups
+      </a>
     </p>
   )
 }

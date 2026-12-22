@@ -1,5 +1,7 @@
 // Kothai backend entry — opens the library, then starts the AI provider, the
 // background work and the HTTP server.
+import { rmSync } from 'node:fs'
+import path from 'node:path'
 import { DATA_DIR, LEGACY_PASSWORD, PORT, RESET_PASSWORD, getAiConfig, setAiCredentials } from './config.ts'
 import { readCredentials } from './data/credentials.ts'
 import { MoveError } from './core/db/move.ts'
@@ -26,7 +28,6 @@ const { purgeDeleted } = await import('./core/db/changes.ts')
 const { ownerId } = await import('./core/db/open.ts')
 const settings = await import('./core/db/settings.ts')
 const { shrinkStoredThumbs } = await import('./links/fetch.ts')
-const telegram = await import('./telegram/index.ts')
 const { startWork } = await import('./understand/index.ts')
 const { indexIfNeeded } = await import('./understand/requests.ts')
 const { writeMissingWords } = await import('./understand/words.ts')
@@ -54,6 +55,10 @@ tryTo('clear out unfinished uploads', sweepUploads)
 // Before the first request, so a Shortcut holding the old capture token never
 // meets a gate that does not know it yet.
 tryTo('keep the capture token as a key', () => moveCaptureToken(ownerId(), DATA_DIR))
+// The Telegram bot is gone; the iPhone app saves instead. Its token lived in
+// this file, outside SQLite so backups and exports never carried it, which
+// also means no migration removes it. A file that is not there is no error.
+tryTo('remove the Telegram bot token', () => rmSync(path.join(DATA_DIR, 'telegram.json'), { force: true }))
 // Before the provider starts: it reads each role's endpoint from config at
 // init, so loading the credential later would boot every role with none.
 setAiCredentials(readCredentials())
@@ -79,7 +84,6 @@ modelsForEnv(settings.get(ownerId()))
     indexIfNeeded(ownerId())
   })
   .catch(e => console.error('[ai] could not pick models:', e))
-const telegramActive = telegram.startTelegramCapture()
 // In the background, one file at a time: a first run on a big library takes a while.
 shrinkStoredThumbs().catch(e => console.error('[thumb] stored-thumbnail sweep failed:', e))
 // Daily backups into data/backups (apps/server/backups.ts): checked hourly, the
@@ -115,7 +119,6 @@ server.listen(PORT, () => {
   // environment would think it still guards the install.
   if (LEGACY_PASSWORD && claimed)
     console.log('  KOTHAI_PASSWORD is no longer used: sign in with your email. You can remove it.\n')
-  if (telegramActive) console.log('  Telegram capture: on\n')
 })
 
 // Nothing to wait for: work cut off here is picked up at the next start.

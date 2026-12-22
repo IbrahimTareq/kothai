@@ -3,7 +3,7 @@
 // before that, and backups of them, hold a card for every save. Runs when the
 // library opens and after a restore, and loses nothing: the kept card takes
 // every tag, note, space and picture its copies had.
-import { report as tellOwner, saveBackup } from '../backups.ts'
+import { saveBackup } from '../backups.ts'
 import { fileNames, moveFiles } from './db/files.ts'
 import { duplicateGroups, rekeyLinks } from './db/duplicates.ts'
 import { deleteItem, getItem, patchItem, setContent, setTags } from './db/items.ts'
@@ -35,15 +35,11 @@ export async function mergeDuplicates({ backUp }: { backUp: boolean }): Promise<
     } catch (e) {
       // Left for the next start rather than merged with no way back, and the
       // library still opens: a full disk must not lock anyone out of Kothai.
+      // The log alone left a full disk unnoticed, start after start; it was
+      // also sent to the chat bot, which is gone. A disk too full for this
+      // backup is too full for the daily one, and that failure shows in the
+      // app as a banner (backups.ts).
       console.error('[library] did not merge cards that share a link, as no backup could be made first:', e)
-      // The log alone left a full disk unnoticed, start after start. Not
-      // awaited: the request has no timeout, and an unreachable Telegram
-      // held the start, and the healthcheck with it, for minutes. It cannot
-      // reject: a failed send is logged.
-      const why = e instanceof Error ? e.message : String(e)
-      void tellOwner(
-        `Kothai couldn't merge the cards that share a link, as it couldn't back up your library first. ${why} It will try again at the next start.`,
-      )
       return { groups: 0, merged: 0 }
     }
   }

@@ -1,5 +1,6 @@
-// The live model-status poll: is the language model off or still warming, and
-// is this a fresh install that has not been set up yet.
+// The live model-status poll: is the language model off or still warming, is
+// this a fresh install that has not been set up yet, and did the last daily
+// backup fail.
 //
 // Lifted out of App.tsx as a unit. It was already self-contained — one effect,
 // four pieces of state nothing else writes — but sitting inline it read as
@@ -9,6 +10,7 @@
 // any time, so there is no terminal state to stop on; it just slows down once
 // everything is ready.
 import { useEffect, useState } from 'react'
+import type { Status } from '@kothai/api'
 import { API } from './api'
 
 const TICK_LOADING_MS = 1300
@@ -20,6 +22,7 @@ export interface StatusPoll {
   llmWarming: string
   upgradeNeeded: boolean
   keywordOnly: boolean
+  backupFailure: Status['backupFailure']
   // First-run gate: null until the first poll resolves; true shows first
   // run (fresh install), false enters the normal app.
   needsSetup: boolean | null
@@ -33,6 +36,7 @@ export function useStatusPoll(): StatusPoll {
   const [llmWarming, setLlmWarming] = useState('')
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null)
   const [ai, setAi] = useState({ upgradeNeeded: false, keywordOnly: false })
+  const [backupFailure, setBackupFailure] = useState<Status['backupFailure']>(null)
 
   useEffect(() => {
     let stop = false
@@ -44,6 +48,7 @@ export function useStatusPoll(): StatusPoll {
         setNeedsSetup(v => (v === null ? !s.configured : v))
         // Field by field, or a fresh object every poll re-renders the shell.
         setAi(a => (a.upgradeNeeded === s.ai.upgradeNeeded && a.keywordOnly === s.ai.keywordOnly ? a : s.ai))
+        setBackupFailure(f => (f?.at === s.backupFailure?.at ? f : s.backupFailure))
         setLlmOff(s.roles.llm.state === 'off')
         // Tied to the llm role specifically, not the aggregate — the aggregate
         // can be "loading" because an unrelated role (e.g. vision) is warming
@@ -61,5 +66,5 @@ export function useStatusPoll(): StatusPoll {
     }
   }, [])
 
-  return { llmOff, llmWarming, ...ai, needsSetup, setNeedsSetup }
+  return { llmOff, llmWarming, ...ai, backupFailure, needsSetup, setNeedsSetup }
 }

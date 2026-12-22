@@ -421,7 +421,7 @@ test('thumbless reports loaded Instagram cards without a picture', () => {
 
 // ---- how often to ask what changed -----------------------------------------
 
-test('an idle board still polls, so an item saved from Telegram reaches it', () => {
+test('an idle board still polls, so an item saved from the phone reaches it', () => {
   assert.equal(loaded(run(3)).pollDelay(0), 4000)
 })
 

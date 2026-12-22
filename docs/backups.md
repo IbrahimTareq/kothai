@@ -39,7 +39,7 @@ curl -fO -J -H "Authorization: Bearer $KOTHAI_KEY" http://localhost:5173/api/v1/
 
 You get one `.tar.gz` holding the whole library: the database and every uploaded image. The database part uses SQLite's `VACUUM INTO`, which reads one consistent snapshot and writes a fresh, compacted file. No stopping, no three-file dance. Use it on a PaaS where you can't stop the container, or whenever you just want a copy right now.
 
-It briefly needs free disk space equal to the database's size. Your account, sessions and keys, the AI key and the Telegram bot token are never in it.
+It briefly needs free disk space equal to the database's size. Your account, sessions and keys, and the AI key are never in it.
 
 ### Automatic backups
 
@@ -48,7 +48,7 @@ Kothai also backs itself up, once a day, to `data/backups/`. Each one is the sam
 Settings → **Backups & data** → *Automatic backups* shows when the last one ran, lists every kept file with a *Download* link, and turns them off. Turn them off if something else already backs up `data/` (restic, a NAS snapshot), or disk space is tight.
 
 - **It never fills the disk.** A backup that would leave less than 256 MB free is skipped, and the reason is shown in Settings.
-- **Failures are reported.** If one fails and a Telegram bot is connected, Kothai messages you once, then retries every hour.
+- **Failures are shown.** If one fails, a bar across the top of Kothai says why until the next one succeeds. It retries every hour.
 - **It is not off-site.** These copies live on the same disk as your library and are lost with it. Download one now and then, especially on a PaaS, where the volume has no other way out.
 
 A restore also saves the library it replaces here (`before-restore-….tar.gz`, newest 3 kept).

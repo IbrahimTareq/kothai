@@ -78,10 +78,6 @@ Both return `409 env_managed` when environment variables set the service.
 
 Answers `{ found }`: whether an Ollama answers at either address Kothai looks at. Saves nothing.
 
-## Telegram
-
-`GET`, `PUT` and `DELETE /api/v1/settings/telegram` read, connect (`{ botToken }`) and disconnect the bot. All answer `{ connected, botUsername, boundChatId, pairingCode }`, never the token.
-
 ## Background work
 
 | Endpoint | Description |

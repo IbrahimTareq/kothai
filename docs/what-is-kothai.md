@@ -2,7 +2,7 @@
 
 Kothai is a self-hosted link manager. You drop in links, and it stores everything locally in a single SQLite file. It classifies your links automatically and finds them by any words in them, from the title to the end of the article. Ask it a question and it pulls up the relevant cards from your collection to answer, by meaning as well as by words. One container, no cloud account, runs on your own hardware.
 
-The AI part is optional. Turn it on and Kothai will extract metadata from links, describe their thumbnails, tag them by topic and embed everything so Ask can search by meaning. Models run on any OpenAI-compatible endpoint: a hosted one, or Ollama on your own hardware. Or turn AI off entirely and use it as a fast, private bookmark manager. Your data stays on your machine unless you point inference at a hosted endpoint or connect [Telegram capture](telegram.md).
+The AI part is optional. Turn it on and Kothai will extract metadata from links, describe their thumbnails, tag them by topic and embed everything so Ask can search by meaning. Models run on any OpenAI-compatible endpoint: a hosted one, or Ollama on your own hardware. Or turn AI off entirely and use it as a fast, private bookmark manager. Your data stays on your machine unless you point inference at a hosted endpoint.
 
 In case you're wondering, Kothai is Bengali for "where". It's the question you end up asking when you're trying to find something, which is the problem this is built around.
 

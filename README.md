@@ -24,8 +24,7 @@ You throw links at one box. A model reads each one in the background, gives it a
 - **Save links, find them later.** Articles, videos, posts, repos. Search finds any words, in any order and any language, from the title to the end of the article.
 - **Ask your own stuff.** Answers are built only from what you saved, with every claim citing the card it came from.
 - **Runs on your hardware.** One container, one SQLite file, no cloud account. About 300 MB of RAM; a Raspberry Pi 5 handles it.
-- **AI is optional.** Point it at any OpenAI-compatible endpoint, run Ollama yourself, or turn it off entirely. Run the models yourself and your data stays on your machine, with Telegram capture below as the one opt-in exception.
-- **Capture from your phone.** Message a link to a Telegram bot and it lands in your archive — no app to install, nothing exposed to the internet. Opt-in, and whatever you send it is stored on Telegram's servers too.
+- **AI is optional.** Point it at any OpenAI-compatible endpoint, run Ollama yourself, or turn it off entirely. Run the models yourself and your data stays on your machine.
 
 See [What is Kothai?](https://getkothai.com/docs/getting-started/what-is-kothai) for the full feature list.
 
