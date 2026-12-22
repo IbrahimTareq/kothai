@@ -1,0 +1,89 @@
+import Foundation
+
+/// A Save as the outbox keeps it: a file's URL points at its copy in the outbox.
+public typealias StoredSave = Save
+
+public struct Entry: Codable, Sendable {
+  /// Sent as X-Kothai-Client-Id: a resend after a timeout answers with the
+  /// first item instead of saving it twice.
+  public let clientId: String
+  public let save: StoredSave
+  public let createdAt: Date
+}
+
+public enum Outcome: Codable, Equatable, Sendable {
+  case saved(id: String)
+  case alreadySaved(id: String)
+  /// A 4xx other than 401, with the server's message. The entry leaves the outbox.
+  case refused(message: String)
+  /// 401: the key was removed. The entry stays queued for after signing in again.
+  case signedOut
+  /// Network down, timeout, 429 or 5xx. The entry stays queued.
+  case unreachable
+}
+
+/// Saves not yet answered, kept in the app group so the extension and the app
+/// both see them: one JSON file per entry, beside its payload, in `<root>/outbox/`.
+public final class Outbox {
+  private let dir: URL
+  private let recentFile: URL
+  private let fm = FileManager.default
+
+  public init(root: URL) {
+    dir = root.appending(path: "outbox")
+    recentFile = root.appending(path: "recent.json")
+  }
+
+  public func add(_ save: Save) throws -> Entry {
+    try fm.createDirectory(at: dir, withIntermediateDirectories: true)
+    let id = UUID().uuidString
+    var stored = save
+    if case let .file(file, name) = save {
+      // Moved, not copied: a 50 MB PDF would otherwise sit in the group twice.
+      let payload = dir.appending(path: "\(id).payload")
+      try fm.moveItem(at: file, to: payload)
+      stored = .file(payload, name: name)
+    }
+    let entry = Entry(clientId: id, save: stored, createdAt: Date())
+    try JSONEncoder().encode(entry).write(to: entryFile(id), options: .atomic)
+    return entry
+  }
+
+  /// Oldest first.
+  public func pending() -> [Entry] {
+    // There is no outbox folder until the first save.
+    let files = (try? fm.contentsOfDirectory(at: dir, includingPropertiesForKeys: nil)) ?? []
+    return files.filter { $0.pathExtension == "json" }
+      .compactMap { try? JSONDecoder().decode(Entry.self, from: Data(contentsOf: $0)) }
+      .sorted { $0.createdAt < $1.createdAt }
+  }
+
+  public func remove(_ id: String) {
+    // The entry goes first: an entry whose payload is gone could never send, and
+    // would hold up every save behind it. A stray payload only wastes space.
+    try? fm.removeItem(at: entryFile(id))
+    try? fm.removeItem(at: dir.appending(path: "\(id).payload"))
+  }
+
+  /// Takes an answered entry out and records its outcome. Signed out and
+  /// unreachable are not answers: the entry stays.
+  public func settle(_ id: String, _ outcome: Outcome) {
+    switch outcome {
+    case .saved, .alreadySaved, .refused:
+      remove(id)
+      // The list is only what Home shows; failing to write it must not keep a
+      // sent save queued, or it would be sent again.
+      try? JSONEncoder().encode(Array(([outcome] + recent()).prefix(5)))
+        .write(to: recentFile, options: .atomic)
+    case .signedOut, .unreachable:
+      break
+    }
+  }
+
+  /// The last 5 answered saves, newest first.
+  public func recent() -> [Outcome] {
+    (try? JSONDecoder().decode([Outcome].self, from: Data(contentsOf: recentFile))) ?? []
+  }
+
+  private func entryFile(_ id: String) -> URL { dir.appending(path: "\(id).json") }
+}
