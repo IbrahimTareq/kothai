@@ -107,6 +107,16 @@ test('a file that is not a PDF is reported broken, not thrown raw', async () => 
   await assert.rejects(readPdf(join(dir, 'missing.pdf')), unreadable('broken'))
 })
 
+// A broken PDF left no trace of why: pdf.js's own words go to the log.
+test('why a PDF is broken is logged for the server, not shown', async t => {
+  const logged = t.mock.method(console, 'error', () => {}).mock
+  const broken = file('just some words')
+  await assert.rejects(readPdf(broken), (e: unknown) => unreadable('broken')(e) && !/Invalid PDF/.test(String(e)))
+  const line = logged.calls.map(c => c.arguments.join(' ')).join('\n')
+  assert.match(line, /\[pdf\]/)
+  assert.match(line, /Invalid PDF structure/)
+})
+
 test('an answer not shaped like one is broken, not passed on', async () => {
   await assert.rejects(readPdf(lease, { child: fixture('odd') }), unreadable('broken'))
 })

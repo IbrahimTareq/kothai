@@ -151,7 +151,10 @@ test('a save that fails part-way leaves no file behind', async () => {
 
 // Its header decodes, so the upload let it through; its pixels do not, and the
 // thumb is where that showed, as a 500 with sharp's own message.
-test('an image whose pixels do not decode is refused, not a 500', async () => {
+// sharp's message goes to the log, not to the person: the refusal alone left
+// no trace of why.
+test('an image whose pixels do not decode is refused, not a 500', async t => {
+  const logged = t.mock.method(console, 'error', () => {}).mock
   const kept = readdirSync(UPLOADS).sort()
   const good = await png()
   const ihdrEnd = 8 + 25 // the signature, then IHDR's length, type, 13 bytes and CRC
@@ -161,6 +164,10 @@ test('an image whose pixels do not decode is refused, not a 500', async () => {
     code: 'unsupported_file',
     message: 'Kothai saves images (JPEG, PNG, WebP, GIF) and PDFs.',
   })
+  assert.match(
+    logged.calls.map(c => c.arguments.join(' ')).join('\n'),
+    /\[capture\] could not make a thumb of orig-[\w-]+\.png: .*png/i,
+  )
   assert.equal(countItems(u), 0)
   assert.deepEqual(readdirSync(UPLOADS).sort(), kept)
 })

@@ -56,6 +56,14 @@ function answer(m: unknown): PdfText | Reason {
   return { title, text, pages }
 }
 
+// A broken PDF left no trace of why. The child sends pdf.js's message, which
+// goes to the log only: the person is told the PDF could not be read. Cut
+// short, since it comes from code reading untrusted input.
+function logBroken(path: string, m: unknown) {
+  const detail = typeof m === 'object' && m !== null ? (m as Record<string, unknown>).detail : undefined
+  console.error(`[pdf] could not read ${path}: ${String(detail ?? 'an answer not shaped like one').slice(0, 300)}`)
+}
+
 // Reads the file at `path` in a child process. `child`, `limits` and
 // `residentMb` exist for tests only.
 export function readPdf(
@@ -118,6 +126,7 @@ export function readPdf(
     }
     child.on('message', (m: unknown) => {
       const got = answer(m)
+      if (got === 'broken') logBroken(path, m)
       if (typeof got === 'string') reject(new PdfUnreadable(got))
       else resolve(got)
     })

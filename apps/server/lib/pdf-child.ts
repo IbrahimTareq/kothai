@@ -46,6 +46,8 @@ read().then(
   answer => process.send?.(answer, () => process.exit(0)),
   (e: unknown) => {
     const reason = e instanceof Error && e.name === 'PasswordException' ? 'password' : 'broken'
-    process.send?.({ ok: false, reason }, () => process.exit(0))
+    // pdf.js's own words, for the server's log: a broken PDF left no trace of why.
+    const detail = e instanceof Error ? e.message : String(e)
+    process.send?.({ ok: false, reason, detail }, () => process.exit(0))
   },
 )

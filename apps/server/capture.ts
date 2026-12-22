@@ -54,8 +54,10 @@ async function moveIn(id: string, input: FileInput, written: string[]) {
   await rename(input.path, at)
   if (input.type === 'pdf') return { original, thumb: null }
   // The upload decoded only its header: pixels behind it that do not decode
-  // showed here, as a 500 with sharp's own message.
-  const { data, ext, width, height } = await shrinkThumb(await readFile(at)).catch(() => {
+  // showed here, as a 500 with sharp's own message. That message now goes to
+  // the log only: the refusal alone left no trace of why.
+  const { data, ext, width, height } = await shrinkThumb(await readFile(at)).catch((e: unknown) => {
+    console.error(`[capture] could not make a thumb of ${original}: ${e instanceof Error ? e.message : e}`)
     throw new BadBody('unsupported_file', 'Kothai saves images (JPEG, PNG, WebP, GIF) and PDFs.')
   })
   const thumb = `meta-${id}.${ext}`
