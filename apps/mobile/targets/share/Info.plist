@@ -4,6 +4,15 @@
 <dict>
   <key>KothaiKeychainGroup</key>
   <string>$(AppIdentifierPrefix)app.kothai.mobile</string>
+  <!-- The app allows plain http to LAN and .local addresses (app.json), but an
+       extension has its own Info.plist: without this, Connect worked in the app
+       on an http LAN address while every upload from the sheet failed ATS and
+       read "Saved on this phone, will send…" forever. -->
+  <key>NSAppTransportSecurity</key>
+  <dict>
+    <key>NSAllowsLocalNetworking</key>
+    <true/>
+  </dict>
   <key>NSExtension</key>
   <dict>
     <key>NSExtensionAttributes</key>
