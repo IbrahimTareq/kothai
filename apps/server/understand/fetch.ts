@@ -3,7 +3,7 @@
 import { fileNames, setInline, setSlides, setThumb } from '../core/db/files.ts'
 import { getItem, patchItem, setContent } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
-import { holds, queue } from '../core/db/jobs.ts'
+import { queue, renew } from '../core/db/jobs.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { removeUnused } from '../core/uploads.ts'
@@ -40,10 +40,12 @@ export async function fetchPage(job: Job): Promise<void> {
     names.push(...fileNames(job.userId, before.id))
     // The card first: its title and picture must not wait the up to a minute
     // an article's pictures can take.
-    // Only while the job is still this run's: one whose lease ran out wrote its
-    // page over the newer run's, and left that run's thumb unreferenced.
+    // Only while the job is still this run's: a stale run, its lease run out,
+    // overwrote a newer run's fields and orphaned that run's thumb (piece 3
+    // handover). renew answers that; extending the lease as it does is harmless,
+    // since the run goes on working on the job.
     const current = transaction(() => {
-      if (!holds(job)) return false
+      if (!renew(job, Date.now())) return false
       apply(job, meta, text)
       writeWords(job.userId, job.itemId)
       return true

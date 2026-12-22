@@ -96,7 +96,7 @@ export function claim(lane: Lane, now: number): Job | null {
 
 // False once the job is someone else's: its lease ran out and it was claimed
 // again, or its item was deleted. Whatever it was about to do is then void.
-export const holds = (job: Job): boolean =>
+const holds = (job: Job): boolean =>
   db()
     .prepare("SELECT 1 FROM jobs WHERE id = ? AND item_id = ? AND state = 'running' AND lease_until = ?")
     .get(job.id, job.itemId, job.leaseUntil) !== undefined
