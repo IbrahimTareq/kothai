@@ -44,6 +44,10 @@ test('006 queues one read for each old link, and none for posts, videos, notes o
   add(d, 'typed', 'example.com/d', 'typed')
   add(d, 'instagram', 'instagram:abc')
   add(d, 'tiktok', 'tiktok:123', 'page')
+  // Short links and photo posts keep the host form (links/canonical.ts).
+  add(d, 'tiktok-t', 'tiktok.com/t/abc', 'page')
+  add(d, 'tiktok-vm', 'vm.tiktok.com/abc')
+  add(d, 'tiktok-vt', 'vt.tiktok.com/abc')
   add(d, 'youtube', 'youtube.com/watch?v=a', 'page')
   add(d, 'youtube-m', 'm.youtube.com/watch?v=b')
   add(d, 'youtube-music', 'music.youtube.com/watch?v=c')
@@ -76,6 +80,21 @@ test('006 leaves a fetch already waiting as it was', () => {
   migrate(d, steps)
 
   assert.deepEqual(jobs(d), before)
+})
+
+// A save cut off by the restart for the upgrade: reclaimExpired (db/jobs.ts) puts
+// it back, and a waiting 'boot' job would have taken its place.
+test('006 leaves a link whose fetch was running to that job', () => {
+  const d = atSchema5()
+  add(d, 'a', 'example.com/a')
+  d.exec(`INSERT INTO jobs (user_id, item_id, kind, lane, priority, state, attempts, lease_until, reason)
+    VALUES ('u', 'a', 'fetch', 'web', 30, 'running', 1, 99, 'save')`)
+  const before = jobs(d)
+
+  migrate(d, steps)
+
+  assert.deepEqual(jobs(d), before)
+  assert.equal(d.prepare("SELECT fetch_tries FROM items WHERE id = 'a'").get()?.fetch_tries, 3)
 })
 
 // Kept beside the new one, it made "Try failed again" break the one-waiting

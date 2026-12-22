@@ -284,6 +284,9 @@ test('a scene break is not a fence, and a fence closes only on a bare line', () 
 test('a hostile article parses in linear time', () => {
   // Each size in turn: a quadratic parse fails in a second at the small one
   // instead of hanging the suite for minutes at the large one.
+  // The floor under the plain time is for busy machines: at 5ms, parallel test
+  // runs failed this twice (140ms), and a quadratic parse at 20,000 characters
+  // still takes seconds.
   for (const n of [20_000, 500_000]) {
     const fill = (unit: string) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
     const time = (src: string) => {
@@ -291,7 +294,7 @@ test('a hostile article parses in linear time', () => {
       parseMarkdown(src)
       return performance.now() - t
     }
-    const plain = Math.max(time(fill('lorem ipsum dolor ')), 5)
+    const plain = Math.max(time(fill('lorem ipsum dolor ')), 20)
     // Each in a paragraph ("x" first: a bare line of asterisks is a rule), then
     // as the line kinds that read their own prefix.
     const units = ['[a](', '![', '![a](', '\\', '*', '`', '**a ', '*a\\', '[a](b[', '[', '[a\\', '`a`', '*a*']
