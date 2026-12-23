@@ -1,6 +1,6 @@
 # Auth
 
-Every route needs a signed-in browser or a key, except `GET /api/health`, `GET /api/v1/info`, and the four ways in below.
+Every route needs a signed-in browser or a key, except `GET /api/health`, `GET /api/v1/info`, and the five ways in: setup, sessions, password, the reset page and `phone-codes/use`, all below.
 
 ## POST /api/v1/setup
 
@@ -89,6 +89,18 @@ Takes `{ name, scope }`. Returns `{ key, token }`: `token` is the key, in the on
 ### DELETE /api/v1/keys/:id
 
 Removes a key. `404 not_found` if there is no such key.
+
+## Connecting a phone
+
+A signed-in browser makes a one-time code, and the phone swaps it for a key without a password being typed on it.
+
+### POST /api/v1/phone-codes
+
+Takes nothing. Returns `{ code, expiresAt }`. The code works once, for 5 minutes, and making another ends the one before it. A `save` key cannot make one.
+
+### POST /api/v1/phone-codes/use
+
+What the phone sends, with nobody signed in: `{ code, keyName }`, `keyName` of 1 to 100 characters. The answer is `{ key, token }`, as from `POST /api/v1/keys`, and the key is a `full` one. A code that was used, replaced or has expired answers `410 code_expired`.
 
 ## Forgotten password
 

@@ -12,6 +12,7 @@ import {
   toKey,
 } from '../accounts/index.ts'
 import type { Who } from '../accounts/index.ts'
+import { newPhoneCode, takePhoneCode } from '../accounts/phone-codes.ts'
 import { endSession, keys } from '../core/db/accounts.ts'
 import { clearedCookie, createThrottle, isSecureRequest, sessionCookie } from '../lib/auth.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
@@ -104,4 +105,20 @@ export async function handleCreateKey(userId: string, req: IncomingMessage, res:
 export function handleRemoveKey(userId: string, res: ServerResponse, id: string): void {
   if (endSession(userId, id, 'key')) json(res, 200, { ok: true })
   else fail(res, 404, 'not_found', 'There is no such key.')
+}
+
+export function handleNewPhoneCode(userId: string, res: ServerResponse): void {
+  json(res, 200, newPhoneCode(userId))
+}
+
+// Answered with nobody signed in. Not throttled: the code is as long as a key, so
+// it cannot be guessed, and a shared lock would let a stranger stop every phone
+// behind the same proxy from connecting.
+export async function handleUsePhoneCode(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { code, keyName } = await readBodyAs(req, bodies.usePhoneCode, SIGN_IN_LIMIT)
+  const userId = takePhoneCode(code)
+  if (!userId)
+    return fail(res, 410, 'code_expired', 'This code has been used or has expired. Make a new one in Settings.')
+  // Full, not save: the app shows the library.
+  json(res, 200, createKey(userId, keyName, 'full'))
 }

@@ -18,6 +18,7 @@ import type {
   Key,
   Jobs,
   NewKey,
+  PhoneCode,
   RestoreResult,
   Saved,
   Settings,
@@ -188,6 +189,9 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // Only this answer carries the key itself.
     createKey: (req: Body<'createKey'>) => post<NewKey>('/keys', req),
     removeKey: (id: string) => del<{ ok: true }>(`/keys/${at(id)}`),
+    // For a signed-in browser to show a phone, which then swaps it for its key.
+    newPhoneCode: () => post<PhoneCode>('/phone-codes'),
+    usePhoneCode: (req: Body<'usePhoneCode'>) => post<NewKey>('/phone-codes/use', req),
     usage: () => get<Usage>('/usage'),
 
     jobs: () => get<Jobs>('/jobs'),

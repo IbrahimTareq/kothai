@@ -22,6 +22,10 @@ A forgotten password is reset with a one-time link from `kothai reset-password` 
 
 A key lets a script or a Shortcut reach Kothai without signing in. A `save` key opens `POST /api/v1/items` and nothing else, so a leaked one costs you junk links, not your library. A `full` key is everything a browser can do. Only hashes are stored, and Settings lists each key with its last use and removes it.
 
+## Connecting a phone
+
+The code a phone is connected with is random, as long as a key. It works once, for five minutes, and a new one ends the one before it. It is held in memory only, hashed: never written to the database, a backup or the log, and gone at a restart. Whoever uses it gets a `full` key, so show it only to your own phone. The key is listed, and removed, in Settings like any other.
+
 ## The SSRF guard
 
 Every URL Kothai fetches for a link preview is attacker-influenced. The SSRF guard resolves the hostname and blocks private/loopback ranges.

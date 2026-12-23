@@ -34,6 +34,7 @@ Every failure is `{ "error": "<message>", "code": "<code>" }`. Branch on `code`;
 | 400 | `bad_range`, `not_readable`, `too_many_highlights` | A highlight that is not a passage of the text or is too long, on an item that is not an article or a PDF, or past 500 on one item |
 | 401 | `auth_required`, `bad_credentials` | No session or key, a `save` key off its one route, or the wrong email or password |
 | 410 | `bad_link` | A link to set a password that was used or is more than an hour old |
+| 410 | `code_expired` | A phone's code that was used, replaced or is more than five minutes old |
 | 404 | `not_found` | No such address, item, space, chat, picture or backup |
 | 405 | `method_not_allowed` | The address exists, but not for this method |
 | 409 | `llm_off`, `vision_off` | The model this needs is off |

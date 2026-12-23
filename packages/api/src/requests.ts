@@ -25,6 +25,9 @@ export const bodies = {
   // Creates the account, with the code from the server's log.
   setup: z.object({ code: z.string().max(1024), email: z.string().max(320), password: z.string().max(1024) }),
   setPassword: z.object({ token: z.string().max(100), password: z.string().max(1024) }),
+  // The code in a QR, swapped for a full key. In the body, never a query string,
+  // which proxies write to their logs.
+  usePhoneCode: z.object({ code: z.string().max(100), keyName: z.string().trim().min(1).max(100) }),
   createKey: z.object({ name: z.string().trim().min(1).max(100), scope: keyScope }),
   // A link, or a note's text. A file is not JSON: it is sent as the body itself.
   saveItem: z.union([z.object({ url: z.string(), note: z.string().nullish() }), z.object({ text: z.string() })]),

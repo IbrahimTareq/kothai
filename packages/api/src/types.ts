@@ -303,6 +303,11 @@ export interface NewKey {
   key: Key
   token: string
 }
+// A one-time code that a phone swaps for a key of its own.
+export interface PhoneCode {
+  code: string
+  expiresAt: string
+}
 
 // Background work left and failed, and what was saved
 // before that no AI model has read (`count`), with what reading it would take.

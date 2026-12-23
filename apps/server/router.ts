@@ -8,11 +8,13 @@ import type { Door } from './accounts/pages.ts'
 import {
   handleCreateKey,
   handleKeys,
+  handleNewPhoneCode,
   handleRemoveKey,
   handleSetPassword,
   handleSetup,
   handleSignIn,
   handleSignOut,
+  handleUsePhoneCode,
 } from './routes/account.ts'
 import {
   handleDeleteItem,
@@ -61,6 +63,7 @@ export const open: OpenRoute[] = [
   ['POST', '/api/v1/setup', c => handleSetup(c.req, c.res)],
   ['POST', '/api/v1/sessions', c => handleSignIn(c.req, c.res)],
   ['POST', '/api/v1/password', c => handleSetPassword(c.req, c.res)],
+  ['POST', '/api/v1/phone-codes/use', c => handleUsePhoneCode(c.req, c.res)],
   // Signed in or not: a reset link opened in a browser that is still signed in
   // must still set the password.
   ['GET', '/reset', c => page(c.res, setupNeeded() ? door() : 'reset')],
@@ -72,6 +75,7 @@ export const routes: Route[] = [
   ['GET', '/api/v1/keys', c => handleKeys(c.userId, c.res)],
   ['POST', '/api/v1/keys', c => handleCreateKey(c.userId, c.req, c.res)],
   ['DELETE', '/api/v1/keys/:id', c => handleRemoveKey(c.userId, c.res, c.params.id)],
+  ['POST', '/api/v1/phone-codes', c => handleNewPhoneCode(c.userId, c.res)],
 
   ['GET', '/api/v1/items', c => handleItems(c.userId, c.res, c.url)],
   ['POST', '/api/v1/items', c => handleSaveItem(c.who, c.req, c.res)],
