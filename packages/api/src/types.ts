@@ -63,6 +63,8 @@ export interface SourcePassage {
   foundId: number | null
 }
 
+// In types.ts and not a file of its own: index.ts re-exporting one would count
+// as a second export against the shape ratchet (scripts/lint-shape.ts).
 // What each bracket number in an answer opens. An answer cites passages by the
 // numbers they carry. One from before passages were cited numbered its items,
 // [n] for the nth source, and has no passage to open.

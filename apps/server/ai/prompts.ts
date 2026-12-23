@@ -215,17 +215,17 @@ export function clip(text: string | null | undefined, max: number): string {
   return text.slice(0, end)
 }
 
-// One passage, numbered and labelled, on one line. Not the title and the address
-// again: the item's header has just said them.
-function passageLine({ n, kind, text }: AnswerNote['passages'][number], { title, url }: AnswerNote): string[] {
+// A passage as the prompt says it, on one line. Not the title and the address
+// again: the item's header has just said them. When that leaves nothing,
+// find/ask.ts does not give the passage to the model at all.
+export function passageBody(text: string, { title, url }: { title: string; url: string | null }): string {
   const said = [title, url].map(s => s && tidy(s))
-  const body = text
+  return text
     .split('\n')
     .filter(line => !said.includes(line))
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return body ? [`[${n}] ${LABEL[kind]}: ${body}`] : []
 }
 
 // Pure: the tail of a chat, as the answer prompt sees it. Exported for tests.
@@ -261,7 +261,7 @@ export function answerUserPrompt({
         `(${n.type}, ${n.category}, saved ${date}) ${n.title}`,
         // Tells the model whether it is looking at a reel, a repo or an article.
         ...(n.url ? [`URL: ${n.url}`] : []),
-        ...n.passages.flatMap(p => passageLine(p, n)),
+        ...n.passages.map(p => `[${p.n}] ${LABEL[p.kind]}: ${passageBody(p.text, n)}`),
       ].join('\n')
     })
     .join('\n\n')

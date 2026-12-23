@@ -1,5 +1,6 @@
-// Judging a search run: did the right item come back, and does the passage a
-// citation opens hold the answer. Pure, so it is tested without a library.
+// Judging a search run: did the right item come back, and does the passage
+// search ranked best of those Ask showed hold the answer. Pure, so it is tested
+// without a library.
 
 export interface Question {
   id: string
@@ -14,7 +15,27 @@ export interface Question {
 
 export interface Ranked {
   itemId: string
-  passages: { id: number; text: string }[] // passages[0] is the one a citation opens
+  passages: { id: number; text: string }[] // passages[0] is the one search ranked best
+}
+
+// What Ask showed the answer model (find/ask.ts), each item's passages back in
+// the order search ranked them. Ask shows them in reading order, and judged in
+// that order a long article was judged by its opening, not by what was found.
+export function bestFirst(
+  hits: { itemId: string; passages: { id: number }[] }[],
+  shown: { item: { id: string }; passages: { id: number; text: string }[] }[],
+): Ranked[] {
+  const texts = new Map(shown.flatMap(f => f.passages.map(p => [p.id, p.text] as const)))
+  return shown.map(({ item }) => ({
+    itemId: item.id,
+    passages: hits
+      .filter(h => h.itemId === item.id)
+      .flatMap(h => h.passages)
+      .flatMap(({ id }) => {
+        const text = texts.get(id)
+        return text === undefined ? [] : [{ id, text }]
+      }),
+  }))
 }
 
 export interface Verdict {

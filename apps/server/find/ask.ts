@@ -1,7 +1,7 @@
 // What Ask puts in front of the answer model: the passages a search found
 // (search.ts), as many as there is room for, each under the number the answer
 // cites it by.
-import { clip } from '../ai/prompts.ts'
+import { clip, passageBody } from '../ai/prompts.ts'
 import { getItem } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import type { Hit, HitPassage } from './search.ts'
@@ -20,11 +20,20 @@ const SCRAP = 200
 
 // `hits`: search({ use: 'ask' }), best first.
 export function answerContext(userId: string, hits: Hit[]): Found[] {
+  // A card that says nothing past its item's title and address is not shown to
+  // the model, so it gets no room and no number: a number the model never saw
+  // could still be opened from the sources, and no answer could cite it.
+  const found = hits.flatMap(({ itemId, score, passages }) => {
+    const item = getItem(userId, itemId)
+    return item ? [{ item, score, passages: passages.filter(p => passageBody(p.text, item)) }] : []
+  })
   // Best first, but an item's second and third passages each wait three places.
   // Strictly item by item, four long articles used up all the room and the other
   // six were never mentioned; strictly in turn, the best of them got one passage.
-  const queue = hits
-    .flatMap(({ itemId, passages }, rank) => passages.map((passage, n) => ({ passage, itemId, turn: rank + n * 3 })))
+  const queue = found
+    .flatMap(({ item, passages }, rank) =>
+      passages.map((passage, n) => ({ passage, itemId: item.id, turn: rank + n * 3 })),
+    )
     .sort((a, b) => a.turn - b.turn)
 
   const chosen = new Map<string, HitPassage[]>()
@@ -36,14 +45,16 @@ export function answerContext(userId: string, hits: Hit[]): Found[] {
     chosen.set(itemId, [...(chosen.get(itemId) ?? []), { ...passage, text }])
   }
   // Only what the model is shown. An item left out of the prompt but still
-  // numbered and shown as a card is invisible to the one writing about it.
-  const found = hits.flatMap(({ itemId, score }) => {
-    const item = getItem(userId, itemId)
-    const passages = chosen.get(itemId)
-    return item && passages ? [{ item, score, passages }] : []
+  // numbered and shown as a card is invisible to the one writing about it. One
+  // with nothing to say past its title is shown by its header alone: the title
+  // is what was found ("and hotels?" finding "Hotels in Lisbon").
+  const shown = found.flatMap(f => {
+    const passages = chosen.get(f.item.id)
+    if (passages) return [{ ...f, passages }]
+    return f.passages.length ? [] : [f]
   })
   // Numbered in the order the prompt shows them: items best first, an item's
   // passages in the order they are read.
   let n = 0
-  return found.map(f => ({ ...f, passages: f.passages.sort((a, b) => a.pos - b.pos).map(p => ({ ...p, n: ++n })) }))
+  return shown.map(f => ({ ...f, passages: f.passages.sort((a, b) => a.pos - b.pos).map(p => ({ ...p, n: ++n })) }))
 }

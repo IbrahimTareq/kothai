@@ -13,7 +13,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { judge, report } from './eval/judge.ts'
+import { bestFirst, judge, report } from './eval/judge.ts'
 import { isOneOf } from './eval/same-folder.ts'
 import type { Question, Ranked } from './eval/judge.ts'
 
@@ -78,16 +78,14 @@ const verdicts = []
 for (const q of questions) verdicts.push(judge(q, await rank(q.q, key, floor)))
 console.log(report(verdicts, questions))
 
-// The one part later tasks change. What Ask gives the answer model, so
-// passages[0] is the first passage of an item it is shown. A failed question vector ends the run: the app falls back on
-// words there, which would be measured as if it were the whole search.
+// The one part later tasks change. What Ask gives the answer model, with each
+// item's passages in the order search ranked them (eval/judge.ts). A failed
+// question vector ends the run: the app falls back on words there, which would
+// be measured as if it were the whole search.
 async function rank(question: string, model: string, floor: number): Promise<Ranked[]> {
   const vector = await ai.embedText(question, { mode: 'query' })
   const hits = search({ userId, text: question, use: 'ask', meaning: { model, vector, floor } })
-  return answerContext(userId, hits).map(f => ({
-    itemId: f.item.id,
-    passages: f.passages.map(({ id, text }) => ({ id, text })),
-  }))
+  return bestFirst(hits, answerContext(userId, hits))
 }
 
 // Every run pays for the question vectors, and the first for the library's as

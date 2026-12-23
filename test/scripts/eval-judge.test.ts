@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { judge, report } from '../../scripts/eval/judge.ts'
+import { bestFirst, judge, report } from '../../scripts/eval/judge.ts'
 import type { Question, Ranked } from '../../scripts/eval/judge.ts'
 
 const question = (over: Partial<Question> = {}): Question => ({
@@ -69,4 +69,28 @@ test('report counts by source and lists failures with what came back', () => {
   assert.match(out, /miss .*the lost one\n\s+expected b, got x, y/)
   assert.match(out, /quiet .*capital of Mongolia\n\s+expected nothing, got z/)
   assert.doesNotMatch(out, /\bhit\b/)
+})
+
+// Ask shows an item's passages in reading order; judged in that order, a long
+// article was judged by its opening and not by the passage search found.
+test('bestFirst puts the passage search ranked best first, of those the model was shown', () => {
+  const hits = [{ itemId: 'a', passages: [{ id: 7 }, { id: 9 }, { id: 3 }] }]
+  const shown = [
+    {
+      item: { id: 'a' },
+      passages: [
+        { id: 3, text: 'the opening' },
+        { id: 7, text: 'the answer, clipped' },
+      ],
+    },
+  ]
+  assert.deepEqual(bestFirst(hits, shown), [
+    {
+      itemId: 'a',
+      passages: [
+        { id: 7, text: 'the answer, clipped' },
+        { id: 3, text: 'the opening' },
+      ],
+    },
+  ])
 })

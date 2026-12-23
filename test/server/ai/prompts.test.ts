@@ -120,11 +120,15 @@ test('answerUserPrompt says the title and the address once, however they are wri
   const p = answerUserPrompt({
     question: 'q',
     contextNotes: [
-      { ...REEL, title: 'cafe\u0301', passages: [{ n: 1, kind: 'card', text: `caf\u00e9\n${REEL.url}` }] },
+      {
+        ...REEL,
+        title: 'cafe\u0301',
+        passages: [{ n: 1, kind: 'card', text: `caf\u00e9\n${REEL.url}\nA corner cafe.` }],
+      },
     ],
   })
   assert.equal(p.match(/instagram/g)?.length, 1)
-  assert.ok(!p.includes('About it'), 'and a card with nothing more to say is left out')
+  assert.ok(p.includes('[1] About it: A corner cafe.'))
 })
 
 test('answerUserPrompt handles an empty note set', () => {
