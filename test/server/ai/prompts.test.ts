@@ -176,3 +176,13 @@ test('classifySystemPrompt asks for what an item is about, not what its image sh
   assert.match(sys, /ABOUT/)
   assert.match(sys, /cover frame: use it only as evidence of the topic/)
 })
+
+test('the summary is a gist for a person, not a description of the platform', () => {
+  const p = classifySystemPrompt({ now: '2026-12-23T00:00:00Z' })
+  assert.match(p, /"summary" is one sentence/)
+  assert.match(p, /why someone would keep it/)
+  assert.match(p, /20 words/)
+  assert.match(p, /never mention the platform/i)
+  assert.match(p, /item's own language/)
+  assert.doesNotMatch(p, /for later search/)
+})

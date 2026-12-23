@@ -76,7 +76,7 @@ export function classifySystemPrompt({
     '- link: a web URL/bookmark. video: a link to a video (YouTube, Vimeo, etc).',
     '"category" is a short topical label (1-2 words, Title Case) like "Tech", "Recipes", "Work", "Finance", "Health".',
     '"title" is a concise human title (max ~8 words).',
-    '"summary" is one sentence describing the item for later search.',
+    '"summary" is one sentence of at most about 20 words saying what is in the item and why someone would keep it. Name the concrete things (places, dishes, products, people). Never mention the platform, the account or its follower count, or that it is a video, reel or post. Write it in the item\'s own language.',
     // Frame clause: richText ends with the vision description, unlabelled, and top tags became "man", "white", "wooden".
     '"tags" is 6-10 lowercase keywords — never fewer than 6 — naming what the item is ABOUT: its topic, domain and use — products, brands, places, named people, techniques, subjects. Favour specific nouns over vague ones; if you are short of specific nouns, add a second-order concept (occasion, genre, audience) rather than stopping early. The item text may end with a machine description of a video\'s cover frame: use it only as evidence of the topic, and never tag or title what is merely visible in it (colours, materials, furniture, backgrounds, generic people like man or woman) unless that thing is itself the subject.',
     'Never use platform names (instagram, tiktok, youtube, reel), engagement/meta words (fyp, viral, trending, giveaway, packingorders, ad), or filler (info, article, content, misc, general).',
