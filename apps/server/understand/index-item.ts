@@ -28,7 +28,8 @@ export async function indexItem(job: Job): Promise<void> {
 
 // One passage the model refuses (too long, or a language it rejects) does not
 // cost the item the others. The job still fails, so the refusal is seen.
-async function embed(itemId: string, key: string, learn: () => Promise<void>): Promise<void> {
+// Exported for scripts/eval-search.ts, so it measures the vectors the app makes.
+export async function embed(itemId: string, key: string, learn: () => Promise<void>): Promise<void> {
   let refused: unknown = null
   for (const passage of withoutVector(itemId, key)) {
     try {

@@ -18,6 +18,9 @@ models/
 .worktrees/
 /docs/superpowers/
 
+# The search test set: a private copy of the library and questions about it
+/eval/
+
 # Tailscale sidecar (docker-compose.tailscale.yml)
 /tailscale/
 .env

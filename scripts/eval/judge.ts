@@ -1,0 +1,80 @@
+// Judging a search run: did the right item come back, and does the passage a
+// citation opens hold the answer. Pure, so it is tested without a library.
+
+export interface Question {
+  id: string
+  q: string
+  lang: string
+  expect: string[] // item ids, any of which will do; none when the library has no answer
+  answer: string // a short span copied from the item
+  source: 'drafted' | 'ibrahim' | 'none'
+  cross?: boolean // asked in another language than the item's
+  kind?: string
+}
+
+export interface Ranked {
+  itemId: string
+  passages: { id: number; text: string }[] // passages[0] is the one a citation opens
+}
+
+export interface Verdict {
+  id: string
+  found: boolean
+  cited: boolean | null // null when there is no answer to look for
+  rank: number | null // of the first expected item, also when below the top
+  got: string[] // the items in the top, best first, to read a failure by
+}
+
+export const normalise = (s: string): string => s.toLowerCase().normalize('NFC').replace(/\s+/g, ' ').trim()
+
+export function judge(q: Question, ranked: Ranked[], top = 5): Verdict {
+  const got = ranked.slice(0, top).map(r => r.itemId)
+  // A question with no answer passes only when nothing at all comes back.
+  if (!q.expect.length) return { id: q.id, found: !ranked.length, cited: null, rank: null, got }
+
+  const at = ranked.findIndex(r => q.expect.includes(r.itemId))
+  const rank = at === -1 ? null : at + 1
+  const found = rank !== null && rank <= top
+  const answer = normalise(q.answer)
+  const opened = found ? ranked[at].passages[0]?.text : undefined
+  // An empty answer is in every text, so there is nothing to judge.
+  const cited = answer ? normalise(opened ?? '').includes(answer) : null
+  return { id: q.id, found, cited, rank, got }
+}
+
+function failure(v: Verdict, q: Question): string {
+  const came = v.got.join(', ') || 'nothing'
+  let what = `expected nothing, got ${came}`
+  if (q.expect.length && v.found) what = `found at rank ${v.rank}, but the opened passage lacks "${q.answer}"`
+  else if (q.expect.length)
+    what = `expected ${q.expect.join(' or ')}, got ${came}${v.rank ? ` (it was rank ${v.rank})` : ''}`
+  return `  ${v.id} [${q.source}] ${q.q}\n    ${what}`
+}
+
+export function report(verdicts: Verdict[], questions: Question[]): string {
+  const byId = new Map(questions.map(q => [q.id, q]))
+  const all = verdicts.map(v => ({ v, q: byId.get(v.id)! }))
+  const groups = new Map<string, typeof all>([['all', all]])
+  const put = (name: string, one: (typeof all)[number]) => groups.set(name, [...(groups.get(name) ?? []), one])
+  for (const one of all) put(`source: ${one.q.source}`, one)
+  for (const one of all) if (one.q.cross) put('cross', one)
+  for (const one of all) if (one.q.kind) put(`kind: ${one.q.kind}`, one)
+
+  const row = (name: string, found: string, cited: string) => `${name.padEnd(24)}${found.padEnd(10)}${cited}`.trimEnd()
+  const table = [...groups].map(([name, rows]) => {
+    const judged = rows.filter(r => r.v.cited !== null)
+    return row(
+      name,
+      `${rows.filter(r => r.v.found).length}/${rows.length}`,
+      judged.length ? `${judged.filter(r => r.v.cited).length}/${judged.length}` : '-',
+    )
+  })
+  const failed = all.filter(({ v }) => !v.found || v.cited === false)
+  return [
+    row('', 'found', 'cited'),
+    ...table,
+    '',
+    failed.length ? `Failures (${failed.length}):` : 'No failures.',
+    ...failed.map(({ v, q }) => failure(v, q)),
+  ].join('\n')
+}

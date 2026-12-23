@@ -20,6 +20,7 @@
     "test": "biome check . && node scripts/lint-tokens.ts && node scripts/lint-shape.ts && KOTHAI_DATA_DIR=\"$(mktemp -d)\" node --experimental-test-module-mocks --test 'test/**/*.test.ts'",
     "lint:tokens": "node scripts/lint-tokens.ts",
     "lint:shape": "node scripts/lint-shape.ts",
+    "eval:search": "node scripts/eval-search.ts",
     "format": "biome format --write .",
     "lint": "biome check ."
   },
