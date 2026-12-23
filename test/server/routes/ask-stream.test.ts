@@ -301,16 +301,18 @@ test('the end of a long article, a person’s own note and the picture’s text 
   })
   put({ id: 'noted', title: 'A lamp', url: 'https://x/3', note: 'birthday present for mum' })
   put({ id: 'seen', title: 'A reel', url: 'https://x/4', imageText: 'a lighthouse at dusk' })
+  // Nothing to find by meaning here, so every telling word has to be there
+  // (find/search.ts): "birthday ideas" no longer finds the note.
   for (const [question, id] of [
     ['where does it end, Ouagadougou?', 'article'],
-    ['birthday ideas', 'noted'],
+    ['a birthday present?', 'noted'],
     ['that lighthouse', 'seen'],
   ]) {
     const { frames } = await askStream({ question })
     assert.deepEqual(ids(frames[0].data.sources), [id], question)
   }
   assert.deepEqual(context[0].passages, [{ kind: 'image', text: 'a lighthouse at dusk' }])
-  await askStream({ question: 'birthday ideas' })
+  await askStream({ question: 'a birthday present?' })
   assert.deepEqual(context[0].passages, [{ kind: 'note', text: 'birthday present for mum' }])
   await askStream({ question: 'where does it end, Ouagadougou?' })
   assert.match(context[0].passages[0].text, /It ends in Ouagadougou\.$/)

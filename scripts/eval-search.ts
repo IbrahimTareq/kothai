@@ -52,7 +52,7 @@ const { withoutVector } = await import('../apps/server/core/db/passages.ts')
 const settings = await import('../apps/server/core/db/settings.ts')
 const ai = await import('../apps/server/ai/index.ts')
 const { embedKey } = await import('../apps/server/understand/embed-key.ts')
-const { searchAsk } = await import('../apps/server/find/ask.ts')
+const { FLOOR, searchAsk } = await import('../apps/server/find/ask.ts')
 const { embed } = await import('../apps/server/understand/index-item.ts')
 
 openLibrary(path.join(dir, 'library.db'))
@@ -77,7 +77,7 @@ console.log(report(verdicts, questions))
 // there, which would be measured as if it were the whole search.
 async function rank(question: string, model: string): Promise<Ranked[]> {
   const vector = await ai.embedText(question, { mode: 'query' })
-  return searchAsk(userId, question, { model, vector }).map(f => ({
+  return searchAsk(userId, question, { model, vector, floor: FLOOR }).map(f => ({
     itemId: f.item.id,
     passages: f.passages.map((p, id) => ({ id, text: p.text })),
   }))

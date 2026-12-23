@@ -52,15 +52,16 @@ export const newestFirst = (userId: string, itemIds: string[]): string[] =>
     .all(userId, JSON.stringify(itemIds))
     .map(r => String(r.id))
 
-// The passages closest to a question in meaning, closest first, none under the
-// floor. Only vectors from `model`: two models place the same words differently,
-// and compared across them it is noise that looks like an answer.
+// The passages closest to a question in meaning, closest first with how close
+// (`score`), none under the floor. Only vectors from `model`: two models place
+// the same words differently, and compared across them it is noise that looks
+// like an answer.
 export function similarPassages(
   userId: string,
   model: string,
   vector: number[],
   { floor, limit }: { floor: number; limit: number },
-): { id: number; itemId: string }[] {
+): (Stored & { id: number; score: number })[] {
   const packed = packVector(vector)
   if (!packed) return []
   const question = unpackVector(packed)
@@ -80,9 +81,9 @@ export function similarPassages(
     userId,
     best.map(b => b.id),
   )
-  return best.flatMap(({ id }) => {
-    const itemId = read.get(id)?.itemId
-    return itemId ? [{ id, itemId }] : []
+  return best.flatMap(({ id, score }) => {
+    const passage = read.get(id)
+    return passage ? [{ ...passage, id, score }] : []
   })
 }
 
@@ -91,6 +92,7 @@ type Stored = Pick<Passage, 'kind' | 'text'> & {
   pos: number
   at: number | null
   page: number | null
+  foundId: number | null
 }
 
 export const readPassages = (userId: string, ids: number[]): Map<number, Stored> =>
@@ -109,6 +111,9 @@ export const readPassages = (userId: string, ids: number[]): Map<number, Stored>
           text: String(r.text),
           at: r.at === null ? null : Number(r.at),
           page: r.page === null ? null : Number(r.page),
+          // The find a passage tells of. Extraction adds passages.found_id;
+          // until it lands no passage tells of one.
+          foundId: null,
         },
       ]),
   )

@@ -16,7 +16,7 @@ import { settled } from '../core/jobs.ts'
 import { removeItem } from '../core/remove-item.ts'
 import * as query from '../data/query.ts'
 import { normalizeTags } from '../data/tags.ts'
-import { searchBoard } from '../find/board.ts'
+import { search } from '../find/search.ts'
 import { BadBody, fail, json, readBodyAs } from '../lib/http.ts'
 import { receiveFile } from '../lib/upload.ts'
 import { isInstagramPost } from '../lib/ytdlp.ts'
@@ -58,7 +58,14 @@ export function handleItems(userId: string, res: ServerResponse, url: URL) {
   // next page, and the total counted them.
   const exclude = (p.get('exclude') || '').split(',')
   const q = p.get('q')?.trim()
-  const found = q ? searchBoard(u, q) : null
+  // What meaning alone found is not a match: the board lists those apart.
+  const found = q
+    ? new Set(
+        search({ userId: u, text: q, use: 'board', meaning: null })
+          .filter(h => h.how !== 'meaning')
+          .map(h => h.itemId),
+      )
+    : null
   const members = space && new Set(space.itemIds)
   const inView = boardRows(u).filter(
     i => !exclude.includes(i.id) && (!found || found.has(i.id)) && (!members || members.has(i.id)),

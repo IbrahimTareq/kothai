@@ -4,7 +4,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { matchesWords } from '../apps/web/domain/searchWords.ts'
-import { searchBoard } from '../apps/server/find/board.ts'
+import { search } from '../apps/server/find/search.ts'
 import { fresh, save, u } from './helpers/library.ts'
 
 const CARDS = [
@@ -37,7 +37,7 @@ test('a card just saved is in or out of a search as the server would have it', (
     text: [i.title, i.summary, i.siteTitle, i.siteText, i.note, i.url, ...i.tags].filter(Boolean).join('\n'),
   }))
   for (const q of SEARCHES) {
-    const server = searchBoard(u, q)
+    const server = new Set(search({ userId: u, text: q, use: 'board', meaning: null }).map(h => h.itemId))
     assert.deepEqual(
       cards.filter(c => matchesWords(c.text, q)).map(c => c.id),
       cards.filter(c => server.has(c.id)).map(c => c.id),

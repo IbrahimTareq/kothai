@@ -6,8 +6,9 @@ import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import * as chats from '../core/db/chats.ts'
 import { countItems } from '../core/db/items.ts'
-import { searchAsk } from '../find/ask.ts'
+import { FLOOR, searchAsk } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
+import type { QueryMeaning } from '../find/search.ts'
 import { fail, json, readBodyAs, saveImage } from '../lib/http.ts'
 import { searchKey } from '../understand/embed-key.ts'
 import { toItem } from './wire.ts'
@@ -49,13 +50,13 @@ const cards = (found: Found[]): Item[] => found.map(f => ({ ...toItem(f.item), s
 // The question as a vector, to find by meaning. Null when there is nothing to
 // compare it with, or no answer: the embedding model is often another service
 // than the one that writes, and words alone still find most things.
-async function meaningOf(userId: string, question: string): Promise<{ model: string; vector: number[] } | null> {
+async function meaningOf(userId: string, question: string): Promise<QueryMeaning | null> {
   const model = searchKey(userId)
   if (!model) return null
   try {
     // A question is embedded as a query, not as a document: see prompts.ts's
     // embedInput.
-    return { model, vector: await ai.embedText(question, { mode: 'query' }) }
+    return { model, vector: await ai.embedText(question, { mode: 'query' }), floor: FLOOR }
   } catch (e) {
     console.error('[ask] finding by words only:', isRecord(e) ? e.message : e)
     return null
