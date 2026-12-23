@@ -95,12 +95,13 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
         'items',
         `id, type, url, canonical_url, title, summary, category, note, account, site_title, site_text, site_name,
            image_text, image_source, tags_edited, created_at, imported_at, updated_at, fetched_at, described_at,
-           labelled_at, slides_checked_at, fetch_tries`,
+           labelled_at, slides_checked_at, fetch_tries, points, pointed_at`,
         'WHERE deleted_at IS NULL ORDER BY seq',
         { ...user, rev },
       )
       copy('item_tags', 'item_id, pos, tag', '', user)
       copy('contents', 'item_id, source, text, fetched_at', '')
+      copy('annotations', 'id, item_id, quote, prefix, suffix, start, "end", page, created_at', '', user)
       const spaces = copy(
         'spaces',
         'id, parent_id, name, description, rule_tags, canvas, created_at',

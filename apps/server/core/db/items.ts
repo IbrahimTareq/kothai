@@ -4,6 +4,8 @@ import { randomUUID } from 'node:crypto'
 import type { SQLInputValue, SQLOutputValue } from 'node:sqlite'
 import { canonicalUrl } from '../../links/canonical.ts'
 import type { ItemType } from '@kothai/api'
+import { reanchor } from './annotations.ts'
+import type { Highlight } from './annotations.ts'
 import { db, nextRev, transaction } from './open.ts'
 import { dropPassages } from './passages.ts'
 
@@ -67,6 +69,7 @@ export interface ItemCard extends Columns {
 export interface Item extends ItemCard {
   content: { source: ContentSource; text: string } | null
   problem: string | null // why its PDF could not be read
+  highlights: Highlight[] // in text order, those no longer in the text last
 }
 
 export type NewItem = Pick<Columns, 'type' | 'url' | 'title'> &
@@ -115,7 +118,10 @@ const CARD = `SELECT i.*, c.source AS content_source, c.text AS content_text, t.
   EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND kind IN ('fetch', 'read', 'describe', 'label') AND attempts = 0
     AND run_after = 0) AS pending,
   CASE WHEN :whole THEN (SELECT error FROM jobs WHERE item_id = i.id AND kind = 'read' AND state = 'failed'
-    ORDER BY id DESC LIMIT 1) END AS problem
+    ORDER BY id DESC LIMIT 1) END AS problem,
+  CASE WHEN :whole THEN (SELECT json_group_array(
+      json_object('id', id, 'quote', quote, 'start', start, 'end', "end", 'page', page))
+    FROM (SELECT * FROM annotations WHERE item_id = i.id ORDER BY start IS NULL, start, created_at)) END AS highlights
   FROM items i LEFT JOIN files t ON t.item_id = i.id AND t.role = 'thumb'
     LEFT JOIN files o ON o.item_id = i.id AND o.role = 'original'
     LEFT JOIN contents c ON c.item_id = i.id AND (c.source = 'typed' OR :whole)
@@ -167,7 +173,12 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
 
 function toItem(r: Record<string, SQLOutputValue>): Item {
   const source = r.content_source as ContentSource | null
-  return { ...toCard(r), content: source && { source, text: text(r.content_text) }, problem: maybe(r.problem) }
+  return {
+    ...toCard(r),
+    content: source && { source, text: text(r.content_text) },
+    problem: maybe(r.problem),
+    highlights: list<Highlight>(r.highlights),
+  }
 }
 
 const query = (userId: string, whole: boolean, rest: string, args: SQLInputValue[]) =>
@@ -293,7 +304,10 @@ export function setContent(userId: string, id: string, source: ContentSource, bo
       )
       .run(id, source, body, source === 'typed' ? null : new Date().toISOString())
     // The points stay until new ones replace them; only the step is owed again.
-    if (item.content?.text !== body) db().prepare('UPDATE items SET pointed_at = NULL WHERE id = ?').run(id)
+    if (item.content?.text !== body) {
+      db().prepare('UPDATE items SET pointed_at = NULL WHERE id = ?').run(id)
+      reanchor(userId, id, body)
+    }
     touchItem(userId, id)
     return existing(userId, id)
   })
@@ -315,7 +329,8 @@ export function deleteItem(userId: string, id: string): boolean {
       .run(new Date().toISOString(), nextRev(), id, userId).changes
     if (!gone) return false
     dropPassages(id)
-    for (const table of ['item_tags', 'contents', 'files', 'jobs'])
+    // Highlights too: the row stays, so their cascade never fires.
+    for (const table of ['item_tags', 'contents', 'files', 'jobs', 'annotations'])
       db().prepare(`DELETE FROM ${table} WHERE item_id = ?`).run(id)
     return true
   })

@@ -132,6 +132,7 @@ test('every field of a note arrives', () => {
     imageSource: 'https://example.com/later.jpg',
     points: '',
     pointedAt: null,
+    highlights: [],
     fetchTries: 2,
     content: { source: 'page', text: 'The whole article.' },
     typed: null,

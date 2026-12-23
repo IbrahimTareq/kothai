@@ -2,8 +2,9 @@
 // already saved now finds its first card (capture.ts), but libraries made
 // before that, and backups of them, hold a card for every save. Runs when the
 // library opens and after a restore, and loses nothing: the kept card takes
-// every tag, note, space and picture its copies had.
+// every tag, note, highlight, space and picture its copies had.
 import { saveBackup } from '../backups.ts'
+import { moveHighlights, reanchor } from './db/annotations.ts'
 import { fileNames, moveFiles } from './db/files.ts'
 import { duplicateGroups, rekeyLinks } from './db/duplicates.ts'
 import { deleteItem, getItem, patchItem, setContent, setTags } from './db/items.ts'
@@ -126,6 +127,9 @@ function fold(userId: string, keeper: Item, loser: Item, text: Item): string[] {
     replaced.push(...moveFiles(userId, loser.id, keeper.id, 'inline'))
     setContent(userId, keeper.id, loser.content.source, loser.content.text)
   }
+  // After the text above is settled: they are found again in the one kept.
+  moveHighlights(userId, loser.id, keeper.id)
+  reanchor(userId, keeper.id, found(userId, keeper.id).content?.text ?? '')
   forgetItem(userId, loser.id)
   deleteItem(userId, loser.id)
   return replaced

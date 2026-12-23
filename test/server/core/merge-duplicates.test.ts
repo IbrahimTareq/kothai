@@ -43,6 +43,7 @@ mock.module('../../../apps/server/core/db/files.ts', {
 
 const { setInline, setThumb } = await import('../../../apps/server/core/db/files.ts')
 const items = await import('../../../apps/server/core/db/items.ts')
+const { addHighlight } = await import('../../../apps/server/core/db/annotations.ts')
 const spaces = await import('../../../apps/server/core/db/spaces.ts')
 const { currentRev, db } = await import('../../../apps/server/core/db/open.ts')
 const { writeBackup } = await import('../../../apps/server/backups.ts')
@@ -138,6 +139,28 @@ test('a merged card keeps everything its duplicates had', async () => {
   for (const id of pictures) assert.equal((await call('GET', `/api/v1/files/${id}`)).status, 200)
   assert.equal(live(loser.id), null)
   assert.deepEqual(uploads(), files)
+})
+
+test('a merged card keeps the highlights of its duplicates, found again in its own text', async () => {
+  const keeper = lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
+  items.setContent(lib.u, keeper.id, 'article', 'A longer copy of the story, with the marked words further in.')
+  const loser = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
+  items.setContent(lib.u, loser.id, 'article', 'marked words, and lost ones')
+  addHighlight(lib.u, loser.id, 0, 12)
+  addHighlight(lib.u, loser.id, 18, 27)
+  const rev = live(keeper.id)?.rev ?? 0
+
+  await merge()
+
+  const kept = live(keeper.id)
+  assert.deepEqual(
+    kept?.highlights.map(h => [h.quote, h.start]),
+    [
+      ['marked words', kept?.content?.text.indexOf('marked words')],
+      ['lost ones', null],
+    ],
+  )
+  assert.ok((kept?.rev ?? 0) > rev)
 })
 
 test('the longer text is kept, and a typed text is never replaced', async () => {
