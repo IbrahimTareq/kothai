@@ -35,6 +35,12 @@
         ],
         "createdAt": "2026-12-22T13:30:31.945Z",
         "reason": "agent: existing Kothai typeface, declared in DESIGN.md and kept by the redesign"
+      },
+      {
+        "rule": "overused-font",
+        "value": "geist mono",
+        "createdAt": "2026-12-23T12:24:21.711Z",
+        "reason": "agent decided: DESIGN.md names Geist Mono as the product's mono font"
       }
     ]
   }
