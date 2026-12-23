@@ -84,6 +84,13 @@ test('passes only the safe flags', async () => {
   assert.equal(args().at(-1), REEL)
 })
 
+// Without it yt-dlp exits 1 on every photo: "There is no video in this post"
+// for one picture, "No video formats found!" for each picture of a carousel.
+test('a post of photos is read, not refused for having no video', async () => {
+  await runYtDlp(REEL, { bin: fake('ok') })
+  assert.ok(args().includes('--ignore-no-formats-error'))
+})
+
 // Without the list, a link the site's extractor does not match falls to yt-dlp's
 // generic one, which follows redirects anywhere.
 test('yt-dlp may use only the Instagram and TikTok extractors', async () => {

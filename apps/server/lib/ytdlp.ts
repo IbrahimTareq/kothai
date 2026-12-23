@@ -112,6 +112,9 @@ export function runYtDlp(
     '--socket-timeout',
     '20',
   ]
+  // A photo has no video format, and without this yt-dlp exits 1 on every photo
+  // post and photo carousel: "No video formats found!".
+  flags.push('--ignore-no-formats-error')
   // Never the generic extractor: see the top of this file.
   flags.push('--use-extractors', 'Instagram,TikTok,vm.tiktok')
   return new Promise((resolve, reject) => {
