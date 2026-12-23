@@ -51,6 +51,9 @@ export interface EmbedOptions {
   // 'document' (a note being indexed) or 'query' (a question being asked) —
   // see prompts.ts's embedInput for why the two are not the same text.
   mode?: 'document' | 'query'
+  // The item a paragraph is from: one that never names its subject is still
+  // matched by a question that does.
+  title?: string
 }
 
 export interface DescribeImageArgs {

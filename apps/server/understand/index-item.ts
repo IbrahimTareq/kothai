@@ -2,6 +2,7 @@
 // embedding model.
 import * as ai from '../ai/index.ts'
 import { getItem } from '../core/db/items.ts'
+import type { Item } from '../core/db/items.ts'
 import { queue } from '../core/db/jobs.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { dropOtherVectors, saveVector, withoutVector } from '../core/db/passages.ts'
@@ -18,7 +19,7 @@ export async function indexItem(job: Job): Promise<void> {
   // this text, never keeps an item from being found by its words.
   writeWords(userId, itemId)
   const key = embedKey(userId)
-  if (key) await embed(itemId, key, () => learnTags(userId, key, item.tags))
+  if (key) await embed(item, key, () => learnTags(userId, key, item.tags))
   complete(job, () => {
     const now = getItem(userId, itemId)
     if (now && now.rev !== item.rev) queue(userId, itemId, 'index', { priority, reason })
@@ -29,11 +30,13 @@ export async function indexItem(job: Job): Promise<void> {
 // One passage the model refuses (too long, or a language it rejects) does not
 // cost the item the others. The job still fails, so the refusal is seen.
 // Exported for scripts/eval-search.ts, so it measures the vectors the app makes.
-export async function embed(itemId: string, key: string, learn: () => Promise<void>): Promise<void> {
+export async function embed(item: Pick<Item, 'id' | 'title'>, key: string, learn: () => Promise<void>): Promise<void> {
   let refused: unknown = null
-  for (const passage of withoutVector(itemId, key)) {
+  for (const passage of withoutVector(item.id, key)) {
+    // Only a body paragraph can be about something it never names.
+    const title = passage.kind === 'body' ? item.title : undefined
     try {
-      saveVector(passage, key, await ai.embedText(passage.text))
+      saveVector(passage, key, await ai.embedText(passage.text, { title }))
     } catch (e) {
       if ((e as { code?: string }).code !== 'bad_request') throw e
       refused = e

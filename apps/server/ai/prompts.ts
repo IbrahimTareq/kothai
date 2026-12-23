@@ -162,11 +162,12 @@ export function clipToTokens(text: string, maxTokens = EMBED_TOKEN_BUDGET): stri
 
 export function embedInput(
   text: string | null | undefined,
-  { mode = 'document', model = '' }: { mode?: 'document' | 'query'; model?: string } = {},
+  { mode = 'document', model = '', title = '' }: { mode?: 'document' | 'query'; model?: string; title?: string } = {},
 ): string {
   const body = (text || '').trim()
-  if (!isPromptedEmbedModel(model)) return body
-  return mode === 'query' ? `task: search result | query: ${body}` : `title: none | text: ${body}`
+  const head = title.trim()
+  if (!isPromptedEmbedModel(model)) return head ? `${head}\n${body}` : body
+  return mode === 'query' ? `task: search result | query: ${body}` : `title: ${head || 'none'} | text: ${body}`
 }
 
 export function answerSystemPrompt(): string {

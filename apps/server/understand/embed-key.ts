@@ -9,7 +9,8 @@ import * as settings from '../core/db/settings.ts'
 
 // Raise when anything about how text becomes a vector changes: the task
 // prefixes (ai/prompts.ts's embedInput) or what goes into a passage.
-const RECIPE = 3
+// 4: a body passage carries its item's title into its vector.
+const RECIPE = 4
 
 // Null with no embedding model. The address is hashed, since some carry a key
 // in their path and this is stored, and so reaches every backup. It counts

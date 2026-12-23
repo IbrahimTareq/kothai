@@ -70,14 +70,14 @@ export const itemsWithoutPassages = (userId: string): string[] =>
     .all(userId)
     .map(r => String(r.id))
 
-export const withoutVector = (itemId: string, model: string): { id: number; text: string }[] =>
+export const withoutVector = (itemId: string, model: string): { id: number; kind: Passage['kind']; text: string }[] =>
   db()
     .prepare(
-      `SELECT id, text FROM passages p WHERE item_id = ? AND NOT EXISTS
+      `SELECT id, kind, text FROM passages p WHERE item_id = ? AND NOT EXISTS
          (SELECT 1 FROM vectors v WHERE v.user_id = p.user_id AND v.model = ? AND v.passage_id = p.id) ORDER BY pos`,
     )
     .all(itemId, model)
-    .map(r => ({ id: Number(r.id), text: String(r.text) }))
+    .map(r => ({ id: Number(r.id), kind: r.kind as Passage['kind'], text: String(r.text) }))
 
 // The passage may have gone while its vector was being made, and its number been
 // given to the next one saved, which then kept a vector of something else for

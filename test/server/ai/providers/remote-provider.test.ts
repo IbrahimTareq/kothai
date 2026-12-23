@@ -118,6 +118,20 @@ test('embedText leaves input untouched for an endpoint serving a model that is n
   assert.equal(seen.input, 'brown butter pasta')
 })
 
+test('embedText puts a title in front, clipped so it cannot push the text past the model’s batch', async () => {
+  let seen: Record<string, unknown> = {}
+  routes['/embeddings'] = (_req, res, body) => {
+    seen = record(body)
+    okJson(res, { data: [{ embedding: [1] }] })
+  }
+  const p = make()
+  await p.embedText('the paragraph', { title: 'Sourdough' })
+  assert.equal(seen.input, 'Sourdough\nthe paragraph')
+
+  await p.embedText('the paragraph', { title: 'ب'.repeat(2000) })
+  assert.equal(seen.input, `${'ب'.repeat(100)}\nthe paragraph`)
+})
+
 test('embedText truncates very long input to a TOKEN budget', async () => {
   // A character cap cannot keep the request inside the model's fixed batch
   // size, because characters are not tokens — see prompts.ts's clipToTokens.

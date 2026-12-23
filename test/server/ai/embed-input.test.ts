@@ -51,6 +51,12 @@ test('a model that is not prompt-instructed gets the raw text, in both modes', (
   assert.equal(embedInput('brown butter pasta'), 'brown butter pasta')
 })
 
+test('a title goes into the slot a prompted model has for it, and on a first line otherwise', () => {
+  assert.equal(embedInput('x', { model: GEMMA, title: 'Sourdough' }), 'title: Sourdough | text: x')
+  assert.equal(embedInput('x', { model: 'text-embedding-3-small', title: 'Sourdough' }), 'Sourdough\nx')
+  assert.equal(embedInput('x', { model: 'text-embedding-3-small', title: '  ' }), 'x')
+})
+
 test('empty and null input never produce a bare prefix with nothing after it', () => {
   assert.equal(embedInput('', { model: 'GTE_LARGE_FP16' }), '')
   assert.equal(embedInput(null, { model: 'GTE_LARGE_FP16' }), '')

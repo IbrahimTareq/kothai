@@ -161,9 +161,13 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
     // the configured model NAME, since it may equally be serving nomic, bge
     // or an OpenAI text-embedding-*, none of which want the prefix. See
     // prompts.ts's embedInput.
-    async embedText(text: string, { mode = 'document' }: EmbedOptions = {}): Promise<number[]> {
+    async embedText(text: string, { mode = 'document', title = '' }: EmbedOptions = {}): Promise<number[]> {
       const ep = guard('embed')
-      const clean = embedInput(clipToTokens(text), { mode, model: modelFor('embed') }) || ' '
+      // The title is clipped on its own, to what the text's budget leaves over:
+      // nothing bounds a title, and a long one would have the model refuse
+      // every paragraph under it.
+      const input = { mode, model: modelFor('embed'), title: clipToTokens(title, 100) }
+      const clean = embedInput(clipToTokens(text), input) || ' '
       const res = await call('embed', ep, () =>
         postJson(
           ep.baseUrl,

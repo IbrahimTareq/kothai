@@ -106,18 +106,16 @@ async function confirmSpend(model: string): Promise<void> {
 // Item by item through the server's own step, so what is embedded is what the
 // app embeds. A refusal fails that item's job there; here it is counted.
 async function embedLibrary(model: string): Promise<void> {
-  const ids = listItems(userId)
-    .filter(item => withoutVector(item.id, model).length)
-    .map(item => item.id)
+  const items = listItems(userId).filter(item => withoutVector(item.id, model).length)
   let refused = 0
-  for (const [i, id] of ids.entries()) {
+  for (const [i, item] of items.entries()) {
     try {
-      await embed(id, model, async () => {})
+      await embed(item, model, async () => {})
     } catch (e) {
       if ((e as { code?: string }).code !== 'bad_request') throw e
-      refused += withoutVector(id, model).length
+      refused += withoutVector(item.id, model).length
     }
-    if ((i + 1) % 100 === 0) console.log(`  ${i + 1}/${ids.length} items`)
+    if ((i + 1) % 100 === 0) console.log(`  ${i + 1}/${items.length} items`)
   }
   if (refused) console.log(`${refused} passages were refused by the model and have no vector.`)
 }
