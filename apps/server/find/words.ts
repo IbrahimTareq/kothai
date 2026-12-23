@@ -143,10 +143,22 @@ const STOPWORDS = new Set([
   'your',
 ])
 
-// For the same reason. Fewer of those that are looked for as plain text, since
+// What a question calls the item it wants, not what the item is about: "videos
+// about makkah" found the one item that says "videos", and none of the videos.
+export const KIND_WORDS = new Set(
+  'article articles clip clips image images link links note notes photo photos picture pictures post posts reel reels tiktok tiktoks video videos'.split(
+    ' ',
+  ),
+)
+
+// For the same reason as the function words. Fewer of those that are looked for as plain text, since
 // that reads every passage for each.
 const MAX_TERMS = 32
 const MAX_PLAIN_TERMS = 8
+
+// Whether a short text (a title, a tag) holds a term, as the index would say.
+export const holds = (text: string, { text: term, how }: Term): boolean =>
+  how === 'anywhere' ? tidy(text).includes(term) : wordsOf(text.toLowerCase()).some(w => w.startsWith(term))
 
 const segmenter = new Intl.Segmenter(undefined, { granularity: 'word' })
 

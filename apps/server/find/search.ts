@@ -10,8 +10,17 @@
 import { isLikelyUrl } from '../ai/normalise.ts'
 import { countItems } from '../core/db/items.ts'
 import type { Passage } from '../core/db/passages.ts'
-import { itemsAtLink, itemsWith, newestFirst, passagesWith, readPassages, similarPassages } from '../core/db/search.ts'
-import { askTerms, boardTerms } from './words.ts'
+import {
+  itemsAtLink,
+  itemsWith,
+  namesOf,
+  newestFirst,
+  passagesWith,
+  readPassages,
+  similarPassages,
+} from '../core/db/search.ts'
+import { KIND_WORDS, askTerms, boardTerms, holds } from './words.ts'
+import type { Term } from './words.ts'
 
 // The board filters what it shows; Ask and MCP ask a question.
 export type Use = 'board' | 'ask' | 'mcp'
@@ -86,7 +95,7 @@ export function search({
   kinds?: string[]
 }): Hit[] {
   if (use === 'board') return onBoard(userId, text, meaning)
-  const hits = asked(userId, text, question, meaning ? byMeaning(userId, meaning) : new Map())
+  const hits = asked(userId, text, question, meaning && byMeaning(userId, meaning))
   if (!kinds) return hits
   const wanted = FINDS.filter(f => kinds.includes(f.slice(0, -1).toLowerCase()))
   return hits.flatMap(hit => {
@@ -132,17 +141,24 @@ function boardWords(userId: string, text: string): Set<string> {
   return found ?? new Set()
 }
 
-function asked(userId: string, text: string, question: string, near: Map<string, Near>): Hit[] {
-  const meaning: Side = new Map([...near].slice(0, DEPTH).map(([itemId, ps]) => [itemId, ps.map(p => p.id)]))
+function asked(userId: string, text: string, question: string, near: Map<string, Near> | null): Hit[] {
+  const meaning: Side = new Map([...(near ?? [])].slice(0, DEPTH).map(([itemId, ps]) => [itemId, ps.map(p => p.id)]))
   // On a question the library has no answer to, meaning finds nothing over the
   // floor, and any item that shares one word would be the whole answer: a reel
   // saying "revolution", to a question about the 1974 Ethiopian one. So with
-  // nothing by meaning (or no key to find by it), an item has to hold every
-  // telling word of the question (decision 7 of
-  // docs/superpowers/specs/2026-12-23-phase-3-search-design.md). Of the
+  // nothing by meaning, an item has to hold every telling word of the
+  // question (decision 7 of docs/superpowers/specs/2026-12-23-phase-3-search-design.md). Of the
   // question only: the turn before it helps find and rank, but required, a
   // follow-up ("and hotels?" after "lisbon flights") would need all of both.
-  const words = byWords(userId, text, meaning.size === 0 ? question : null)
+  //
+  // Not when meaning could not be asked at all (no embedding key, or the library
+  // still being indexed): that says nothing about the library, and the rule left
+  // Ask finding 4 of the 80 answers in the test set, where words alone, ranked by
+  // how much each tells, find 50. What it costs is that a question about nothing
+  // here now reaches the model with items that share a word.
+  const words = near
+    ? byWords(userId, text, meaning.size === 0 ? question : null)
+    : byWordsAlone(userId, text, question)
   const sides = [words, meaning]
   const items = [...reciprocalRankFusion(sides.map(s => [...s.keys()]))].slice(0, TOP_K)
   const chosen = items.map(([itemId, score]) => ({
@@ -174,15 +190,25 @@ const hitPassage = ({ id, kind, text, pos, at, page, foundId }: HitPassage): Hit
   foundId,
 })
 
-// By the share of the words an item holds, in any of its passages. With
-// `required`, only the items that also hold every telling word of it.
-function byWords(userId: string, text: string, required: string | null): Side {
+type Found = { term: Term; items: Set<string> }
+
+// The words of a question worth going by, each with the items that hold it.
+function tellingTerms(userId: string, text: string): Found[] {
   const all = askTerms(text).map(term => ({ term, items: itemsWith(userId, term) }))
   const total = countItems(userId)
   const telling = all.filter(t => total < MIN_LIBRARY_FOR_SHARE || t.items.size <= total * MAX_TERM_SHARE)
   // Falls back to all of them: unlike a word of the language, one that is merely
   // common in this library is still what was asked about.
-  const terms = telling.length ? telling : all
+  return telling.length ? telling : all
+}
+
+// Up to three terms one is enough, beyond that two: see byWords.
+const enoughOf = (terms: Found[]): number => Math.min(2, Math.ceil(terms.length / 3))
+
+// By the share of the words an item holds, in any of its passages. With
+// `required`, only the items that also hold every telling word of it.
+function byWords(userId: string, text: string, required: string | null): Side {
+  const terms = tellingTerms(userId, text)
   const held = new Map<string, number>()
   for (const { items } of terms) for (const id of items) held.set(id, (held.get(id) ?? 0) + 1)
 
@@ -203,13 +229,41 @@ function byWords(userId: string, text: string, required: string | null): Side {
   // Holding every word the question asks is enough. Counted over both turns,
   // "and hotels?" after "cheap lisbon flights" is four words, and two of them
   // would make an item hold one of the turn before as well.
-  const enough = musts.length ? 1 : Math.min(2, Math.ceil(terms.length / 3))
+  const enough = musts.length ? 1 : enoughOf(terms)
   const most = [...held].filter(([id, n]) => n >= enough && musts.every(t => t.items.has(id)))
-  const best = newestFirst(
-    userId,
-    most.map(([id]) => id),
-  )
-    .sort((a, b) => (held.get(b) ?? 0) - (held.get(a) ?? 0))
+  return ranked(userId, new Map(most), terms)
+}
+
+// With no meaning beside them, words are all there is to rank by, so how much
+// each one tells counts: the rarer the more, and half as much again when it is
+// in the item's title or tags. Counted alike, "makkah" was 59 items on a tie.
+// Only here: beside meaning it has not been measured.
+function byWordsAlone(userId: string, text: string, question: string): Side {
+  const all = tellingTerms(userId, text)
+  const topics = all.filter(t => !KIND_WORDS.has(t.term.text))
+  const terms = topics.length ? topics : all
+  // A follow-up is enough on its own words, as in byWords.
+  const own = askTerms(question).map(t => t.text)
+  const asked = terms.filter(t => own.includes(t.term.text))
+  const passes = (id: string, of: Found[]) => of.length > 0 && of.filter(t => t.items.has(id)).length >= enoughOf(of)
+  const ids = [...new Set(terms.flatMap(t => [...t.items]))].filter(id => passes(id, asked) || passes(id, terms))
+
+  const total = countItems(userId)
+  const names = namesOf(userId, ids)
+  // A kind word only settles a tie.
+  const tells = (t: Found) => (terms.includes(t) ? Math.log(1 + total / t.items.size) : 0.01)
+  const worth = (id: string) =>
+    all
+      .filter(t => t.items.has(id))
+      .reduce((sum, t) => sum + tells(t) * (holds(names.get(id) ?? '', t.term) ? 1.5 : 1), 0)
+  return ranked(userId, new Map(ids.map(id => [id, worth(id)])), terms)
+}
+
+// Items by what each is worth, newest first on a tie, with their passages that
+// hold the terms.
+function ranked(userId: string, worth: Map<string, number>, terms: Found[]): Side {
+  const best = newestFirst(userId, [...worth.keys()])
+    .sort((a, b) => (worth.get(b) ?? 0) - (worth.get(a) ?? 0))
     .slice(0, DEPTH)
 
   // Only now their passages. Read for every item a word is in, a question about

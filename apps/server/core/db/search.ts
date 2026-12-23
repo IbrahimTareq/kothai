@@ -45,6 +45,18 @@ export function passagesWith(
     .map(r => ({ id: Number(r.id), itemId: String(r.item_id), pos: Number(r.pos) }))
 }
 
+// What each of these items is called: its title and its tags.
+export const namesOf = (userId: string, itemIds: string[]): Map<string, string> =>
+  new Map(
+    db()
+      .prepare(
+        `SELECT id, title || ' ' || COALESCE((SELECT group_concat(tag, ' ') FROM item_tags WHERE item_id = items.id), '') AS names
+           FROM items WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))`,
+      )
+      .all(userId, JSON.stringify(itemIds))
+      .map(r => [String(r.id), String(r.names)]),
+  )
+
 // These items, the last added first.
 export const newestFirst = (userId: string, itemIds: string[]): string[] =>
   db()

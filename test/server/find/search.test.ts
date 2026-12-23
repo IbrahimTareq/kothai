@@ -244,7 +244,7 @@ const byWords = (q: string) => search({ userId: u, text: q, use: 'ask', meaning:
 // A follow-up is searched for with the turn before it in front
 // (ai/prompts.ts's retrievalQuery), and with nothing by meaning.
 const followUp = (before: string, question: string) =>
-  search({ userId: u, text: `${before}\n${question}`, question, use: 'ask', meaning: null })
+  search({ userId: u, text: `${before}\n${question}`, question, use: 'ask', meaning: meaning() })
 const byBoth = (q: string) => search({ userId: u, text: q, use: 'ask', meaning: meaning() })
 // The rule that holds beside a meaning hit: a far-off item found by meaning
 // alone, and left out of what is checked.
@@ -265,8 +265,6 @@ const ETHIOPIA = 'what did I save about the 1974 Ethiopian revolution?'
 test('with no meaning hits, a word-only item counts only if it holds every telling word', () => {
   save({ id: 'reel', title: 'revolution reel' })
   save({ id: 'notes', title: '1974 Ethiopian revolution notes' })
-  assert.deepEqual(ids(byWords(ETHIOPIA)), ['notes'])
-  // Meaning asked, but nothing over the floor: the same.
   near(0.2, { title: 'far away' })
   assert.deepEqual(ids(byBoth(ETHIOPIA)), ['notes'])
 })
@@ -285,6 +283,46 @@ test('a follow-up with nothing by meaning needs only its own words, not the turn
   // Not even one of them: four words in all asked two of an item.
   save({ id: 'porto', title: 'Best hotels in Porto' })
   assert.deepEqual(ids(followUp('cheap lisbon flights', 'and hotels?')).sort(), ['hotels', 'porto'])
+})
+
+// ---- words alone ----------------------------------------------------------------
+// With no embedding model, meaning is not asked at all, so its silence says
+// nothing about the library. Every word was required here too, and Ask found 4 of
+// the 80 answers in the test set, and one of 59 items for "videos about makkah".
+
+test('with no meaning to search by, one telling word is enough, and more of them rank first', () => {
+  save({ id: 'notes', title: '1974 Ethiopian revolution notes' })
+  save({ id: 'reel', title: 'revolution reel' })
+  assert.deepEqual(ids(byWords(ETHIOPIA)), ['notes', 'reel'])
+})
+
+test('by words alone, a word for the kind of item asked for is not what it is about', () => {
+  save({ id: 'tawaf', type: 'video', title: 'Night tawaf in Makkah' })
+  save({ id: 'cake', title: 'Cake videos' })
+  save({ id: 'both', title: 'Makkah videos' })
+  save({ id: 'clock', title: 'Makkah clock tower' })
+  assert.deepEqual(ids(byWords('videos about makkah')), ['both', 'clock', 'tawaf'])
+  assert.deepEqual(ids(byWords('videos')), ['both', 'cake'], 'unless it is all there is to go by')
+})
+
+test('by words alone, the rarer word of a question tells more', () => {
+  save({ id: 'ouzo', title: 'Ouzo' })
+  for (let i = 0; i < 12; i++) save({ title: `Bread ${i}` })
+  assert.equal(ids(byWords('bread ouzo'))[0], 'ouzo')
+})
+
+test('by words alone, an item titled or tagged with a word comes before one that mentions it', () => {
+  save({ id: 'titled', title: 'Café Müller' })
+  save({ id: 'tagged', title: 'Lunch', tags: ['cafe'] })
+  save({ id: 'mentions', title: 'Tuesday', note: 'near the cafe' })
+  assert.deepEqual(ids(byWords('café')), ['tagged', 'titled', 'mentions'])
+})
+
+test('by words alone, a follow-up still finds by its own words', () => {
+  save({ id: 'porto', title: 'Best hotels in Porto' })
+  const before = 'cheap lisbon flights'
+  const hits = search({ userId: u, text: `${before}\nand hotels?`, question: 'and hotels?', use: 'ask', meaning: null })
+  assert.deepEqual(ids(hits), ['porto'])
 })
 
 test('a question with no telling words finds nothing', () => {
