@@ -40,8 +40,8 @@ export async function handleAddHighlight(userId: string, req: IncomingMessage, r
 }
 
 export function handleRemoveHighlight(userId: string, res: ServerResponse, id: string, hid: string) {
-  // A deleted item's highlights go with it, so an unknown item removes nothing
-  // here either.
+  // Not asked first whether the item is there: removeHighlight takes nothing
+  // from one that is unknown or in the trash, which keeps its highlights.
   const item = transaction(() => (removeHighlight(userId, id, hid) ? reindexed(userId, id) : null))
   if (!item) return fail(res, 404, 'not_found', 'item or highlight not found')
   answer(res, item)

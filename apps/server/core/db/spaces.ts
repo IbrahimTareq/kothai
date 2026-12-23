@@ -150,6 +150,12 @@ export function create(
   })
 }
 
+const inTrash = (spaceId: string): string[] =>
+  db()
+    .prepare('SELECT item_id FROM space_items s JOIN items i ON i.id = s.item_id WHERE space_id = ? AND i.trashed = 1')
+    .all(spaceId)
+    .map(r => String(r.item_id))
+
 // Editing the rule adds what now matches and never takes out what no longer
 // does. The route has already refused a parent that is missing or would loop,
 // and sanitised the canvas.
@@ -160,7 +166,9 @@ export function update(userId: string, id: string, patch: SpacePatch): SpaceWith
     if (patch.name !== undefined) set('name', patch.name)
     if (patch.description !== undefined) set('description', patch.description || null)
     if (patch.parentId !== undefined) set('parent_id', patch.parentId)
-    if (patch.canvas !== undefined) set('canvas', patch.canvas && JSON.stringify(patch.canvas))
+    // A device sends its whole canvas, and one that had not heard of a delete
+    // drew the card again, to come back with the item when it was restored.
+    if (patch.canvas !== undefined) set('canvas', patch.canvas && JSON.stringify(without(patch.canvas, inTrash(id))))
     if (patch.tags) {
       const tags = norm(patch.tags)
       set('rule_tags', JSON.stringify(tags))
@@ -196,27 +204,33 @@ export const addItems = (userId: string, id: string, itemIds: string[]): SpaceWi
 export const addItem = (userId: string, id: string, itemId: string): SpaceWithCovers | null =>
   addItems(userId, id, [itemId])
 
-// A canvas never carries a card for an item that is not in the space. Drops
-// the card and any line that touched it.
+// The canvas without these items' cards and any line that touched one.
+function without(canvas: CanvasDoc, itemIds: string[]): CanvasDoc {
+  const gone = new Set(canvas.nodes.filter(n => n.type === 'item' && itemIds.includes(n.itemId)).map(n => n.id))
+  if (!gone.size) return canvas
+  return {
+    nodes: canvas.nodes.filter(n => !gone.has(n.id)),
+    edges: canvas.edges.filter(e => !gone.has(e.fromNode) && !gone.has(e.toNode)),
+  }
+}
+
+// A canvas never carries a card for an item that is not in the space.
 function pruneCanvas(s: Space, itemId: string): void {
   if (!s.canvas) return
-  const gone = new Set(s.canvas.nodes.filter(n => n.type === 'item' && n.itemId === itemId).map(n => n.id))
-  if (!gone.size) return
-  const canvas = {
-    nodes: s.canvas.nodes.filter(n => !gone.has(n.id)),
-    edges: s.canvas.edges.filter(e => !gone.has(e.fromNode) && !gone.has(e.toNode)),
-  }
+  const canvas = without(s.canvas, [itemId])
+  if (canvas === s.canvas) return
   db().prepare('UPDATE spaces SET canvas = ? WHERE id = ?').run(JSON.stringify(canvas), s.id)
   touch(s.id)
 }
 
-// Taken out by hand, which sticks: the rule will not add it again.
+// Taken out by hand, which sticks: the rule will not add it again. Not an item
+// in the trash: a device still showing it would undo the place kept for it.
 export function removeItem(userId: string, id: string, itemId: string): SpaceWithCovers | null {
   return change(userId, id, s => {
     db()
       .prepare(
         `INSERT INTO space_items (space_id, item_id, state, pos) SELECT ?, id, 'removed', 0 FROM items
-           WHERE id = ? AND user_id = ?
+           WHERE id = ? AND user_id = ? AND deleted_at IS NULL
          ON CONFLICT (space_id, item_id) DO UPDATE SET state = 'removed'`,
       )
       .run(id, itemId, userId)

@@ -97,10 +97,15 @@ export function addHighlight(
   })
 }
 
+// From a live item only: a device that had not heard of a delete could take the
+// highlight off an item in the trash, which then came back without it.
 export function removeHighlight(userId: string, itemId: string, id: string): boolean {
   return transaction(() => {
     const gone = db()
-      .prepare('DELETE FROM annotations WHERE id = ? AND item_id = ? AND user_id = ?')
+      .prepare(
+        `DELETE FROM annotations WHERE id = ? AND item_id = ? AND user_id = ?
+           AND EXISTS (SELECT 1 FROM items WHERE id = item_id AND deleted_at IS NULL)`,
+      )
       .run(id, itemId, userId).changes
     if (gone) touchItem(userId, itemId)
     return gone > 0

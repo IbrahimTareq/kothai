@@ -23,6 +23,7 @@ import { listTrash, setKept, trashItem, untrashItem } from '../../../apps/server
 import { mergeDuplicates } from '../../../apps/server/core/merge-duplicates.ts'
 import { removeItem } from '../../../apps/server/core/remove-item.ts'
 import { writeWords } from '../../../apps/server/understand/words.ts'
+import { call } from '../../helpers/call.ts'
 import { fresh, indexed, jobs, save, u } from '../../helpers/library.ts'
 
 beforeEach(async () => {
@@ -197,6 +198,43 @@ test('its card leaves a canvas and does not come back', () => {
   assert.ok(space(s.id).itemIds.includes(a.id))
 })
 
+// A device that has not heard of the delete still shows the item, and its
+// buttons still send. The next three once reached what the trash was keeping.
+test('a highlight removed by a device still showing the item is there after restoring', async () => {
+  const { id } = save({ ...DONE })
+  setContent(u, id, 'article', 'Brown the butter.')
+  const h = addHighlight(u, id, 0, 5)
+  assert.ok(typeof h === 'object')
+  trashItem(u, id)
+  const r = await call('DELETE', `/api/v1/items/${id}/highlights/${h.id}`)
+  assert.deepEqual([r.status, r.body.code], [404, 'not_found'])
+  assert.deepEqual(restoreItem(u, id)?.highlights, [h])
+})
+
+test('an item taken out of a space by a device still showing it is in the space after restoring', async () => {
+  const { id } = save()
+  const s = spaces.create(u, { name: 'Trips' })
+  spaces.addItem(u, s.id, id)
+  trashItem(u, id)
+  assert.equal((await call('DELETE', `/api/v1/spaces/${s.id}/items/${id}`)).status, 200)
+  restoreItem(u, id)
+  assert.deepEqual([space(s.id).itemIds, space(s.id).removedIds], [[id], []])
+})
+
+test('a canvas saved by a device still showing the item does not bring its card back', async () => {
+  const [a, b] = [save(), save()]
+  const s = spaces.create(u, { name: 'Board' })
+  spaces.addItems(u, s.id, [a.id, b.id])
+  const node = (id: string, itemId: string) => ({ id, type: 'item', itemId, x: 0, y: 0, width: 10, height: 10 })
+  trashItem(u, a.id)
+  const r = await call('PATCH', `/api/v1/spaces/${s.id}`, {
+    canvas: { nodes: [node('na', a.id), node('nb', b.id)], edges: [{ id: 'e', fromNode: 'na', toNode: 'nb' }] },
+  })
+  assert.equal(r.status, 200)
+  restoreItem(u, a.id)
+  assert.deepEqual([space(s.id).canvas?.nodes.map(n => n.id), space(s.id).canvas?.edges], [['nb'], []])
+})
+
 test('restoring skips a space deleted meanwhile and joins one whose rule matches', () => {
   const { id } = save({ tags: ['food'] })
   const [gone, kept] = [spaces.create(u, { name: 'Gone' }), spaces.create(u, { name: 'Kept' })]
@@ -335,7 +373,7 @@ test('the purge of old markers leaves the trash alone', () => {
   assert.ok(canAnswerFrom(0), 'nothing was purged, so no device has to start afresh')
 })
 
-test('after 100 days switched off, trash is wiped before markers are purged', async () => {
+test('starting the server wipes expired trash and its files', async () => {
   const dir = mkdtempSync(path.join(os.tmpdir(), 'kothai-trash-'))
   const picture = path.join(dir, 'uploads', 'forgotten.png')
   mkdirSync(path.dirname(picture))
