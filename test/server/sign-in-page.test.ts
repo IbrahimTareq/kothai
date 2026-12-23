@@ -61,7 +61,7 @@ function openedBy(hash: string, touch = true, events: Record<string, () => void>
     ]),
   )
   const location = Object.freeze({ hash, origin: 'http://192.168.1.5:5173', reload })
-  vm.runInNewContext(body.match(/<script>([\s\S]*?)<\/script>/)![1], {
+  const context = {
     location,
     document: { getElementById: (id: string) => made[id] },
     matchMedia: (query: string) => ({ matches: touch && query === '(pointer: coarse)' }),
@@ -69,14 +69,17 @@ function openedBy(hash: string, touch = true, events: Record<string, () => void>
     addEventListener: (event: string, run: () => void) => {
       events[event] = run
     },
-  })
+  }
+  // Strict, or a write to the frozen `location` is dropped without a word.
+  vm.runInNewContext(`'use strict';${body.match(/<script>([\s\S]*?)<\/script>/)![1]}`, context)
+  assert.equal(context.location, location)
   return { linked: !made.connect.hidden, scan: !made.scan.hidden, href: made.open.href }
 }
 
 const code = 'Ab1_-'.repeat(8)
 
-// `location` is frozen above, so a script that opened the app by itself, without
-// a tap, would fail here.
+// A script that opened the app by itself, without a tap, fails in openedBy:
+// `location` is frozen, with no `assign` or `replace`, and must not be swapped.
 test('a code on a phone becomes a link to the app, which only a tap follows', () => {
   assert.deepEqual(openedBy(`#${code}`), {
     linked: true,
