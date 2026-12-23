@@ -130,6 +130,8 @@ test('every field of a note arrives', () => {
     siteName: 'Example',
     imageText: 'A red door',
     imageSource: 'https://example.com/later.jpg',
+    points: '',
+    pointedAt: null,
     fetchTries: 2,
     content: { source: 'page', text: 'The whole article.' },
     typed: null,

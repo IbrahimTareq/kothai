@@ -349,7 +349,8 @@ test('a backup from before passages knew their place restores', async () => {
   const d = new DatabaseSync(path.join(dir, 'library.db'))
   d.exec(`ALTER TABLE passages DROP COLUMN page; ALTER TABLE passages DROP COLUMN at;
     ALTER TABLE settings DROP COLUMN floor; ALTER TABLE settings DROP COLUMN floor_key;
-    ALTER TABLE settings DROP COLUMN floor_items; UPDATE meta SET value = '6' WHERE key = 'schema'`)
+    ALTER TABLE settings DROP COLUMN floor_items; DROP TABLE annotations;
+    ALTER TABLE items DROP COLUMN points; ALTER TABLE items DROP COLUMN pointed_at; UPDATE meta SET value = '6' WHERE key = 'schema'`)
   d.close()
   empty()
   await restored(pack(dir))

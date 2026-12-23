@@ -5,7 +5,7 @@ import { toIndex } from '../../find/words.ts'
 import { db, transaction } from './open.ts'
 
 export interface Passage {
-  kind: 'card' | 'note' | 'image' | 'body'
+  kind: 'card' | 'note' | 'image' | 'body' | 'highlight'
   text: string
   at?: number // where it starts in contents.text as stored; only body pieces
   page?: number

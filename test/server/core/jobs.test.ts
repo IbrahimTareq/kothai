@@ -31,6 +31,7 @@ const handlers = (over: Partial<Handlers>): Handlers => ({
   label: async job => done(job),
   index: async job => done(job),
   read: async job => done(job),
+  points: async job => done(job),
   ...over,
 })
 let n = 0

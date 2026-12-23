@@ -195,3 +195,34 @@ test('a store call inside a transaction that fails is undone with it', () => {
   )
   assert.equal(items.countItems(u), 0)
 })
+
+test('a new item has no points and is not pointed', () => {
+  const item = link()
+  assert.deepEqual([item.points, item.pointedAt], ['', null])
+})
+
+const pointed = (): string => {
+  const { id } = link()
+  items.setContent(u, id, 'article', 'the text')
+  items.patchItem(u, id, { points: 'one\ntwo', pointedAt: '2026-01-01T00:00:00.000Z' })
+  return id
+}
+
+test('setContent with different text clears pointedAt but keeps points', () => {
+  const id = pointed()
+  items.setContent(u, id, 'article', 'other text')
+  assert.deepEqual([get(id).points, get(id).pointedAt], ['one\ntwo', null])
+})
+
+test('setContent with the same text keeps pointedAt', () => {
+  const id = pointed()
+  items.setContent(u, id, 'article', 'the text')
+  items.setContent(u, id, 'page', 'the text')
+  assert.equal(get(id).pointedAt, '2026-01-01T00:00:00.000Z')
+})
+
+test('a deleted item keeps none of its key points', () => {
+  const id = pointed()
+  items.deleteItem(u, id)
+  assert.equal(db().prepare('SELECT points FROM items WHERE id = ?').get(id)?.points, '')
+})

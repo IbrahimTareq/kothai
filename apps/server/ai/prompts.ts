@@ -192,6 +192,7 @@ const LABEL: Record<Passage['kind'], string> = {
   note: "The person's own note",
   image: 'What its picture shows',
   body: 'From its text',
+  highlight: "The person's own highlight",
 }
 
 // Truncate without ever splitting a surrogate pair.

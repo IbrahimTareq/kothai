@@ -33,6 +33,7 @@ interface Columns {
   siteName: string | null
   imageText: string | null // what the vision model saw in the picture
   imageSource: string | null // a picture still to be fetched after a failure that passes
+  points: string // key points, one per line; '' for none
   tagsEdited: boolean
   createdAt: string
   importedAt: string | null
@@ -41,6 +42,7 @@ interface Columns {
   describedAt: string | null
   labelledAt: string | null
   slidesCheckedAt: string | null
+  pointedAt: string | null
   fetchTries: number
   clientId: string | null // the id the app gave the save, so its retry finds it
 }
@@ -84,6 +86,7 @@ const COLUMN: Record<keyof Columns, string> = {
   siteName: 'site_name',
   imageText: 'image_text',
   imageSource: 'image_source',
+  points: 'points',
   tagsEdited: 'tags_edited',
   createdAt: 'created_at',
   importedAt: 'imported_at',
@@ -91,6 +94,7 @@ const COLUMN: Record<keyof Columns, string> = {
   describedAt: 'described_at',
   labelledAt: 'labelled_at',
   slidesCheckedAt: 'slides_checked_at',
+  pointedAt: 'pointed_at',
   fetchTries: 'fetch_tries',
   clientId: 'client_id',
 }
@@ -133,6 +137,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
     siteName: maybe(r.site_name),
     imageText: maybe(r.image_text),
     imageSource: maybe(r.image_source),
+    points: text(r.points),
     tagsEdited: r.tags_edited === 1,
     tags: list<string>(r.tags),
     createdAt: text(r.created_at),
@@ -143,6 +148,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
     describedAt: maybe(r.described_at),
     labelledAt: maybe(r.labelled_at),
     slidesCheckedAt: maybe(r.slides_checked_at),
+    pointedAt: maybe(r.pointed_at),
     fetchTries: Number(r.fetch_tries),
     clientId: maybe(r.client_id),
     thumb: r.thumb_id
@@ -286,6 +292,8 @@ export function setContent(userId: string, id: string, source: ContentSource, bo
            fetched_at = excluded.fetched_at`,
       )
       .run(id, source, body, source === 'typed' ? null : new Date().toISOString())
+    // The points stay until new ones replace them; only the step is owed again.
+    if (item.content?.text !== body) db().prepare('UPDATE items SET pointed_at = NULL WHERE id = ?').run(id)
     touchItem(userId, id)
     return existing(userId, id)
   })
@@ -302,7 +310,7 @@ export function deleteItem(userId: string, id: string): boolean {
       .prepare(
         `UPDATE items SET deleted_at = ?, rev = ?, url = NULL, canonical_url = NULL, client_id = NULL, title = '', summary = '',
            note = '', account = NULL, site_title = NULL, site_text = NULL, site_name = NULL, image_text = NULL,
-           image_source = NULL WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+           image_source = NULL, points = '' WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
       )
       .run(new Date().toISOString(), nextRev(), id, userId).changes
     if (!gone) return false

@@ -276,3 +276,9 @@ test('a person’s request takes over a job Kothai had queued by itself, and giv
   jobs.queue(u, other, 'fetch', { priority: bulk, reason: 'boot' })
   assert.equal(claim('web').reason, 'save')
 })
+
+test('a points job goes on the ai lane', () => {
+  const ig = item('https://www.instagram.com/p/abc/')
+  queue(ig, 'points')
+  assert.equal(claim('ai').kind, 'points')
+})

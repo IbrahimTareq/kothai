@@ -10,7 +10,7 @@ import { db, nextRev, transaction } from './open.ts'
 import { touchItem } from './items.ts'
 import type { Trigger } from '../../ai/usage.ts'
 
-export type Kind = 'fetch' | 'image' | 'slides' | 'describe' | 'label' | 'index' | 'read'
+export type Kind = 'fetch' | 'image' | 'slides' | 'describe' | 'label' | 'index' | 'read' | 'points'
 export type Lane = 'web' | 'instagram' | 'ai' | 'file'
 
 // What a person is looking at and waiting for, then what they just did, then
@@ -57,7 +57,7 @@ export function queue(
     db()
       .prepare(
         `INSERT INTO jobs (user_id, item_id, kind, lane, priority, state, run_after, reason)
-         SELECT user_id, id, ?1, CASE WHEN ?1 IN ('describe', 'label', 'index') THEN 'ai' WHEN ?1 = 'read' THEN 'file'
+         SELECT user_id, id, ?1, CASE WHEN ?1 IN ('describe', 'label', 'index', 'points') THEN 'ai' WHEN ?1 = 'read' THEN 'file'
              WHEN canonical_url LIKE 'instagram:%' AND ?1 <> 'image' THEN 'instagram' ELSE 'web' END, ?2, 'waiting', ?3, ?4
            FROM items WHERE id = ?5 AND user_id = ?6 AND deleted_at IS NULL
          ON CONFLICT (item_id, kind) WHERE state = 'waiting' DO UPDATE

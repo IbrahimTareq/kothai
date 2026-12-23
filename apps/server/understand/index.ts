@@ -16,6 +16,11 @@ const handlers: Handlers = {
   label,
   index: indexItem,
   read: readPdfJob,
+  // Nothing queues this kind until the key points step is built. A job that
+  // turned up anyway is kept as failed, not finished as though it had run.
+  points: async () => {
+    throw new Error('this version of Kothai cannot write key points')
+  },
 }
 
 // A step that fails still lets the item go on: a link whose page is gone is
