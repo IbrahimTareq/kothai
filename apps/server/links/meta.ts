@@ -4,10 +4,11 @@
 // previews without ever hitting the network again.
 import { findProvider } from '@extractus/oembed-extractor'
 import { readCapped } from '../lib/ssrf.ts'
+import { isInstagramPost } from '../lib/ytdlp.ts'
 import type { Article } from './article.ts'
 import { canonicalUrl } from './canonical.ts'
 import { MAX_HTML, decodeEntities, get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
-import { fetchInstagramMeta, isInstagramPost } from './instagram.ts'
+import { fetchInstagramMeta } from './instagram.ts'
 import { readArticle } from './read-article.ts'
 import { tiktokPost } from './tiktok.ts'
 import { isWall, openingTags } from './walls.ts'

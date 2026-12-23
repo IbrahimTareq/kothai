@@ -9,7 +9,7 @@ import { jobKinds } from '../core/db/job-progress.ts'
 import { finish, queue } from '../core/db/jobs.ts'
 import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
-import { isInstagramPost } from '../links/instagram.ts'
+import { isInstagramPost } from '../lib/ytdlp.ts'
 import { writeWords } from './words.ts'
 
 // Below this many words of caption prose, the picture is described. A vision

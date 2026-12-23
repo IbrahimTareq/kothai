@@ -2,7 +2,7 @@
 // writes it and by the code that checks what was written.
 import { basename } from 'node:path'
 import { heuristicType, stripThinking } from '../../ai/normalise.ts'
-import { isInstagramPost } from '../../links/instagram.ts'
+import { isInstagramPost } from '../../lib/ytdlp.ts'
 import { youtubeVideoId } from '../../links/youtube.ts'
 import type { Item } from './items.ts'
 import type { OldNote } from './old-format.ts'

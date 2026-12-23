@@ -9,15 +9,6 @@ import { MAX_HTML, decodeEntities, get, isSafeFetchUrl, saveThumb } from './fetc
 // imports can queue hundreds of these, and hammering Meta gets the IP
 // soft-banned.
 
-export function isInstagramPost(url: string): boolean {
-  try {
-    const u = new URL(url)
-    return /(^|\.)instagram\.com$/.test(u.hostname) && /^\/(p|reels?|tv)\//.test(u.pathname)
-  } catch {
-    return false
-  }
-}
-
 // Built from origin+pathname rather than string-concatenating onto the raw
 // URL: a naive `url.replace(/\/?$/, '/') + 'embed/'` mangles any URL that
 // carries a query string (e.g. the `?igsh=...` share-link param Instagram

@@ -1,7 +1,6 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  isInstagramPost,
   parseInstagramEmbed,
   instagramEmbedUrl,
   captionToMeta,
@@ -11,15 +10,6 @@ import {
   parseInstagramCarousel,
   unescapeEmbedUrl,
 } from '../../../apps/server/links/instagram.ts'
-
-test('isInstagramPost: matches post/reel/tv URLs on instagram.com only', () => {
-  assert.equal(isInstagramPost('https://www.instagram.com/reel/DEF456/'), true)
-  assert.equal(isInstagramPost('https://instagram.com/p/ABC123/'), true)
-  assert.equal(isInstagramPost('https://www.instagram.com/tv/XYZ/'), true)
-  assert.equal(isInstagramPost('https://www.instagram.com/chefsteps/'), false) // profile
-  assert.equal(isInstagramPost('https://evil.com/instagram.com/p/ABC/'), false)
-  assert.equal(isInstagramPost('not a url'), false)
-})
 
 test('parseInstagramEmbed: pulls caption text and image url from embed html', () => {
   const html = `<html><body>

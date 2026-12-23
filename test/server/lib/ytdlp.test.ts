@@ -1,0 +1,166 @@
+// The yt-dlp runner: which URLs reach it, how it is run, and what its failures
+// are called.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
+import { join } from 'node:path'
+import { fileURLToPath } from 'node:url'
+import { isInstagramPost, isTikTokPost, postUrl, runYtDlp, YtDlpFailed } from '../../../apps/server/lib/ytdlp.ts'
+
+const dir = mkdtempSync(join(tmpdir(), 'kothai-ytdlp-'))
+const fixture = fileURLToPath(new URL('../../fixtures/fake-yt-dlp.ts', import.meta.url))
+const REEL = 'https://www.instagram.com/reel/DEF456/'
+let n = 0
+let log = ''
+
+const quoted = (s: string) => `'${s.replaceAll("'", "'\\''")}'`
+function fake(mode: string): string {
+  const bin = join(dir, `yt-dlp-${++n}`)
+  log = `${bin}.json`
+  writeFileSync(bin, `#!/bin/sh\nexec ${[process.execPath, fixture, mode, log].map(quoted).join(' ')} "$@"\n`)
+  chmodSync(bin, 0o755)
+  return bin
+}
+const ran = () => existsSync(log)
+const seen = () => JSON.parse(readFileSync(log, 'utf8')) as { args: string[]; env: string[]; pid: number }
+const args = () => seen().args
+
+const failed = (reason: YtDlpFailed['reason'], transient: boolean) => (e: unknown) =>
+  e instanceof YtDlpFailed && e.reason === reason && e.transient === transient
+const says = (stderr: string, reason: YtDlpFailed['reason'], transient: boolean) =>
+  assert.rejects(runYtDlp(REEL, { bin: fake(`err:${stderr}`) }), failed(reason, transient), stderr)
+
+test('isInstagramPost: matches post/reel/tv URLs on instagram.com only', () => {
+  assert.equal(isInstagramPost('https://www.instagram.com/reel/DEF456/'), true)
+  assert.equal(isInstagramPost('https://instagram.com/p/ABC123/'), true)
+  assert.equal(isInstagramPost('https://www.instagram.com/tv/XYZ/'), true)
+  assert.equal(isInstagramPost('https://www.instagram.com/chefsteps/'), false) // profile
+  assert.equal(isInstagramPost('https://evil.com/instagram.com/p/ABC/'), false)
+  assert.equal(isInstagramPost('not a url'), false)
+})
+
+test('isTikTokPost: videos and short links, not photos, profiles or look-alikes', () => {
+  for (const url of [
+    'https://www.tiktok.com/@monmakesart/video/7325881953608158497',
+    'https://tiktok.com/video/7325881953608158497',
+    'https://vm.tiktok.com/ZMabc123/',
+    'https://vt.tiktok.com/ZSabc123',
+  ])
+    assert.equal(isTikTokPost(url), true, url)
+  for (const url of [
+    'https://www.tiktok.com/@a/photo/1',
+    'https://www.tiktok.com/@a',
+    'https://vm.tiktok.com/',
+    'https://eviltiktok.com/video/1',
+    'https://tiktok.com.evil.com/video/1',
+    'not a url',
+  ])
+    assert.equal(isTikTokPost(url), false, url)
+})
+
+test('refuses anything that is not a post, without running yt-dlp', async () => {
+  for (const url of [
+    'https://example.com/a',
+    'http://127.0.0.1/reel/x',
+    'https://www.tiktok.com/@a/photo/1',
+    'file:///etc/passwd',
+  ]) {
+    const bin = fake('ok')
+    await assert.rejects(runYtDlp(url, { bin }), failed('refused', false), url)
+    assert.equal(ran(), false, url)
+  }
+})
+
+test('reads a reel', async () => assert.deepEqual(await runYtDlp(REEL, { bin: fake('ok') }), { id: 'x' }))
+
+test('passes only the safe flags', async () => {
+  await runYtDlp(REEL, { bin: fake('ok') })
+  for (const flag of ['-J', '--ignore-config', '--no-cache-dir', '--skip-download']) assert.ok(args().includes(flag))
+  assert.equal(args().at(-1), REEL)
+})
+
+// The URL check reads a backslash as a slash; Python does not, and reads the
+// host of this one as 127.0.0.1.
+test('yt-dlp is given the URL as it was checked, not as it was typed', async () => {
+  await runYtDlp('https://www.instagram.com\\p\\@127.0.0.1/', { bin: fake('ok') })
+  assert.equal(args().at(-1), 'https://www.instagram.com/p/@127.0.0.1/')
+})
+
+test('a block is transient', async () => {
+  await says(
+    'ERROR: [Instagram] x: Requested content is not available, rate-limit reached or login required',
+    'blocked',
+    true,
+  )
+  await says('ERROR: [TikTok] 1: Your IP address is blocked from accessing this post', 'blocked', true)
+  await says('ERROR: [TikTok] 1: TikTok is requiring login for access to this content', 'blocked', true)
+  await says('ERROR: [Instagram] x: This video is only available for registered users. Use --cookies', 'blocked', true)
+})
+
+test('a removed or private post is final', async () => {
+  await says('ERROR: [Instagram] x: Video unavailable', 'gone', false)
+  await says('ERROR: [TikTok] 1: Unable to download webpage: HTTP Error 404: Not Found', 'gone', false)
+  await says('ERROR: [TikTok] 1: You do not have permission to view this post. Log into an account', 'gone', false)
+  await says('ERROR: [Instagram] x: This content is only available for registered users who follow', 'gone', false)
+})
+
+// A TikTok id is 19 digits and can hold 404 or 429; a 503 says "Unavailable".
+// Neither says the post is gone or that requests are refused.
+test('digits in an id and a server that is down are not read as a verdict', async () => {
+  await says('ERROR: [TikTok] 7404295123456789012: Video not available, status code 100', 'failed', true)
+  await says('ERROR: [TikTok] 1: Unable to download webpage: HTTP Error 503: Service Unavailable', 'failed', true)
+})
+
+test('an extractor failure says update Kothai', async () => {
+  const stderr =
+    'ERROR: [TikTok] 1: Unable to extract universal data; please report this issue on https://github.com/yt-dlp/yt-dlp/issues'
+  await assert.rejects(
+    runYtDlp(REEL, { bin: fake(`err:${stderr}`) }),
+    (e: unknown) => failed('stale', false)(e) && /update Kothai/.test((e as Error).message),
+  )
+})
+
+test('output that is not JSON is a failure', async () => {
+  await assert.rejects(runYtDlp(REEL, { bin: fake('garbage') }), failed('failed', true))
+})
+
+test('a missing binary is named', async () => {
+  await assert.rejects(
+    runYtDlp(REEL, { bin: '/nonexistent/yt-dlp' }),
+    (e: unknown) => failed('missing', false)(e) && /yt-dlp/.test((e as Error).message),
+  )
+})
+
+test('a hung yt-dlp is killed at the deadline', async () => {
+  const started = Date.now()
+  await assert.rejects(runYtDlp(REEL, { bin: fake('sleep'), deadlineMs: 1_000 }), failed('timeout', true))
+  assert.ok(Date.now() - started < 3_000)
+  assert.throws(() => process.kill(seen().pid, 0), /ESRCH/)
+})
+
+test('output past the cap is refused', async () => {
+  await assert.rejects(runYtDlp(REEL, { bin: fake('huge') }), failed('too-big', false))
+})
+
+test('the server environment is not passed on', async () => {
+  process.env.KOTHAI_CANARY_KEY = 'secret'
+  await runYtDlp(REEL, { bin: fake('ok') })
+  delete process.env.KOTHAI_CANARY_KEY
+  // Besides PATH: what sh and macOS add on their own.
+  const added = ['PATH', 'PWD', 'OLDPWD', 'SHLVL', '_', '__CF_USER_TEXT_ENCODING']
+  assert.ok(seen().env.includes('PATH'))
+  assert.deepEqual(
+    seen().env.filter(k => !added.includes(k)),
+    [],
+  )
+})
+
+test('postUrl gives TikTok videos a user', () => {
+  assert.equal(
+    postUrl('https://www.tiktok.com/video/7325881953608158497'),
+    'https://www.tiktok.com/@_/video/7325881953608158497',
+  )
+  assert.equal(postUrl('https://www.tiktok.com/@monmakesart/video/1'), 'https://www.tiktok.com/@monmakesart/video/1')
+  assert.equal(postUrl(REEL), REEL)
+})
