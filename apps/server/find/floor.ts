@@ -8,30 +8,36 @@
 // question reach the prompt with an empty context, which the system prompt
 // already knows how to handle.
 //
-// It was one number, 0.44, measured by hand against the live library (1,686
-// notes, EmbeddingGemma 300M Q8) over eight in-library and eight out-of-library
-// questions:
+// It was one number, 0.44, measured, not guessed. Against the live library
+// (1,686 notes, EmbeddingGemma 300M Q8, query/document task prefixes) over
+// eight in-library and eight out-of-library questions phrased the way a person
+// actually types them — "what did I save about X?", not a bare "X":
 //
 //   in-library      best match  0.464 – 0.748     tenth  0.419 – 0.547
 //   out-of-library  best match  0.324 – 0.439     tenth  0.300 – 0.404
 //
-// That number went stale without anyone noticing. It belonged to one
-// model on one library, measured on whole items before they were cut into
-// passages, and the model changed under it: a different embedding model is a
-// different scale, and any pasted key can bring one nobody measured. So the
-// library measures its own: questions it cannot have the answer to are asked of
-// it, and whatever they score is noise by definition.
+// At 0.44 every in-library question kept at least 7 notes (median 15) and
+// every out-of-library question kept none.
+//
+// That number went stale without anyone noticing. It was model-specific by
+// construction (a different embedding model is a different scale) and measured
+// on whole items, before they were cut into passages; then the model changed
+// under it, and any pasted key can bring one nobody measured. So the library
+// measures its own: questions it cannot have the answer to are asked of it, and
+// whatever they score is noise by definition.
 //
 // The scaffolding matters, which is why the controls are phrased the way people
-// type. Measured against bare topic phrases the out-of-library band topped out
-// at 0.389, but "what did I save about..." pulls a query toward the generic
-// short-caption notes a library is full of, lifting the whole band by about
-// 0.05. Calibrating on bare topics let six unrelated notes into a question about
-// the Derg.
+// type, and why 0.44 was not 0.40: measured against bare topic phrases the
+// out-of-library band topped out at 0.389, but "what did I save about..." pulls
+// a query toward the generic short-caption notes a library is full of, lifting
+// the whole band by about 0.05. Calibrating on bare topics and shipping that
+// number let six unrelated notes into a question about the Derg.
 //
 // The median, not the highest: a control question that happens to be in
 // someone's library (a historian's, for the Derg) must not lift everyone's
 // floor, and the median ignores any few of them.
+//
+// The search is given it with each question's vector (find/query.ts).
 import * as ai from '../ai/index.ts'
 import { countItems } from '../core/db/items.ts'
 import { similarPassages } from '../core/db/search.ts'
@@ -68,8 +74,9 @@ const CONTROL_QUESTIONS = [
 //
 // The smallest, because that is the direction to err in. Too low and some noise
 // reaches the prompt, where the empty-context instruction and the words' own
-// filtering still produce the right answer, as observed with 0.44. Too high and
-// a real question loses the evidence that would have answered it, which nothing
+// filtering still produce the right answer, as observed with 0.44, whose margin
+// over the out-of-library band was that thin (0.439 vs 0.44). Too high and a
+// real question loses the evidence that would have answered it, which nothing
 // downstream can recover.
 export const MARGIN = 0.02
 

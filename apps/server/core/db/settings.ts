@@ -38,7 +38,7 @@ export function save(userId: string, { models = {}, configured, backups }: Setti
 
 // The cut-off for meaning, as find/floor.ts last measured it: for which
 // embedding key, and on how many items.
-export interface Floor {
+interface Floor {
   floor: number
   key: string
   items: number
