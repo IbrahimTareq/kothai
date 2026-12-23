@@ -1,8 +1,10 @@
 // Reads one Instagram or TikTok post with yt-dlp.
 //
-// In lib/ because yt-dlp makes its own requests, which never pass ssrf.ts: the
-// URL check here is the only thing between a saved link and whatever address
-// yt-dlp would otherwise fetch.
+// In lib/ because yt-dlp makes its own requests, which never pass ssrf.ts. Three
+// things stand in for it: only a post's URL gets through the check below, it is
+// spelled again from its parsed parts onto Instagram's or TikTok's own host, and
+// yt-dlp may use only their extractors. Its generic one follows redirects
+// anywhere, and l.instagram.com/p/x/?u=… is a link that redirects anywhere.
 import { execFile } from 'node:child_process'
 import { tmpdir } from 'node:os'
 
@@ -15,23 +17,34 @@ export function isInstagramPost(url: string): boolean {
   }
 }
 
-// Videos only: a /photo/ post is read as an ordinary page.
+// The id ends the path or a slash follows: `/video/1x` is not video 1.
+const TIKTOK_VIDEO = /^\/(?:(@[^/]+)\/)?video\/(\d+)(?:\/|$)/
+
+// Videos only: a /photo/ post is read as an ordinary page. Short links are read
+// on these two hosts only, as yt-dlp's vm.tiktok extractor does.
 export function isTikTokPost(url: string): boolean {
   try {
     const { hostname, pathname } = new URL(url)
     if (!/(^|\.)tiktok\.com$/.test(hostname)) return false
-    if (/^\/(@[^/]+\/)?video\/\d+/.test(pathname)) return true
-    return /^v[mt]\./.test(hostname) && /^\/[\w-]+\/?$/.test(pathname)
+    if (TIKTOK_VIDEO.test(pathname)) return true
+    return /^v[mt]\.tiktok\.com$/.test(hostname) && /^\/[\w-]+\/?$/.test(pathname)
   } catch {
     return false
   }
 }
 
-// yt-dlp knows a TikTok video only with a user in its path, and any user does.
+// A post's URL as its extractor reads it: they know www.instagram.com and
+// www.tiktok.com, and a TikTok video only with a user in its path (any does).
+// Built from the parsed parts, never the typed text: `new URL` takes a backslash
+// for a slash and Python does not, so `instagram.com\p\@127.0.0.1` passes the
+// check, and yt-dlp would have read its host as 127.0.0.1. Anything that is not
+// a post is returned unchanged.
 export function postUrl(url: string): string {
+  if (isInstagramPost(url)) return `https://www.instagram.com${new URL(url).pathname}`
   if (!isTikTokPost(url)) return url
-  const id = /^\/video\/(\d+)/.exec(new URL(url).pathname)?.[1]
-  return id ? `https://www.tiktok.com/@_/video/${id}` : url
+  const { hostname, pathname } = new URL(url)
+  const [, user = '@_', id] = TIKTOK_VIDEO.exec(pathname) ?? []
+  return id ? `https://www.tiktok.com/${user}/video/${id}` : `https://${hostname}${pathname}`
 }
 
 const FAILURES = {
@@ -99,14 +112,12 @@ export function runYtDlp(
     '--socket-timeout',
     '20',
   ]
-  // The URL as the check read it, not as it was typed. `new URL` takes a
-  // backslash for a slash and Python does not: `instagram.com\p\@127.0.0.1`
-  // passes above, and yt-dlp would have read its host as 127.0.0.1.
-  const target = new URL(postUrl(url)).href
+  // Never the generic extractor: see the top of this file.
+  flags.push('--use-extractors', 'Instagram,TikTok,vm.tiktok')
   return new Promise((resolve, reject) => {
     execFile(
       opts.bin ?? 'yt-dlp',
-      [...flags, target],
+      [...flags, postUrl(url)],
       {
         timeout: opts.deadlineMs ?? 60_000,
         maxBuffer: opts.maxBytes ?? 5_000_000,

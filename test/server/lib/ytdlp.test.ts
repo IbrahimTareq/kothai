@@ -52,6 +52,9 @@ test('isTikTokPost: videos and short links, not photos, profiles or look-alikes'
     'https://www.tiktok.com/@a/photo/1',
     'https://www.tiktok.com/@a',
     'https://vm.tiktok.com/',
+    'https://vm.cdn.tiktok.com/ZMabc123',
+    'https://www.tiktok.com/video/1x',
+    'https://www.tiktok.com/@a/video/1x',
     'https://eviltiktok.com/video/1',
     'https://tiktok.com.evil.com/video/1',
     'not a url',
@@ -64,6 +67,7 @@ test('refuses anything that is not a post, without running yt-dlp', async () => 
     'https://example.com/a',
     'http://127.0.0.1/reel/x',
     'https://www.tiktok.com/@a/photo/1',
+    'https://www.tiktok.com/video/1x',
     'file:///etc/passwd',
   ]) {
     const bin = fake('ok')
@@ -78,6 +82,13 @@ test('passes only the safe flags', async () => {
   await runYtDlp(REEL, { bin: fake('ok') })
   for (const flag of ['-J', '--ignore-config', '--no-cache-dir', '--skip-download']) assert.ok(args().includes(flag))
   assert.equal(args().at(-1), REEL)
+})
+
+// Without the list, a link the site's extractor does not match falls to yt-dlp's
+// generic one, which follows redirects anywhere.
+test('yt-dlp may use only the Instagram and TikTok extractors', async () => {
+  await runYtDlp(REEL, { bin: fake('ok') })
+  assert.equal(args()[args().indexOf('--use-extractors') + 1], 'Instagram,TikTok,vm.tiktok')
 })
 
 // The URL check reads a backslash as a slash; Python does not, and reads the
@@ -156,11 +167,19 @@ test('the server environment is not passed on', async () => {
   )
 })
 
-test('postUrl gives TikTok videos a user', () => {
-  assert.equal(
-    postUrl('https://www.tiktok.com/video/7325881953608158497'),
-    'https://www.tiktok.com/@_/video/7325881953608158497',
-  )
-  assert.equal(postUrl('https://www.tiktok.com/@monmakesart/video/1'), 'https://www.tiktok.com/@monmakesart/video/1')
-  assert.equal(postUrl(REEL), REEL)
+// yt-dlp's extractors know only these hosts and shapes.
+test('postUrl spells a post the way its extractor reads it', () => {
+  for (const [url, want] of [
+    ['https://www.tiktok.com/video/7325881953608158497', 'https://www.tiktok.com/@_/video/7325881953608158497'],
+    ['https://www.tiktok.com/@monmakesart/video/1', 'https://www.tiktok.com/@monmakesart/video/1'],
+    ['https://tiktok.com/@a/video/1', 'https://www.tiktok.com/@a/video/1'],
+    ['http://m.tiktok.com/@a/video/1/?q=1', 'https://www.tiktok.com/@a/video/1'],
+    ['http://vm.tiktok.com:8080/ZMabc123/', 'https://vm.tiktok.com/ZMabc123/'],
+    ['https://foo.instagram.com/p/abc/', 'https://www.instagram.com/p/abc/'],
+    ['https://l.instagram.com/p/abc/?u=https://example.com', 'https://www.instagram.com/p/abc/'],
+    ['https://instagram.com/reel/DEF456/?igsh=x', 'https://www.instagram.com/reel/DEF456/'],
+    [REEL, REEL],
+    ['https://example.com/a?b', 'https://example.com/a?b'],
+  ])
+    assert.equal(postUrl(url as string), want, url)
 })
