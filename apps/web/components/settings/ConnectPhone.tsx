@@ -17,7 +17,12 @@ const NOTES: Partial<Record<Reach, string>> = {
   'needs-https': 'iPhones need an https address. Android works with this one.',
 }
 
-type Keys = { keys: Key[] | null; refresh: () => Promise<void> }
+type Keys = {
+  keys: Key[] | null
+  /** The key "New key…" has just made on this screen: not a phone's. */
+  madeHere?: string
+  refresh: () => Promise<void>
+}
 type Phase = ({ at: 'live' } & PhoneCode) | { at: 'connected'; name: string } | { at: 'expired' } | { at: 'failed' }
 
 function QrCode({ text }: { text: string }) {
@@ -32,12 +37,12 @@ function QrCode({ text }: { text: string }) {
 }
 
 // Mounted only while open, so closing it drops the code and stops the timers.
-function PhonePanel({ keys, refresh }: Keys) {
+function PhonePanel({ keys, madeHere, refresh }: Keys) {
   const [typed, setTyped] = useState(() => location.origin)
   // Counts the codes asked for; none until the address is one a phone can use.
   const [attempt, setAttempt] = useState(0)
   const [phase, setPhase] = useState<Phase | null>(null)
-  // The keys there were when the code was made: any other is the phone's.
+  // The keys there when the code was made, and any made here since: another is the phone's.
   const before = useRef<Set<string> | null>(null)
   const address = phoneAddress(typed)
   const usable = address !== null && address.reach !== 'this-computer'
@@ -54,8 +59,11 @@ function PhonePanel({ keys, refresh }: Keys) {
       // The list first: a key made in another tab since Settings opened was
       // otherwise announced as the phone.
       await refresh()
+      // Closed while the list loaded: a code made now would end the one before
+      // it, which by then may be the one a reopened panel is showing.
       if (closed) return
       const made = await API.newPhoneCode()
+      // Nothing is set for a panel that has gone.
       if (closed) return
       before.current = null
       setPhase({ at: 'live', ...made })
@@ -71,9 +79,11 @@ function PhonePanel({ keys, refresh }: Keys) {
   useEffect(() => {
     if (phase?.at !== 'live' || !keys) return
     before.current ??= new Set(keys.map(k => k.id))
+    // Kept in the set, since the screen forgets it when the next key is made.
+    if (madeHere) before.current.add(madeHere)
     const phone = keys.find(k => !before.current?.has(k.id))
     if (phone) setPhase({ at: 'connected', name: phone.name })
-  }, [phase, keys])
+  }, [phase, keys, madeHere])
 
   useEffect(() => {
     if (phase?.at !== 'live') return
@@ -156,7 +166,7 @@ function PhonePanel({ keys, refresh }: Keys) {
   )
 }
 
-export function ConnectPhone({ keys, refresh }: Keys) {
+export function ConnectPhone(props: Keys) {
   const [open, setOpen] = useState(false)
   return (
     <SettingsRow
@@ -164,7 +174,7 @@ export function ConnectPhone({ keys, refresh }: Keys) {
       desc="Scan a code with your phone's camera or the Kothai app."
       action={<Button onClick={() => setOpen(o => !o)}>{open ? 'Hide code' : 'Show code'}</Button>}
     >
-      {open && <PhonePanel keys={keys} refresh={refresh} />}
+      {open && <PhonePanel {...props} />}
     </SettingsRow>
   )
 }

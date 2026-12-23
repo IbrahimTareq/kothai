@@ -118,3 +118,47 @@ test('a key made elsewhere shows up on refresh, and a shown token survives it', 
   assert.deepEqual(keys?.shown, { id: 'k2', token: 'secret-token' })
   await act(async () => root.unmount())
 })
+
+// The list arrived two seconds later and "Could not load your keys." stayed
+// beside it.
+test('a refresh that works clears the error from a load that did not', async () => {
+  const real = globalThis.fetch
+  globalThis.fetch = (async () => {
+    throw new Error('down')
+  }) as typeof globalThis.fetch
+  let keys: ReturnType<typeof useKeys> | undefined
+  const Probe = () => {
+    keys = useKeys()
+    return null
+  }
+  const root = createRoot(document.getElementById('root') as unknown as Element)
+  await act(async () => root.render(createElement(Probe)))
+  assert.ok(keys?.error)
+  globalThis.fetch = real
+  await act(async () => keys?.refresh())
+  assert.ok(keys?.keys?.length)
+  assert.equal(keys?.error, null)
+  await act(async () => root.unmount())
+})
+
+test('a refresh leaves the error from a key that could not be made', async () => {
+  const real = globalThis.fetch
+  globalThis.fetch = (async (_: string, init?: RequestInit) =>
+    init?.method === 'POST'
+      ? new Response(JSON.stringify({ error: 'no room', code: 'internal' }), { status: 500 })
+      : new Response('[]')) as typeof globalThis.fetch
+  let keys: ReturnType<typeof useKeys> | undefined
+  const Probe = () => {
+    keys = useKeys()
+    return null
+  }
+  const root = createRoot(document.getElementById('root') as unknown as Element)
+  await act(async () => root.render(createElement(Probe)))
+  await act(async () => {
+    await keys?.create('Phone', 'full')
+  })
+  await act(async () => keys?.refresh())
+  assert.equal(keys?.error, 'no room')
+  await act(async () => root.unmount())
+  globalThis.fetch = real
+})

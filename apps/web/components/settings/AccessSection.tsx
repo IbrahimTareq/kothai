@@ -43,7 +43,7 @@ export function AccessSection() {
 
   return (
     <div className="settings-rows">
-      <ConnectPhone keys={keys} refresh={refresh} />
+      <ConnectPhone keys={keys} madeHere={shown?.id} refresh={refresh} />
       {keys?.map(k => (
         <SettingsRow
           key={k.id}

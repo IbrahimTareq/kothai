@@ -42,9 +42,8 @@ type Key = { id: string; name: string; scope: 'full'; createdAt: string; lastUse
 const key = (id: string, name: string): Key => ({ id, name, scope: 'full', createdAt: 'a', lastUsedAt: null })
 
 // The stand-in server: how many codes it made, and whether it refuses to.
-const server = { codes: 0, refuses: false, held: null as null | (() => void), holds: false }
+const server = { codes: 0, refuses: false }
 globalThis.fetch = (async () => {
-  if (server.holds) await new Promise<void>(go => (server.held = go))
   if (server.refuses)
     return new Response(JSON.stringify({ error: 'The server is busy.', code: 'internal' }), { status: 500 })
   server.codes++
@@ -77,14 +76,25 @@ const wait = (ms: number) => act(async () => void test.mock.timers.tick(ms))
 // The list as useKeys would hold it; a refresh brings it up to the server's.
 async function open(origin: string) {
   test.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
-  Object.assign(server, { codes: 0, refuses: false, holds: false, held: null })
+  Object.assign(server, { codes: 0, refuses: false })
   page.visibility = 'visible'
   at(origin)
-  const list = { server: [key('k1', 'Laptop')], shown: null as Key[] | null, refreshes: 0 }
+  const list = {
+    server: [key('k1', 'Laptop')],
+    shown: null as Key[] | null,
+    refreshes: 0,
+    // How the next refreshes go: held until let go, or refused.
+    holds: false,
+    release: () => {},
+    down: false,
+    madeHere: undefined as string | undefined,
+  }
   const root = createRoot($('#root') as Element)
-  const render = () => root.render(createElement(ConnectPhone, { keys: list.shown, refresh }))
+  const render = () => root.render(createElement(ConnectPhone, { keys: list.shown, madeHere: list.madeHere, refresh }))
   const refresh = async () => {
     list.refreshes++
+    if (list.holds) await new Promise<void>(go => (list.release = go))
+    if (list.down) throw new Error('down')
     list.shown = [...list.server]
     render()
   }
@@ -93,7 +103,20 @@ async function open(origin: string) {
     await act(async () => root.unmount())
     test.mock.timers.reset()
   }
-  return { list, close }
+  // What "New key…" on the same screen does: the list and `shown` change at once.
+  const make = (made: Key) =>
+    act(async () => {
+      list.server.push(made)
+      list.shown = [...list.server]
+      list.madeHere = made.id
+      render()
+    })
+  const forget = () =>
+    act(async () => {
+      list.madeHere = undefined
+      render()
+    })
+  return { list, close, make, forget }
 }
 
 test('nothing is asked for until Show code is pressed', async () => {
@@ -186,16 +209,47 @@ test('closing the panel stops the waiting', async () => {
   await close()
 })
 
-// An answer that lands after the panel is gone must not start timers nothing
-// will ever stop.
-test('a code that arrives after the panel closed starts no waiting', async () => {
+// A new code ends the one before it, so a panel closed while the list was still
+// loading must not go on to make one.
+test('closing the panel while the list loads asks for no code', async () => {
   const { list, close } = await open('http://192.168.1.5:5173')
-  server.holds = true
+  list.holds = true
   await press('Show code')
   await press('Hide code')
-  await act(async () => server.held?.())
+  await act(async () => list.release())
+  assert.equal(server.codes, 0)
+  await close()
+})
+
+test('a key made on this screen is not the phone', async () => {
+  const { list, close, make, forget } = await open('http://192.168.1.5:5173')
+  await press('Show code')
+  await make(key('k2', 'Script'))
+  assert.ok(qr())
+  // The token goes when another key is made or this one is removed.
+  await forget()
   const asked = list.refreshes
-  await wait(10_000)
-  assert.equal(list.refreshes, asked)
+  await wait(2000)
+  assert.ok(qr())
+  assert.equal(list.refreshes, asked + 1)
+  list.server.push(key('k3', 'Pixel'))
+  await wait(2000)
+  assert.match(text(), /Pixel connected/)
+  assert.doesNotMatch(text(), /Script connected/)
+  await close()
+})
+
+test('one look that fails says nothing, and the waiting goes on', async () => {
+  const { list, close } = await open('http://192.168.1.5:5173')
+  await press('Show code')
+  const shown = text()
+  list.down = true
+  await wait(2000)
+  assert.equal(text(), shown)
+  assert.ok(qr())
+  list.down = false
+  list.server.push(key('k2', 'Pixel'))
+  await wait(2000)
+  assert.match(text(), /Pixel connected/)
   await close()
 })
