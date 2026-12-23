@@ -250,7 +250,7 @@ restyles it today — debt, not precedent.)
 
 ## Deliberate exceptions
 
-One thing sits outside the system on purpose. Don't "fix" it. (Ask was another,
+Two things sit outside the system on purpose. Don't "fix" them. (Ask was another,
 with its own surfaces, leading and shadows, until 2026-12-22; it is now drawn
 like every other page.)
 
@@ -262,6 +262,8 @@ like every other page.)
   on light. The same holds for `--letterbox` behind media that does not fill
   its frame. `--backdrop` behind a dialog does follow the theme: it is the page
   faded, not a shadow over it.
+- **A QR code** is `--color-black` on `--color-white` in both themes, because a
+  camera reads dark squares on a light ground.
 
 ## The guardrail
 

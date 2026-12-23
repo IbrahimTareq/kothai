@@ -78,6 +78,9 @@
      neither of which had a single consumer — the theme-aware --bg/--ink tokens
      had covered those jobs for a long time. */
   --color-white:#fff;
+  /* The dark squares of a QR code, on --color-white. A camera looks for dark on
+     light, so the code cannot follow the theme. */
+  --color-black:#000;
   /* The dark glass that a control, badge or label sits on over user imagery,
      under --color-white. Theme-invariant for the same reason: its backdrop is
      the photo, not a themed surface. Nine such scrims were literals that had

@@ -17,6 +17,10 @@ export function useKeys() {
       .catch(e => setError(apiError(e, 'Could not load your keys.')))
   }, [])
 
+  // A phone makes its own key, so the list can change with nothing done here.
+  // `shown` is left alone: the token on screen cannot be had again.
+  const refresh = useCallback(async () => setKeys(await API.keys()), [])
+
   // Whether it worked, so the section keeps what was typed when it did not.
   const run = useCallback(async (fn: () => Promise<void>, fallback: string): Promise<boolean> => {
     setBusy(true)
@@ -46,5 +50,5 @@ export function useKeys() {
       setShown(s => (s?.id === id ? null : s))
     }, 'Could not remove the key. Check the server and try again.')
 
-  return { keys, shown, busy, error, create, remove }
+  return { keys, shown, busy, error, create, remove, refresh }
 }

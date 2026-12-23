@@ -4,11 +4,17 @@ import { useState } from 'react'
 import type { Settings } from '@kothai/api'
 import { SettingsFold, SettingsRow, RowStatus } from './SettingsRow'
 import { KeyField } from './KeyField'
-import { RemoteModelField, ROLE_META, type Role } from './ModelPicker'
+import { RemoteModelField, type Role } from './ModelPicker'
 import { API, apiError } from '../../data/api'
 import { useConnectAi } from '../../data/useConnectAi'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
+
+const ROLE_META: Record<Role, { title: string; sub: string }> = {
+  llm: { title: 'Language', sub: 'Classifies what you save and answers your questions.' },
+  embed: { title: 'Embedding', sub: 'Lets Ask find by meaning. Switching re-indexes every note in the background.' },
+  vision: { title: 'Vision', sub: 'Describes images so they become searchable.' },
+}
 
 const JOBS = { embed: 'Search by meaning', vision: 'Pictures' } as const
 type Job = keyof typeof JOBS
@@ -156,6 +162,7 @@ export function AdvancedAi({
             action={
               <RemoteModelField
                 role={role}
+                label={`${ROLE_META[role].title} model`}
                 value={cfg.models[role]}
                 options={cfg.presets[role]}
                 busy={busy}

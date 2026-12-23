@@ -97,3 +97,24 @@ test('a key the server refuses says so, so the name can be kept', async () => {
   await act(async () => root.unmount())
   globalThis.fetch = real
 })
+
+// A phone makes its key by itself, so the list has to be asked for again. The
+// token on screen is shown only once: a reload must not take it away.
+test('a key made elsewhere shows up on refresh, and a shown token survives it', async () => {
+  let keys: ReturnType<typeof useKeys> | undefined
+  const Probe = () => {
+    keys = useKeys()
+    return null
+  }
+  const root = createRoot(document.getElementById('root') as unknown as Element)
+  await act(async () => root.render(createElement(Probe)))
+  await act(async () => keys?.create('Laptop', 'full'))
+  stored.push({ id: 'k3', name: 'Pixel', scope: 'full', createdAt: 'c', lastUsedAt: null })
+  await act(async () => keys?.refresh())
+  assert.deepEqual(
+    keys?.keys?.map(k => k.name),
+    ['Capture token', 'Pixel'],
+  )
+  assert.deepEqual(keys?.shown, { id: 'k2', token: 'secret-token' })
+  await act(async () => root.unmount())
+})

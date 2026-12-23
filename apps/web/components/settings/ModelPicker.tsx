@@ -1,5 +1,4 @@
-// ModelPicker.tsx — the model-name field in Settings, and the copy each role is
-// introduced with.
+// ModelPicker.tsx — the model-name field in Settings.
 import { useState, useEffect } from 'react'
 import { Icon } from '../icons'
 import type { ModelOption } from '@kothai/api'
@@ -9,12 +8,6 @@ import { Input } from '../../ui/Input'
 import { Popover } from '../../ui/Popover'
 
 export type Role = 'llm' | 'embed' | 'vision'
-
-export const ROLE_META: Record<Role, { title: string; sub: string }> = {
-  llm: { title: 'Language', sub: 'Classifies what you save and answers your questions.' },
-  embed: { title: 'Embedding', sub: 'Lets Ask find by meaning. Switching re-indexes every note in the background.' },
-  vision: { title: 'Vision', sub: 'Describes images so they become searchable.' },
-}
 
 // A role-shaped example beats a generic one: the placeholder is the only hint
 // on the screen about what an id for THIS role looks like.
@@ -29,6 +22,7 @@ const ROLE_PLACEHOLDER: Record<Role, string> = {
 // group.
 export function RemoteModelField({
   role,
+  label,
   value,
   options,
   busy,
@@ -36,6 +30,8 @@ export function RemoteModelField({
   onCommit,
 }: {
   role: Role
+  /** What the field is called to a screen reader. */
+  label: string
   value: string
   options: ModelOption[]
   busy: boolean
@@ -114,7 +110,7 @@ export function RemoteModelField({
               value={draft}
               disabled={busy}
               role="combobox"
-              aria-label={`${ROLE_META[role].title} model`}
+              aria-label={label}
               aria-expanded={open}
               aria-controls={`models-${role}`}
               placeholder={ROLE_PLACEHOLDER[role]}

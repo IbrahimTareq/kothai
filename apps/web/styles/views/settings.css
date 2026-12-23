@@ -205,3 +205,8 @@ color:var(--danger)}
 
 .keys-new{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8)}
 .keys-new .settings-input{flex:1;width:auto;min-width:12rem}
+
+/* The QR code for a phone: dark on white in both themes. Its quiet zone is
+   drawn into the viewBox, so the white edge needs no padding. */
+.phone-qr{display:block;width:min(15rem,100%);aspect-ratio:1;margin-bottom:var(--space-12);
+  border-radius:var(--radius-sm);background:var(--color-white);fill:var(--color-black)}

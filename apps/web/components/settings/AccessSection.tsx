@@ -5,6 +5,7 @@
 import { useState } from 'react'
 import type { KeyScope } from '@kothai/api'
 import { SettingsRow, RowStatus } from './SettingsRow'
+import { ConnectPhone } from './ConnectPhone'
 import { useKeys } from '../../data/useKeys'
 import { writeClipboard } from '../../util/clipboard'
 import { relTime } from '../../util/format'
@@ -24,7 +25,7 @@ const SCOPE_MEANS: Record<KeyScope, string> = {
 const scopeName = (scope: KeyScope) => SCOPES.find(s => s.value === scope)?.label ?? scope
 
 export function AccessSection() {
-  const { keys, shown, busy, error, create, remove } = useKeys()
+  const { keys, shown, busy, error, create, remove, refresh } = useKeys()
   const [making, setMaking] = useState(false)
   const [name, setName] = useState('')
   const [scope, setScope] = useState<KeyScope>('save')
@@ -42,6 +43,7 @@ export function AccessSection() {
 
   return (
     <div className="settings-rows">
+      <ConnectPhone keys={keys} refresh={refresh} />
       {keys?.map(k => (
         <SettingsRow
           key={k.id}
