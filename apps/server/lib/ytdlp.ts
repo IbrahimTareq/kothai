@@ -84,7 +84,13 @@ const STDERR: [Reason, RegExp][] = [
     'gone',
     /(?<!service )unavailable|has been removed|not found|\b404\b|private|registered users who follow|do not have permission/i,
   ],
-  ['stale', /unable to extract|unsupported url|please report this issue/i],
+  // Instagram's answer for a post that needs a login, is gone, or is soft
+  // blocked: none of them for sure, so tried again. It ends with yt-dlp's
+  // bug-report sentence, which is why `stale` no longer reads that sentence:
+  // yt-dlp adds it to many messages that are no breakage, and these posts said
+  // "update Kothai" and were never tried again.
+  ['failed', /empty media response/i],
+  ['stale', /unable to extract|unsupported url/i],
 ]
 
 function reasonFor(error: { code?: unknown; killed?: boolean }, stderr: string): Reason {

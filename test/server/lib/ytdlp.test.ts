@@ -139,6 +139,23 @@ test('an extractor failure says update Kothai', async () => {
   )
 })
 
+// yt-dlp 2026.12.12's words for a post that needs a login, is gone, or is soft
+// blocked. It ends with the bug-report sentence yt-dlp adds to many messages
+// that are no breakage, and read as one, these posts said "update Kothai" and
+// were never tried again.
+test('an empty answer from Instagram is tried again, not blamed on Kothai', async () => {
+  await says(
+    'ERROR: [Instagram] DEF456: Instagram sent an empty media response. Check if this post is accessible in your browser without being logged-in. If it is not, then use --cookies-from-browser or --cookies for the authentication. See  https://github.com/yt-dlp/yt-dlp/wiki/FAQ#how-do-i-pass-cookies-to-yt-dlp  for how to manually pass cookies. Otherwise, if the post is accessible in browser without being logged-in, please report this issue on  https://github.com/yt-dlp/yt-dlp/issues?q= , filling out the appropriate issue template. Confirm you are on the latest version using  yt-dlp -U',
+    'failed',
+    true,
+  )
+  await says(
+    'ERROR: [TikTok] 1: Something new went wrong; please report this issue on https://github.com/yt-dlp/yt-dlp/issues',
+    'failed',
+    true,
+  )
+})
+
 test('output that is not JSON is a failure', async () => {
   await assert.rejects(runYtDlp(REEL, { bin: fake('garbage') }), failed('failed', true))
 })
