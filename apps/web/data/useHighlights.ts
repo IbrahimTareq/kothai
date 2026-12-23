@@ -19,6 +19,8 @@ export function showHighlights(id: string, list: Highlight[]): void {
   for (const l of listeners) l()
 }
 
+export const isShown = (id: string): boolean => shown?.id === id
+
 const subscribe = (l: () => void) => {
   listeners.add(l)
   return () => {

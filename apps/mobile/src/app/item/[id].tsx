@@ -87,7 +87,7 @@ export default function ItemScreen() {
   const yours = (
     <>
       {yourNote}
-      <Highlights highlights={item.highlights ?? []} onJump={jump.to} />
+      <Highlights highlights={item.highlights ?? []} source={item.textSource} onJump={jump.to} />
     </>
   )
   return (

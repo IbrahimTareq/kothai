@@ -905,3 +905,15 @@ test('an article re-fetched to a short text ends with no points', async () => {
   assert.deepEqual([get(id).content?.text, get(id).points, get(id).pointedAt], ['b'.repeat(2_000), '', null])
   assert.deepEqual([calls.points.length, words('Three')], [1, []])
 })
+
+// Captions are long enough, but points are only written for an article or a
+// PDF: kept, they would be the old article's, above a transcript.
+test('an article replaced by another kind of text ends with no points', async () => {
+  const id = await reading('article', 'a'.repeat(3_500))
+  assert.ok(get(id).points)
+  setContent(u, id, 'captions', 'b'.repeat(5_000))
+  queue(id, 'fetch')
+  await work()
+  assert.deepEqual([get(id).content?.source, get(id).points, get(id).pointedAt], ['captions', '', null])
+  assert.deepEqual([calls.points.length, words('Three')], [1, []])
+})

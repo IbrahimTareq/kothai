@@ -3,6 +3,7 @@
 // made and removed on the web; here they are only shown.
 import type { Item, ItemDetail } from '@kothai/api'
 import { pdfParagraphs } from '@kothai/api/highlights'
+import { plainText } from '@kothai/api/markdown'
 import { Fragment, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react'
 import { Pressable, type ScrollView, useWindowDimensions, View } from 'react-native'
 import { useColors } from '../theme'
@@ -59,9 +60,11 @@ export function Section({ title, children }: { title?: string; children: ReactNo
 // In the server's order: text order, then those whose words are gone.
 export function Highlights({
   highlights,
+  source,
   onJump,
 }: {
   highlights: ItemDetail['highlights']
+  source: ItemDetail['textSource'] | undefined
   onJump: (start: number) => void
 }) {
   const c = useColors()
@@ -72,7 +75,9 @@ export function Highlights({
       {highlights.map(({ id, quote, start }) => {
         const words = (
           <Text key="quote" tone="dim" numberOfLines={2}>
-            {quote}
+            {/* An article's quote is stored as Markdown: as it is, brackets
+                showed their backslashes and a link its address. */}
+            {source === 'article' ? plainText(quote) : quote}
           </Text>
         )
         // The page was fetched again and the words went: listed, going nowhere.

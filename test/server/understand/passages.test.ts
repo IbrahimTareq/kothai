@@ -389,6 +389,18 @@ test('two highlights with the same words share a passage until both go', () => {
   assert.equal(highlightRows(id).length, 0)
 })
 
+// The unanchored one sorts last, and won: a citation of the words opened nowhere
+// though one highlight still knew where they were.
+test('a highlight whose words are gone does not take the place from one that has it', () => {
+  const { id } = add()
+  const stored = 'high water, and later high water again'
+  setContent(u, id, 'article', stored)
+  mark(id, stored, 'high water')
+  mark(id, stored, 'high water', 20)
+  db().prepare('UPDATE annotations SET start = NULL, "end" = NULL WHERE item_id = ? AND start > 0').run(id)
+  assert.deepEqual(highlightsOf(id), [{ kind: 'highlight', text: 'high water', at: 0, page: undefined }])
+})
+
 test('a moved highlight’s passage takes its new at', () => {
   const { id } = add()
   setContent(u, id, 'article', 'The ferry leaves at dawn.')

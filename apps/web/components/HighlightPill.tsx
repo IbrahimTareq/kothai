@@ -7,8 +7,9 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, ReactElement, RefObject } from 'react'
 import type { Mark } from '@kothai/api/highlights'
+import { plainText } from '@kothai/api/markdown'
 import { API, apiError } from '../data/api'
-import { showHighlights, useHighlights } from '../data/useHighlights'
+import { isShown, showHighlights, useHighlights } from '../data/useHighlights'
 import type { UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { Popover } from '../ui/Popover'
@@ -30,6 +31,13 @@ function box(r: DOMRect, root: Element): Box {
   return { left: r.left - o.left, top: r.top - o.top, width: r.width, height: r.height }
 }
 
+// What the sidebar lists. An article's quote is stored as Markdown: as it is,
+// "(see below)" was listed as "\(see below\)" and a link with its address.
+function listed(item: UIItem | undefined): NonNullable<UIItem['highlights']> {
+  const list = item?.highlights ?? []
+  return item?.textSource === 'article' ? list.map(h => ({ ...h, quote: plainText(h.quote) })) : list
+}
+
 /** The stage's half of highlighting: the marks to draw, the ref and click
  * handler for the saved text's box, and the pill to put inside it. */
 export function useHighlighting(
@@ -45,9 +53,9 @@ export function useHighlighting(
   const body = useRef<HTMLDivElement>(null)
   const [pill, setPill] = useState<Pill | null>(null)
 
-  useEffect(() => {
-    if (full) showHighlights(id, full.highlights ?? [])
-  }, [id, full])
+  // Empty until `full` arrives, so the slot names the item on screen from the
+  // moment of a swipe: `pick` drops an answer by that.
+  useEffect(() => showHighlights(id, listed(full)), [id, full])
   useEffect(() => setPill(null), [id])
 
   const marks = useMemo(
@@ -99,10 +107,14 @@ export function useHighlighting(
   const pick = async (p: Pill) => {
     try {
       const fresh = await ('range' in p ? API.addHighlight(id, p.range) : API.removeHighlight(id, p.id))
-      showHighlights(id, fresh.highlights ?? [])
+      // Shown after a swipe, it blanked the next item's marks and list until
+      // that item was opened again.
+      if (!isShown(id)) return
+      showHighlights(id, listed(fresh))
       setPill(null)
       document.getSelection()?.removeAllRanges()
     } catch (e) {
+      if (!isShown(id)) return
       setPill({ ...p, problem: apiError(e, "Couldn't save that. Try again.", SAYS) })
     }
   }
@@ -118,7 +130,7 @@ export function useHighlighting(
 function HighlightPill({ pill, onPick, onClose }: { pill: Pill; onPick: () => void; onClose: () => void }) {
   return (
     <Popover
-      label="Highlight"
+      label={'range' in pill ? 'Highlight' : 'Remove'}
       side="top"
       open
       onOpenChange={open => open || onClose()}

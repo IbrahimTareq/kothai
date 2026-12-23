@@ -42,8 +42,14 @@ export function passagesFor(item: Item): Passage[] {
     { kind: 'image' as const, text: item.imageText ?? '' },
     ...body.map(piece => ({ kind: 'body' as const, ...piece })),
   ].filter(p => p.text.trim())
-  const seen = new Map(passages.map(p => ({ ...p, text: tidy(p.text) })).map(p => [p.kind + p.text, p]))
   // Each once: a page that repeats itself says nothing new the second time.
+  const seen = new Map<string, Passage>()
+  for (const p of passages.map((p): Passage => ({ ...p, text: tidy(p.text) }))) {
+    // A highlight whose words are gone sorts last: left to win, it took the
+    // place from one with the same words that still had it.
+    if (p.at === undefined && seen.get(p.kind + p.text)?.at !== undefined) continue
+    seen.set(p.kind + p.text, p)
+  }
   return [...seen.values()]
 }
 

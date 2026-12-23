@@ -218,6 +218,21 @@ test("the note section is followed by the item's highlights", async () => {
   await mount(text, root => assert.doesNotMatch(root.textContent ?? '', /Highlights/))
 })
 
+test('a listed quote reads as words, not as Markdown', async () => {
+  const text = 'Read [the words](https://b.example) \\(see below\\).'
+  const highlights = [hl('1', text.slice(text.indexOf('['), -1), text.indexOf('['))]
+  await mount({ textSource: 'article', text, highlights }, root => {
+    const row = hosts(root).find(h => h.localName === 'button' && h.textContent?.includes('the words'))
+    assert.equal(row?.textContent, 'the words (see below)')
+  })
+  // A PDF's quote is plain text already: nothing in it is taken for Markdown.
+  const pdf = { type: 'pdf', url: null, textSource: 'file', text: '**kwargs** pass.' }
+  await mount({ ...pdf, highlights: [hl('1', '**kwargs**', 0)] }, root => {
+    const row = hosts(root).find(h => h.localName === 'button' && h.textContent?.includes('kwargs'))
+    assert.equal(row?.textContent, '**kwargs**')
+  })
+})
+
 test('a listed quote scrolls to its paragraph', async () => {
   // In a list under a quote, where a paragraph's own layout y is its parent's.
   const text = 'Top.\n\n> - deep words here\n\nAfter.'

@@ -213,7 +213,10 @@ test('clicking a quote scrolls its mark into view', async () => {
 // What making and removing one sends, and that each answer is drawn: the
 // selection is read from the document, so it is stood in for here, as is what
 // Radix's popover reads of the page that linkedom does not have.
-test('highlighting a selection saves its range and draws it; clicking it offers Remove', async () => {
+// The selection is read from the document, so it is stood in for here, as is
+// what Radix's popover reads of the page that linkedom does not have.
+type Sel = { node: Node | null; from: number; to: number }
+async function selecting(run: (sel: Sel) => Promise<void>): Promise<void> {
   const sel = { node: null as Node | null, from: 0, to: 0 }
   const box = () => ({ left: 0, top: 0, width: 10, height: 10, right: 10, bottom: 10, x: 0, y: 0 })
   const stand = {
@@ -244,9 +247,21 @@ test('highlighting a selection saves its range and draws it; clicking it offers 
       },
     }),
   })
-  const button = (words: string) => [...document.querySelectorAll('button')].find(b => b.textContent === words)
-  const sent = () => calls.map(c => [c.method, c.url, c.body && JSON.parse(c.body)])
   try {
+    await run(sel)
+  } finally {
+    // Radix dispatches its unmount events a task later, on this DOM's events.
+    await new Promise(r => setTimeout(r, 0))
+    Reflect.deleteProperty(document, 'getSelection')
+    Object.assign(globalThis, was)
+  }
+}
+const button = (words: string) => [...document.querySelectorAll('button')].find(b => b.textContent === words)
+const pillName = () => document.querySelector('.pop')?.getAttribute('aria-label')
+
+test('highlighting a selection saves its range and draws it; clicking it offers Remove', async () => {
+  const sent = () => calls.map(c => [c.method, c.url, c.body && JSON.parse(c.body)])
+  await selecting(async sel => {
     await mountArticle({}, async root => {
       sel.node = textNode(body(root), 'bold words')
       sel.from = 0
@@ -254,6 +269,7 @@ test('highlighting a selection saves its range and draws it; clicking it offers 
       await act(async () => document.dispatchEvent(new win.Event('mouseup')))
       const pill = button('Highlight')
       assert.ok(pill, document.documentElement.outerHTML)
+      assert.equal(pillName(), 'Highlight')
       detail = { ...detail, highlights: [{ ...at(md, 'bold'), id: 'h1' }] }
       calls.length = 0
       await act(async () => (pill as HTMLElement).click())
@@ -267,6 +283,7 @@ test('highlighting a selection saves its range and draws it; clicking it offers 
       await act(async () => mark.click())
       const remove = button('Remove')
       assert.ok(remove)
+      assert.equal(pillName(), 'Remove')
       detail = { ...detail, highlights: [] }
       calls.length = 0
       await act(async () => (remove as HTMLElement).click())
@@ -289,10 +306,71 @@ test('highlighting a selection saves its range and draws it; clicking it offers 
         'That is as many highlights as one save can hold.',
       )
     })
-  } finally {
-    // Radix dispatches its unmount events a task later, on this DOM's events.
-    await new Promise(r => setTimeout(r, 0))
-    Reflect.deleteProperty(document, 'getSelection')
-    Object.assign(globalThis, was)
-  }
+  })
+})
+
+test('an answer that lands after a swipe leaves the next item alone', async () => {
+  const next = { ...article, id: 'b' }
+  const kept = { ...at(md, 'Intro'), id: 'kept' }
+  const view = (item: typeof article) =>
+    createElement('div', null, createElement(ArticlePanel, { item }), createElement(HighlightsSection, { id: item.id }))
+  const real = globalThis.fetch
+  await selecting(async sel => {
+    // Before the next item's text has arrived, and after.
+    for (const early of [true, false]) {
+      let answer = (_: Response) => {}
+      let load = () => {}
+      const loaded = new Promise<void>(r => {
+        load = r
+      })
+      detail = { createdAt: '', slides: [], points: [], highlights: [], ...article, ...articleFull }
+      globalThis.fetch = async (url, init) => {
+        if (init?.method === 'POST') return new Promise<Response>(r => (answer = r))
+        const item = String(url).includes('/items/b') ? { ...detail, id: 'b', highlights: [kept] } : detail
+        if (String(url).includes('/items/b')) await loaded
+        return new Response(JSON.stringify({ item }))
+      }
+      const host = document.getElementById('root') as unknown as Element
+      const root = createRoot(host)
+      try {
+        await act(async () => root.render(view(article)))
+        sel.node = textNode(body(host), 'bold words')
+        sel.from = 0
+        sel.to = 4
+        await act(async () => document.dispatchEvent(new win.Event('mouseup')))
+        await act(async () => (button('Highlight') as HTMLElement).click())
+        sel.node = null
+        await act(async () => root.render(view(next)))
+        const reply = async () =>
+          act(async () => answer(new Response(JSON.stringify({ item: { ...detail, highlights: [at(md, 'bold')] } }))))
+        if (early) await reply()
+        await act(async () => load())
+        if (!early) await reply()
+        assert.deepEqual(
+          [...body(host).querySelectorAll('mark.hl')].map(m => m.textContent),
+          ['Intro'],
+          `early: ${early}`,
+        )
+        assert.equal(host.querySelector('.exp-hl-quote')?.textContent, 'Intro', `early: ${early}`)
+      } finally {
+        globalThis.fetch = real
+        await act(async () => root.unmount())
+      }
+    }
+  })
+})
+
+test('the sidebar lists an article’s quote as it reads, not as Markdown', async () => {
+  const text = 'Read [the words](https://b.example) \\(see below\\).'
+  const quote = text.slice(text.indexOf('['), -1)
+  const view = createElement(
+    'div',
+    null,
+    createElement(ArticlePanel, { item: article }),
+    createElement(HighlightsSection, { id: article.id }),
+  )
+  const highlights = [{ id: 'q', quote, start: text.indexOf('['), end: text.length - 1, page: null }]
+  await mount(view, article, { text, textSource: 'article', highlights }, root => {
+    assert.equal(root.querySelector('.exp-hl-quote')?.textContent, 'the words (see below)')
+  })
 })
