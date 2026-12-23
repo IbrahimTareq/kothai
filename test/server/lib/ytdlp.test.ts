@@ -2,10 +2,12 @@
 // are called.
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { execFile } from 'node:child_process'
 import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { promisify } from 'node:util'
 import { isInstagramPost, isTikTokPost, postUrl, runYtDlp, YtDlpFailed } from '../../../apps/server/lib/ytdlp.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'kothai-ytdlp-'))
@@ -212,6 +214,26 @@ test('each run has a folder of its own, gone when it ends', async () => {
   assert.equal(existsSync(seen().tmp), false)
   await assert.rejects(runYtDlp(REEL, { bin: fake('huge') }), failed('too-big', false))
   assert.equal(existsSync(seen().tmp), false)
+})
+
+// yt-dlp runs in a group of its own, so Ctrl-C in `pnpm dev` no longer reaches
+// it, and its folder was removed only when it closed, which it never did once
+// the server had exited: stopping Kothai left both behind.
+test('a run still going when the server exits is killed, and its folder removed', async () => {
+  const bin = fake('fork')
+  const runner = fileURLToPath(new URL('../../../apps/server/lib/ytdlp.ts', import.meta.url))
+  const server = `
+    const { existsSync } = await import('node:fs')
+    const { runYtDlp } = await import(${JSON.stringify(runner)})
+    runYtDlp(${JSON.stringify(REEL)}, { bin: ${JSON.stringify(bin)} }).catch(() => {})
+    while (!existsSync(${JSON.stringify(log)})) await new Promise(r => setTimeout(r, 20))
+    await new Promise(r => setTimeout(r, 100))
+    process.exit(0)`
+  await promisify(execFile)(process.execPath, ['--input-type=module', '-e', server])
+  const { pid, child, tmp } = seen()
+  assert.ok(child > 0)
+  await new Promise(r => setTimeout(r, 100))
+  assert.deepEqual([alive(pid), alive(child), existsSync(tmp)], [false, false, false])
 })
 
 test('the server environment is not passed on', async () => {

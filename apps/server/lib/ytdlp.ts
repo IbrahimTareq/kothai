@@ -93,6 +93,23 @@ const STDERR: [Reason, RegExp][] = [
   ['stale', /unable to extract|unsupported url/i],
 ]
 
+// Runs still going, each by its process group and its folder. The group is
+// yt-dlp's own, so Ctrl-C in `pnpm dev` no longer reaches it, and the folder
+// went only when the run closed, which never happens once the server has
+// exited: stopping Kothai left yt-dlp reading on and its folder behind. One
+// hook for them all, as in child.ts, and synchronous: 'exit' cannot wait.
+const live = new Map<number, string>()
+process.on('exit', () => {
+  for (const [pid, tmp] of live) {
+    try {
+      process.kill(-pid, 'SIGKILL')
+    } catch {
+      // The group is gone already.
+    }
+    rmSync(tmp, { recursive: true, force: true })
+  }
+})
+
 // Resolves with what `yt-dlp -J` printed, parsed and otherwise unchecked: it
 // describes someone else's post, so the caller checks its shape. `bin` exists
 // for tests.
@@ -131,6 +148,7 @@ export function runYtDlp(
       cwd: tmp,
       stdio: ['ignore', 'pipe', 'pipe'],
     })
+    if (child.pid) live.set(child.pid, tmp)
     const out = { stdout: '', stderr: '' }
     // The first reason wins: passing the cap kills the run too, and that is
     // not a timeout.
@@ -157,6 +175,7 @@ export function runYtDlp(
       if (settled) return
       settled = true
       clearTimeout(timer)
+      if (child.pid) live.delete(child.pid)
       rmSync(tmp, { recursive: true, force: true })
       if (reason) return reject(new YtDlpFailed(reason))
       try {
