@@ -11,6 +11,8 @@
 // still reads once its site is gone.
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
+import type { Mark } from '@kothai/api/highlights'
+import { useHighlighting } from '../components/HighlightPill'
 import { Icon } from '../components/icons'
 import { KeyPoints } from '../components/KeyPoints'
 import { Lede } from '../components/Lede'
@@ -22,7 +24,8 @@ import type { UIItem } from '../types'
 export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
   const brand = sourceGlyph(item)
   const full = useFullItem(item)
-  const saved = useSavedText(full)
+  const hl = useHighlighting(item.id, full?.item)
+  const saved = useSavedText(full, hl.marks)
   return (
     <div className="exp-article">
       {item.thumb && (
@@ -46,7 +49,12 @@ export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
           <Icon name="article" size={14} /> Read the original
         </a>
       )}
-      {saved && <div className="exp-article-body">{saved}</div>}
+      {saved && (
+        <div className="exp-article-body" ref={hl.body} onClick={hl.onClick}>
+          {saved}
+          {hl.pill}
+        </div>
+      )}
     </div>
   )
 }
@@ -70,7 +78,7 @@ export function useFullItem(item: UIItem): { item?: UIItem } | null {
   return got?.id === item.id ? got : null
 }
 
-function useSavedText(fresh: { item?: UIItem } | null): ReactElement | null {
+function useSavedText(fresh: { item?: UIItem } | null, marks: Mark[]): ReactElement | null {
   // Memoised with Markdown for the same reason: this re-renders per keystroke.
   const page = useMemo(
     () =>
@@ -82,7 +90,8 @@ function useSavedText(fresh: { item?: UIItem } | null): ReactElement | null {
   if (!fresh) return null
   // Quiet, but said: a failed fetch is not the same as no saved copy.
   if (!fresh.item) return <p className="exp-article-problem">Couldn't load the saved copy.</p>
-  if (fresh.item.textSource === 'article' && fresh.item.text) return <Markdown text={fresh.item.text} />
-  // Saved before articles were kept as Markdown: plain text, a paragraph a line.
+  if (fresh.item.textSource === 'article' && fresh.item.text) return <Markdown text={fresh.item.text} marks={marks} />
+  // Saved before articles were kept as Markdown: plain text, a paragraph a line,
+  // with no offsets to keep a highlight by.
   return page && <div className="ai-lead">{page}</div>
 }

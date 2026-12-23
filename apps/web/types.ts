@@ -32,6 +32,7 @@ export interface UIItem {
   text?: string | null
   textSource?: ItemDetail['textSource']
   points?: string[]
+  highlights?: ItemDetail['highlights'] // text order, those no longer in the text last
   slides?: string[]
   siteName?: string | null
   seed?: number

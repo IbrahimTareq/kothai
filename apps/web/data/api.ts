@@ -53,8 +53,8 @@ export function mapItem(i: Item): UIItem {
 const mapSpace = (s: SentSpace): Space => ({ ...s, covers: s.covers.map(mapItem) })
 const one = async (answer: Promise<{ item: ItemDetail }>): Promise<UIItem> => {
   const { item } = await answer
-  const { problem, text, textSource, points } = item
-  return { ...mapItem(item), problem, text, textSource, points }
+  const { problem, text, textSource, points, highlights } = item
+  return { ...mapItem(item), problem, text, textSource, points, highlights }
 }
 
 // The message to show for a failed call. `byCode` maps a server code to the
@@ -87,6 +87,8 @@ export const API = {
   updateItem: (id: string, patch: { tags?: string[]; note?: string }) => one(api.updateItem(id, patch)),
   relabelItem: (id: string) => one(api.relabelItem(id)),
   loadSlides: (id: string) => one(api.loadSlides(id)),
+  addHighlight: (id: string, range: { start: number; end: number }) => one(api.addHighlight(id, range)),
+  removeHighlight: (id: string, hid: string) => one(api.removeHighlight(id, hid)),
   chat: async (id: string): Promise<Chat> => (await api.chat(id)).chat,
 
   async spaces(): Promise<Space[]> {

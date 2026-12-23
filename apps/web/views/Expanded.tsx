@@ -6,6 +6,7 @@ import { useEffect, useRef, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon, CAT } from '../components/icons'
 import { Carousel } from '../components/Carousel'
+import { HighlightsSection } from '../components/Highlights'
 import { ArticlePanel } from './ArticlePanel'
 import { OwnPanel } from './OwnPanel'
 import { relTime, imgGradient } from '../util/format'
@@ -370,7 +371,7 @@ export function ExpandedView({
             )}
           </div>
           {!staged && item.summary && <p className="exp-gist">{item.summary}</p>}
-
+          <HighlightsSection id={item.id} />
           <section className="exp-sec">
             <div className="exp-sec-h">
               Tags <span className="exp-sec-n meta">{tags.length}</span>

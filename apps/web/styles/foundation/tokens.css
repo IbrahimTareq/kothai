@@ -119,6 +119,9 @@
   --ink-dim:rgba(255,255,255,.88);
   --ink-mute:rgba(255,255,255,.60);
   --ink-faint:rgba(255,255,255,.35);
+  /* a highlight: the reader's own mark behind a stranger's words, a tint of
+     ink and nothing more (no hue, no weight, no underline) */
+  --highlight:rgba(255,255,255,.16);
 
   /* hairlines: --line boxes a control, --line-2 divides rows. --line-hover/-focus were previously written inline as
      rgba(255,255,255,.22)/.28 at ten sites, which stayed white in light mode.
@@ -256,6 +259,7 @@
   --ink-dim:rgba(17,17,17,.86);
   --ink-mute:rgba(17,17,17,.66);
   --ink-faint:rgba(17,17,17,.42);
+  --highlight:rgba(17,17,17,.10);
 
   --line:rgba(17,17,17,.14);
   --line-2:rgba(17,17,17,.09);

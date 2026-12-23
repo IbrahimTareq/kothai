@@ -17,12 +17,16 @@ import type { ReactElement, ReactNode } from 'react'
 export function Popover({
   trigger,
   anchor,
+  side,
   label,
   open,
   onOpenChange,
   children,
 }: {
   label?: string
+  // Above, for the highlight pill: under a selection it covers the next line,
+  // the words a reader's eye goes to next.
+  side?: 'top' | 'bottom'
   open?: boolean
   onOpenChange?: (open: boolean) => void
   children: ReactNode
@@ -41,6 +45,7 @@ export function Popover({
         <RadixPopover.Content
           className={anchor ? 'pop pop--list' : 'pop'}
           aria-label={label}
+          side={side}
           align="start"
           sideOffset={anchor ? 4 : 6}
           collisionPadding={8}

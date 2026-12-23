@@ -3,7 +3,8 @@
 // a citation or a highlight finds its place here.
 import { Fragment, memo } from 'react'
 import type { ReactElement } from 'react'
-import { cut, pdfParagraphs, type Mark } from '@kothai/api/highlights'
+import { pdfParagraphs, type Mark } from '@kothai/api/highlights'
+import { pieces } from './Markdown'
 
 // Memoised for the reason Markdown is: the expanded view re-renders on every
 // keystroke in its sidebar, and a PDF's text is as long as an article's.
@@ -16,13 +17,7 @@ export const PdfText = memo(function PdfText({ text, marks }: { text: string; ma
           {/* No page on a PDF read before pages were kept: no marker at all,
               rather than a "Page 1" that would be wrong for most of it. */}
           {p.page !== null && p.page !== paragraphs[i - 1]?.page && <div className="meta">Page {p.page}</div>}
-          <p>
-            {cut(p.text, p.at, marks).map(s => (
-              <span key={s.at} data-at={s.at}>
-                {s.text}
-              </span>
-            ))}
-          </p>
+          <p>{pieces(p.text, p.at, marks)}</p>
         </Fragment>
       ))}
     </div>

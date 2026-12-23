@@ -2,6 +2,7 @@
 // linked: an image, a PDF or a note. Each has no page to go back to, so the
 // stage is the thing itself.
 import type { ReactElement } from 'react'
+import { useHighlighting } from '../components/HighlightPill'
 import { Icon } from '../components/icons'
 import { KeyPoints } from '../components/KeyPoints'
 import { Lede } from '../components/Lede'
@@ -9,9 +10,6 @@ import { Markdown } from '../components/Markdown'
 import { PdfText } from '../components/PdfText'
 import type { UIItem } from '../types'
 import { useFullItem } from './ArticlePanel'
-
-// One array, so PdfText's memo holds. Highlights are not drawn yet.
-const NO_MARKS: [] = []
 
 export function OwnPanel({ item }: { item: UIItem }): ReactElement {
   const title = item.title || 'Untitled'
@@ -38,6 +36,7 @@ export function OwnPanel({ item }: { item: UIItem }): ReactElement {
 function PdfPanel({ item, title }: { item: UIItem; title: string }): ReactElement {
   const fresh = useFullItem(item)
   const full = fresh?.item
+  const hl = useHighlighting(item.id, full)
   // Not while it is being read again: the last attempt's reason is stale.
   const problem = !item.pending && full?.problem
   return (
@@ -56,8 +55,9 @@ function PdfPanel({ item, title }: { item: UIItem; title: string }): ReactElemen
       {problem && <p className="exp-article-problem">{problem}</p>}
       {fresh && !full && <p className="exp-article-problem">Couldn't load the saved copy.</p>}
       {full?.textSource === 'file' && full.text && (
-        <div className="exp-article-body">
-          <PdfText text={full.text} marks={NO_MARKS} />
+        <div className="exp-article-body" ref={hl.body} onClick={hl.onClick}>
+          <PdfText text={full.text} marks={hl.marks} />
+          {hl.pill}
         </div>
       )}
     </div>

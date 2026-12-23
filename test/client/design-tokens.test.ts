@@ -134,3 +134,17 @@ test('the type ladder is the seven documented steps', () => {
     '--text-display-fluid': 'clamp(26px,3vw,36px)',
   })
 })
+
+// A highlight is the reader's own mark on a stranger's page: ink at low
+// opacity, so it reads as a tint behind the words in either theme and never as
+// a colour (rules 1 and 10 of docs/design-system.md).
+test('--highlight is defined in both themes', () => {
+  for (const [themeName, theme] of THEMES) {
+    const c = resolve('--highlight', theme)
+    assert.ok(c, `--highlight does not resolve in ${themeName}`)
+    const [r, g, b, a] = c
+    assert.ok(r === g && g === b, `--highlight has a hue in ${themeName}: ${theme['--highlight']}`)
+    assert.ok(a > 0 && a <= 0.2, `--highlight is ${theme['--highlight']} in ${themeName}: not a soft tint`)
+  }
+  assert.notEqual(dark['--highlight'], light['--highlight'], 'light keeps the dark theme’s white tint')
+})
