@@ -181,10 +181,15 @@ test('a missing binary is named', async () => {
   )
 })
 
+// A deadline long enough for the fake to start and write its log on a loaded
+// machine: at 500 ms and at 1 s it was sometimes killed first, and reading its
+// log failed ENOENT. It sleeps 10 s, so a kill still shows well inside that.
+const KILL_AT = 3_000
+
 test('a hung yt-dlp is killed at the deadline', async () => {
   const started = Date.now()
-  await assert.rejects(runYtDlp(REEL, { bin: fake('sleep'), deadlineMs: 1_000 }), failed('timeout', true))
-  assert.ok(Date.now() - started < 3_000)
+  await assert.rejects(runYtDlp(REEL, { bin: fake('sleep'), deadlineMs: KILL_AT }), failed('timeout', true))
+  assert.ok(Date.now() - started < KILL_AT + 2_000)
   assert.throws(() => process.kill(seen().pid, 0), /ESRCH/)
 })
 
@@ -196,7 +201,7 @@ test('output past the cap is refused', async () => {
 // real program as its child. Killing only the loader left the child reading
 // Instagram outside the throttle, and Node, PID 1 in the image, never reaped it.
 test('a kill at the deadline takes yt-dlp and every process it started', async () => {
-  await assert.rejects(runYtDlp(REEL, { bin: fake('fork'), deadlineMs: 1_000 }), failed('timeout', true))
+  await assert.rejects(runYtDlp(REEL, { bin: fake('fork'), deadlineMs: KILL_AT }), failed('timeout', true))
   const { pid, child } = seen()
   assert.ok(child > 0)
   await new Promise(r => setTimeout(r, 100))
@@ -210,7 +215,7 @@ test('each run has a folder of its own, gone when it ends', async () => {
   const { tmp } = seen()
   assert.ok(tmp && tmp !== tmpdir())
   assert.equal(existsSync(tmp), false)
-  await assert.rejects(runYtDlp(REEL, { bin: fake('fork'), deadlineMs: 500 }), failed('timeout', true))
+  await assert.rejects(runYtDlp(REEL, { bin: fake('fork'), deadlineMs: KILL_AT }), failed('timeout', true))
   assert.equal(existsSync(seen().tmp), false)
   await assert.rejects(runYtDlp(REEL, { bin: fake('huge') }), failed('too-big', false))
   assert.equal(existsSync(seen().tmp), false)
