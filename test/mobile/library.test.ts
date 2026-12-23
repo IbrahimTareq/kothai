@@ -1,0 +1,140 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Item, ItemsPage } from '@kothai/api'
+import { applyChanges, dropItem, pollDelay } from '../../apps/mobile/src/lib/changes.ts'
+import { pictureSource } from '../../apps/mobile/src/lib/picture.ts'
+import { fileName, plainText } from '../../apps/mobile/src/lib/plain.ts'
+import { filters, hostOf, isAwaitingContent, isMediaFirst, sourceLabel } from '../../apps/mobile/src/lib/source.ts'
+import { splitCites, splitSources } from '../../apps/mobile/src/lib/sources.ts'
+import { childrenOf, spaceLabel } from '../../apps/mobile/src/lib/spaces.ts'
+import { when } from '../../apps/mobile/src/lib/when.ts'
+
+const item = (id: string, day: number, more: Partial<Item> = {}) =>
+  ({ id, type: 'link', url: null, thumb: null, createdAt: `2026-12-${day}T00:00:00.000Z`, ...more }) as Item
+const list = (...pages: Item[][]) => ({
+  pages: pages.map(
+    (items, i): ItemsPage => ({
+      items,
+      next: null,
+      ...(i ? {} : { first: { total: 9, facets: { types: {}, sources: {} }, pending: 0, since: 'a' } }),
+    }),
+  ),
+  pageParams: pages.map(() => undefined),
+})
+const delta = (more: object) => ({ cursor: 'b', items: [], deleted: [], pending: 0, spacesChanged: false, ...more })
+const ids = (d: { pages: ItemsPage[] }) => d.pages.map(p => p.items.map(i => i.id).join())
+
+test('a new save goes on top, a changed one stays where it is, a deleted one goes', () => {
+  const { data, ask } = applyChanges(
+    list([item('c', 20), item('b', 19)], [item('a', 18)]),
+    delta({ items: [item('d', 21), item('a', 18, { title: 'Read' })], deleted: ['b'], pending: 3 }),
+    true,
+  )
+  assert.deepEqual(ids(data), ['d,c', 'a'])
+  assert.equal(data.pages[1].items[0].title, 'Read')
+  assert.deepEqual([data.pages[0].first?.total, data.pages[0].first?.since, data.pages[0].first?.pending], [9, 'b', 3])
+  assert.equal(ask, false)
+})
+
+test('an older item that is not loaded yet waits for its page', () => {
+  assert.deepEqual(ids(applyChanges(list([item('c', 20)]), delta({ items: [item('x', 10)] }), true).data), ['c'])
+})
+
+test('under a search a new save is asked about, not guessed', () => {
+  const { data, ask } = applyChanges(list([item('c', 20)]), delta({ items: [item('d', 21)] }), false)
+  assert.deepEqual(ids(data), ['c'])
+  assert.equal(ask, true)
+})
+
+test('deleting counts one fewer, and an unknown id changes nothing', () => {
+  const before = list([item('c', 20)])
+  assert.equal(dropItem(before, 'c').pages[0].first?.total, 8)
+  assert.equal(dropItem(before, 'nope'), before)
+})
+
+test('a card waiting on screen is polled for fast', () => {
+  assert.equal(pollDelay(list([item('a', 1, { pending: true, fetched: false })])), 1500)
+  assert.equal(pollDelay(list([item('a', 1, { pending: true, fetched: true })])), 4000)
+})
+
+test('the key goes to this server only', () => {
+  const at = { server: 'https://k.test', token: 'secret' }
+  assert.deepEqual(pictureSource(at, '/api/v1/files/a'), {
+    uri: 'https://k.test/api/v1/files/a',
+    headers: { Authorization: 'Bearer secret' },
+  })
+  for (const bad of ['https://evil.test/a.png', '//evil.test/a.png', '@evil.test/a', '.evil.test/a', '', null])
+    assert.equal(pictureSource(at, bad), undefined, String(bad))
+})
+
+test('sources are named, and only real hosts are brands', () => {
+  assert.equal(hostOf('https://me@www.Example.com:80/a'), 'example.com')
+  assert.equal(sourceLabel(item('a', 1, { url: 'https://m.youtube.com/watch' })), 'YouTube')
+  assert.equal(sourceLabel(item('a', 1, { url: 'https://notx.com/', siteName: null })), 'notx.com')
+  assert.equal(sourceLabel(item('a', 1, { type: 'note' })), 'Note')
+  assert.equal(isMediaFirst(item('a', 1, { url: 'https://www.tiktok.com/@a/video/1' })), true)
+  assert.equal(isMediaFirst(item('a', 1, { url: 'https://blog.test/' })), false)
+  assert.equal(isAwaitingContent(item('a', 1, { pending: true, fetched: true })), false)
+})
+
+test('chips are what the library holds, and the chosen one never disappears', () => {
+  const facets = { types: { video: 2, note: 0 }, sources: { web: 1 } }
+  assert.deepEqual(
+    filters(facets).map(f => f.label),
+    ['Videos', 'Web'],
+  )
+  assert.equal(filters({ types: {}, sources: {} }, { label: 'PDFs', type: 'pdf' })[0].label, 'PDFs')
+})
+
+test('citations split from the rest, and unknown numbers stay text', () => {
+  const s = [{ id: 'a' }, { id: 'b' }, { id: 'c' }]
+  const { cited, others } = splitSources('Yes [3], and [1][3]. [9]', s)
+  assert.deepEqual(
+    cited.map(c => [c.n, c.item.id]),
+    [
+      [3, 'c'],
+      [1, 'a'],
+    ],
+  )
+  assert.deepEqual(others, [{ id: 'b' }])
+  assert.deepEqual(splitCites('Yes [3]. [9]', 3), ['Yes ', 3, '. [9]'])
+})
+
+test('spaces nest, and one whose parent is gone is at the top', () => {
+  const spaces = [
+    { id: '1', name: 'Travel' },
+    { id: '2', name: 'Japan', parentId: '1' },
+    { id: '3', name: 'Lost', parentId: 'gone' },
+  ]
+  assert.equal(spaceLabel(spaces, '2'), 'Travel / Japan')
+  assert.deepEqual(
+    childrenOf(spaces).map(s => s.name),
+    ['Lost', 'Travel'],
+  )
+  assert.deepEqual(
+    childrenOf(spaces, '1').map(s => s.name),
+    ['Japan'],
+  )
+})
+
+test('times read short', () => {
+  const now = Date.parse('2026-12-23T12:00:00Z')
+  assert.equal(when('2026-12-23T11:55:00Z', now), '5m')
+  assert.equal(when('2026-12-20T12:00:00Z', now), '3d')
+  assert.equal(when('2025-03-05T12:00:00Z', now), '5 Mar 2025')
+})
+
+test('a note on a card is its words, not its Markdown', () => {
+  assert.equal(
+    plainText('Garden\n- **Lavender** by the [gate](https://a.test)\n- Fig\n\n> Quote'),
+    'Garden\nLavender by the gate\nFig\nQuote',
+  )
+})
+
+test('a title becomes a file name that is one file, whatever it holds', () => {
+  assert.equal(fileName('Receipt 2026'), 'Receipt 2026')
+  assert.equal(fileName('../../a/b: 50%'), 'a b  50')
+  assert.equal(fileName('..'), 'Document')
+  assert.equal(fileName(''), 'Document')
+  assert.equal(fileName('é'.repeat(300)).length, 60)
+})

@@ -22,11 +22,14 @@ export async function checkServer(baseUrl: string, fetch: typeof globalThis.fetc
       typeof info?.apiVersion !== 'number' ||
       typeof info.minClientVersion !== 'number' ||
       !Array.isArray(info.signIn) ||
-      !info.signIn.every((m) => typeof m === 'string')
+      !info.signIn.every(m => typeof m === 'string')
     )
       return { kind: 'not-kothai' }
     if (info.minClientVersion > API_VERSION)
-      return { kind: 'update-app', detail: `server needs app API ${info.minClientVersion}, this app speaks ${API_VERSION}` }
+      return {
+        kind: 'update-app',
+        detail: `server needs app API ${info.minClientVersion}, this app speaks ${API_VERSION}`,
+      }
     if (info.apiVersion < API_VERSION)
       return { kind: 'update-server', detail: `server speaks API ${info.apiVersion}, this app needs ${API_VERSION}` }
     return { kind: 'ok', apiVersion: info.apiVersion, signIn: info.signIn }

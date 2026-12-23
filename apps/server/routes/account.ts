@@ -69,10 +69,12 @@ export async function handleSignIn(req: IncomingMessage, res: ServerResponse): P
   if (!userId) return fail(res, 401, 'bad_credentials', 'Wrong email or password.')
   byAddress.succeed(clientKey(req))
   byAccount.succeed(email)
-  // The iPhone app asks for a key, not a cookie: it has no cookie jar it can rely
+  // The phone app asks for a key, not a cookie: it has no cookie jar it can rely
   // on, and a cookie would leave a browser session on the phone that no screen
-  // lists. Always `save`, so a leaked one adds junk and cannot read the library.
-  if ('keyName' in body && body.keyName) return json(res, 200, createKey(userId, body.keyName, 'save'))
+  // lists. `save` unless `full` is asked for, so whatever only saves holds a key
+  // that adds junk if it leaks and cannot read the library. The app shows the
+  // library, so it asks; the password it sends could make a full key anyway.
+  if ('keyName' in body && body.keyName) return json(res, 200, createKey(userId, body.keyName, body.scope ?? 'save'))
   welcome(req, res, userId)
 }
 

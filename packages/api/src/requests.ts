@@ -9,6 +9,7 @@
 import { z } from 'zod'
 
 const role = z.enum(['embed', 'vision'])
+const keyScope = z.enum(['save', 'full'])
 const models = z.object({ llm: z.string(), embed: z.string(), vision: z.string() }).partial()
 const upload = z.object({ name: z.string().optional(), data: z.string().optional() })
 
@@ -16,13 +17,15 @@ export const bodies = {
   signIn: z.object({
     email: z.string().max(320),
     password: z.string().max(1024),
-    // Asks for a save key of this name instead of a session cookie.
+    // Asks for a key of this name instead of a session cookie.
     keyName: z.string().trim().min(1).max(100).optional(),
+    // That key's scope: `save` unless asked otherwise.
+    scope: keyScope.optional(),
   }),
   // Creates the account, with the code from the server's log.
   setup: z.object({ code: z.string().max(1024), email: z.string().max(320), password: z.string().max(1024) }),
   setPassword: z.object({ token: z.string().max(100), password: z.string().max(1024) }),
-  createKey: z.object({ name: z.string().trim().min(1).max(100), scope: z.enum(['save', 'full']) }),
+  createKey: z.object({ name: z.string().trim().min(1).max(100), scope: keyScope }),
   // A link, or a note's text. A file is not JSON: it is sent as the body itself.
   saveItem: z.union([z.object({ url: z.string(), note: z.string().nullish() }), z.object({ text: z.string() })]),
   updateItem: z.object({ tags: z.array(z.string()), note: z.string() }).partial(),

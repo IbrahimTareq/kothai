@@ -232,6 +232,23 @@ test('the key made by signing in is listed with the others', async () => {
   )
 })
 
+test('scope full answers a key that reads the library and can remove itself', async () => {
+  const res = await send('POST', '/api/v1/sessions', {
+    email: EMAIL,
+    password: PASSWORD,
+    keyName: 'Android',
+    scope: 'full',
+  })
+  assert.equal(res.status, 200)
+  assert.equal(res.headers.get('set-cookie'), null)
+  const { key, token } = (await res.json()) as Signed & { key: { id: string } }
+  assert.equal(key.scope, 'full')
+  const bearer = { authorization: `Bearer ${token}` }
+  assert.equal((await fetch(`${BASE}/api/v1/items`, { headers: bearer })).status, 200)
+  assert.equal((await send('DELETE', `/api/v1/keys/${key.id}`, {}, bearer)).status, 200)
+  assert.equal((await fetch(`${BASE}/api/v1/items`, { headers: bearer })).status, 401)
+})
+
 test('a wrong password with keyName makes no key', async () => {
   const res = await signInForKey('iPhone', 'nope')
   assert.equal(res.status, 401)

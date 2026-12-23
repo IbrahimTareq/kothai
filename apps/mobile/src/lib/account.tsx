@@ -1,0 +1,61 @@
+import { createClient } from '@kothai/api'
+import { fetch } from 'expo/fetch'
+import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { clearCredentials, connected, setCredentials, type Credentials } from '../../modules/kothai-share'
+
+// Expo's own fetch, passed in: React Native's cannot stream an answer, and it
+// flattens every failure to "Network request failed" while Expo's keeps the
+// reason, which is how check.ts tells iOS's block on http from a server that is down.
+export const appFetch = fetch as unknown as typeof globalThis.fetch
+
+const client = (at: Credentials) => createClient({ baseUrl: at.server, token: at.token, fetch: appFetch })
+export type Api = ReturnType<typeof client>
+
+interface Account {
+  // undefined until the keychain has been read.
+  at: Credentials | null | undefined
+  api: Api
+  // Why the connect screen is up, when it is not a first visit.
+  reason: string
+  signIn: (at: Credentials) => Promise<void>
+  leave: (reason?: string) => Promise<void>
+}
+const Context = createContext<Account | null>(null)
+
+export function AccountProvider({ children }: { children: ReactNode }) {
+  const [at, setAt] = useState<Credentials | null | undefined>(undefined)
+  const [reason, setReason] = useState('')
+  useEffect(() => {
+    connected()
+      .then(was => {
+        // From when the app only saved: its key cannot read the library. Kept,
+        // so sharing goes on working until this sign-in replaces it.
+        if (was && !was.keyId) setReason('Sign in again to see your library here')
+        setAt(was?.keyId ? was : null)
+      })
+      .catch(() => setAt(null))
+  }, [])
+  const value: Account = {
+    at,
+    // Only screens behind sign-in use it.
+    api: client(at ?? { server: '', token: '', keyName: '', keyId: '' }),
+    reason,
+    signIn: async next => {
+      await setCredentials(next)
+      setReason('')
+      setAt(next)
+    },
+    leave: async (why = '') => {
+      await clearCredentials()
+      setReason(why)
+      setAt(null)
+    },
+  }
+  return <Context.Provider value={value}>{children}</Context.Provider>
+}
+
+export function useAccount() {
+  const account = useContext(Context)
+  if (!account) throw new Error('useAccount outside AccountProvider')
+  return account
+}

@@ -4,7 +4,7 @@
 // and a picture only from this server's own files (the parser drops the rest).
 import { Fragment, memo } from 'react'
 import type { ReactElement, ReactNode } from 'react'
-import { parseMarkdown, type Block, type Inline, type List } from '../util/markdown'
+import { parseMarkdown, type Block, type Inline, type List } from '@kothai/api/markdown'
 
 type Spans = (spans: Inline[], key: string) => ReactNode[]
 

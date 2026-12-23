@@ -1,0 +1,44 @@
+<manifest xmlns:android="http://schemas.android.com/apk/res/android">
+  <uses-permission android:name="android.permission.INTERNET" />
+  <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
+
+  <!-- Plain http is allowed: a home server is http://<machine>:5173 on a LAN or
+       over Tailscale (docs/remote-access.md), and Android can only except named
+       hosts, not private addresses the way iOS does. connect.ts still tries
+       https for an address typed without a scheme. -->
+  <application android:usesCleartextTraffic="true">
+    <!-- Its own task, so a share returns to the app it came from and Kothai's
+         own screens never come forward. -->
+    <activity
+      android:name=".ShareActivity"
+      android:excludeFromRecents="true"
+      android:exported="true"
+      android:label="Kothai"
+      android:taskAffinity=""
+      android:theme="@style/KothaiShare">
+      <intent-filter>
+        <action android:name="android.intent.action.SEND" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="text/plain" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="application/pdf" />
+      </intent-filter>
+      <intent-filter>
+        <action android:name="android.intent.action.SEND_MULTIPLE" />
+        <category android:name="android.intent.category.DEFAULT" />
+        <data android:mimeType="image/*" />
+        <data android:mimeType="application/pdf" />
+      </intent-filter>
+    </activity>
+
+    <provider
+      android:name=".ViewerFiles"
+      android:authorities="${applicationId}.viewer"
+      android:exported="false"
+      android:grantUriPermissions="true">
+      <meta-data
+        android:name="android.support.FILE_PROVIDER_PATHS"
+        android:resource="@xml/kothai_viewer_paths" />
+    </provider>
+  </application>
+</manifest>

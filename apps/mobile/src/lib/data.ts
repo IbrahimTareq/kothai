@@ -1,0 +1,190 @@
+// Everything the screens read from the server and change on it.
+import { ApiRequestError, type Item, type ItemDetail, type ItemsQuery, type Space } from '@kothai/api'
+import {
+  useInfiniteQuery,
+  useMutation,
+  useQuery,
+  useQueryClient,
+  type InfiniteData,
+  type QueryClient,
+} from '@tanstack/react-query'
+import { useIsFocused } from 'expo-router/react-navigation'
+import { useEffect, useState } from 'react'
+import { AppState } from 'react-native'
+import { useNotice } from '../ui/Notice'
+import { useAccount } from './account'
+import { applyChanges, dropItem, pollDelay, replaceItem, type Pages } from './changes'
+
+type Query = Pick<ItemsQuery, 'q' | 'type' | 'source' | 'space'>
+type ListData = InfiniteData<Awaited<ReturnType<ReturnType<typeof useAccount>['api']['items']>>, string | undefined>
+const PAGE_SIZE = 60
+
+const editLists = (client: QueryClient, edit: (p: Pages) => Pages) =>
+  client.setQueriesData<Pages>({ queryKey: ['items'] }, data => data && edit(data))
+
+function useActive() {
+  const [active, setActive] = useState(AppState.currentState !== 'background')
+  useEffect(() => {
+    const sub = AppState.addEventListener('change', s => setActive(s === 'active'))
+    return () => sub.remove()
+  }, [])
+  return active
+}
+
+export function useItems(query: Query) {
+  const { api } = useAccount()
+  const client = useQueryClient()
+  const key = ['items', query]
+  const list = useInfiniteQuery({
+    queryKey: key,
+    queryFn: ({ pageParam }) => api.items({ ...query, cursor: pageParam, limit: PAGE_SIZE }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: page => page.next ?? undefined,
+    // The last results stay up while a new search is on its way.
+    placeholderData: before => before,
+  })
+
+  const focused = useIsFocused()
+  const active = useActive()
+  const ready = list.isSuccess && !list.isPlaceholderData
+  const id = JSON.stringify(key)
+  // Asks what changed for as long as the list is looked at, whether or not
+  // anything is pending: a save from the share sheet or another device arrives
+  // on a list where nothing was.
+  useEffect(() => {
+    if (!focused || !active || !ready) return
+    let timer: ReturnType<typeof setTimeout>
+    let live = true
+    const read = () => client.getQueryData<ListData>(JSON.parse(id))
+    const tick = async () => {
+      const since = read()?.pages[0]?.first?.since
+      try {
+        if (since !== undefined) {
+          const d = await api.changes(since)
+          if (!live) return
+          const now = read()
+          // Restored or wiped elsewhere: nothing held here can be trusted.
+          if (d.resync) await client.resetQueries()
+          // Refetched meanwhile, so it already carries these.
+          else if (now?.pages[0]?.first?.since === since) {
+            const { data, ask } = applyChanges(now, d, !query.q && !query.type && !query.source && !query.space)
+            client.setQueryData(JSON.parse(id), data)
+            if (ask) await client.invalidateQueries({ queryKey: JSON.parse(id) })
+            if (d.spacesChanged) await client.invalidateQueries({ queryKey: ['spaces'] })
+          }
+        }
+      } catch (e) {
+        // Asked outside the cache, whose errors are what signs the phone out
+        // (_layout.tsx): swallowed here, a removed key left the old list up.
+        if (e instanceof ApiRequestError && e.status === 401) client.invalidateQueries({ queryKey: JSON.parse(id) })
+        // Anything else: the next one asks from the same place.
+      }
+      if (live) timer = setTimeout(tick, pollDelay(read()))
+    }
+    timer = setTimeout(tick, 300)
+    return () => {
+      live = false
+      clearTimeout(timer)
+    }
+    // `id` is the query, by value. `api` is a new object each render over the
+    // same server and key, and would restart the timer every time.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [focused, active, ready, id])
+
+  const [pulling, setPulling] = useState(false)
+  return {
+    ...list,
+    items: list.data?.pages.flatMap(p => p.items) ?? [],
+    first: list.data?.pages[0]?.first,
+    pulling,
+    pull: async () => {
+      setPulling(true)
+      // Only the top page is asked for again, not every page scrolled through.
+      client.setQueryData<ListData>(key, d => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) })
+      await Promise.all([list.refetch(), client.invalidateQueries({ queryKey: ['spaces'] })])
+      setPulling(false)
+    },
+  }
+}
+
+export function useItem(id: string) {
+  const { api } = useAccount()
+  const client = useQueryClient()
+  return useQuery({
+    queryKey: ['item', id],
+    queryFn: async () => (await api.item(id)).item as Item & Partial<ItemDetail>,
+    // The card that was tapped, until the whole item is here.
+    placeholderData: () => {
+      for (const [, data] of client.getQueriesData<Pages>({ queryKey: ['items'] }))
+        for (const p of data?.pages ?? []) for (const i of p.items) if (i.id === id) return i
+    },
+    refetchInterval: q => (q.state.data?.pending ? 3000 : false),
+  })
+}
+
+export function useItemActions(id: string) {
+  const { api } = useAccount()
+  const client = useQueryClient()
+  const say = useNotice()
+  const keep = (item: ItemDetail) => {
+    client.setQueryData(['item', id], item)
+    editLists(client, d => replaceItem(d, item))
+  }
+  const update = useMutation({
+    mutationFn: (patch: { tags?: string[]; note?: string }) => api.updateItem(id, patch),
+    onSuccess: ({ item }) => {
+      keep(item)
+      // Spaces collect by tag.
+      client.invalidateQueries({ queryKey: ['spaces'] })
+    },
+    onError: e => say(`Not saved. ${e.message}`),
+  })
+  const slides = useMutation({ mutationFn: () => api.loadSlides(id), onSuccess: ({ item }) => keep(item) })
+  const remove = useMutation({
+    mutationFn: () => api.deleteItem(id),
+    onSuccess: () => {
+      editLists(client, d => dropItem(d, id))
+      client.invalidateQueries({ queryKey: ['spaces'] })
+      say('Deleted')
+    },
+    onError: e => say(`Not deleted. ${e.message}`),
+  })
+  return { update, slides, remove }
+}
+
+export function useSpaces() {
+  const { api } = useAccount()
+  return useQuery({ queryKey: ['spaces'], queryFn: async () => (await api.spaces()).spaces })
+}
+
+export function useSpaceActions() {
+  const { api } = useAccount()
+  const client = useQueryClient()
+  const say = useNotice()
+  const onError = (e: Error) => say(e.message)
+  const membership = useMutation({
+    mutationFn: ({ space, item, on }: { space: string; item: string; on: boolean }) =>
+      on ? api.addToSpace(space, item) : api.removeFromSpace(space, item),
+    onSuccess: ({ space }) => {
+      client.setQueryData<Space[]>(['spaces'], all => all?.map(s => (s.id === space.id ? space : s)))
+      client.invalidateQueries({ queryKey: ['items', { space: space.id }] })
+    },
+    onError,
+  })
+  const create = useMutation({
+    mutationFn: (req: { name: string; parentId?: string }) => api.createSpace(req),
+    onSuccess: () => client.invalidateQueries({ queryKey: ['spaces'] }),
+    onError,
+  })
+  return { membership, create }
+}
+
+export function useChats() {
+  const { api } = useAccount()
+  return useInfiniteQuery({
+    queryKey: ['chats'],
+    queryFn: ({ pageParam }) => api.chats({ cursor: pageParam, limit: 30 }),
+    initialPageParam: undefined as string | undefined,
+    getNextPageParam: page => page.next ?? undefined,
+  })
+}

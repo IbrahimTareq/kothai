@@ -1,21 +1,29 @@
 import { requireNativeModule } from 'expo'
 
-// What happened to one save; the same cases as Core's Outcome (ios/Core/Outbox.swift).
+// What happened to one save; the same cases as the cores' Outcome
+// (ios/Core/Outbox.swift, android/…/Outbox.kt).
 export type Outcome =
   | { kind: 'saved' | 'alreadySaved'; id: string }
   | { kind: 'refused'; message: string }
   | { kind: 'signedOut' }
   | { kind: 'unreachable' }
 
+// `keyId` is what removes the key from the server on Disconnect.
+export type Credentials = { server: string; token: string; keyName: string; keyId: string }
+
 const native = requireNativeModule('KothaiShare')
 
-export const setCredentials = (c: { server: string; token: string; keyName: string }): Promise<void> =>
-  native.setCredentials(c.server, c.token, c.keyName)
+export const setCredentials = (c: Credentials): Promise<void> =>
+  native.setCredentials(c.server, c.token, c.keyName, c.keyId)
 export const clearCredentials = (): Promise<void> => native.clearCredentials()
-export const connected = (): Promise<{ server: string; keyName: string } | null> => native.connected()
-// Goes through the outbox, as a share does: offline, it waits there.
-export const saveNote = (text: string): Promise<Outcome> => native.saveNote(text)
+export const connected = (): Promise<Credentials | null> => native.connected()
+// Both go through the outbox, as a share does: offline, they wait there. Text
+// that is one link is saved as a link, anything else as a note.
+export const save = (text: string): Promise<Outcome> => native.save(text)
+export const saveFile = (uri: string, name: string, mime: string): Promise<Outcome> => native.saveFile(uri, name, mime)
 export const pending = (): Promise<number> => native.pending()
 export const drain = (): Promise<Outcome[]> => native.drain()
 // The last 5 answered saves, newest first.
 export const recent = (): Promise<Outcome[]> => native.recent()
+// Shows a PDF in the system's viewer. False when nothing here can read one.
+export const openFile = (path: string): Promise<boolean> => native.openFile(path)

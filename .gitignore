@@ -39,4 +39,5 @@ site/CLAUDE.md
 apps/mobile/node_modules/
 apps/mobile/ios/
 apps/mobile/android/
+apps/mobile/modules/kothai-share/android/build/
 apps/mobile/.expo/

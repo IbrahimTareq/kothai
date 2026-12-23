@@ -177,8 +177,9 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     disconnectAi: (req: Body<'disconnectAi'> = {}) => del<{ ok: true }>('/settings/ai', req),
     // A browser keeps the session as a cookie; a script should use a key instead.
     signIn: (req: Body<'signIn'>) => post<{ ok: true }>('/sessions', req),
-    // For an app, which keeps a save key and no cookie.
-    signInForKey: (req: { email: string; password: string; keyName: string }) => post<NewKey>('/sessions', req),
+    // For an app, which keeps a key and no cookie. A server from before `scope`
+    // ignores it and answers a save key: check `key.scope`.
+    signInForKey: (req: Body<'signIn'> & { keyName: string }) => post<NewKey>('/sessions', req),
     signOut: () => del<{ ok: true }>('/sessions/current'),
     keys: () => get<Key[]>('/keys'),
     // Only this answer carries the key itself.

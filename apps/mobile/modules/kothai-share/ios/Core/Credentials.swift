@@ -1,18 +1,22 @@
 import Foundation
 import Security
 
-/// The server address and save key, in the keychain group the app and the share
+/// The server address and key, in the keychain group the app and the share
 /// extension share.
 public enum Credentials {
   public struct Value: Codable, Sendable {
     public let server: URL
     public let token: String
     public let keyName: String
+    /// What removes the key from the server. Absent from a phone connected
+    /// before the app could read the library.
+    public let keyId: String?
 
-    public init(server: URL, token: String, keyName: String) {
+    public init(server: URL, token: String, keyName: String, keyId: String? = nil) {
       self.server = server
       self.token = token
       self.keyName = keyName
+      self.keyId = keyId
     }
   }
 

@@ -15,7 +15,8 @@
 // from each position. The server's converter shipped three patterns that did
 // (ed0f3c6 is one), and test/client/markdown.test.ts times a hostile article.
 //
-// Rendering lives in components/Markdown.tsx: the parse is kept pure (and free
+// Rendering lives in each app (apps/web/components/Markdown.tsx and
+// apps/mobile/src/ui/Markdown.tsx): the parse is kept pure (and free
 // of React) so Ask's [n] citation linkifier can run over the text spans.
 
 export type Inline =

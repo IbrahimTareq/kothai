@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseMarkdown, parseInline } from '../../apps/web/util/markdown.ts'
-import type { Block, Inline } from '../../apps/web/util/markdown.ts'
+import { parseMarkdown, parseInline } from '../../packages/api/src/markdown.ts'
+import type { Block, Inline } from '../../packages/api/src/markdown.ts'
 
 // The Ask view renders answers through this parser. Its job is narrow: catch
 // the handful of marks a local answer model emits, and leave everything else

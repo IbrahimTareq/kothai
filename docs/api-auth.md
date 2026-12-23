@@ -36,10 +36,15 @@ Signs in. Sets a session cookie on success, which lasts a year from its last use
       description: 'Answer with a new key of this name instead of a cookie. 1 to 100 characters',
       type: 'string',
     },
+    scope: {
+      description: 'With `keyName`, what the key opens',
+      type: '"save" | "full"',
+      default: 'save',
+    },
   }}
 />
 
-With `keyName`, the answer is `{ key, token }`, as from `POST /api/v1/keys`, and no cookie is set. This is how an app gets a key from an email and password. It is always a `save` key, listed and removed in **Settings → Phone & keys** like any other.
+With `keyName`, the answer is `{ key, token }`, as from `POST /api/v1/keys`, and no cookie is set. This is how an app gets a key from an email and password. The Kothai app asks for a `full` one, to show the library. It is listed and removed in **Settings → Phone & keys** like any other.
 
 A wrong email and a wrong password get the same answer, `401 bad_credentials`. Ten failures in 15 minutes from one address, or for one account, answer `429 rate_limited` with `Retry-After`.
 

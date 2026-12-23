@@ -1,38 +1,70 @@
-# Kothai for iPhone
+# Kothai for Android and iPhone
 
-An Expo app with two screens and a share extension.
+Your library on your phone: an Expo app (Expo Router, React Query, FlashList)
+that shows what a Kothai server holds, and a way to save to it from any app's
+share sheet.
 
-- **Connect** takes a server address, email and password, checks the address
-  is a Kothai this app can talk to (`check.ts`), and trades the password for a
-  save key named `iPhone · <date>` (`connect.ts`). The key goes in the keychain;
-  the password is never kept.
-- **Home** has a note box, the last five saves, what is still waiting to send,
-  and Disconnect. Disconnect only forgets the key on this phone: remove it in
-  Kothai's Settings → Keys to revoke it.
-- **The share extension** (`targets/share/`, native Swift) saves links, text,
-  images and PDFs from the share sheet without opening the app.
+- **Everything** searches, filters and scrolls the library; **Spaces** and
+  **Ask** are the web's, without the canvas; **+** saves a link, a note or
+  photos; **Settings** shows what is waiting to send, and Disconnect.
+- **Connect** checks the address is a Kothai this app can talk to
+  (`src/lib/check.ts`), and trades the password for a full key named after the
+  phone and the date (`src/lib/connect.ts`). The key goes in the keychain or the
+  Android Keystore; the password is never kept. Disconnect removes the key from
+  the server too.
+- Reading needs a connection. Saving does not: a save waits on the phone and
+  goes when the server can be reached.
 
-Both sides use one Swift core, `modules/kothai-share/ios/Core/`: the outbox
-(kept in the app group, so a save made offline waits there), the sender, the
-keychain and the HEIC-to-JPEG step. The app reaches it through the local Expo
-module in `modules/kothai-share/`; the extension compiles the same files
-through the symlinks in `targets/share/Core/`. Run its tests on the Mac:
+## Where things are
+
+| | |
+|---|---|
+| `src/app/` | Screens, one file each |
+| `src/ui/` | Components: text, buttons, sheets, cards |
+| `src/theme/` | Colours, copied from the web's `tokens.css` |
+| `src/lib/` | Everything else. The files with no React in them are tested in `test/mobile/`, part of `pnpm test` |
+| `modules/kothai-share/` | Saving, in native code: the outbox, the sender, the stored key, HEIC to JPEG |
+| `targets/share/` | The iPhone's share extension |
+
+The share sheets run without the app, so saving is native and written twice:
+`modules/kothai-share/ios/Core/` in Swift, compiled into the app and, through
+symlinks, the extension; and `modules/kothai-share/android/` in Kotlin, whose
+`ShareActivity` is Android's share screen. A rule changed in one changes in the
+other. Their tests:
 
 ```sh
 cd modules/kothai-share && swift test
+cd android && ./gradlew :kothai-share:testDebugUnitTest   # after the prebuild below
 ```
 
-`connect.ts` is tested from the repo root (`test/mobile/connect.test.ts`, part
-of `pnpm test`).
-
-Plain http works only to local addresses (IPs and `.local` names,
+On iPhone, plain http works only to local addresses (IPs and `.local` names,
 `NSAllowsLocalNetworking`). Anything else needs https; on Tailscale,
-`tailscale serve --bg 5173` on the server gives it an https address.
+`tailscale serve --bg 5173` on the server gives it an https address. Android has
+no such exception to make, so there http works to any address typed with
+`http://`.
 
 Not part of the root pnpm workspace: it installs on its own with npm, and
 `ios/` / `android/` are generated, never committed.
 
-## Build
+## On an Android phone
+
+Needs Node 24, Java 17 or newer and the Android SDK (`ANDROID_HOME`). Turn on USB debugging
+on the phone, plug it in, then:
+
+```sh
+cd apps/mobile
+npm install
+npx expo run:android --device --variant release
+```
+
+This installs the finished app: it needs no Metro and works away from the Mac.
+It is signed with the debug key every Expo project shares, which is fine for
+your own phone and not for a store.
+
+For work on the app, leave out `--variant release` and run
+`npx expo start --dev-client`.
+
+## On an iPhone
 
 Needs Node 24, Xcode and CocoaPods.
 
@@ -88,8 +120,9 @@ KOTHAI_DATA_DIR=$(mktemp -d) PORT=5199 node apps/server/index.ts
 ```
 
 Open the setup link it prints to make an account, then connect the app to
-`http://localhost:5199` (the simulator reaches the Mac at `localhost`) with
-that email and password.
+`http://localhost:5199` with that email and password. The iPhone simulator
+reaches the Mac at `localhost`; an Android emulator does after
+`adb reverse tcp:5199 tcp:5199`.
 
 The prototype's findings (share capture, the iOS 26 share-extension bug,
 streaming) are in `git show 60dde1e:apps/mobile/FINDINGS.md`.
