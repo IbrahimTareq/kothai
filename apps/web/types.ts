@@ -31,6 +31,7 @@ export interface UIItem {
   // likewise only on an item fetched whole: the board's cards carry none.
   text?: string | null
   textSource?: ItemDetail['textSource']
+  points?: string[]
   slides?: string[]
   siteName?: string | null
   seed?: number

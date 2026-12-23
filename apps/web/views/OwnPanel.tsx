@@ -1,13 +1,17 @@
 // OwnPanel.tsx — the expanded stage for what was saved as itself rather than
 // linked: an image, a PDF or a note. Each has no page to go back to, so the
 // stage is the thing itself.
-import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../components/icons'
+import { KeyPoints } from '../components/KeyPoints'
 import { Lede } from '../components/Lede'
 import { Markdown } from '../components/Markdown'
-import { API } from '../data/api'
+import { PdfText } from '../components/PdfText'
 import type { UIItem } from '../types'
+import { useFullItem } from './ArticlePanel'
+
+// One array, so PdfText's memo holds. Highlights are not drawn yet.
+const NO_MARKS: [] = []
 
 export function OwnPanel({ item }: { item: UIItem }): ReactElement {
   const title = item.title || 'Untitled'
@@ -29,21 +33,13 @@ export function OwnPanel({ item }: { item: UIItem }): ReactElement {
   return <PdfPanel item={item} title={title} />
 }
 
-// Why a PDF could not be read is on the item in full, not on its card, so it
-// is asked for whenever the reading stops.
+// Its text, key points and why it could not be read are on the item in full,
+// not on its card.
 function PdfPanel({ item, title }: { item: UIItem; title: string }): ReactElement {
-  const [problem, setProblem] = useState<string | null>(null)
-  useEffect(() => {
-    setProblem(null)
-    if (item.pending) return
-    let live = true
-    API.item(item.id)
-      .then(fresh => live && setProblem(fresh.problem ?? null))
-      .catch(() => {})
-    return () => {
-      live = false
-    }
-  }, [item.id, item.pending])
+  const fresh = useFullItem(item)
+  const full = fresh?.item
+  // Not while it is being read again: the last attempt's reason is stale.
+  const problem = !item.pending && full?.problem
   return (
     <div className="exp-article">
       <div className="exp-article-src">
@@ -51,12 +47,19 @@ function PdfPanel({ item, title }: { item: UIItem; title: string }): ReactElemen
       </div>
       <h1 className="exp-article-title">{title}</h1>
       <Lede note={item.note || ''} gist={item.summary || ''} />
+      <KeyPoints points={full?.points ?? []} />
       {item.file && (
         <a className="exp-article-cta" href={item.file} target="_blank" rel="noopener noreferrer">
           <Icon name="article" size={14} /> Open PDF
         </a>
       )}
       {problem && <p className="exp-article-problem">{problem}</p>}
+      {fresh && !full && <p className="exp-article-problem">Couldn't load the saved copy.</p>}
+      {full?.textSource === 'file' && full.text && (
+        <div className="exp-article-body">
+          <PdfText text={full.text} marks={NO_MARKS} />
+        </div>
+      )}
     </div>
   )
 }

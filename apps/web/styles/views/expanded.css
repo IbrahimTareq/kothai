@@ -111,6 +111,8 @@ color:var(--ink-dim)}
 .exp-article-body{width:min(65ch,100%);margin-top:var(--space-12);text-align:start}
 .exp-article-body :is(h2,h3).ai-h{font-size:var(--text-xl);line-height:var(--leading-tight)}
 .exp-article-body :is(h4,h5,h6).ai-h{font-size:var(--text-md);font-weight:var(--fw-heading)}
+/* a PDF's page number is a count: quieter than the text it parts */
+.exp-article-body .meta{color:var(--ink-mute)}
 /* note stage — the note itself, set as an Ask answer is (.ai-lead), at a
    reading measure and centred the way the article is */
 .exp-note-body{width:min(65ch,100%);margin:auto}

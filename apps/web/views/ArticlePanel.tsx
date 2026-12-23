@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../components/icons'
+import { KeyPoints } from '../components/KeyPoints'
 import { Lede } from '../components/Lede'
 import { Markdown } from '../components/Markdown'
 import { API } from '../data/api'
@@ -20,7 +21,8 @@ import type { UIItem } from '../types'
 
 export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
   const brand = sourceGlyph(item)
-  const saved = useSavedText(item)
+  const full = useFullItem(item)
+  const saved = useSavedText(full)
   return (
     <div className="exp-article">
       {item.thumb && (
@@ -38,6 +40,7 @@ export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
       </div>
       <h1 className="exp-article-title">{item.title || item.host || 'Untitled'}</h1>
       <Lede note={item.note || ''} gist={item.summary || ''} />
+      <KeyPoints points={full?.item?.points ?? []} />
       {item.url && (
         <a className="exp-article-cta" href={item.url} target="_blank" rel="noreferrer">
           <Icon name="article" size={14} /> Read the original
@@ -48,11 +51,11 @@ export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
   )
 }
 
-// The board's cards carry no page text, so it is asked for when the stage
+// The board's cards carry no page text or key points, so it is asked for when the stage
 // opens, and again once a fetch still under way has finished. The answer is
 // kept with the id it is for: cleared only by the effect, the last article
 // showed under the next one's masthead for a frame after a swipe.
-function useSavedText(item: UIItem): ReactElement | null {
+export function useFullItem(item: UIItem): { item?: UIItem } | null {
   const [got, setGot] = useState<{ id: string; item?: UIItem } | null>(null)
   useEffect(() => {
     if (item.pending) return
@@ -64,7 +67,10 @@ function useSavedText(item: UIItem): ReactElement | null {
       live = false
     }
   }, [item.id, item.pending])
-  const fresh = got?.id === item.id ? got : null
+  return got?.id === item.id ? got : null
+}
+
+function useSavedText(fresh: { item?: UIItem } | null): ReactElement | null {
   // Memoised with Markdown for the same reason: this re-renders per keystroke.
   const page = useMemo(
     () =>

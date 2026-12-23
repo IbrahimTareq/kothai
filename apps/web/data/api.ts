@@ -53,7 +53,8 @@ export function mapItem(i: Item): UIItem {
 const mapSpace = (s: SentSpace): Space => ({ ...s, covers: s.covers.map(mapItem) })
 const one = async (answer: Promise<{ item: ItemDetail }>): Promise<UIItem> => {
   const { item } = await answer
-  return { ...mapItem(item), problem: item.problem, text: item.text, textSource: item.textSource }
+  const { problem, text, textSource, points } = item
+  return { ...mapItem(item), problem, text, textSource, points }
 }
 
 // The message to show for a failed call. `byCode` maps a server code to the
