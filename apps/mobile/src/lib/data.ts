@@ -137,7 +137,6 @@ export function useItemActions(id: string) {
       // Spaces collect by tag.
       client.invalidateQueries({ queryKey: ['spaces'] })
     },
-    onError: e => say(`Not saved. ${e.message}`),
   })
   const slides = useMutation({ mutationFn: () => api.loadSlides(id), onSuccess: ({ item }) => keep(item) })
   const remove = useMutation({

@@ -21,7 +21,12 @@ export const connected = (): Promise<Credentials | null> => native.connected()
 // that is one link is saved as a link, anything else as a note.
 export const save = (text: string): Promise<Outcome> => native.save(text)
 export const saveFile = (uri: string, name: string, mime: string): Promise<Outcome> => native.saveFile(uri, name, mime)
+// How many wait to go to this server.
 export const pending = (): Promise<number> => native.pending()
+// The server each save made while connected to another one is for. They stay
+// until that one is connected again, or `adopt` makes them this one's.
+export const elsewhere = (): Promise<string[]> => native.elsewhere()
+export const adopt = (): Promise<void> => native.adopt()
 export const drain = (): Promise<Outcome[]> => native.drain()
 // The last 5 answered saves, newest first.
 export const recent = (): Promise<Outcome[]> => native.recent()

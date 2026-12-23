@@ -8,6 +8,7 @@
   "files": {
     "includes": [
       "apps/web/**",
+      "apps/mobile/**",
       "apps/server/**",
       "scripts/**",
       "packages/**",

@@ -50,7 +50,7 @@ class ShareActivity : Activity() {
     val entries = try {
       withContext(Dispatchers.IO) {
         val outbox = outboxOf(this@ShareActivity)
-        read(intent).map(outbox::add)
+        read(intent).map { outbox.add(it, connected.server) }
       }
     } catch (e: Exception) {
       return close("Couldn't read what was shared. Nothing was saved", 3000)

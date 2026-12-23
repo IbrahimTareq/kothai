@@ -25,6 +25,10 @@ final class Stub: URLProtocol {
   }
 }
 
+extension Outbox {
+  func add(_ save: Save) throws -> Entry { try add(save, server: nil) }
+}
+
 final class DrainTests: XCTestCase {
   var dir: URL!
   var outbox: Outbox!
@@ -132,6 +136,33 @@ final class DrainTests: XCTestCase {
     XCTAssertEqual(outcomes, [.saved(id: "it_1")])
     XCTAssertEqual(Stub.sent.map { $0.value(forHTTPHeaderField: "X-Kothai-Client-Id") }, [entry.clientId])
     XCTAssertEqual(Outbox(root: moved).pending().count, 0)
+  }
+
+  // Disconnected with saves waiting, then connected to another Kothai: the drain
+  // sent the first library's saves to the second.
+  func testASaveGoesOnlyToTheServerItWasMadeFor() async throws {
+    let file = dir.appending(path: "scan.pdf")
+    try FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+    try Data("%PDF-1.4".utf8).write(to: file)
+    let other = try outbox.add(.file(file, name: "scan.pdf"), server: "https://other.example")
+    let mine = try outbox.add(.note("mine"), server: "https://kothai.example/")
+    let ok = Stub.Reply.status(200, Data(#"{"id":"it_1","alreadySaved":false}"#.utf8))
+    Stub.replies = [ok, ok]
+
+    let first = await sender.drain(outbox)
+    XCTAssertEqual(first, [.saved(id: "it_1")])
+    XCTAssertEqual(Stub.sent.map { $0.value(forHTTPHeaderField: "X-Kothai-Client-Id") }, [mine.clientId])
+    XCTAssertEqual(outbox.elsewhere("https://kothai.example/").map(\.clientId), [other.clientId])
+
+    // The server may only have a new address: asked to, they go here.
+    try outbox.adopt("https://kothai.example/")
+    XCTAssertEqual(outbox.elsewhere("https://kothai.example/").count, 0)
+    let queued = try XCTUnwrap(outbox.pending().first)
+    let bodyFile = try XCTUnwrap(sender.request(for: queued).bodyFile)
+    XCTAssertEqual(try Data(contentsOf: bodyFile), Data("%PDF-1.4".utf8))
+    let second = await sender.drain(outbox)
+    XCTAssertEqual(second, [.saved(id: "it_1")])
+    XCTAssertEqual(outbox.pending().count, 0)
   }
 
   // The share sheet's background upload of a 50 MB PDF outlives the sheet; the

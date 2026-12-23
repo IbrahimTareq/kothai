@@ -12,6 +12,9 @@ data class Entry(
   val clientId: String,
   val save: Save,
   val createdAt: Long,
+  /** The address this phone was connected to when it was saved. Null in an entry
+   *  written before this was kept, which goes to whichever is connected. */
+  val server: String?,
 )
 
 sealed interface Outcome {
@@ -30,7 +33,7 @@ class Outbox(root: File) {
   private val dir = File(root, "outbox")
   private val recentFile = File(root, "recent.json")
 
-  fun add(save: Save): Entry {
+  fun add(save: Save, server: String?): Entry {
     dir.mkdirs()
     val id = UUID.randomUUID().toString()
     val stored = if (save is Save.Upload) {
@@ -39,7 +42,7 @@ class Outbox(root: File) {
       if (!save.file.renameTo(payload)) throw IOException("Couldn't keep ${save.name}")
       save.copy(file = payload)
     } else save
-    val entry = Entry(id, stored, System.currentTimeMillis())
+    val entry = Entry(id, stored, System.currentTimeMillis(), server)
     try {
       writeWhole(entryFile(id), encode(entry).toString())
     } catch (e: IOException) {
@@ -56,6 +59,15 @@ class Outbox(root: File) {
     dir.listFiles { f -> f.extension == "json" }.orEmpty()
       .mapNotNull { f -> runCatching { decode(JSONObject(f.readText())) }.getOrNull() }
       .sortedBy { it.createdAt }
+
+  /** Entries made for another server than this one. Never sent by themselves:
+   *  disconnecting and connecting to another Kothai gave it the first one's saves. */
+  fun elsewhere(server: String) = pending().filter { it.server != null && it.server != server }
+
+  /** Makes them this server's: the same Kothai may have a new address, and only
+   *  the person knows. */
+  fun adopt(server: String) =
+    elsewhere(server).forEach { writeWhole(entryFile(it.clientId), encode(it.copy(server = server)).toString()) }
 
   fun has(id: String) = entryFile(id).exists()
 
@@ -102,7 +114,7 @@ class Outbox(root: File) {
     if (!part.renameTo(file)) throw IOException("Couldn't write ${file.name}")
   }
 
-  private fun encode(e: Entry) = JSONObject().put("clientId", e.clientId).put("createdAt", e.createdAt).apply {
+  private fun encode(e: Entry) = JSONObject().put("clientId", e.clientId).put("createdAt", e.createdAt).putOpt("server", e.server).apply {
     when (val s = e.save) {
       is Save.Link -> put("url", s.url).put("note", s.note)
       is Save.Note -> put("text", s.text)
@@ -117,7 +129,7 @@ class Outbox(root: File) {
       o.has("text") -> Save.Note(o.getString("text"))
       else -> Save.Upload(File(dir, "$id.payload"), o.getString("name"))
     }
-    return Entry(id, save, o.getLong("createdAt"))
+    return Entry(id, save, o.getLong("createdAt"), if (o.has("server")) o.getString("server") else null)
   }
 }
 

@@ -65,10 +65,11 @@ class Sender(private val server: String, private val token: String) {
 
   /** Sends queued entries oldest first. Stops at the first save that does not get
    *  an answer: after a 401 every other one would be a 401 too, and offline or
-   *  rate-limited each would only wait out its own failure. */
+   *  rate-limited each would only wait out its own failure. Those made for another
+   *  server wait. */
   fun drain(outbox: Outbox, answered: (Entry, Outcome) -> Unit = { _, _ -> }): List<Outcome> {
     val outcomes = mutableListOf<Outcome>()
-    for (entry in outbox.pending()) {
+    for (entry in outbox.pending() - outbox.elsewhere(server).toSet()) {
       val outcome = deliver(outbox, entry) ?: continue
       outcomes += outcome
       answered(entry, outcome)

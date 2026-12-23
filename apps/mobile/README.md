@@ -37,6 +37,14 @@ cd modules/kothai-share && swift test
 cd android && ./gradlew :kothai-share:testDebugUnitTest   # after the prebuild below
 ```
 
+`.github/workflows/mobile.yml` runs both on GitHub, with a typecheck and a
+bundle, whenever the app or `packages/api` changes. `react-dom` is pinned in
+`package.json` to React's own version (raise them together): expo-router brings
+it in, and a newer one made `npm ci` refuse to install.
+
+A save goes only to the server it was made for. One made before connecting to
+another waits, and Settings offers to send it to the new one.
+
 On iPhone, plain http works only to local addresses (IPs and `.local` names,
 `NSAllowsLocalNetworking`). Anything else needs https; on Tailscale,
 `tailscale serve --bg 5173` on the server gives it an https address. Android has

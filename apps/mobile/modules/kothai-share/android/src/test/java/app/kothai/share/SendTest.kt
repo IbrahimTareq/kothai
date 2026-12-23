@@ -15,6 +15,8 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.rules.TemporaryFolder
 
+private fun Outbox.add(save: Save) = add(save, null)
+
 class SendTest {
   @get:Rule val tmp = TemporaryFolder()
   private lateinit var outbox: Outbox
@@ -110,6 +112,24 @@ class SendTest {
     assertEquals(listOf(Outcome.Refused("Too big.")), sender().drain(outbox))
     assertEquals(0, outbox.pending().size)
     assertEquals(listOf(Outcome.Refused("Too big.")), outbox.recent())
+  }
+
+  // Disconnected with saves waiting, then connected to another Kothai: the drain
+  // sent the first library's saves to the second.
+  @Test fun aSaveGoesOnlyToTheServerItWasMadeFor() {
+    val here = "http://127.0.0.1:${http.localPort}/"
+    val other = outbox.add(Save.Upload(file("%PDF-1"), "a.pdf"), "https://other.example")
+    val mine = outbox.add(Save.Note("mine"), here)
+    assertEquals(listOf(Outcome.Saved("i1")), sender().drain(outbox))
+    assertEquals(mine.clientId, seen.single().first["x-kothai-client-id"])
+    assertEquals(listOf(other), outbox.elsewhere(here))
+
+    // The server may only have a new address: asked to, they go here.
+    outbox.adopt(here)
+    assertEquals(0, outbox.elsewhere(here).size)
+    sender().drain(outbox)
+    assertEquals("%PDF-1", seen[1].third)
+    assertEquals(0, outbox.pending().size)
   }
 
   @Test fun aRedirectNeverCarriesTheKeyOn() {

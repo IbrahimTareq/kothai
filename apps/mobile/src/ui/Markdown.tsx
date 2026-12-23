@@ -18,6 +18,7 @@ function Blocks({ blocks, cites }: { blocks: Block[]; cites?: Cites }) {
   const c = useColors()
   return (
     <View style={{ gap: 14 }}>
+      {/* biome-ignore lint/suspicious/useIterableCallbackReturn: every kind is handled, which tsc checks and Biome cannot see */}
       {blocks.map((b, i) => {
         switch (b.kind) {
           case 'p':
@@ -90,6 +91,7 @@ function ListBlock({ list, cites }: { list: List; cites?: Cites }) {
 
 function Spans({ spans, cites }: { spans: Inline[]; cites?: Cites }): ReactNode {
   const c = useColors()
+  // biome-ignore lint/suspicious/useIterableCallbackReturn: as in Blocks
   return spans.map((s, i) => {
     switch (s.kind) {
       case 'text':

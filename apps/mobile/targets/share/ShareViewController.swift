@@ -51,7 +51,9 @@ final class ShareViewController: UIViewController {
     // started may still be uploading (a 50 MB PDF): sending it again would upload
     // it twice and its two answers would each be settled, so live tasks are skipped.
     let live = Set(await BackgroundUploads.session.allTasks.compactMap(\.taskDescription))
-    for entry in outbox.pending() where !live.contains(entry.clientId) { start(entry, sender) }
+    let server = credentials.server.absoluteString
+    let skipped = live.union(outbox.elsewhere(server).map(\.clientId))
+    for entry in outbox.pending() where !skipped.contains(entry.clientId) { start(entry, sender) }
 
     let inbox = groupRoot.appending(path: "inbox/\(UUID().uuidString)")
     defer { try? FileManager.default.removeItem(at: inbox) }
@@ -63,7 +65,7 @@ final class ShareViewController: UIViewController {
 
     let entries: [Entry]
     do {
-      entries = try saves.map(outbox.add)
+      entries = try saves.map { try outbox.add($0, server: server) }
     } catch {
       return finish("Couldn't keep this on your phone: \(error.localizedDescription)")
     }

@@ -1,5 +1,5 @@
 /** @type {import('@bacons/apple-targets/app.plugin').ConfigFunction} */
-module.exports = (config) => ({
+module.exports = config => ({
   type: 'share',
   bundleIdentifier: '.share',
   displayName: 'Kothai',

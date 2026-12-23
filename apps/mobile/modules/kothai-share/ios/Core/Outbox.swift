@@ -10,6 +10,9 @@ public struct Entry: Codable, Sendable {
   public let clientId: String
   public let save: StoredSave
   public let createdAt: Date
+  /// The address this phone was connected to when it was saved. Absent from an
+  /// entry written before this was kept, which goes to whichever is connected.
+  public let server: String?
 }
 
 public enum Outcome: Codable, Equatable, Sendable {
@@ -39,22 +42,19 @@ public final class Outbox {
     recentFile = root.appending(path: "recent.json")
   }
 
-  public func add(_ save: Save) throws -> Entry {
+  public func add(_ save: Save, server: String?) throws -> Entry {
     try fm.createDirectory(at: dir, withIntermediateDirectories: true)
     let id = UUID().uuidString
     var stored = save
-    var written = save
     if case let .file(file, name) = save {
       // Moved, not copied: a 50 MB PDF would otherwise sit in the group twice.
       let payload = payloadFile(id)
       try fm.moveItem(at: file, to: payload)
       stored = .file(payload, name: name)
-      // Only the name is written; pending() finds the file from the root.
-      written = .file(URL(string: payload.lastPathComponent)!, name: name)
     }
-    let entry = Entry(clientId: id, save: stored, createdAt: Date())
+    let entry = Entry(clientId: id, save: stored, createdAt: Date(), server: server)
     do {
-      try writeEntry(JSONEncoder().encode(Entry(clientId: id, save: written, createdAt: entry.createdAt)), entryFile(id))
+      try write(entry)
     } catch {
       // With no entry, nothing would ever send the moved payload: the share
       // would be lost. Put it back so the caller still has it.
@@ -78,9 +78,31 @@ public final class Outbox {
         // this carried their absolute path, which then failed "file missing"
         // and held up every save behind it.
         guard case let .file(_, name) = entry.save else { return entry }
-        return Entry(clientId: entry.clientId, save: .file(payloadFile(entry.clientId), name: name), createdAt: entry.createdAt)
+        return Entry(clientId: entry.clientId, save: .file(payloadFile(entry.clientId), name: name), createdAt: entry.createdAt, server: entry.server)
       }
       .sorted { $0.createdAt < $1.createdAt }
+  }
+
+  /// Entries made for another server than this one. Never sent by themselves:
+  /// disconnecting and connecting to another Kothai gave it the first one's saves.
+  public func elsewhere(_ server: String) -> [Entry] {
+    pending().filter { $0.server != nil && $0.server != server }
+  }
+
+  /// Makes them this server's: the same Kothai may have a new address, and only
+  /// the person knows.
+  public func adopt(_ server: String) throws {
+    for e in elsewhere(server) {
+      try write(Entry(clientId: e.clientId, save: e.save, createdAt: e.createdAt, server: server))
+    }
+  }
+
+  private func write(_ entry: Entry) throws {
+    var save = entry.save
+    // Only the name is written; pending() finds the file from the root.
+    if case let .file(payload, name) = save { save = .file(URL(string: payload.lastPathComponent)!, name: name) }
+    let written = Entry(clientId: entry.clientId, save: save, createdAt: entry.createdAt, server: entry.server)
+    try writeEntry(JSONEncoder().encode(written), entryFile(entry.clientId))
   }
 
   public func remove(_ id: String) {

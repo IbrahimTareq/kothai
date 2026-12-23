@@ -42,7 +42,14 @@ public class KothaiShareModule: Module {
     }
 
     AsyncFunction("pending") {
-      Outbox(root: groupRoot).pending().count
+      Outbox(root: groupRoot).pending().count - elsewhere().count
+    }
+
+    AsyncFunction("elsewhere") { elsewhere().compactMap(\.server) }
+
+    AsyncFunction("adopt") {
+      guard let credentials = Credentials.read() else { return }
+      try Outbox(root: groupRoot).adopt(credentials.server.absoluteString)
     }
 
     AsyncFunction("drain") { () async -> [[String: String]] in
@@ -77,11 +84,16 @@ private final class OneFile: NSObject, QLPreviewControllerDataSource {
   func previewController(_: QLPreviewController, previewItemAt _: Int) -> QLPreviewItem { url as NSURL }
 }
 
+private func elsewhere() -> [Entry] {
+  Credentials.read().map { Outbox(root: groupRoot).elsewhere($0.server.absoluteString) } ?? []
+}
+
 private func send(_ save: Save) async throws -> [String: String] {
   let outbox = Outbox(root: groupRoot)
-  let entry = try outbox.add(save)
+  let credentials = Credentials.read()
+  let entry = try outbox.add(save, server: credentials?.server.absoluteString)
   // Queued either way: it goes with the next drain once signed in again.
-  guard let credentials = Credentials.read() else { return describe(.signedOut) }
+  guard let credentials else { return describe(.signedOut) }
   let outcome = await Sender(session: .shared, credentials: credentials).send(entry)
   outbox.settle(entry.clientId, outcome)
   return describe(outcome)

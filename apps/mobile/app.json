@@ -20,12 +20,8 @@
         }
       },
       "entitlements": {
-        "com.apple.security.application-groups": [
-          "group.app.kothai.mobile"
-        ],
-        "keychain-access-groups": [
-          "$(AppIdentifierPrefix)app.kothai.mobile"
-        ]
+        "com.apple.security.application-groups": ["group.app.kothai.mobile"],
+        "keychain-access-groups": ["$(AppIdentifierPrefix)app.kothai.mobile"]
       }
     },
     "android": {

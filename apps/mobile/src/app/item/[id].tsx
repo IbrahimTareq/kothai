@@ -31,10 +31,14 @@ export default function ItemScreen() {
   const { id } = useLocalSearchParams<{ id: string }>()
   const insets = useSafeAreaInsets()
   const confirm = useConfirm()
+  const say = useNotice()
   const { data: item, error, refetch, isPlaceholderData } = useItem(id)
   const { update, slides, remove } = useItemActions(id)
   const spaces = useSpaces().data ?? []
   const [sheet, setSheet] = useState<Sheet>(null)
+
+  // Only its own: a slow save can finish after another sheet was opened.
+  const closed = (which: Sheet) => setSheet(up => (up === which ? null : up))
 
   // A carousel's other pictures are fetched the first time it is opened.
   const post = !!item && !isPlaceholderData && /instagram\.com\/p\//i.test(item.url ?? '') && !item.slides.length
@@ -124,7 +128,11 @@ export default function ItemScreen() {
                     confirm({
                       title: `Remove “${t}”?`,
                       confirm: 'Remove tag',
-                      onConfirm: () => update.mutate({ tags: item.tags.filter(x => x !== t) }),
+                      onConfirm: () =>
+                        update.mutate(
+                          { tags: item.tags.filter(x => x !== t) },
+                          { onError: e => say(`Not saved. ${e.message}`) },
+                        ),
                     })
                   }
                 />
@@ -157,10 +165,10 @@ export default function ItemScreen() {
         title="Add a tag"
         open={sheet === 'tag'}
         start=""
-        onClose={() => setSheet(null)}
-        onSave={t => {
+        onClose={() => closed('tag')}
+        onSave={async t => {
           const tag = t.trim()
-          if (tag && !item.tags.includes(tag)) update.mutate({ tags: [...item.tags, tag] })
+          if (tag && !item.tags.includes(tag)) await update.mutateAsync({ tags: [...item.tags, tag] })
         }}
       />
       <Edit
@@ -169,8 +177,8 @@ export default function ItemScreen() {
         long
         open={sheet === 'note'}
         start={item.note}
-        onClose={() => setSheet(null)}
-        onSave={note => update.mutate({ note })}
+        onClose={() => closed('note')}
+        onSave={note => update.mutateAsync({ note })}
       />
     </>
   )
@@ -304,14 +312,26 @@ function Edit({
   open: boolean
   start: string
   long?: boolean
-  onSave: (text: string) => void
+  onSave: (text: string) => Promise<unknown>
   onClose: () => void
 }) {
   const [text, setText] = useState(start)
   const field = useRef<ComponentRef<typeof TextInput>>(null)
-  const save = () => {
-    onSave(text)
-    onClose()
+  const [busy, setBusy] = useState(false)
+  const [problem, setProblem] = useState('')
+  // Closed only once it is saved: it used to close first, and a note typed with
+  // the server out of reach was gone.
+  const save = async () => {
+    if (busy) return
+    setBusy(true)
+    setProblem('')
+    try {
+      await onSave(text)
+      onClose()
+    } catch (e) {
+      setProblem(`Not saved. ${e instanceof Error ? e.message : ''}`)
+    }
+    setBusy(false)
   }
   return (
     <BottomSheet visible={open} onClose={onClose} onShown={() => field.current?.focus()}>
@@ -328,7 +348,12 @@ function Edit({
         returnKeyType={long ? undefined : 'done'}
         style={long ? { height: 160, textAlignVertical: 'top', borderRadius: radius.card } : undefined}
       />
-      <Button label="Save" onPress={save} style={{ marginTop: 12 }} />
+      {problem ? (
+        <Text tone="danger" accessibilityLiveRegion="polite" style={{ marginTop: 12 }}>
+          {problem}
+        </Text>
+      ) : null}
+      <Button label="Save" busy={busy} onPress={save} style={{ marginTop: 12 }} />
     </BottomSheet>
   )
 }

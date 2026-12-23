@@ -50,7 +50,14 @@ class KothaiShareModule : Module() {
       }
     }
 
-    AsyncFunction("pending") { outboxOf(context).pending().size }
+    AsyncFunction("pending") { outboxOf(context).pending().size - elsewhere().size }
+
+    AsyncFunction("elsewhere") { elsewhere().mapNotNull { it.server } }
+
+    AsyncFunction("adopt") {
+      Credentials(context).read()?.let { outboxOf(context).adopt(it.server) }
+      Unit
+    }
 
     AsyncFunction("drain") Coroutine { ->
       withContext(Dispatchers.IO) {
@@ -79,11 +86,15 @@ class KothaiShareModule : Module() {
     }
   }
 
+  private fun elsewhere(): List<Entry> =
+    Credentials(context).read()?.let { outboxOf(context).elsewhere(it.server) }.orEmpty()
+
   private fun send(save: Save): Map<String, String> {
     val outbox = outboxOf(context)
-    val entry = outbox.add(save)
+    val credentials = Credentials(context).read()
+    val entry = outbox.add(save, credentials?.server)
     // Queued either way: it goes with the next drain once signed in again.
-    val credentials = Credentials(context).read() ?: return describe(Outcome.SignedOut)
+    if (credentials == null) return describe(Outcome.SignedOut)
     val outcome = Sender(credentials.server, credentials.token).deliver(outbox, entry) ?: Outcome.Unreachable
     if (outcome is Outcome.Unreachable) SendWorker.later(context)
     return describe(outcome)

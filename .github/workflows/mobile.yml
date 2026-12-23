@@ -1,0 +1,52 @@
+name: Mobile
+
+# Apart from ci.yml, which gates every release image: the app is not in the
+# image, and its native builds take minutes. packages/api is the server contract
+# the app compiles in, so a change there can break it with no change here.
+on:
+  push:
+    branches: [main]
+    paths: [apps/mobile/**, packages/api/**, .github/workflows/mobile.yml]
+  pull_request:
+    branches: [main]
+    paths: [apps/mobile/**, packages/api/**, .github/workflows/mobile.yml]
+
+permissions:
+  contents: read
+
+jobs:
+  app:
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: apps/mobile
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+          cache-dependency-path: apps/mobile/package-lock.json
+      # npm links packages/api without what it imports: tsc stopped at its zod.
+      - run: pnpm install --frozen-lockfile --filter @kothai/api
+        working-directory: .
+      - run: npm ci
+      # Bundling is what catches an import Metro cannot resolve; tsc does not.
+      - run: npx expo export --platform android --platform ios --output-dir "$RUNNER_TEMP/export"
+      # After the export, which writes the route types tsc reads.
+      - run: npm run typecheck
+      - run: npx expo prebuild --platform android --no-install
+      - name: Android share tests
+        run: ./gradlew :kothai-share:testDebugUnitTest
+        working-directory: apps/mobile/android
+
+  ios-share:
+    runs-on: macos-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: iPhone share tests
+        run: swift test
+        working-directory: apps/mobile/modules/kothai-share
