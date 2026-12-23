@@ -221,11 +221,24 @@ test('board meaning hits exclude items already found by words, and stop at 24', 
   assert.equal(similar[0].itemId, 'n29')
 })
 
+test('board meaning hits fill to 24 past long items and items found by words', () => {
+  const article = Array.from({ length: 1000 }, (_, i) => `Sentence ${i} about nothing much.`).join(' ')
+  for (let i = 0; i < 5; i++) near(0.9, { id: `long${i}`, title: `pasta ${i}`, content: article })
+  assert.ok(withoutVector('long0', 'none').length >= 30, 'each long item has 30 passages or more')
+  for (let i = 0; i < 24; i++) near(0.6, { id: `o${i}`, title: `other ${i}` })
+  const similar = onBoard('pasta').filter(h => h.how === 'meaning')
+  assert.deepEqual(ids(similar).sort(), Array.from({ length: 24 }, (_, i) => `o${i}`).sort())
+})
+
 // ---- one telling word, or all of them -------------------------------------------
 // Decision 7: on a question the library has no answer to, meaning finds nothing,
-// and the one word that happened to match ("revolution") was the whole answer.
+// and the one word that happens to match ("revolution") would be the whole answer.
 
 const byWords = (q: string) => search({ userId: u, text: q, use: 'ask', meaning: null })
+// A follow-up is searched for with the turn before it in front
+// (ai/prompts.ts's retrievalQuery), and with nothing by meaning.
+const followUp = (before: string, question: string) =>
+  search({ userId: u, text: `${before}\n${question}`, question, use: 'ask', meaning: null })
 const byBoth = (q: string) => search({ userId: u, text: q, use: 'ask', meaning: meaning() })
 // The rule that holds beside a meaning hit: a far-off item found by meaning
 // alone, and left out of what is checked.
@@ -257,6 +270,12 @@ test('with meaning hits present, one telling word is enough as before', () => {
   save({ id: 'reel', title: 'revolution reel' })
   save({ id: 'notes', title: '1974 Ethiopian revolution notes' })
   assert.deepEqual(ids(beside(ETHIOPIA)), ['notes', 'reel'])
+})
+
+test('a follow-up with nothing by meaning needs only its own words, not the turn before', () => {
+  save({ id: 'hotels', title: 'Hotels in Lisbon' })
+  save({ id: 'trains', title: 'Night trains to Porto' })
+  assert.deepEqual(ids(followUp('lisbon flights', 'and hotels?')), ['hotels'])
 })
 
 test('a question with no telling words finds nothing', () => {
@@ -381,10 +400,9 @@ test('askTerms keeps what is being asked about, once each, and not a whole paste
 // The question before it comes along, so "what else did they make?" has a
 // subject. A long one once used up all the room and pushed the question out.
 test('the words of the question itself are the last to be dropped', () => {
-  aside()
   save({ id: 'flights', title: 'Cheap flights to Lisbon' })
   const before = Array.from({ length: 60 }, (_, i) => `holiday${i}`).join(' ')
-  assert.deepEqual(ids(beside(`${before}\nand Lisbon flights?`)), ['flights'])
+  assert.deepEqual(ids(followUp(before, 'and Lisbon flights?')), ['flights'])
   assert.deepEqual(
     askTerms(`lisbon ${before} lisbon`)
       .map(t => t.text)

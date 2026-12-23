@@ -67,22 +67,25 @@ const FINDS = ['Place:', 'Recipe:', 'Film:', 'Book:', 'Product:']
 type Side = Map<string, number[]> // item → its passages, both best first
 type Near = ReturnType<typeof similarPassages> // an item's passages over the floor, closest first
 
+// `question`: the question alone, when `text` has the turn before it in front
+// (ai/prompts.ts's retrievalQuery).
 export function search({
   userId,
   text,
+  question = text,
   use,
   meaning,
   kinds,
 }: {
   userId: string
   text: string
+  question?: string
   use: Use
   meaning: QueryMeaning | null
   kinds?: string[]
 }): Hit[] {
-  const near = meaning ? byMeaning(userId, meaning) : new Map<string, Near>()
-  if (use === 'board') return onBoard(userId, text, near)
-  const hits = asked(userId, text, near)
+  if (use === 'board') return onBoard(userId, text, meaning)
+  const hits = asked(userId, text, question, meaning ? byMeaning(userId, meaning) : new Map())
   if (!kinds) return hits
   const wanted = FINDS.filter(f => kinds.includes(f.slice(0, -1).toLowerCase()))
   return hits.flatMap(hit => {
@@ -93,14 +96,20 @@ export function search({
 
 // Every item holding every word, unranked: the board shows them newest first.
 // Then, apart, the closest of the rest in meaning, each by its best passage.
-function onBoard(userId: string, text: string, near: Map<string, Near>): Hit[] {
+function onBoard(userId: string, text: string, meaning: QueryMeaning | null): Hit[] {
   const words = boardWords(userId, text)
-  const similar = [...near].filter(([itemId]) => !words.has(itemId)).slice(0, SIMILAR)
+  const similar = meaning
+    ? similarPassages(userId, meaning.model, meaning.vector, {
+        floor: meaning.floor,
+        limit: SIMILAR,
+        byItem: { except: words },
+      })
+    : []
   return [
     // No score: what matches the words is in or out, and ordered by the board.
     ...[...words].map(itemId => ({ itemId, how: 'words' as const, score: 0, passages: [] })),
-    ...similar.map(([itemId, [best]]) => ({
-      itemId,
+    ...similar.map(best => ({
+      itemId: best.itemId,
       how: 'meaning' as const,
       score: best.score,
       passages: [hitPassage(best)],
@@ -122,14 +131,17 @@ function boardWords(userId: string, text: string): Set<string> {
   return found ?? new Set()
 }
 
-function asked(userId: string, question: string, near: Map<string, Near>): Hit[] {
+function asked(userId: string, text: string, question: string, near: Map<string, Near>): Hit[] {
   const meaning: Side = new Map([...near].slice(0, DEPTH).map(([itemId, ps]) => [itemId, ps.map(p => p.id)]))
   // On a question the library has no answer to, meaning finds nothing over the
-  // floor, and whatever item happened to share one word was the whole answer: a
-  // reel saying "revolution", to a question about the 1974 Ethiopian one. So
-  // with nothing by meaning (or no key to find by it), an item has to hold every
-  // telling word (decision 7 of docs/superpowers/specs/2026-12-23-phase-3-search-design.md).
-  const words = byWords(userId, question, meaning.size === 0)
+  // floor, and any item that shares one word would be the whole answer: a reel
+  // saying "revolution", to a question about the 1974 Ethiopian one. So with
+  // nothing by meaning (or no key to find by it), an item has to hold every
+  // telling word of the question (decision 7 of
+  // docs/superpowers/specs/2026-12-23-phase-3-search-design.md). Of the
+  // question only: the turn before it helps find and rank, but required, a
+  // follow-up ("and hotels?" after "lisbon flights") would need all of both.
+  const words = byWords(userId, text, meaning.size === 0 ? question : null)
   const sides = [words, meaning]
   const items = [...reciprocalRankFusion(sides.map(s => [...s.keys()]))].slice(0, TOP_K)
   const chosen = items.map(([itemId, score]) => ({
@@ -160,10 +172,10 @@ const hitPassage = ({ id, kind, text, at, page, foundId }: HitPassage): HitPassa
   foundId,
 })
 
-// By the share of the question's words an item holds, in any of its passages.
-// `every`: only the items that hold every one.
-function byWords(userId: string, question: string, every: boolean): Side {
-  const all = askTerms(question).map(term => ({ term, items: itemsWith(userId, term) }))
+// By the share of the words an item holds, in any of its passages. With
+// `required`, only the items that also hold every telling word of it.
+function byWords(userId: string, text: string, required: string | null): Side {
+  const all = askTerms(text).map(term => ({ term, items: itemsWith(userId, term) }))
   const total = countItems(userId)
   const telling = all.filter(t => total < MIN_LIBRARY_FOR_SHARE || t.items.size <= total * MAX_TERM_SHARE)
   // Falls back to all of them: unlike a word of the language, one that is merely
@@ -182,8 +194,10 @@ function byWords(userId: string, question: string, every: boolean): Side {
   // for two hits means an item must contain BOTH words, which is a phrase
   // search nobody asked for. The ratio below lands on 1 up to three terms and 2
   // beyond, which is where the two failure modes trade off.
-  const enough = every ? terms.length : Math.min(2, Math.ceil(terms.length / 3))
-  const most = [...held].filter(([, n]) => n >= enough)
+  const enough = Math.min(2, Math.ceil(terms.length / 3))
+  const own = required === null ? [] : askTerms(required).map(t => t.text)
+  const musts = terms.filter(t => own.includes(t.term.text))
+  const most = [...held].filter(([id, n]) => n >= enough && musts.every(t => t.items.has(id)))
   const best = newestFirst(
     userId,
     most.map(([id]) => id),

@@ -191,6 +191,16 @@ test('a follow-up appends to the same chat rather than starting a new one', asyn
   assert.equal(chat.messages.length, 4)
 })
 
+// Searched for with the turn before it, but with nothing by meaning only its
+// own words have to be there: "and hotels?" needs hotels, not flights too.
+test('a follow-up with no key finds by its own words', async () => {
+  put({ id: 'hotels', title: 'Hotels in Lisbon', url: 'https://x/hotels' })
+  const first = await askStream({ question: 'lisbon flights' })
+  const chatId = first.frames[first.frames.length - 1].data.chatId
+  const { frames } = await askStream({ question: 'and hotels?', chatId })
+  assert.deepEqual(ids(frames[0].data.sources), ['hotels'])
+})
+
 test('a newline in the answer cannot break the frame delimiter', async () => {
   const multiline = 'line one\n\nline two'
   answerBehaviour = async ({ onToken }) => {

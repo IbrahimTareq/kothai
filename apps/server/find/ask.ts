@@ -60,9 +60,10 @@ const SCRAP = 200
 // The search is given it with each question's vector (routes/ask.ts).
 export const FLOOR = 0.44
 
-// `meaning` is the question as a vector; null finds by words alone.
-export function searchAsk(userId: string, question: string, meaning: QueryMeaning | null): Found[] {
-  const items = search({ userId, text: question, use: 'ask', meaning })
+// `meaning` is the question as a vector; null finds by words alone. `question`:
+// the question alone, when `text` has the turn before it in front.
+export function searchAsk(userId: string, text: string, meaning: QueryMeaning | null, question = text): Found[] {
+  const items = search({ userId, text, question, use: 'ask', meaning })
   // Best first, but an item's second and third passages each wait three places.
   // Strictly item by item, four long articles used up all the room and the other
   // six were never mentioned; strictly in turn, the best of them got one passage.

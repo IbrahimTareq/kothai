@@ -56,27 +56,40 @@ export const newestFirst = (userId: string, itemIds: string[]): string[] =>
 // (`score`), none under the floor. Only vectors from `model`: two models place
 // the same words differently, and compared across them it is noise that looks
 // like an answer.
+//
+// `byItem`: only the closest passage of each item, and none of `except`'s. A
+// long article is dozens of paragraphs about as close as each other, so taken
+// passage by passage five of them fill the whole limit, and the board's
+// "Similar in meaning" shows five items where 24 qualify; the items already
+// shown for their words use up the rest.
 export function similarPassages(
   userId: string,
   model: string,
   vector: number[],
-  { floor, limit }: { floor: number; limit: number },
+  { floor, limit, byItem }: { floor: number; limit: number; byItem?: { except: Set<string> } },
 ): (Stored & { id: number; score: number })[] {
   const packed = packVector(vector)
   if (!packed) return []
   const question = unpackVector(packed)
-  const near: { id: number; score: number }[] = []
+  // By passage, or by item: one entry an item, so no more than the library has.
+  const near = new Map<number | string, { id: number; score: number }>()
   // One at a time, and let go at once. Compared inside SQLite or read all
   // together, 39,000 vectors left up to 200 MB behind them. About 2 ms for each
   // thousand; sqlite-vec takes a quarter of that, and is a native file for every
   // platform. Not worth it while a model takes seconds to answer.
   for (const r of db()
-    .prepare('SELECT passage_id, v FROM vectors WHERE user_id = ? AND model = ?')
+    .prepare(
+      'SELECT v.passage_id, v.v, p.item_id FROM vectors v JOIN passages p ON p.id = v.passage_id WHERE v.user_id = ? AND v.model = ?',
+    )
     .iterate(userId, model)) {
     const score = r.v instanceof Uint8Array ? cosine(unpackVector(r.v), question) : 0
-    if (score >= floor) near.push({ id: Number(r.passage_id), score })
+    const id = Number(r.passage_id)
+    const itemId = String(r.item_id)
+    if (score < floor || byItem?.except.has(itemId)) continue
+    const key = byItem ? itemId : id
+    if (score > (near.get(key)?.score ?? -1)) near.set(key, { id, score })
   }
-  const best = near.sort((a, b) => b.score - a.score).slice(0, limit)
+  const best = [...near.values()].sort((a, b) => b.score - a.score).slice(0, limit)
   const read = readPassages(
     userId,
     best.map(b => b.id),

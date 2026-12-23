@@ -162,7 +162,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     // answer a different question than the model is then asked.
     const queryText = prompts.retrievalQuery(question, history)
 
-    const sources = searchAsk(u, queryText, await meaningOf(u, queryText))
+    const sources = searchAsk(u, queryText, await meaningOf(u, queryText), question)
     // The cards can render while the prose is still arriving, so the sources
     // go out as soon as retrieval has them rather than with the answer.
     if (wantsStream) {
