@@ -60,6 +60,17 @@ export interface ItemDetail extends Item {
   // Why its PDF could not be read, in words for the person. Gone once it is
   // tried again.
   problem: string | null
+  points: string[] // key points; empty when there are none
+  highlights: Highlight[]
+}
+
+// A marked passage. `start` and `end` are offsets into `text`.
+export interface Highlight {
+  id: string
+  quote: string
+  start: number | null // null, as `end` is: the quote is no longer in the text
+  end: number | null
+  page: number | null // PDFs only
 }
 
 // What a save answers. `alreadySaved` when the client's id for it was seen

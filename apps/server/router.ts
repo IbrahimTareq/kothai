@@ -23,6 +23,7 @@ import {
   handleSaveItem,
   handleUpdateItem,
 } from './routes/items.ts'
+import { handleAddHighlight, handleRemoveHighlight } from './routes/annotations.ts'
 import { handleChanges } from './routes/changes.ts'
 import { handleFile } from './routes/files.ts'
 import { handleImport } from './routes/import.ts'
@@ -79,6 +80,12 @@ export const routes: Route[] = [
   ['DELETE', '/api/v1/items/:id', c => handleDeleteItem(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/relabel', c => handleRelabelItem(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/slides', c => handleItemSlides(c.userId, c.res, c.params.id)],
+  ['POST', '/api/v1/items/:id/highlights', c => handleAddHighlight(c.userId, c.req, c.res, c.params.id)],
+  [
+    'DELETE',
+    '/api/v1/items/:id/highlights/:hid',
+    c => handleRemoveHighlight(c.userId, c.res, c.params.id, c.params.hid),
+  ],
   ['GET', '/api/v1/files/:id', c => handleFile(c.userId, c.req, c.res, c.params.id)],
   ['GET', '/api/v1/changes', c => handleChanges(c.userId, c.res, c.url)],
 

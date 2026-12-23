@@ -31,6 +31,7 @@ Every failure is `{ "error": "<message>", "code": "<code>" }`. Branch on `code`;
 | 400 | `bad_address` | The address itself cannot be read |
 | 400 | `bad_cursor` | `cursor` or `since` is not one this server gave out, or the library has been replaced since |
 | 400 | `bad_image`, `bad_import`, `import_source_mismatch`, `bad_backup`, `bad_token`, `confirm_required` | The route's own refusals |
+| 400 | `bad_range`, `not_readable`, `too_many_highlights` | A highlight that is not a passage of the text or is too long, on an item that is not an article or a PDF, or past 500 on one item |
 | 401 | `auth_required`, `bad_credentials` | No session or key, a `save` key off its one route, or the wrong email or password |
 | 410 | `bad_link` | A link to set a password that was used or is more than an hour old |
 | 404 | `not_found` | No such address, item, space, chat, picture or backup |

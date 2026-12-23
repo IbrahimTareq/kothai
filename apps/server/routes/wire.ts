@@ -48,6 +48,8 @@ export const toDetail = (i: Item): ItemDetail => ({
   tagsEdited: i.tagsEdited,
   importedAt: i.importedAt,
   problem: i.problem,
+  points: i.points ? i.points.split('\n') : [],
+  highlights: i.highlights,
 })
 
 export const toSpace = ({ covers, ...space }: SpaceWithCovers): Space => ({ ...space, covers: covers.map(toItem) })

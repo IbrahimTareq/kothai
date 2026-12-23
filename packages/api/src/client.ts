@@ -130,6 +130,9 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // Fetches an Instagram post's slides, once. Answers with the item either
     // way: without slides if it was a single picture.
     loadSlides: (id: string) => post<OneItem>(`/items/${at(id)}/slides`),
+    // Both answer with the item: a new highlight takes in those it overlaps.
+    addHighlight: (id: string, range: Body<'addHighlight'>) => post<OneItem>(`/items/${at(id)}/highlights`, range),
+    removeHighlight: (id: string, hid: string) => del<OneItem>(`/items/${at(id)}/highlights/${at(hid)}`),
     changes: (since?: string) => get<Changes>('/changes', { since }),
 
     spaces: () => get<{ spaces: Space[] }>('/spaces'),

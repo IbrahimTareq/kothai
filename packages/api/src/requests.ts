@@ -29,6 +29,8 @@ export const bodies = {
   // A link, or a note's text. A file is not JSON: it is sent as the body itself.
   saveItem: z.union([z.object({ url: z.string(), note: z.string().nullish() }), z.object({ text: z.string() })]),
   updateItem: z.object({ tags: z.array(z.string()), note: z.string() }).partial(),
+  // Offsets into the item's saved text.
+  addHighlight: z.object({ start: z.number().int().min(0), end: z.number().int().min(1) }),
   createSpace: z.object({ name: z.string(), tags: z.array(z.string()).optional(), parentId: z.string().optional() }),
   updateSpace: z
     .object({

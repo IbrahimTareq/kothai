@@ -95,7 +95,7 @@ export function handleItems(userId: string, res: ServerResponse, url: URL) {
   json(res, 200, body)
 }
 
-const answer = (res: ServerResponse, item: Item | null) => {
+export const answer = (res: ServerResponse, item: Item | null) => {
   if (!item) return fail(res, 404, 'not_found', 'item not found')
   const body: { item: ItemDetail } = { item: toDetail(item) }
   json(res, 200, body)

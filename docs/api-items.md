@@ -82,9 +82,11 @@ Saving a link that is already saved answers that card with `alreadySaved: true`,
 
 | Endpoint | Description |
 |---|---|
-| `GET /api/v1/items/:id` | One item in full: also its `text`, where that came from (`textSource`), `imageText`, `tagsEdited` and `importedAt` |
+| `GET /api/v1/items/:id` | One item in full: also its `text`, where that came from (`textSource`), `imageText`, `tagsEdited`, `importedAt`, its key `points` and its `highlights` (`{ id, quote, start, end, page }`: `start` and `end` are offsets into `text`, null when the quote is no longer in it; `page` is for PDFs) |
 | `PATCH /api/v1/items/:id` | Change `{ tags?, note? }`. Tags changed here are yours, and never relabelled in bulk |
 | `DELETE /api/v1/items/:id` | Delete it, with its pictures |
 | `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags |
 | `POST /api/v1/items/:id/slides` | Fetch an Instagram post's slides, once. Answers with the item |
+| `POST /api/v1/items/:id/highlights` | Highlight `{ start, end }` of an article's or a PDF's `text`, at most 2,000 characters. It merges with the highlights it overlaps. Answers with the item |
+| `DELETE /api/v1/items/:id/highlights/:hid` | Remove a highlight. Answers with the item |
 | `GET /api/v1/files/:id` | A picture. `thumb`, `slides` and a chat's `image` are these addresses |
