@@ -169,6 +169,33 @@ test('fetchLinkMeta: an unknown provider skips oEmbed entirely and still scrapes
   assert.equal(meta.siteName, 'Example')
 })
 
+// yt-dlp reads TikTok videos only, so a photo post is read off its page, whose
+// <title> is always the shell's. Taken, every photo post was titled "TikTok -
+// Make Your Day", and the card shows siteTitle ahead of the model's title.
+test("fetchLinkMeta: a TikTok page's shell title is never taken for the post's", async () => {
+  const photo = 'https://www.tiktok.com/@chef/photo/7300000000000000001'
+  const shell = 'TikTok - Make Your Day'
+  for (const head of [
+    `<title>${shell}</title>`,
+    `<meta property="og:title" content="${shell}"><title>${shell}</title>`,
+  ]) {
+    fetched = []
+    responses = {
+      [photo]: {
+        text: `<html><head>${head}<meta property="og:description" content="Same-day sourdough"></head></html>`,
+        contentType: 'text/html',
+      },
+    }
+    const meta = await fetchLinkMeta(photo, 'note-tt')
+    assert.equal(meta.siteTitle, null, head)
+    assert.equal(meta.siteText, 'Same-day sourdough')
+  }
+  // Elsewhere a page may well be called that.
+  const other = 'https://example.com/a'
+  responses = { [other]: { text: `<html><head><title>${shell}</title></head></html>`, contentType: 'text/html' } }
+  assert.equal((await fetchLinkMeta(other, 'note-tt2')).siteTitle, shell)
+})
+
 test('fetchLinkMeta: a failing oEmbed endpoint falls through to the OpenGraph scrape instead of throwing', async () => {
   fetched = []
   responses = {

@@ -41,6 +41,11 @@ function titleTag(html: string): string | null {
   return null
 }
 
+// Every TikTok page's title, whatever it holds. Taken, each photo post was
+// titled this, and the card shows siteTitle ahead of the model's title.
+const isTikTokShell = (url: string, title: string | null) =>
+  title === 'TikTok - Make Your Day' && /(^|\.)tiktok\.com$/.test(new URL(url).hostname)
+
 // ---- oEmbed --------------------------------------------------------------
 // oEmbed gives clean JSON (title, author, thumbnail) without scraping. Which
 // URLs have an oEmbed endpoint is a ~300-entry registry that churns
@@ -51,7 +56,7 @@ function titleTag(html: string): string | null {
 // Vimeo); the registry brings Reddit, Bluesky, Spotify, SoundCloud, Flickr
 // and the rest. TikTok is in it too, but its oEmbed has returned no title,
 // author or thumbnail since 2026-11-19, so a /photo/ link, the one kind yt-dlp
-// does not read, is titled by the page's shell: "TikTok - Make Your Day".
+// does not read, has only the page's shell title (isTikTokShell above).
 //
 // Only PROVIDER DISCOVERY is delegated. The package's own extract() does its
 // own fetching, which would route around safeFetch and the SSRF guard, so
@@ -284,7 +289,8 @@ export async function fetchLinkMeta(
       meta.wall = !answered
       meta.siteText = oembedDesc
     } else {
-      meta.siteTitle ||= metaTag(html, 'og:title') || metaTag(html, 'twitter:title') || titleTag(html)
+      const title = metaTag(html, 'og:title') || metaTag(html, 'twitter:title') || titleTag(html)
+      meta.siteTitle ||= isTikTokShell(url, title) ? null : title
       if (!meta.siteName) meta.siteName = metaTag(html, 'og:site_name')
       const desc = metaTag(html, 'og:description') || metaTag(html, 'description')
       meta.siteText = mergeSiteText(desc, oembedDesc)
