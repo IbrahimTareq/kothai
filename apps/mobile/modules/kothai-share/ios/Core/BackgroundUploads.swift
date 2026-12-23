@@ -7,23 +7,39 @@ public let groupRoot = FileManager.default.containerURL(forSecurityApplicationGr
 
 /// The share extension sends every save on this background session, so a large
 /// upload finishes after the sheet is gone. When it finishes with the sheet
-/// closed, iOS wakes the app instead, which makes this same session to receive
-/// the answers: the app once had no session with this identifier, so the entry
-/// was never settled and its drain uploaded the 50 MB PDF a second time.
-// @unchecked: `sender`, `onOutcome` and `finishEvents` are set before the session
-// is first touched or from its own serial delegate queue, and `bodies` is
-// touched only from that queue.
+/// closed, iOS wakes the app instead, which makes a session with the same
+/// identifier to receive the answers (`wake`): the app once had no session with
+/// this identifier, so the entry was never settled and its drain uploaded the
+/// 50 MB PDF a second time.
+// @unchecked: `sender` and `onOutcome` are set before the extension's session is
+// first touched, `finishEvents` is fixed at init, before its session exists, and
+// `bodies` is touched only from the session's serial delegate queue.
 public final class BackgroundUploads: NSObject, URLSessionDataDelegate, @unchecked Sendable {
   public static let identifier = "app.kothai.mobile.share"
   public static let shared = BackgroundUploads(root: groupRoot)
-  // One per process: iOS refuses a second session with the same identifier,
-  // and one extension process can serve several shares.
-  public static let session: URLSession = {
+  // The extension's: one per process, since iOS refuses a second session with
+  // the same identifier, and one extension process can serve several shares.
+  public static let session = URLSession(configuration: configuration(), delegate: shared, delegateQueue: nil)
+
+  /// The app's, when iOS wakes it with this identifier: a session of its own
+  /// per wake, given up once the answers are in. A woken app that kept one for
+  /// life would still hold the identifier when the user next shared, and only
+  /// one process may use a background session at a time: the sheet's answers
+  /// could go to the app, leaving it on "Sending…".
+  public static func wake(_ finish: @escaping () -> Void) {
+    _ = wake(root: groupRoot, configuration: configuration(), finish: finish)
+  }
+
+  static func wake(root: URL, configuration: URLSessionConfiguration, finish: @escaping () -> Void) -> URLSession {
+    URLSession(configuration: configuration, delegate: BackgroundUploads(root: root, finishEvents: finish), delegateQueue: nil)
+  }
+
+  private static func configuration() -> URLSessionConfiguration {
     let config = URLSessionConfiguration.background(withIdentifier: identifier)
     // Background uploads from an extension need the container they share with the app.
     config.sharedContainerIdentifier = appGroup
-    return URLSession(configuration: config, delegate: shared, delegateQueue: nil)
-  }()
+    return config
+  }
 
   // Set before the session is first touched, so answers for uploads a previous
   // process started (delivered to the first session made with this identifier)
@@ -33,12 +49,13 @@ public final class BackgroundUploads: NSObject, URLSessionDataDelegate, @uncheck
   public var onOutcome: ((String, Outcome) -> Void)?
   /// The app's completion handler from iOS, called once every waiting answer is
   /// in: until then iOS keeps the app awake for them.
-  public var finishEvents: (() -> Void)?
+  private let finishEvents: (() -> Void)?
   private let outbox: Outbox
   private var bodies: [Int: Data] = [:]
 
-  init(root: URL) {
+  init(root: URL, finishEvents: (() -> Void)? = nil) {
     outbox = Outbox(root: root)
+    self.finishEvents = finishEvents
   }
 
   public func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
@@ -65,10 +82,15 @@ public final class BackgroundUploads: NSObject, URLSessionDataDelegate, @uncheck
   }
 
   // Apple's contract: the handler is called on the main queue.
+  // The session is only the app's to give up: the extension's lives as long as
+  // its process, and has no handler.
   public func urlSessionDidFinishEvents(forBackgroundURLSession session: URLSession) {
-    // Unchecked: iOS's handler is not marked Sendable, and it is only called once, on main.
+    guard let finishEvents else { return }
+    // Unchecked: iOS's handler is not marked Sendable; it is called once, on main.
     nonisolated(unsafe) let finish = finishEvents
-    finishEvents = nil
-    DispatchQueue.main.async { finish?() }
+    DispatchQueue.main.async {
+      finish()
+      session.finishTasksAndInvalidate()
+    }
   }
 }

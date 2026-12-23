@@ -12,7 +12,6 @@ public class BackgroundSessionSubscriber: ExpoAppDelegateSubscriber {
   ) {
     // Expo waits for every subscriber's handler before calling iOS's own.
     guard identifier == BackgroundUploads.identifier else { return completionHandler() }
-    BackgroundUploads.shared.finishEvents = completionHandler
-    _ = BackgroundUploads.session
+    BackgroundUploads.wake(completionHandler)
   }
 }
