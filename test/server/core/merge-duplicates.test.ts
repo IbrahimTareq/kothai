@@ -163,6 +163,25 @@ test('a merged card keeps the highlights of its duplicates, found again in its o
   assert.ok((kept?.rev ?? 0) > rev)
 })
 
+test('highlights of two copies that overlap become one that spans them', async () => {
+  const body = 'one two three four five'
+  const keeper = lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
+  items.setContent(lib.u, keeper.id, 'article', body)
+  addHighlight(lib.u, keeper.id, 4, 13) // "two three"
+  const loser = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
+  items.setContent(lib.u, loser.id, 'article', body)
+  addHighlight(lib.u, loser.id, 8, 18) // "three four"
+
+  await merge()
+
+  assert.deepEqual(
+    live(keeper.id)?.highlights.map(h => [h.quote, h.start, h.end]),
+    [['two three four', 4, 18]],
+  )
+  const [row] = db().prepare('SELECT prefix, suffix FROM annotations').all()
+  assert.deepEqual([row?.prefix, row?.suffix], ['one ', ' five'])
+})
+
 test('the longer text is kept, and a typed text is never replaced', async () => {
   const short = lib.save({ url: URL_A, createdAt: '2024-01-01T00:00:00.000Z' })
   items.setContent(lib.u, short.id, 'page', 'short')

@@ -142,6 +142,26 @@ test('the context decides, the first of equals wins, and a quote still in place 
   assert.equal(anchor('it, see it now', h), 8)
 })
 
+test('a re-fetch that lands two highlights on overlapping words leaves one', () => {
+  const id = saved('Early: the cat sat. Later: the cat ran.')
+  mark(id, 'the cat')
+  const again = get(id).content?.text.lastIndexOf('the cat') ?? -1
+  addHighlight(u, id, again, again + 7)
+  mark(id, 'ran')
+
+  // Only one "the cat" is left, so both find it.
+  items.setContent(u, id, 'article', 'Now the cat sat, and ran.')
+
+  assert.deepEqual(
+    get(id).highlights.map(h => [h.quote, h.start, h.end]),
+    [
+      ['the cat', 4, 11],
+      ['ran', 21, 24],
+    ],
+  )
+  assert.equal(rows().length, 2)
+})
+
 test('a re-read PDF moves the page with the quote', () => {
   const id = saved('one\ftwo words', 'file')
   assert.equal(mark(id, 'words').page, 2)

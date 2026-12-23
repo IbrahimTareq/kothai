@@ -23,6 +23,39 @@ const MAX_HIGHLIGHTS = 500
 const pageOf = (source: ContentSource, text: string, start: number | null): number | null =>
   source === 'file' && start !== null ? text.slice(0, start).split('\f').length : null
 
+// What a highlight over [start, end) holds of the text.
+const cut = (source: ContentSource, text: string, start: number, end: number) => ({
+  quote: text.slice(start, end),
+  prefix: text.slice(Math.max(0, start - CONTEXT), start),
+  suffix: text.slice(end, end + CONTEXT),
+  start,
+  end,
+  page: pageOf(source, text, start),
+})
+
+interface Span {
+  id: string
+  start: number | null
+  end: number | null
+}
+
+// The one union step, so no two highlights overlap: deletes each of `others`
+// that overlaps the range, and answers the range that spans it and them, with
+// those left alone. `others` in text order, or a chain of them is cut short.
+function takeIn<T extends Span>(others: T[], start: number, end: number): { start: number; end: number; left: T[] } {
+  const remove = db().prepare('DELETE FROM annotations WHERE id = ?')
+  const left: T[] = []
+  for (const h of others) {
+    if (h.start === null || h.end === null || h.start >= end || h.end <= start) left.push(h)
+    else {
+      start = Math.min(start, h.start)
+      end = Math.max(end, h.end)
+      remove.run(h.id)
+    }
+  }
+  return { start, end, left }
+}
+
 // A highlight that overlaps others takes them in, so none ever overlap.
 export function addHighlight(
   userId: string,
@@ -39,22 +72,9 @@ export function addHighlight(
     const whole = Number.isInteger(start) && Number.isInteger(end)
     if (!whole || start < 0 || start >= end || end > text.length || end - start > MAX_QUOTE) return 'bad_range'
     if (item.highlights.length >= MAX_HIGHLIGHTS) return 'too_many'
-    let from = start
-    let to = end
-    const remove = db().prepare('DELETE FROM annotations WHERE id = ?')
-    for (const h of item.highlights) {
-      if (h.start === null || h.end === null || h.start >= end || h.end <= start) continue
-      from = Math.min(from, h.start)
-      to = Math.max(to, h.end)
-      remove.run(h.id)
-    }
-    const made = {
-      id: randomUUID(),
-      quote: text.slice(from, to),
-      start: from,
-      end: to,
-      page: pageOf(source, text, from),
-    }
+    const range = takeIn(item.highlights, start, end)
+    const { prefix, suffix, ...shown } = cut(source, text, range.start, range.end)
+    const made = { id: randomUUID(), ...shown }
     db()
       .prepare(
         `INSERT INTO annotations (id, user_id, item_id, quote, prefix, suffix, start, "end", page, created_at)
@@ -65,10 +85,10 @@ export function addHighlight(
         userId,
         itemId,
         made.quote,
-        text.slice(Math.max(0, from - CONTEXT), from),
-        text.slice(to, to + CONTEXT),
-        from,
-        to,
+        prefix,
+        suffix,
+        made.start,
+        made.end,
         made.page,
         new Date().toISOString(),
       )
@@ -144,5 +164,31 @@ export function reanchor(userId: string, itemId: string, text: string): void {
       start: r.start === null ? null : Number(r.start),
     })
     set.run(found, found === null ? null : found + quote.length, pageOf(source, text, found), String(r.id))
+  }
+  foldOverlaps(userId, itemId, source, text)
+}
+
+// Two highlights can come to overlap without anyone adding one: two copies of a
+// card marked the same words and were merged, or two equal quotes both found
+// the one place a re-fetch left.
+function foldOverlaps(userId: string, itemId: string, source: ContentSource, text: string): void {
+  const widen = db().prepare(
+    'UPDATE annotations SET quote = ?, prefix = ?, suffix = ?, start = ?, "end" = ?, page = ? WHERE id = ?',
+  )
+  let spans = db()
+    .prepare(
+      `SELECT id, start, "end" FROM annotations
+       WHERE item_id = ? AND user_id = ? AND start IS NOT NULL ORDER BY start, created_at`,
+    )
+    .all(itemId, userId)
+    .map(r => ({ id: String(r.id), start: Number(r.start), end: Number(r.end) }))
+  while (spans.length) {
+    const [first, ...rest] = spans
+    const { start, end, left } = takeIn(rest, first.start, first.end)
+    if (left.length < rest.length) {
+      const c = cut(source, text, start, end)
+      widen.run(c.quote, c.prefix, c.suffix, c.start, c.end, c.page, first.id)
+    }
+    spans = left
   }
 }
