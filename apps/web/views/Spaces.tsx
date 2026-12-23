@@ -17,22 +17,21 @@ interface SpacesViewProps {
 // A space's cover is a set, not a picture: its newest three members (withCovers
 // in apps/server/core/db/spaces.ts), one large beside two stacked. One thumbnail
 // made a space look like an item, and threw away two covers the server sent.
+// Pictures only, or the newest one's words when none has a picture: a note beside
+// pictures got a cell a third of the card wide, where it was cut mid-word and
+// mid-line. An empty one is a plain field: the count under it already says so.
 function SpaceCover({ covers = [] }: { covers?: UIItem[] }) {
+  const pictures = covers.flatMap(it => (it.thumb ? [{ id: it.id, src: it.thumb }] : []))
+  const words = covers[0]?.title || covers[0]?.note
+  if (!pictures.length)
+    return <div className="tile-media space-words">{words && <span className="tile-excerpt">{words}</span>}</div>
   return (
-    <div className={`tile-media${covers.length ? ' space-cover' : ''}`} data-n={covers.length}>
-      {covers.length ? (
-        covers.map(it => (
-          <div key={it.id} className="space-cover-cell">
-            {it.thumb ? (
-              <img src={it.thumb} alt="" loading="lazy" />
-            ) : (
-              <span className="tile-excerpt">{it.title || it.note}</span>
-            )}
-          </div>
-        ))
-      ) : (
-        <Icon name="spaces" size={22} />
-      )}
+    <div className="tile-media space-cover" data-n={pictures.length}>
+      {pictures.map(it => (
+        <div key={it.id} className="space-cover-cell">
+          <img src={it.src} alt="" loading="lazy" />
+        </div>
+      ))}
     </div>
   )
 }
@@ -97,15 +96,10 @@ export function SpaceGrid({ spaces, all, creating, onCreate, onCancel, navigate 
             <SpaceCover covers={c.covers} />
             <div className="tile-cap">
               <span className="tile-title">{c.name}</span>
-              {/* The smart mark sits in the small print, not on the
-                  cover: a badge over a photograph was the loudest thing
-                  on the card and said the least. */}
-              <span className="tile-meta space-meta">
-                {c.tags.length > 0 && (
-                  <span className="space-smart" title="Smart space">
-                    <Icon name="spark" size={10} />
-                  </span>
-                )}
+              {/* Only the counts. A smart space's spark was here, and before
+                  that on the cover: it set the counts out of line from card to
+                  card, for something the space's own header says in words. */}
+              <span className="tile-meta meta">
                 {inside > 0 && `${inside} space${inside === 1 ? '' : 's'} · `}
                 {c.count} item{c.count === 1 ? '' : 's'}
               </span>
@@ -138,7 +132,9 @@ export function SpacesView({ spaces, createSpace, navigate }: SpacesViewProps) {
 
   return (
     <div className="spaces-view">
-      <PageHeader title="Spaces" meta={`${roots.length} space${roots.length === 1 ? '' : 's'}`} actions={newSpace} />
+      {/* A bare number: "Spaces 7 spaces" said the word twice. With none yet,
+          the message below holds the button, so the header does not repeat it. */}
+      <PageHeader title="Spaces" meta={roots.length || null} actions={roots.length > 0 && newSpace} />
 
       <div className="gal-scroll">
         {roots.length === 0 && !creating ? (

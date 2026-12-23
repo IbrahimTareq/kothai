@@ -11,6 +11,8 @@
   display: flex; align-items: center; justify-content: space-between;
   gap: var(--space-12); padding: var(--space-8) calc(var(--gutter) - var(--space-12)); border-bottom: 1px solid var(--line-2);
 }
+/* One hairline over the board, the bar's: the header's own ran 50px above it. */
+.page-head:has(+ .cv-wrap) .page-toolbar { padding-bottom: 0; border-bottom: 0; }
 .cv-add, .cv-cmds { display: flex; align-items: center; gap: var(--space-4); }
 /* The .btn--ghost candidate this rule was deferred on: the only thing .btn
    could not supply was the fixed toolbar height, and a height is layout, which

@@ -8,20 +8,14 @@ import { Fragment, type ReactNode } from 'react'
 //
 //   trail     — an optional line above: the pages this one sits inside, each
 //               a way back up (a space inside another)
-//   identity  — an optional lead mark, the title, a count beside it,
-//               page actions on the right
+//   identity  — the title, a count beside it, page actions on the right
 //   summary   — an optional line under the identity: what the page is for
 //   toolbar   — filters on the left (what is shown), display on the right
 //               (how it is shown); omitted when a page has neither
 //
-// lead sits outside the <h1> on purpose: a smart space's spark carries its own
-// tooltip, which the title's overflow clip would cut off and which would
-// otherwise be read out as part of the page's name.
-//
 // The Ask landing is not a page header: its headline is the prompt itself.
 export function PageHeader({
   trail,
-  lead,
   title,
   meta,
   actions,
@@ -30,7 +24,6 @@ export function PageHeader({
   display,
 }: {
   trail?: { key: string; label: string; onClick: () => void }[]
-  lead?: ReactNode
   title: ReactNode
   meta?: ReactNode
   actions?: ReactNode
@@ -42,18 +35,19 @@ export function PageHeader({
     <header className="page-head">
       {trail && (
         <nav className="page-trail" aria-label="Breadcrumb">
-          {trail.map(c => (
+          {/* The mark goes between two crumbs, never after the last, where it
+              pointed at nothing. */}
+          {trail.map((c, i) => (
             <Fragment key={c.key}>
+              {i > 0 && <span aria-hidden="true">›</span>}
               <button type="button" onClick={c.onClick}>
                 {c.label}
               </button>
-              <span aria-hidden="true">›</span>
             </Fragment>
           ))}
         </nav>
       )}
       <div className="page-id">
-        {lead}
         <h1 className="page-title">{title}</h1>
         {meta != null && <span className="page-meta meta">{meta}</span>}
         {actions && <div className="page-actions">{actions}</div>}

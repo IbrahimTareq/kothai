@@ -18,7 +18,6 @@ import { Chip } from '../ui/Chip'
 import { Segmented } from '../ui/Segmented'
 import { Popover } from '../ui/Popover'
 import { Input } from '../ui/Input'
-import { Tooltip } from '../ui/Tooltip'
 import { SpaceDescription } from '../components/SpaceDescription'
 import { SpaceActions } from '../components/SpaceActions'
 import { SpaceGrid } from './Spaces'
@@ -74,6 +73,7 @@ export function SpaceView({
   const [tagDraft, setTagDraft] = useState('')
   const [addingTag, setAddingTag] = useState(false)
   const [board, setBoard] = useState(false) // false = grid, true = canvas
+  const [describing, setDescribing] = useState(false)
   const [creating, setCreating] = useState(false) // a sub-space's draft card is showing
   const scrollRef = useRef<HTMLDivElement>(null)
 
@@ -179,20 +179,6 @@ export function SpaceView({
             .slice(0, -1)
             .map(s => ({ key: s.id, label: s.name, onClick: () => navigate(`space:${s.id}`) })),
         ]}
-        lead={
-          !renaming &&
-          space.tags.length > 0 && (
-            <Tooltip
-              label="Smart space"
-              detail="Any item carrying one of the tags below joins this space automatically."
-              side="bottom"
-            >
-              <span className="coll-smart" tabIndex={0} aria-label="Smart space">
-                <Icon name="spark" size={13} />
-              </span>
-            </Tooltip>
-          )
-        }
         title={
           renaming ? (
             <input
@@ -220,21 +206,30 @@ export function SpaceView({
               space={space}
               spaces={spaces}
               onRename={startRename}
+              onDescribe={() => setDescribing(true)}
               onNewSub={newSub}
               onMove={parentId => moveSpace(space.id, parentId)}
               onDelete={del}
             />
           )
         }
-        summary={<SpaceDescription text={space.description} onSave={d => describeSpace(space.id, d)} />}
+        summary={
+          <SpaceDescription
+            text={space.description}
+            editing={describing}
+            setEditing={setDescribing}
+            onSave={d => describeSpace(space.id, d)}
+          />
+        }
         filters={
           <div className={`coll-rule${ruleFade}`} ref={ruleRef}>
-            {/* Named, because this row sits exactly where Everything's filters
-                do and draws the same pills — but a click here stops a tag
-                filling the space, where a click there only narrows the view. */}
+            {/* Named, and drawn as an item's tags are, because this row sits
+                exactly where Everything's filters do — but a click here stops
+                a tag filling the space, where a click there only narrows the
+                view. */}
             {space.tags.length > 0 && <span className="eyebrow coll-rule-label">Auto-adds</span>}
             {space.tags.map(t => (
-              <Chip key={t} removeLabel={`Stop auto-adding ${t}`} onRemove={() => removeTag(t)}>
+              <Chip key={t} compact removeLabel={`Stop auto-adding ${t}`} onRemove={() => removeTag(t)}>
                 {t}
               </Chip>
             ))}
@@ -243,7 +238,11 @@ export function SpaceView({
                 label="Auto-add a tag"
                 open={addingTag}
                 onOpenChange={open => (open ? setAddingTag(true) : closeRuleAdd())}
-                trigger={<Chip add>{space.tags.length ? '+ Tag' : '+ Auto-add by tag'}</Chip>}
+                trigger={
+                  <Chip compact add>
+                    {space.tags.length ? '+ Tag' : '+ Auto-add by tag'}
+                  </Chip>
+                }
               >
                 <p className="rulepop-hint">Items tagged with any of these automatically join this space.</p>
                 <Input

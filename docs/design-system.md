@@ -135,8 +135,9 @@ a smart space's spark) that answered to the mouse only.
 
 **Pills are `<Chip>`** (`apps/web/ui/`): Everything's filters, a space's rule
 tags, an item's tags. `on` for an applied filter (it sets `aria-pressed`),
-`compact` for a soft fill in a list rather than an outline on a toolbar (its ×
-shows on hover or focus, and always on touch), `add` for the quiet "+ …", and
+`compact` for a soft fill in a list rather than an outline on a toolbar: an
+item's tags, a space's rule tags (its × shows on hover or focus, and always on
+touch), `add` for the quiet "+ …", and
 `removable` for a pill whose click takes it away — an ×, red on hover. It
 absorbed Expanded's own tag pills, whose annotation had deferred exactly this,
 and settled "add one" on the quiet pill: "+ Add tag" had been a filled accent
@@ -185,7 +186,7 @@ hairline (`.recent-h`): Settings' groups. Ask's recent chats are a list under
 the composer rather than a section, so their heading is the quiet one.
 
 **Every page opens with `<PageHeader>`** (`apps/web/ui/`). Two rows: identity
-(`lead`, `title`, a `meta` count, `actions` on the right) over a toolbar
+(`title`, a `meta` count, `actions` on the right) over a toolbar
 of `filters` on the left — what is shown — and `display` on the right — how
 it is shown. One title size (`--text-3xl`), one gutter, the title at the same
 height on every page, and a hairline under the toolbar, where the page scrolls
@@ -198,6 +199,14 @@ a 32px title over a conversation is a second headline competing with the answer.
 
 A page inside another (a space in a space) adds a `trail` above the identity
 row: the pages above it, each a way back up.
+
+**A space is a cover, a name and a count.** The cover is pictures only, up to
+three, or the newest note's words when it has no picture; an empty one is a plain
+field. No mark says a space is smart: its own header does, as "Auto-adds" and the
+tags. Spaces inside a space are short rows, one small picture beside the name,
+because full cards competed with the board under them. What you do to a space is
+in its "…" menu, adding a description included, so a header at rest holds nothing
+that is only a prompt.
 
 **Pick-one-of-a-few is `<Segmented>`** (`apps/web/ui/`), on Radix's toggle
 group, drawn as plain words with a ring round the chosen one: a `label`, a `value`, an `onChange` and `options` of `{ value, label,

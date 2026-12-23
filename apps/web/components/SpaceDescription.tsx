@@ -1,49 +1,61 @@
 // A space's description, under its name: what the space is for. Click it to
-// edit, as the name is. Its own module because Space.tsx sits at its line budget.
+// edit, as the name is. With none, nothing is drawn: the space's "…" menu adds
+// one, where every space without a description used to carry a standing prompt
+// for it. Its own module because Space.tsx sits at its line budget.
 // The paragraph is a tab stop that opens the editor on Enter or Space: it was
 // click-only, so a keyboard could add a description but never change one.
 import { useState } from 'react'
-import { Button } from '../ui/Button'
 import { Textarea } from '../ui/Input'
 
-export function SpaceDescription({ text = '', onSave }: { text?: string; onSave: (text: string) => void }) {
-  const [editing, setEditing] = useState(false)
-  const [draft, setDraft] = useState('')
+interface EditorProps {
+  text: string
+  onSave: (text: string) => void
+  onDone: () => void
+}
 
-  const start = () => {
-    setDraft(text)
-    setEditing(true)
-  }
+// Mounted only while editing, so its draft always starts from the saved text.
+function Editor({ text, onSave, onDone }: EditorProps) {
+  const [draft, setDraft] = useState(text)
   const commit = () => {
     if (draft.trim() !== text) onSave(draft.trim())
-    setEditing(false)
+    onDone()
   }
+  return (
+    <Textarea
+      compact
+      autoFocus
+      rows={2}
+      maxLength={500}
+      className="coll-desc-input"
+      aria-label="Space description"
+      placeholder="What is this space for?"
+      value={draft}
+      onChange={e => setDraft(e.target.value)}
+      onKeyDown={e => {
+        // Enter saves, as it does for the name; Shift+Enter is the line break.
+        if (e.key === 'Enter' && !e.shiftKey) {
+          e.preventDefault()
+          commit()
+        }
+        if (e.key === 'Escape') onDone()
+      }}
+      onBlur={commit}
+    />
+  )
+}
 
-  if (editing) {
-    return (
-      <Textarea
-        compact
-        autoFocus
-        rows={2}
-        maxLength={500}
-        className="coll-desc-input"
-        aria-label="Space description"
-        placeholder="What is this space for?"
-        value={draft}
-        onChange={e => setDraft(e.target.value)}
-        onKeyDown={e => {
-          // Enter saves, as it does for the name; Shift+Enter is the line break.
-          if (e.key === 'Enter' && !e.shiftKey) {
-            e.preventDefault()
-            commit()
-          }
-          if (e.key === 'Escape') setEditing(false)
-        }}
-        onBlur={commit}
-      />
-    )
-  }
-  return text ? (
+interface SpaceDescriptionProps {
+  text?: string
+  editing: boolean
+  setEditing: (editing: boolean) => void
+  onSave: (text: string) => void
+}
+
+export function SpaceDescription({ text = '', editing, setEditing, onSave }: SpaceDescriptionProps) {
+  if (editing) return <Editor text={text} onSave={onSave} onDone={() => setEditing(false)} />
+  if (!text) return null
+  const start = () => setEditing(true)
+  return (
     <p
       className="coll-desc"
       tabIndex={0}
@@ -59,9 +71,5 @@ export function SpaceDescription({ text = '', onSave }: { text?: string; onSave:
     >
       {text}
     </p>
-  ) : (
-    <Button size="xs" tone="ghost" className="coll-desc-add" onClick={start}>
-      Add a description
-    </Button>
   )
 }

@@ -53,7 +53,6 @@ export function Playground() {
   return (
     <div style={{ height: '100%', overflowY: 'auto' }}>
       <PageHeader
-        lead={<Icon name="spark" size={13} />}
         title="Primitives"
         meta="apps/web/ui"
         actions={

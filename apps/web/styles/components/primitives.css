@@ -286,6 +286,8 @@ color:var(--ink-dim);white-space:pre-wrap;
   font-size:var(--text-xs);color:var(--ink-mute);white-space:nowrap}
 .page-trail button{all:unset;cursor:pointer;overflow:hidden;text-overflow:ellipsis}
 .page-trail button:hover,.page-trail button:focus-visible{color:var(--ink)}
+/* all:unset took the ring too; drawn inside, because the trail clips */
+.page-trail button:focus-visible{outline:var(--focus-ring);outline-offset:-2px}
 /* ── field ─────────────────────────────────────────────────────────────────
    What <Input> and <Textarea> in apps/web/ui/ draw: Settings' field box, which
    its own comment already called "one box" for that surface, made the box for
