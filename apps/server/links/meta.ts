@@ -4,13 +4,12 @@
 // previews without ever hitting the network again.
 import { findProvider } from '@extractus/oembed-extractor'
 import { readCapped } from '../lib/ssrf.ts'
-import { isInstagramPost } from '../lib/ytdlp.ts'
+import { isInstagramPost, isTikTokPost } from '../lib/ytdlp.ts'
 import type { Article } from './article.ts'
 import { canonicalUrl } from './canonical.ts'
 import { MAX_HTML, decodeEntities, get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
-import { fetchInstagramMeta } from './instagram.ts'
+import { fetchPost } from './post.ts'
 import { readArticle } from './read-article.ts'
-import { tiktokPost } from './tiktok.ts'
 import { isWall, openingTags } from './walls.ts'
 
 // As much of a page as is read. Past it, res.text() would buffer whatever the
@@ -50,9 +49,7 @@ function titleTag(html: string): string | null {
 // dependency earns its keep in an otherwise dependency-free server. The
 // hand-rolled table this replaces covered exactly two providers (YouTube and
 // Vimeo); the registry brings Reddit, Bluesky, Spotify, SoundCloud, Flickr
-// and the rest. TikTok is in it too, but its oEmbed has answered with no
-// title, author or thumbnail since 2026-11-19; tiktok.ts reads those off the
-// video page instead.
+// and the rest.
 //
 // Only PROVIDER DISCOVERY is delegated. The package's own extract() does its
 // own fetching, which would route around safeFetch and the SSRF guard, so
@@ -60,7 +57,7 @@ function titleTag(html: string): string | null {
 // outbound call in the server.
 //
 // Instagram post/reel/tv URLs never reach here — fetchLinkMeta short-circuits
-// to the bespoke embed-page pipeline first. Other instagram.com URLs (a bare
+// to yt-dlp (post.ts) first. Other instagram.com URLs (a bare
 // profile link) would, and the registry does list them, pointing at Meta's
 // graph.facebook.com endpoint — which requires an app access token and
 // answers an anonymous caller with a 400/401 every single time. Skipping it
@@ -172,15 +169,14 @@ async function resolveRedditShare(url: string): Promise<string | null> {
 
 // Real content wins by going first; oEmbed's author-only line (if any) still
 // adds a little context rather than being thrown away. Pure, split out for
-// testability — fetchLinkMeta's network calls aren't unit-tested, same as
-// fetchInstagramMeta.
+// testability — fetchLinkMeta's network calls aren't unit-tested.
 export function mergeSiteText(ogDesc: string | null, oembedDesc: string | null): string | null {
   return [ogDesc, oembedDesc].filter(Boolean).join('\n\n') || null
 }
 
-// What a link contributes, whichever of the three routes above produced it.
+// What a link contributes, whichever route produced it.
 // `article` and `author` are optional because only some routes can fill them:
-// Instagram has neither, Reddit has an article and no author, the generic
+// a post has no article, Reddit has an article and no author, the generic
 // oEmbed + OpenGraph path has both. Callers treat the whole thing as
 // optional-per-field anyway — apply (understand/fetch.ts) copies across
 // whichever fields came back truthy. `wall` too: only a page read here can be
@@ -196,6 +192,7 @@ export interface LinkMeta {
   author?: string | null
   wall?: boolean // see walls.ts; nothing here is the saved page's
   moved?: boolean // see movedAway; the page's own fields are left out, as a wall's are
+  slides?: string[] // files in data/uploads, in post order; present only when looked for (Instagram)
 }
 
 // A parked domain or a site that sends its old addresses to its home page
@@ -216,14 +213,14 @@ export function movedAway(asked: string, landed: string): boolean {
 // `thumb` is the name of a file in data/uploads. Throws on total failure; partial results are fine.
 //
 // `reread`: this link has been read before. Only then can its page have moved:
-// a first read follows a short link (youtu.be, vm.tiktok.com, bit.ly) to
+// a first read follows a short link (youtu.be, bit.ly) to
 // another host by design. `hasArticle`: the card already holds one.
 export async function fetchLinkMeta(
   rawUrl: string,
   itemId: string,
   { reread = false, hasArticle = false } = {},
 ): Promise<LinkMeta> {
-  if (isInstagramPost(rawUrl)) return fetchInstagramMeta(rawUrl, itemId)
+  if (isInstagramPost(rawUrl) || isTikTokPost(rawUrl)) return fetchPost(rawUrl, itemId)
   // Resolved before anything else looks at it, so oEmbed and the OpenGraph
   // scrape both see a canonical post URL — see isRedditShare.
   const url = isRedditShare(rawUrl) ? (await resolveRedditShare(rawUrl)) || rawUrl : rawUrl
@@ -241,10 +238,8 @@ export async function fetchLinkMeta(
       // Kept as its own field, not only folded into oembedDesc below. The
       // creator handle is an IDENTITY: enrich promotes it to the note's
       // `account`, which drives the account tag and lets a library be
-      // filtered by creator. Instagram gets this from its export; every other
-      // platform can only learn it here or, for TikTok, off its video page
-      // (tiktok.ts): its export and the "@/" URL its redirects land on carry
-      // no handle, so without one of the two a TikTok note has no author.
+      // filtered by creator. Instagram and TikTok posts learn it in post.ts;
+      // every other platform can only learn it here.
       const authorName = str(d.author_name)
       meta.author = authorName?.trim() || null
       oembedDesc = authorName ? `by ${authorName}` : null
@@ -287,14 +282,11 @@ export async function fetchLinkMeta(
       meta.wall = !answered
       meta.siteText = oembedDesc
     } else {
-      const tt = tiktokPost(url, html) // null off TikTok; see tiktok.ts for why its <title> is never read
-      meta.siteTitle ||=
-        tt?.siteTitle || metaTag(html, 'og:title') || metaTag(html, 'twitter:title') || (tt ? null : titleTag(html))
-      meta.author ||= tt?.author ?? null
+      meta.siteTitle ||= metaTag(html, 'og:title') || metaTag(html, 'twitter:title') || titleTag(html)
       if (!meta.siteName) meta.siteName = metaTag(html, 'og:site_name')
-      const desc = metaTag(html, 'og:description') || metaTag(html, 'description') || tt?.siteText
-      meta.siteText = mergeSiteText(desc ?? null, oembedDesc)
-      thumbUrl = thumbUrl || tt?.cover || metaTag(html, 'og:image') || metaTag(html, 'twitter:image')
+      const desc = metaTag(html, 'og:description') || metaTag(html, 'description')
+      meta.siteText = mergeSiteText(desc, oembedDesc)
+      thumbUrl = thumbUrl || metaTag(html, 'og:image') || metaTag(html, 'twitter:image')
       meta.article = article
     }
   } catch (e) {
@@ -304,7 +296,7 @@ export async function fetchLinkMeta(
     meta.siteText = oembedDesc
   }
 
-  // Not swallowed, as Instagram's is: a 429 is not "no thumbnail" (a demo's GitHub card, for good).
+  // Not swallowed: a 429 is not "no thumbnail" (a demo's GitHub card, for good).
   // A card with an article takes nothing from a read that found none (see
   // apply), and that has to be settled here: saveThumb writes under the item's
   // id, over the picture the card is showing.

@@ -1,0 +1,194 @@
+// Reading an Instagram or TikTok post from what yt-dlp says of it. The fixtures
+// are `yt-dlp -J --ignore-no-formats-error` (2026.12.12) on public posts by
+// @instagram and @metmuseum, trimmed, with the CDN addresses stood in for.
+//
+// Mocks are installed before post.ts is imported; see oembed.test.ts.
+import { test, mock } from 'node:test'
+import assert from 'node:assert/strict'
+import { mkdtempSync, readFileSync } from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+
+// post.ts reaches config.ts, which freezes the data dir at import.
+process.env.KOTHAI_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-post-'))
+
+const fixture = (name: string): unknown =>
+  JSON.parse(readFileSync(new URL(`../../fixtures/yt-dlp/${name}.json`, import.meta.url), 'utf8'))
+
+let answer: unknown
+let asked: string[] = []
+let saved: [string, string][] = []
+let refused: string[] = []
+
+const realYtdlp = await import('../../../apps/server/lib/ytdlp.ts')
+mock.module('../../../apps/server/lib/ytdlp.ts', {
+  namedExports: {
+    ...realYtdlp,
+    runYtDlp: async (url: string) => {
+      asked.push(url)
+      return answer
+    },
+  },
+})
+const realFetch = await import('../../../apps/server/links/fetch.ts')
+mock.module('../../../apps/server/links/fetch.ts', {
+  namedExports: {
+    ...realFetch,
+    saveThumb: async (src: string, key: string) => {
+      if (refused.includes(src)) throw Object.assign(new Error('HTTP 429'), { status: 429 })
+      saved.push([src, key])
+      return { thumb: `meta-${key}.jpg`, thumbRatio: 0.8 }
+    },
+  },
+})
+
+const { readPost, fetchPost, nextFetchDelay, INSTAGRAM_GAP_MS } = await import('../../../apps/server/links/post.ts')
+const { fetchLinkMeta } = await import('../../../apps/server/links/meta.ts')
+
+const REEL = 'https://www.instagram.com/reel/DEF456/'
+const VIDEO = 'https://www.tiktok.com/@chef/video/7300000000000000000'
+const IG = 'https://scontent.cdninstagram.com/v/'
+
+// The throttle remembers across tests, so the clock only goes forward, and
+// sleeping moves it. It starts far behind the real one, which the last test
+// reads: ahead of it, that fetch slept out the difference.
+let time = 1e9
+let slept: number[] = []
+const clock = {
+  now: () => time,
+  sleep: async (ms: number) => {
+    slept.push(ms)
+    time += ms
+  },
+}
+const read = (url: string, json: unknown) => {
+  answer = json
+  saved = []
+  return fetchPost(url, 'a', clock)
+}
+
+test('a reel gives its caption, author and cover, no slides', () => {
+  const p = readPost(fixture('instagram-reel'))
+  assert.match(p.caption ?? '', /\S/)
+  assert.equal(p.author, 'instagram')
+  assert.equal(p.cover, `${IG}reel.jpg`)
+  assert.deepEqual(p.slides, [])
+})
+
+test('a carousel gives every slide, in order, the first as its cover', () => {
+  const p = readPost(fixture('instagram-carousel'))
+  assert.deepEqual(
+    p.slides,
+    [1, 2, 3, 4].map(n => `${IG}slide-${n}.jpg`),
+  )
+  assert.equal(p.cover, `${IG}slide-1.jpg`)
+  assert.equal(p.author, 'metmuseum')
+  assert.match(p.caption ?? '', /^Happy first day of winter/)
+})
+
+test('a TikTok video gives its caption, and the handle rather than the display name', () => {
+  const p = readPost(fixture('tiktok-video'))
+  assert.match(p.caption ?? '', /Met Cloisters/)
+  assert.equal(p.author, 'metmuseum', 'not "The Met": the importer stores the handle as `account`')
+  assert.ok(p.cover?.startsWith('https://'))
+  assert.deepEqual(p.slides, [])
+})
+
+test('anything malformed reads as absent', () => {
+  for (const junk of [
+    null,
+    42,
+    'x',
+    [],
+    { description: 7, channel: {}, uploader_id: {}, thumbnail: 'javascript:alert(1)', entries: 'no' },
+    { channel: 'some one', entries: [null, 7, { thumbnail: 'file:///etc/passwd' }] },
+  ])
+    assert.deepEqual(readPost(junk), { caption: null, author: null, cover: null, slides: [] }, JSON.stringify(junk))
+})
+
+test('slides stop at 20, repeat nothing and skip addresses that are not web ones', () => {
+  const urls = Array.from({ length: 25 }, (_, i) => `${IG}${i}.jpg`)
+  const entries = ['file:///etc/passwd', 'data:image/png;base64,AAAA', urls[0], ...urls].map(thumbnail => ({
+    thumbnail,
+  }))
+  assert.deepEqual(readPost({ entries }).slides, urls.slice(0, 20))
+})
+
+test('Instagram posts wait 15 s for each other', () => {
+  assert.equal(nextFetchDelay(1_000, 0, INSTAGRAM_GAP_MS), 14_000)
+  assert.equal(nextFetchDelay(20_000, 0, INSTAGRAM_GAP_MS), 0)
+  assert.equal(nextFetchDelay(1_000, 0, INSTAGRAM_GAP_MS, 2_000), 16_000)
+})
+
+test('a post saves its cover and every slide through saveThumb, under the item', async () => {
+  const meta = await read(REEL, fixture('instagram-carousel'))
+  assert.deepEqual(saved, [[`${IG}slide-1.jpg`, 'a'], ...[1, 2, 3, 4].map((n, i) => [`${IG}slide-${n}.jpg`, `a-${i}`])])
+  assert.deepEqual(meta.slides, ['meta-a-0.jpg', 'meta-a-1.jpg', 'meta-a-2.jpg', 'meta-a-3.jpg'])
+  assert.deepEqual(
+    [meta.siteName, meta.siteTitle, meta.author, meta.thumb, meta.thumbRatio],
+    ['Instagram', null, 'metmuseum', 'meta-a.jpg', 0.8],
+  )
+  assert.match(meta.siteText ?? '', /^Happy first day of winter/)
+})
+
+test('slides are looked for on Instagram only, and the caption is clipped at 2000', async () => {
+  assert.deepEqual((await read(REEL, fixture('instagram-reel'))).slides, [])
+  const meta = await read(VIDEO, { extractor_key: 'TikTok', description: 'y'.repeat(3000) })
+  assert.equal(meta.siteName, 'TikTok')
+  assert.equal(meta.siteText?.length, 2000)
+  assert.equal('slides' in meta, false)
+})
+
+test("a TikTok's title is its caption's first line, at most 120 characters; an Instagram post has none", async () => {
+  const first = 'Same-day sourdough '.repeat(10)
+  const description = `${first}\nIngredients:\n80g starter`
+  assert.equal((await read(VIDEO, { extractor_key: 'TikTok', description })).siteTitle, first.slice(0, 120))
+  assert.equal((await read(VIDEO, { extractor_key: 'TikTok' })).siteTitle, null)
+  assert.equal((await read(REEL, { extractor_key: 'Instagram', description })).siteTitle, null)
+})
+
+test('one slide that will not download is dropped, not left as a hole', async () => {
+  refused = [`${IG}slide-2.jpg`]
+  const meta = await read(REEL, fixture('instagram-carousel'))
+  assert.deepEqual(meta.slides, ['meta-a-0.jpg', 'meta-a-2.jpg', 'meta-a-3.jpg'])
+  refused = []
+})
+
+test('a cover that is only rate limited is left for the image job', async () => {
+  refused = [`${IG}reel.jpg`]
+  const meta = await read(REEL, fixture('instagram-reel'))
+  assert.deepEqual([meta.thumb, meta.thumbSrc], [null, `${IG}reel.jpg`])
+  refused = []
+})
+
+test('two Instagram fetches are spaced, a TikTok between them is not held to 15 s', async () => {
+  time += 60_000
+  slept = []
+  await read(REEL, {})
+  await read(VIDEO, {})
+  await read(REEL, {})
+  assert.deepEqual(slept.slice(0, 2), [0, 0])
+  assert.ok(slept[2] >= 15_000 && slept[2] < 17_000, `${slept[2]}`)
+})
+
+// The web lane runs four jobs at once, so TikTok's gap cannot lean on the lane.
+test('TikTok posts asked for at once start 4 s apart', async () => {
+  time += 60_000
+  answer = {}
+  const started: number[] = []
+  const sleep = async (ms: number) => {
+    await new Promise(setImmediate)
+    time += ms
+    started.push(time)
+  }
+  await Promise.all([1, 2, 3].map(() => fetchPost(VIDEO, 'a', { now: clock.now, sleep })))
+  assert.deepEqual([started[1] - started[0], started[2] - started[1]], [4_000, 4_000])
+})
+
+test('fetchLinkMeta hands a post to yt-dlp, not to the page', async () => {
+  answer = fixture('tiktok-video')
+  asked = []
+  const meta = await fetchLinkMeta(VIDEO, 'a')
+  assert.deepEqual(asked, [VIDEO])
+  assert.equal(meta.author, 'metmuseum')
+})

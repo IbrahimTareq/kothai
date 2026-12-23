@@ -101,7 +101,7 @@ test("oembedEndpoint skips Meta's token-gated graph endpoint rather than spendin
   // The registry DOES list instagram.com, pointing at
   // graph.facebook.com/.../instagram_oembed — which 400s for any caller
   // without an app access token. Post/reel/tv URLs never get here anyway
-  // (fetchLinkMeta short-circuits to the bespoke embed pipeline first), but a
+  // (fetchLinkMeta short-circuits to yt-dlp first), but a
   // bare profile URL would.
   assert.equal(oembedEndpoint('https://www.instagram.com/reel/ABC123/'), null)
   assert.equal(oembedEndpoint('https://www.instagram.com/chefsteps/'), null)
@@ -110,29 +110,30 @@ test("oembedEndpoint skips Meta's token-gated graph endpoint rather than spendin
 
 // ---- fetchLinkMeta integration (mocked transport, no network) -------------
 
-const TIKTOK = 'https://www.tiktok.com/@chef/video/7300000000000000000'
+// Not a TikTok: those are read through yt-dlp (post.ts).
+const VIDEO = 'https://vimeo.com/76979871'
 
-test('fetchLinkMeta: a TikTok URL is resolved via the registry and fetched through the guarded get()', async () => {
+test('fetchLinkMeta: a video URL is resolved via the registry and fetched through the guarded get()', async () => {
   fetched = []
   responses = {
-    [endpointOf(TIKTOK)]: {
+    [endpointOf(VIDEO)]: {
       json: {
         title: 'three ingredient brown butter pasta #pasta #recipe',
         author_name: 'chef',
-        provider_name: 'TikTok',
+        provider_name: 'Vimeo',
       },
     },
     // Page scrape returns no og tags, so oEmbed's fields must survive it.
-    [TIKTOK]: { text: '<html><head></head><body></body></html>', contentType: 'text/html' },
+    [VIDEO]: { text: '<html><head></head><body></body></html>', contentType: 'text/html' },
   }
 
-  const meta = await fetchLinkMeta(TIKTOK, 'note-1')
+  const meta = await fetchLinkMeta(VIDEO, 'note-1')
 
-  assert.ok(fetched.includes(endpointOf(TIKTOK)), 'the oEmbed endpoint went through safeFetch, not the package')
-  // The caption arrives as oEmbed `title` — for a TikTok that IS the caption,
-  // and it is the only text a saved TikTok has to be retrieved by.
+  assert.ok(fetched.includes(endpointOf(VIDEO)), 'the oEmbed endpoint went through safeFetch, not the package')
+  // The caption arrives as oEmbed `title` — for a short video that IS the
+  // caption, and it may be the only text the save has to be retrieved by.
   assert.equal(meta.siteTitle, 'three ingredient brown butter pasta #pasta #recipe')
-  assert.equal(meta.siteName, 'TikTok')
+  assert.equal(meta.siteName, 'Vimeo')
   assert.equal(
     meta.siteText,
     'by chef',
@@ -143,13 +144,13 @@ test('fetchLinkMeta: a TikTok URL is resolved via the registry and fetched throu
 test('fetchLinkMeta: mergeSiteText behaviour is unchanged — the real og:description wins, the oEmbed author line trails it', async () => {
   fetched = []
   responses = {
-    [endpointOf(TIKTOK)]: { json: { title: 'T', author_name: 'chef', provider_name: 'TikTok' } },
-    [TIKTOK]: {
+    [endpointOf(VIDEO)]: { json: { title: 'T', author_name: 'chef', provider_name: 'Vimeo' } },
+    [VIDEO]: {
       text: '<html><head><meta property="og:description" content="The real description."></head></html>',
       contentType: 'text/html',
     },
   }
-  const meta = await fetchLinkMeta(TIKTOK, 'note-2')
+  const meta = await fetchLinkMeta(VIDEO, 'note-2')
   assert.equal(meta.siteText, 'The real description.\n\nby chef')
 })
 
@@ -172,12 +173,12 @@ test('fetchLinkMeta: a failing oEmbed endpoint falls through to the OpenGraph sc
   fetched = []
   responses = {
     // No entry for the oEmbed endpoint → respond() 404s, which get() throws on.
-    [TIKTOK]: {
+    [VIDEO]: {
       text: '<html><head><meta property="og:title" content="Scraped Title"></head></html>',
       contentType: 'text/html',
     },
   }
-  const meta = await fetchLinkMeta(TIKTOK, 'note-4')
+  const meta = await fetchLinkMeta(VIDEO, 'note-4')
   assert.equal(meta.siteTitle, 'Scraped Title')
 })
 
@@ -189,21 +190,21 @@ test('fetchLinkMeta: oEmbed fields that are not strings read as absent rather th
   // thumbnail that was never a URL.
   fetched = []
   responses = {
-    [endpointOf(TIKTOK)]: {
-      json: { title: 42, provider_name: { name: 'TikTok' }, author_name: ['chef'], thumbnail_url: 7 },
+    [endpointOf(VIDEO)]: {
+      json: { title: 42, provider_name: { name: 'Vimeo' }, author_name: ['chef'], thumbnail_url: 7 },
     },
     // No og tags, so nothing masks what oEmbed contributed.
-    [TIKTOK]: { text: '<html><head></head><body></body></html>', contentType: 'text/html' },
+    [VIDEO]: { text: '<html><head></head><body></body></html>', contentType: 'text/html' },
   }
 
-  const meta = await fetchLinkMeta(TIKTOK, 'note-5')
+  const meta = await fetchLinkMeta(VIDEO, 'note-5')
 
   assert.equal(meta.siteTitle, null)
   assert.equal(meta.siteName, null)
   assert.equal(meta.siteText, null, 'a non-string author_name produces no "by …" line either')
   assert.deepEqual(
     fetched,
-    [endpointOf(TIKTOK), TIKTOK],
+    [endpointOf(VIDEO), VIDEO],
     'the oEmbed call and the page scrape only — no thumbnail download for a thumbnail_url that is not a string',
   )
 })

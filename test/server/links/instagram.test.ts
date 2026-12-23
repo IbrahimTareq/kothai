@@ -1,125 +1,11 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import {
-  parseInstagramEmbed,
   instagramEmbedUrl,
-  captionToMeta,
-  describeMissingPieces,
   nextIgFetchDelay,
-  withLocation,
   parseInstagramCarousel,
   unescapeEmbedUrl,
 } from '../../../apps/server/links/instagram.ts'
-
-test('parseInstagramEmbed: pulls caption text and image url from embed html', () => {
-  const html = `<html><body>
-    <img class="EmbeddedMediaImage" src="https://scontent.cdninstagram.com/x.jpg" alt="">
-    <div class="Caption"><a>chefsteps</a> Brown butter pasta, 3 ingredients &amp; 10 minutes.<br>#pasta</div>
-  </body></html>`
-  const { caption, thumbUrl } = parseInstagramEmbed(html)
-  // Exact match (not assert.match) pins entity decoding, <br>→newline, and
-  // tag-stripping all at once — all three are implemented but a loose match
-  // wouldn't actually prove any of them ran correctly.
-  assert.equal(caption, 'chefsteps Brown butter pasta, 3 ingredients & 10 minutes.\n#pasta')
-  assert.equal(thumbUrl, 'https://scontent.cdninstagram.com/x.jpg')
-})
-
-test('parseInstagramEmbed: login-walled or unexpected html yields empty result', () => {
-  const { caption, thumbUrl } = parseInstagramEmbed('<html><body>Log in to see this</body></html>')
-  assert.equal(caption, null)
-  assert.equal(thumbUrl, null)
-})
-
-test('parseInstagramEmbed: nested <div> in the caption truncates at the first close tag (known, accepted tradeoff)', () => {
-  const html = `<div class="Caption"><a>chefsteps</a> before<div class="unexpected">nested</div> after</div>`
-  const { caption } = parseInstagramEmbed(html)
-  assert.ok(caption, 'expected a caption, got null')
-  assert.match(caption, /before/)
-  assert.doesNotMatch(caption, /after/) // truncated, not garbled — still usable
-})
-
-test('parseInstagramEmbed: a caption ending in hashtags does not bleed "View all N comments" from the nested CaptionComments block (real embed markup shape)', () => {
-  // Reproduces the actual structure Instagram serves: CaptionComments is
-  // nested INSIDE Caption, right after the last hashtag, with no separating
-  // whitespace — exactly the case the old "stop at first </div>" logic got
-  // wrong, verified against a real fetched reel.
-  const html =
-    `<div class="Caption"><a class="CaptionUsername">someuser</a><br /><br />A calm scene<br />` +
-    `<a href="/explore/tags/peace/">#peace</a> <a href="/explore/tags/view/">#view</a>` +
-    `<div class="CaptionComments"><a class="CaptionCommentsExpand">View all 99 comments</a></div></div>`
-  const { caption } = parseInstagramEmbed(html)
-  assert.equal(caption, 'someuser\n\nA calm scene\n#peace #view')
-  assert.doesNotMatch(caption, /View all/)
-})
-
-test('parseInstagramEmbed: pulls the tagged location, exact structured text, when present', () => {
-  const html =
-    `<span class="LocationAndSponsor">` +
-    `<a class="Location" href="https://www.instagram.com/explore/locations/123/masjid-al-haram-makkah/">Masjid Al Haram Makkah</a>` +
-    `</span><div class="Caption">the caption</div>`
-  const { location, caption } = parseInstagramEmbed(html)
-  assert.equal(location, 'Masjid Al Haram Makkah')
-  assert.equal(caption, 'the caption')
-})
-
-test('parseInstagramEmbed: no Location tag (the common case — most posts carry none) yields null, not a failure', () => {
-  const { location } = parseInstagramEmbed('<div class="Caption">no location on this one</div>')
-  assert.equal(location, null)
-})
-
-test('withLocation: prepends the location to siteText, re-capped at 2000 chars', () => {
-  assert.deepEqual(withLocation({ siteTitle: 't', siteText: 'the caption', thumb: null }, 'Masjid Al Haram Makkah'), {
-    siteTitle: 't',
-    siteText: 'Masjid Al Haram Makkah\n\nthe caption',
-    thumb: null,
-  })
-  // no location: meta passed through unchanged
-  const meta = { siteTitle: 't', siteText: 'the caption', thumb: null }
-  assert.equal(withLocation(meta, null), meta)
-  // no caption either — the location alone is still worth keeping
-  assert.deepEqual(withLocation({ siteTitle: null, siteText: null }, 'Somewhere'), {
-    siteTitle: null,
-    siteText: 'Somewhere',
-  })
-  const capped = withLocation({ siteText: 'y'.repeat(3000) }, 'Loc')
-  assert.equal(capped.siteText.length, 2000)
-})
-
-// Meta rewrites this markup often; a naive `class="EmbeddedMediaImage"`
-// literal match (or a bare `class="Caption"` literal) breaks on any of
-// these — all measured failure modes from a real review of this parser.
-test('parseInstagramEmbed: thumbnail extraction tolerates markup variation', () => {
-  const variants = [
-    ['attribute order swapped', '<img src="https://cdn.example/x.jpg" class="EmbeddedMediaImage" alt="">'],
-    ['extra class token', '<img class="EmbeddedMediaImage Fixed" src="https://cdn.example/x.jpg">'],
-    ['single-quoted attributes', "<img class='EmbeddedMediaImage' src='https://cdn.example/x.jpg'>"],
-    ['class not the first attribute', '<img alt="" class="EmbeddedMediaImage" src="https://cdn.example/x.jpg">'],
-  ]
-  for (const [name, imgTag] of variants) {
-    const { thumbUrl } = parseInstagramEmbed(`<html><body>${imgTag}</body></html>`)
-    assert.equal(thumbUrl, 'https://cdn.example/x.jpg', name)
-  }
-})
-
-test('parseInstagramEmbed: caption extraction tolerates markup variation', () => {
-  const variants = [
-    ['trailing space in class', '<div class="Caption ">hello caption</div>'],
-    ['extra class token', '<div class="Caption Expanded">hello caption</div>'],
-    ['class not the first attribute', '<div id="foo" class="Caption">hello caption</div>'],
-    ['single-quoted attributes', "<div class='Caption'>hello caption</div>"],
-  ]
-  for (const [name, html] of variants) {
-    const { caption } = parseInstagramEmbed(html)
-    assert.equal(caption, 'hello caption', name)
-  }
-})
-
-test('parseInstagramEmbed: a "CaptionUsername" or "CaptionComments" class is not mistaken for the real Caption block', () => {
-  const html1 = '<div class="CaptionUsername">not the caption</div><div class="Caption">the real caption</div>'
-  assert.equal(parseInstagramEmbed(html1).caption, 'the real caption')
-  const html2 = '<div class="CaptionComments">not the caption</div><div class="Caption">the real caption</div>'
-  assert.equal(parseInstagramEmbed(html2).caption, 'the real caption')
-})
 
 test('instagramEmbedUrl: builds the /embed/captioned/ url (the variant that emits the Caption block) regardless of trailing slash or query string', () => {
   assert.equal(
@@ -156,37 +42,6 @@ test('instagramEmbedUrl: a shortcode that happens to end in "embed" is not mista
     instagramEmbedUrl('https://www.instagram.com/p/Cxyzembed/'),
     'https://www.instagram.com/p/Cxyzembed/embed/captioned/',
   )
-})
-
-test('captionToMeta: title is the first line capped at 120 chars, desc is the full caption capped at 2000', () => {
-  const short = captionToMeta('short title\nrest of the caption')
-  assert.equal(short.siteTitle, 'short title')
-  assert.equal(short.siteText, 'short title\nrest of the caption')
-
-  const longFirstLine = 'x'.repeat(200)
-  const capped = captionToMeta(longFirstLine)
-  assert.equal(capped.siteTitle, longFirstLine.slice(0, 120))
-  assert.equal(capped.siteTitle.length, 120)
-
-  const longCaption = 'y'.repeat(3000)
-  const cappedDesc = captionToMeta(longCaption)
-  assert.equal(cappedDesc.siteText.length, 2000)
-})
-
-test('describeMissingPieces: warns even when only the caption is missing (thumbnail found → looks like a partial success)', () => {
-  // This is the `||` vs `&&` fix: a plain "both missing" check silently
-  // passes when the thumbnail parses but the caption block is gone from
-  // the markup — exactly the failure MUST FIX 1 was.
-  assert.equal(describeMissingPieces(null, 'https://cdn.example/x.jpg'), 'caption')
-})
-
-test('describeMissingPieces: warns even when only the thumbnail is missing', () => {
-  assert.equal(describeMissingPieces('a caption', null), 'thumbnail')
-})
-
-test('describeMissingPieces: names both when both are missing, null when both are present', () => {
-  assert.equal(describeMissingPieces(null, null), 'caption and thumbnail')
-  assert.equal(describeMissingPieces('a caption', 'https://cdn.example/x.jpg'), null)
 })
 
 test('nextIgFetchDelay: the first Instagram fetch of a session never waits', () => {

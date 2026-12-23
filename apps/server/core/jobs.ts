@@ -1,5 +1,5 @@
 // Runs the stored job list (db/jobs.ts). Four lanes: web pages four at a time,
-// Instagram one at a time (links/instagram.ts spaces the requests), AI four at
+// Instagram one at a time (links/post.ts spaces the requests), AI four at
 // a time, and file reading one at a time (a PDF is held whole in memory).
 import { getAiConfig } from '../config.ts'
 import { isTransient } from '../links/fetch.ts'
