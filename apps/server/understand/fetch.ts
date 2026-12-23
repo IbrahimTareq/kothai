@@ -7,6 +7,7 @@ import { queue, renew } from '../core/db/jobs.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { removeUnused } from '../core/uploads.ts'
+import { isInstagramPost, YtDlpFailed } from '../lib/ytdlp.ts'
 import { type Article, plainText, withPictures } from '../links/article.ts'
 import { saveThumb } from '../links/fetch.ts'
 import { fetchLinkMeta } from '../links/meta.ts'
@@ -25,6 +26,13 @@ export async function fetchPage(job: Job): Promise<void> {
   const meta = await fetchLinkMeta(before.url, before.id, {
     reread: Boolean(before.fetchedAt),
     hasArticle: hasArticle(before),
+  }).catch(e => {
+    // A deleted or private post has no slides to wait for. Left unchecked,
+    // every open of one ran yt-dlp again behind the 15 s Instagram gap, and old
+    // libraries are full of them. Only 'gone': a block or a timeout passes.
+    if (e instanceof YtDlpFailed && e.reason === 'gone' && isInstagramPost(before.url ?? ''))
+      patchItem(job.userId, before.id, { slidesCheckedAt: new Date().toISOString() })
+    throw e
   })
   // Captions are the actual content of a saved video, and YouTube publishes
   // them for the asking. `done` tells "this video has none", which is final,

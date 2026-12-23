@@ -12,6 +12,7 @@ import { db } from '../../../apps/server/core/db/open.ts'
 import { stopJobs } from '../../../apps/server/core/jobs.ts'
 import * as ai from '../../../apps/server/ai/index.ts'
 import { provider } from '../../helpers/providers.ts'
+import { YtDlpFailed } from '../../../apps/server/lib/ytdlp.ts'
 import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 const { handleJobs, handleReadSaved, handlePrioritize, handleRelabelAll, handleRetryFailed } = await import(
@@ -204,6 +205,37 @@ test('a post whose slides cannot be fetched still opens, and asks again next tim
     jobsLeft().some(j => j.startsWith('fetch waiting')),
     'tried again later',
   )
+})
+
+// Old libraries are full of deleted and private posts, and each open of one
+// ran yt-dlp again, behind the 15 s Instagram gap, for the same answer.
+test('a post that is gone for good is asked for once, however often it is opened', async () => {
+  let fetches = 0
+  web.page = async () => {
+    fetches++
+    throw new YtDlpFailed('gone')
+  }
+  startWork()
+  const { id } = add({ url: IG, ...DONE })
+  for (let i = 0; i < 2; i++) {
+    const { res, sent } = mockRes()
+    await handleItemSlides(me(), res, id)
+    assert.equal(sent.code, 200)
+  }
+  assert.equal(fetches, 1)
+})
+
+// Not gone: blocked, timed out, or Instagram answering empty may all pass.
+test('a post that may come back is not marked checked', async () => {
+  for (const reason of ['blocked', 'timeout', 'stale', 'failed'] as const) {
+    web.page = async () => {
+      throw new YtDlpFailed(reason)
+    }
+    const { id } = add({ url: IG, ...DONE })
+    jobs.queue(u, id, 'fetch', { priority: 10, reason: 'boot' })
+    await work()
+    assert.equal(getItem(u, id)?.slidesCheckedAt, null, reason)
+  }
 })
 
 // Opening a card must not start paid work on a library that was never labelled.
