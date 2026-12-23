@@ -92,7 +92,11 @@ test('a 5 MB page built to be slow is classified as fast as a plain one', () => 
     isWall({ title, html, text: '' })
     return performance.now() - started
   }
-  const plain = Math.min(time(fill('a')), time(fill('a')))
+  // A plain page takes about 4 ms, too little to measure a busy machine by:
+  // with several sessions running the suite at once, the hostile pages took
+  // 257–329 ms against a 180 ms limit (2026-12-23). The floor keeps the limit
+  // at 600 ms; a backtracking regex over 5 MB still takes seconds.
+  const plain = Math.max(Math.min(time(fill('a')), time(fill('a'))), 25)
   for (const hostile of [
     fill('<form'),
     `<form>${fill('<meta ')}`,
