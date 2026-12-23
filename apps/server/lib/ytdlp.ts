@@ -22,14 +22,13 @@ export function isInstagramPost(url: string): boolean {
 // The id ends the path or a slash follows: `/video/1x` is not video 1.
 const TIKTOK_VIDEO = /^\/(?:(@[^/]+)\/)?video\/(\d+)(?:\/|$)/
 
-// Videos only: a /photo/ post is read as an ordinary page. Short links are read
-// on these two hosts only, as yt-dlp's vm.tiktok extractor does.
+// Videos only: a /photo/ post is read as an ordinary page. Nor a vm./vt. short
+// link: yt-dlp followed its redirect outside the SSRF guard, and one landing on
+// a photo failed "No suitable extractor found". links/meta.ts follows it first.
 export function isTikTokPost(url: string): boolean {
   try {
     const { hostname, pathname } = new URL(url)
-    if (!/(^|\.)tiktok\.com$/.test(hostname)) return false
-    if (TIKTOK_VIDEO.test(pathname)) return true
-    return /^v[mt]\.tiktok\.com$/.test(hostname) && /^\/[\w-]+\/?$/.test(pathname)
+    return /(^|\.)tiktok\.com$/.test(hostname) && TIKTOK_VIDEO.test(pathname)
   } catch {
     return false
   }
@@ -44,9 +43,8 @@ export function isTikTokPost(url: string): boolean {
 export function postUrl(url: string): string {
   if (isInstagramPost(url)) return `https://www.instagram.com${new URL(url).pathname}`
   if (!isTikTokPost(url)) return url
-  const { hostname, pathname } = new URL(url)
-  const [, user = '@_', id] = TIKTOK_VIDEO.exec(pathname) ?? []
-  return id ? `https://www.tiktok.com/${user}/video/${id}` : `https://${hostname}${pathname}`
+  const [, user = '@_', id] = TIKTOK_VIDEO.exec(new URL(url).pathname) ?? []
+  return `https://www.tiktok.com/${user}/video/${id}`
 }
 
 const FAILURES = {
@@ -116,7 +114,7 @@ export function runYtDlp(
   // post and photo carousel: "No video formats found!".
   flags.push('--ignore-no-formats-error')
   // Never the generic extractor: see the top of this file.
-  flags.push('--use-extractors', 'Instagram,TikTok,vm.tiktok')
+  flags.push('--use-extractors', 'Instagram,TikTok')
   const maxBytes = opts.maxBytes ?? 5_000_000
   // yt-dlp's Linux builds are one-file: a loader unpacks into $TMPDIR/_MEI…,
   // runs the real program as its child and deletes the folder once it exits.

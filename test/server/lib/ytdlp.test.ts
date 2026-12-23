@@ -48,15 +48,18 @@ test('isInstagramPost: matches post/reel/tv URLs on instagram.com only', () => {
   assert.equal(isInstagramPost('not a url'), false)
 })
 
-test('isTikTokPost: videos and short links, not photos, profiles or look-alikes', () => {
+// A short link is followed by Kothai's own guarded fetch (links/meta.ts), never
+// by yt-dlp: its redirect was trusted outside the guard, and one landing on a
+// photo failed "No suitable extractor found".
+test('isTikTokPost: videos only, not short links, photos, profiles or look-alikes', () => {
   for (const url of [
     'https://www.tiktok.com/@monmakesart/video/7325881953608158497',
     'https://tiktok.com/video/7325881953608158497',
-    'https://vm.tiktok.com/ZMabc123/',
-    'https://vt.tiktok.com/ZSabc123',
   ])
     assert.equal(isTikTokPost(url), true, url)
   for (const url of [
+    'https://vm.tiktok.com/ZMabc123/',
+    'https://vt.tiktok.com/ZSabc123',
     'https://www.tiktok.com/@a/photo/1',
     'https://www.tiktok.com/@a',
     'https://vm.tiktok.com/',
@@ -76,6 +79,7 @@ test('refuses anything that is not a post, without running yt-dlp', async () => 
     'http://127.0.0.1/reel/x',
     'https://www.tiktok.com/@a/photo/1',
     'https://www.tiktok.com/video/1x',
+    'https://vm.tiktok.com/ZMabc123/',
     'file:///etc/passwd',
   ]) {
     const bin = fake('ok')
@@ -103,7 +107,7 @@ test('a post of photos is read, not refused for having no video', async () => {
 // generic one, which follows redirects anywhere.
 test('yt-dlp may use only the Instagram and TikTok extractors', async () => {
   await runYtDlp(REEL, { bin: fake('ok') })
-  assert.equal(args()[args().indexOf('--use-extractors') + 1], 'Instagram,TikTok,vm.tiktok')
+  assert.equal(args()[args().indexOf('--use-extractors') + 1], 'Instagram,TikTok')
 })
 
 // The URL check reads a backslash as a slash; Python does not, and reads the
@@ -230,7 +234,7 @@ test('postUrl spells a post the way its extractor reads it', () => {
     ['https://www.tiktok.com/@monmakesart/video/1', 'https://www.tiktok.com/@monmakesart/video/1'],
     ['https://tiktok.com/@a/video/1', 'https://www.tiktok.com/@a/video/1'],
     ['http://m.tiktok.com/@a/video/1/?q=1', 'https://www.tiktok.com/@a/video/1'],
-    ['http://vm.tiktok.com:8080/ZMabc123/', 'https://vm.tiktok.com/ZMabc123/'],
+    ['http://vm.tiktok.com:8080/ZMabc123/', 'http://vm.tiktok.com:8080/ZMabc123/'],
     ['https://foo.instagram.com/p/abc/', 'https://www.instagram.com/p/abc/'],
     ['https://l.instagram.com/p/abc/?u=https://example.com', 'https://www.instagram.com/p/abc/'],
     ['https://instagram.com/reel/DEF456/?igsh=x', 'https://www.instagram.com/reel/DEF456/'],

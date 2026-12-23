@@ -1,6 +1,6 @@
 // One Instagram or TikTok post, read through yt-dlp: caption, author, cover and,
 // for Instagram, every slide. fetchLinkMeta in meta.ts hands every post URL
-// straight here.
+// here, a TikTok short link once it has followed it.
 import { isInstagramPost, isTikTokPost, runYtDlp } from '../lib/ytdlp.ts'
 import { isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
 import type { LinkMeta } from './meta.ts'

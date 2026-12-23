@@ -20,6 +20,9 @@ let ytdlp = async () => answer
 let asked: string[] = []
 let saved: [string, string][] = []
 let refused: string[] = []
+// What get() answers for each address: the page, and where its redirects landed.
+let pages: Record<string, { landed?: string; html?: string }> = {}
+let got: string[] = []
 
 const realYtdlp = await import('../../../apps/server/lib/ytdlp.ts')
 mock.module('../../../apps/server/lib/ytdlp.ts', {
@@ -35,6 +38,13 @@ const realFetch = await import('../../../apps/server/links/fetch.ts')
 mock.module('../../../apps/server/links/fetch.ts', {
   namedExports: {
     ...realFetch,
+    get: async (url: string) => {
+      got.push(url)
+      const page = pages[url]
+      if (!page) throw Object.assign(new Error('HTTP 404'), { status: 404 })
+      const res = new Response(page.html ?? '', { headers: { 'content-type': 'text/html' } })
+      return Object.defineProperty(res, 'url', { value: page.landed ?? url })
+    },
     saveThumb: async (src: string, key: string) => {
       if (refused.includes(src)) throw Object.assign(new Error('HTTP 429'), { status: 429 })
       saved.push([src, key])
@@ -222,4 +232,30 @@ test('fetchLinkMeta hands a post to yt-dlp, not to the page', async () => {
   const meta = await fetchLinkMeta(VIDEO, 'a')
   assert.deepEqual(asked, [VIDEO])
   assert.equal(meta.author, 'metmuseum')
+})
+
+// What TikTok's share button gives. yt-dlp followed it outside the SSRF guard,
+// and one landing on a photo failed "No suitable extractor found", for good.
+const SHORT = 'https://vm.tiktok.com/ZMabc123/'
+
+test('a TikTok short link is followed by Kothai, and a video it lands on goes to yt-dlp', async () => {
+  answer = fixture('tiktok-video')
+  asked = []
+  got = []
+  pages = { [SHORT]: { landed: `${VIDEO}?_r=1` } }
+  const meta = await fetchLinkMeta(SHORT, 'a')
+  assert.deepEqual([got, asked], [[SHORT], [`${VIDEO}?_r=1`]])
+  assert.equal(meta.author, 'metmuseum')
+})
+
+test('a TikTok short link that lands on a photo is read off the page', async () => {
+  const photo = 'https://www.tiktok.com/@chef/photo/7300000000000000001'
+  asked = []
+  pages = {
+    [SHORT]: { landed: photo },
+    [photo]: { html: '<html><head><meta property="og:description" content="Same-day sourdough"></head></html>' },
+  }
+  const meta = await fetchLinkMeta(SHORT, 'a')
+  assert.deepEqual(asked, [])
+  assert.equal(meta.siteText, 'Same-day sourdough')
 })
