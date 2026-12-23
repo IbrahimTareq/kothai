@@ -15,6 +15,7 @@ export function passagesFor(item: Item): Passage[] {
   const card = [
     item.title,
     item.summary,
+    item.points,
     item.siteTitle,
     item.siteText,
     item.account,
@@ -29,6 +30,14 @@ export function passagesFor(item: Item): Passage[] {
     // A site's title is very often the item's own; once is enough.
     { kind: 'card' as const, text: [...new Set(card)].join('\n') },
     { kind: 'note' as const, text: item.note },
+    // Next to the note, as the person's own too: Ask reads an item's passages in
+    // this order. An article's quote is Markdown, like its body.
+    ...item.highlights.map(h => ({
+      kind: 'highlight' as const,
+      text: source === 'article' ? plainText(h.quote) : h.quote,
+      at: h.start ?? undefined,
+      page: h.page ?? undefined,
+    })),
     { kind: 'image' as const, text: item.imageText ?? '' },
     ...body.map(piece => ({ kind: 'body' as const, ...piece })),
   ].filter(p => p.text.trim())

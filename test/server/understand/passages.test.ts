@@ -4,6 +4,7 @@ import assert from 'node:assert/strict'
 import { passagesFor } from '../../../apps/server/understand/passages.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { replacePassages } from '../../../apps/server/core/db/passages.ts'
+import { addHighlight, removeHighlight } from '../../../apps/server/core/db/annotations.ts'
 import { readPassages } from '../../../apps/server/core/db/search.ts'
 import { plainText } from '../../../apps/server/links/article.ts'
 import type { Passage } from '../../../apps/server/core/db/passages.ts'
@@ -298,4 +299,99 @@ test('PDF text saved before pages has no page and still searches', () => {
     [[undefined, 0]],
   )
   assert.deepEqual(indexed('text:marmalade'), [id])
+})
+
+const highlightsOf = (id: string) => passagesFor(get(id)).filter(p => p.kind === 'highlight')
+const highlightRows = (id: string) =>
+  db().prepare("SELECT id, text, at, page FROM passages WHERE item_id = ? AND kind = 'highlight'").all(id)
+const mark = (id: string, stored: string, quote: string, from = 0) => {
+  const start = stored.indexOf(quote, from)
+  const made = addHighlight(u, id, start, start + quote.length)
+  assert.ok(typeof made === 'object', String(made))
+  return made
+}
+
+// After the note and before the rest: Ask reads an item's passages in this order.
+test('a highlight is a passage of its own, at its start', () => {
+  const { id } = add({ note: 'for the trip' })
+  const stored = 'Before sailing, read **the tide tables** twice.'
+  setContent(u, id, 'article', stored)
+  patchItem(u, id, { imageText: 'A red door' })
+  mark(id, stored, '**the tide tables**')
+  assert.deepEqual(highlightsOf(id), [
+    { kind: 'highlight', text: 'the tide tables', at: stored.indexOf('**'), page: undefined },
+  ])
+  assert.deepEqual(
+    passagesFor(get(id)).map(p => p.kind),
+    ['card', 'note', 'highlight', 'image', 'body'],
+  )
+})
+
+// A PDF's text is not Markdown: its quote keeps what an article's would lose.
+test('a PDF highlight is its quote as it is, on its page', () => {
+  const { id } = add()
+  const stored = 'first page\fthen **kwargs** are passed on'
+  setContent(u, id, 'file', stored)
+  mark(id, stored, '**kwargs**')
+  assert.deepEqual(highlightsOf(id), [{ kind: 'highlight', text: '**kwargs**', at: stored.indexOf('**'), page: 2 }])
+})
+
+test('an unanchored highlight is still a passage, with no at', () => {
+  const { id } = add()
+  setContent(u, id, 'article', 'The ferry leaves at dawn.')
+  mark(id, 'The ferry leaves at dawn.', 'leaves at dawn')
+  setContent(u, id, 'article', 'The page says something else now.')
+  assert.deepEqual(highlightsOf(id), [{ kind: 'highlight', text: 'leaves at dawn', at: undefined, page: undefined }])
+})
+
+test('two highlights with the same words share a passage until both go', () => {
+  const { id } = add()
+  const stored = 'high water, and later high water again'
+  setContent(u, id, 'article', stored)
+  const first = mark(id, stored, 'high water')
+  const second = mark(id, stored, 'high water', 20)
+  writeWords(u, id)
+  assert.equal(highlightRows(id).length, 1)
+  removeHighlight(u, id, first.id)
+  writeWords(u, id)
+  assert.equal(highlightRows(id).length, 1)
+  removeHighlight(u, id, second.id)
+  writeWords(u, id)
+  assert.equal(highlightRows(id).length, 0)
+})
+
+test('a moved highlight’s passage takes its new at', () => {
+  const { id } = add()
+  setContent(u, id, 'article', 'The ferry leaves at dawn.')
+  mark(id, 'The ferry leaves at dawn.', 'leaves at dawn')
+  writeWords(u, id)
+  const [before] = highlightRows(id)
+  assert.equal(before.at, 10)
+  setContent(u, id, 'article', 'A new opening.\n\nThe ferry leaves at dawn.')
+  writeWords(u, id)
+  assert.deepEqual({ ...highlightRows(id)[0] }, { ...before, at: 26 })
+})
+
+test('key points are in the card passage', () => {
+  const { id } = add({ title: 'Tides', summary: 'About the harbour.' })
+  db().prepare('UPDATE items SET points = ? WHERE id = ?').run('Check the tables\nSail at high water', id)
+  assert.ok(of(id).card[0].includes('About the harbour.\nCheck the tables\nSail at high water'))
+})
+
+test('a keyword search finds an item by the words of its highlight', () => {
+  const { id } = add({ title: 'Untitled' })
+  const stored = 'The quartermaster counted the barrels.'
+  setContent(u, id, 'article', stored)
+  mark(id, stored, 'quartermaster')
+  writeWords(u, id)
+  // Its body says the word too, so ask which kind of passage holds it.
+  const kinds = db()
+    .prepare(
+      `SELECT p.kind FROM passage_words w JOIN passages p ON p.id = w.rowid
+         WHERE passage_words MATCH 'text:quartermaster' AND p.item_id = ? ORDER BY p.pos`,
+    )
+    .all(id)
+    .map(r => r.kind)
+  assert.deepEqual(kinds, ['highlight', 'body'])
+  assert.ok(indexed('text:quartermaster').includes(id))
 })
