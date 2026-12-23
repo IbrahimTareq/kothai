@@ -1,6 +1,15 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pathToRoute, routeToPath, chatPath } from '../../apps/web/app/router.ts'
+import { pathToRoute, routeToPath, chatPath, passageOf } from '../../apps/web/app/router.ts'
+
+// A citation opens /item/<id>?passage=<passage id> (spec decision 2); anything
+// else in that place is no passage, and the item opens at the top.
+test('a passage is read from the address, and nothing else is one', () => {
+  assert.equal(passageOf('?passage=42'), 42)
+  assert.equal(passageOf('?q=x&passage=7'), 7)
+  for (const search of ['', '?q=42', '?passage=', '?passage=abc', '?passage=-1', '?passage=1.5'])
+    assert.equal(passageOf(search), null, search)
+})
 
 // The router is a bijection between app `nav` state and the URL path, so a
 // refresh (path → route) lands on the same screen a navigation (route → path)

@@ -2,6 +2,7 @@
 // linked: an image, a PDF or a note. Each has no page to go back to, so the
 // stage is the thing itself.
 import type { ReactElement } from 'react'
+import { useCitedMarks } from '../components/Cited'
 import { useHighlighting } from '../components/HighlightPill'
 import { Icon } from '../components/icons'
 import { KeyPoints } from '../components/KeyPoints'
@@ -12,7 +13,9 @@ import type { UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { useFullItem } from './ArticlePanel'
 
-export function OwnPanel({ item }: { item: UIItem }): ReactElement {
+// `passage`: the one an Ask citation opened (Cited.tsx); only a PDF's text
+// draws it.
+export function OwnPanel({ item, passage }: { item: UIItem; passage?: number | null }): ReactElement {
   const title = item.title || 'Untitled'
   if (item.type === 'image')
     return (
@@ -29,15 +32,16 @@ export function OwnPanel({ item }: { item: UIItem }): ReactElement {
         <Markdown text={item.note || ''} />
       </div>
     )
-  return <PdfPanel item={item} title={title} />
+  return <PdfPanel item={item} title={title} passage={passage} />
 }
 
 // Its text, key points and why it could not be read are on the item in full,
 // not on its card.
-function PdfPanel({ item, title }: { item: UIItem; title: string }): ReactElement {
+function PdfPanel({ item, title, passage }: { item: UIItem; title: string; passage?: number | null }): ReactElement {
   const fresh = useFullItem(item)
   const full = fresh?.item
   const hl = useHighlighting(item.id, full)
+  const marks = useCitedMarks(full, passage, hl)
   // Not while it is being read again: the last attempt's reason is stale.
   const problem = !item.pending && full?.problem
   return (
@@ -59,7 +63,7 @@ function PdfPanel({ item, title }: { item: UIItem; title: string }): ReactElemen
       {fresh && !full && <p className="exp-article-problem">Couldn't load the saved copy.</p>}
       {full?.textSource === 'file' && full.text && (
         <div className="exp-article-body" ref={hl.body} onClick={hl.onClick}>
-          <PdfText text={full.text} marks={hl.marks} />
+          <PdfText text={full.text} marks={marks} />
           {hl.pill}
         </div>
       )}

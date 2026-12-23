@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Mark } from '@kothai/api/highlights'
+import { useCitedMarks } from '../components/Cited'
 import { useHighlighting } from '../components/HighlightPill'
 import { Icon } from '../components/icons'
 import { KeyPoints } from '../components/KeyPoints'
@@ -22,11 +23,12 @@ import { sourceGlyph, sourceLabel } from '../domain/source'
 import type { UIItem } from '../types'
 import { Button } from '../ui/Button'
 
-export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
+// `passage`: the one an Ask citation opened (Cited.tsx).
+export function ArticlePanel({ item, passage }: { item: UIItem; passage?: number | null }): ReactElement {
   const brand = sourceGlyph(item)
   const full = useFullItem(item)
   const hl = useHighlighting(item.id, full?.item)
-  const saved = useSavedText(full, hl.marks)
+  const saved = useSavedText(full, useCitedMarks(full?.item, passage, hl))
   return (
     <div className="exp-article">
       {item.thumb && (

@@ -131,7 +131,9 @@ test('items, spaces, chats and pictures come back as they were when the backup w
   assert.ok(card)
   chats.appendExchange(u, null, { text: 'what did I save?' }, { text: 'one link', sources: [card] })
   const look = () => ({
-    items: items.selectItems(u, 'ORDER BY i.created_at DESC, i.seq DESC').map(({ rev, pending, ...i }) => i),
+    // Passages are made again on the way in; where each is has a test of its
+    // own below.
+    items: items.selectItems(u, 'ORDER BY i.created_at DESC, i.seq DESC').map(({ rev, pending, indexed, ...i }) => i),
     spaces: spaces.all(u).map(({ covers, ...s }) => s),
     chats: chats.all(u),
   })
@@ -217,8 +219,9 @@ test('restoring a backup 1.4 made gives the library that moving it would', async
     ],
     files: ['a.jpg'],
   })
-  // All but what each library counts or names for itself.
-  const stable = ({ rev, updatedAt, thumb, fetchedAt, labelledAt, ...i }: Item) => ({
+  // All but what each library counts or names for itself, and its passages:
+  // a move makes none, a restore makes them again.
+  const stable = ({ rev, updatedAt, thumb, fetchedAt, labelledAt, indexed, ...i }: Item) => ({
     ...i,
     thumb: thumb?.name,
     done: [Boolean(fetchedAt), Boolean(labelledAt)],

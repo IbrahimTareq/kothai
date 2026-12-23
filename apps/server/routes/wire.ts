@@ -51,6 +51,7 @@ export const toDetail = (i: Item): ItemDetail => ({
   problem: i.problem,
   points: i.points ? i.points.split('\n') : [],
   highlights: i.highlights,
+  passages: i.indexed,
 })
 
 export const toSpace = ({ covers, ...space }: SpaceWithCovers): Space => ({ ...space, covers: covers.map(toItem) })

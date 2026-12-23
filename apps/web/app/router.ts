@@ -83,3 +83,11 @@ function baseOf(nav: string): string {
       return nav.startsWith('space:') ? `/space/${nav.slice(6)}` : `/type/${nav}`
   }
 }
+
+// The passage a citation opens: `?passage=<id>` after an item's path (spec
+// decision 2). Anything but a whole number names none, and the item opens at
+// the top.
+export function passageOf(search: string): number | null {
+  const id = new URLSearchParams(search).get('passage') ?? ''
+  return /^\d+$/.test(id) ? Number(id) : null
+}

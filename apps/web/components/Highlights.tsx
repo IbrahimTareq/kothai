@@ -53,12 +53,16 @@ export function HighlightsSection({ id }: { id: string }): ReactElement | null {
 }
 
 // The piece holding offset `at` of the stored text is the last one starting at
-// or before it (Markdown.tsx and PdfText.tsx mark each with `data-at`).
-function scrollToAt(root: Element, at: number): void {
+// or before it (Markdown.tsx and PdfText.tsx mark each with `data-at`). A
+// citation lands the same way (Cited.tsx), but at once: the article's hero
+// picture loads during a smooth scroll, and the browser keeps the words in
+// place as it does only once the scroll is over, so the passage landed a
+// picture's height below the middle, on the screen's bottom edge.
+export function scrollToAt(root: Element, at: number, behavior: ScrollBehavior = 'smooth'): void {
   let found: Element | undefined
   for (const p of root.querySelectorAll('[data-at]')) {
     const from = Number(p.getAttribute('data-at'))
     if (from <= at && (!found || from >= Number(found.getAttribute('data-at')))) found = p
   }
-  found?.scrollIntoView({ block: 'center', behavior: 'smooth' })
+  found?.scrollIntoView({ block: 'center', behavior })
 }

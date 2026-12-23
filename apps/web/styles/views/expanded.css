@@ -109,6 +109,14 @@ color:var(--ink-dim)}
 /* a highlight: a tint behind the words and nothing else — the browser's
    <mark> is yellow with black text, which on the dark theme read as an alert */
 mark.hl{background:var(--highlight);color:inherit;border-radius:var(--radius-sm);cursor:pointer}
+/* the passage an Ask citation opened: the same tint, underlined so it reads as
+   the answer's and not the reader's, and no pointer, since clicking it removes
+   nothing. In the sidebar it is the words a card, a note or a reel gave the
+   answer, which the stage does not draw (Cited.tsx). Square-cornered: a
+   passage is cut into many pieces, and rounded each read as a row of boxes */
+mark.cite-mark{background:var(--highlight);color:inherit;
+  text-decoration:underline;text-decoration-color:var(--ink-mute);text-underline-offset:.2em}
+.exp-cited{margin:0;font-size:var(--text-sm);line-height:var(--leading-normal);white-space:pre-line}
 /* the box the highlight pill hangs from: the selection's, in the text's own
    box so it scrolls with the words */
 .hl-anchor{position:absolute;pointer-events:none}

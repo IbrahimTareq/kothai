@@ -9,7 +9,7 @@
 // <mark> instead of a <span>.
 import { Fragment, memo, useMemo } from 'react'
 import type { ReactElement, ReactNode } from 'react'
-import { cut, type Mark } from '@kothai/api/highlights'
+import { CITED, cut, type Mark } from '@kothai/api/highlights'
 import { parseMarkdown, type Block, type Inline, type List } from '@kothai/api/markdown'
 
 type Spans = (spans: Inline[], key: string) => ReactNode[]
@@ -84,10 +84,16 @@ function list(b: List, draw: Spans, k: string): ReactElement {
 }
 
 /** The words of a span cut at the highlights over them, each piece placed:
- * the saved article's and a PDF's text alike. */
+ * the saved article's and a PDF's text alike. The passage a citation opened is
+ * marked too, but is not the reader's: not `.hl`, so a click on it offers no
+ * Remove (HighlightPill.tsx). */
 export function pieces(text: string, at: number, marks: Mark[]): ReactNode[] {
   return cut(text, at, marks).map(p =>
-    p.mark ? (
+    p.mark === CITED ? (
+      <mark key={p.at} className="cite-mark" data-at={p.at}>
+        {p.text}
+      </mark>
+    ) : p.mark ? (
       <mark key={p.at} className="hl" data-id={p.mark} data-at={p.at}>
         {p.text}
       </mark>

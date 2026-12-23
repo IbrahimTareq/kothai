@@ -5,6 +5,7 @@ import type { ComponentProps, ReactNode } from 'react'
 import { Icon, CAT } from './icons'
 import { renderBlocks } from './Markdown'
 import { clockTime, relTime } from '../util/format'
+import { citeTable } from '@kothai/api'
 import { parseMarkdown, type Inline } from '@kothai/api/markdown'
 import { writeClipboard } from '../util/clipboard'
 import { sourceLabel } from '../domain/source'
@@ -13,17 +14,26 @@ import { Button } from '../ui/Button'
 import { Tooltip } from '../ui/Tooltip'
 import type { ThreadMsg, UIItem } from '../types'
 
+// Opens a source: at the passage a citation's number names, or at the top.
+type Jump = (item: UIItem, passage: number | null) => void
+
 // A source, wherever the answer names it: a link to the save's own address, as
-// a board card is (Cards.tsx), so it also opens in a new tab.
-function SourceLink({ item, onJump, ...rest }: { item: UIItem; onJump: (item: UIItem) => void } & ComponentProps<'a'>) {
+// a board card is (Cards.tsx), so it also opens in a new tab. A citation's
+// number links to its passage there (spec decision 2).
+function SourceLink({
+  item,
+  passage = null,
+  onJump,
+  ...rest
+}: { item: UIItem; passage?: number | null; onJump: Jump } & ComponentProps<'a'>) {
   return (
     <a
       {...rest}
-      href={routeToPath('all', item.id)}
+      href={routeToPath('all', item.id) + (passage === null ? '' : `?passage=${passage}`)}
       onClick={e => {
         if (e.metaKey || e.ctrlKey || e.shiftKey) return
         e.preventDefault()
-        onJump(item)
+        onJump(item, passage)
       }}
     />
   )
@@ -34,20 +44,19 @@ function SourceLink({ item, onJump, ...rest }: { item: UIItem; onJump: (item: UI
 // rest as "also considered", copy, and when. The sources wait for the last word.
 // Drawn as they were cited, tiles pushed in under the sentence being read and
 // "Sources searched" changed its name halfway through.
-export function AiAnswer({ m, jumpTo }: { m: ThreadMsg; jumpTo: (item: UIItem) => void }) {
+//
+// A number names a passage, and an item can have several: its tile is drawn
+// once, under the lowest of them, and opens the item itself.
+export function AiAnswer({ m, jumpTo }: { m: ThreadMsg; jumpTo: Jump }) {
   const [showOthers, setShowOthers] = useState(false)
   const cited = m.cited || []
-  const seen = new Set<number>()
-  const nums: number[] = []
-  for (const match of (m.lead || '').matchAll(/\[(\d+)\]/g)) {
-    const n = parseInt(match[1], 10)
-    if (n >= 1 && n <= cited.length && !seen.has(n)) {
-      seen.add(n)
-      nums.push(n)
-    }
+  const table = citeTable(cited)
+  const nums = [...new Set([...(m.lead || '').matchAll(/\[(\d+)\]/g)].map(match => parseInt(match[1], 10)))]
+  const featured: { n: number; item: UIItem }[] = []
+  for (const n of nums.filter(n => table.has(n)).sort((a, b) => a - b)) {
+    const { item } = table.get(n)!
+    if (!featured.some(f => f.item.id === item.id)) featured.push({ n, item })
   }
-  nums.sort((a, b) => a - b)
-  const featured = nums.map(n => ({ n, item: cited[n - 1] }))
   const featIds = new Set(featured.map(f => f.item.id))
   const others = cited.filter(c => !featIds.has(c.id))
   return (
@@ -114,14 +123,15 @@ function CopyAnswer({ text }: { text: string }) {
   )
 }
 
-// Turn [n] citation markers in a text fragment into clickable jump buttons.
-function linkifyCites(text: string, m: ThreadMsg, jumpTo: (item: UIItem) => void, keyBase: string): ReactNode[] {
-  const cited = m.cited || []
+// Turn [n] citation markers in a text fragment into clickable jump buttons,
+// each opening the passage it names (citeTable).
+function linkifyCites(text: string, m: ThreadMsg, jumpTo: Jump, keyBase: string): ReactNode[] {
+  const table = citeTable(m.cited || [])
   const out: ReactNode[] = []
   let last = 0
   for (const match of text.matchAll(/\[(\d+)\]/g)) {
     const n = parseInt(match[1], 10)
-    const item = n >= 1 && n <= cited.length ? cited[n - 1] : null
+    const { item, passage } = table.get(n) ?? { item: null, passage: null }
     const end = match.index + match[0].length
     const before = text.slice(last, match.index)
     if (!item) {
@@ -141,6 +151,7 @@ function linkifyCites(text: string, m: ThreadMsg, jumpTo: (item: UIItem) => void
             className="cite-ref meta"
             aria-label={`Source ${n}: ${tileTitle(item)}`}
             item={item}
+            passage={passage?.id ?? null}
             onJump={jumpTo}
           >
             {n}
@@ -160,11 +171,11 @@ function linkifyCites(text: string, m: ThreadMsg, jumpTo: (item: UIItem) => void
 // than dropped in as one raw string, which used to render the syntax itself
 // and collapse every paragraph break. Citation linkification then runs over
 // the text of each span, so an [n] keeps working wherever it lands.
-function renderLead(m: ThreadMsg, jumpTo: (item: UIItem) => void): ReactNode {
+function renderLead(m: ThreadMsg, jumpTo: Jump): ReactNode {
   return renderBlocks(parseMarkdown(m.lead || ''), (spans, key) => renderSpans(spans, m, jumpTo, key))
 }
 
-function renderSpans(spans: Inline[], m: ThreadMsg, jumpTo: (item: UIItem) => void, keyBase: string): ReactNode[] {
+function renderSpans(spans: Inline[], m: ThreadMsg, jumpTo: Jump, keyBase: string): ReactNode[] {
   return spans.map((s, i) => {
     const k = `${keyBase}:${i}`
     if (s.kind === 'br') return <br key={k} />
@@ -190,7 +201,7 @@ function renderSpans(spans: Inline[], m: ThreadMsg, jumpTo: (item: UIItem) => vo
 
 // One run of plain text: highlight the question where the model quotes it back,
 // and turn every [n] into a jump button.
-function decorate(text: string, m: ThreadMsg, jumpTo: (item: UIItem) => void, keyBase: string): ReactNode[] {
+function decorate(text: string, m: ThreadMsg, jumpTo: Jump, keyBase: string): ReactNode[] {
   const q = m.q?.trim()
   if (q) {
     const parts = text.split(`“${q}”`)
@@ -232,7 +243,7 @@ function tileTitle(it: UIItem): string {
 
 const norm = (s: string) => s.toLowerCase().replace(/\s+/g, ' ').trim()
 
-function PreviewCard({ item, n, onJump }: { item: UIItem; n: number; onJump: (item: UIItem) => void }) {
+function PreviewCard({ item, n, onJump }: { item: UIItem; n: number; onJump: Jump }) {
   const it = item
   const media = it.thumb
   // A link with no picture has its description in the slot the media would
@@ -290,7 +301,7 @@ function PreviewCard({ item, n, onJump }: { item: UIItem; n: number; onJump: (it
 // The compact row for sources the answer searched but did not quote. Same
 // information as the tile, one line high — and no longer led by the item's raw
 // UUID, which was the widest thing on the row and the least readable.
-function CitedCard({ item, onJump }: { item: UIItem; onJump: (item: UIItem) => void }) {
+function CitedCard({ item, onJump }: { item: UIItem; onJump: Jump }) {
   const it = item
   return (
     <SourceLink className="cited" item={it} onJump={onJump}>

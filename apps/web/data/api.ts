@@ -47,14 +47,18 @@ export function mapItem(i: Item): UIItem {
     // Absent until there are some: what tells App to go and ask for them.
     slides: i.slides.length ? i.slides : undefined,
     siteName: i.siteName,
+    ...(i.passages ? { passages: i.passages } : {}),
   }
 }
 
 const mapSpace = (s: SentSpace): Space => ({ ...s, covers: s.covers.map(mapItem) })
 const one = async (answer: Promise<{ item: ItemDetail }>): Promise<UIItem> => {
   const { item } = await answer
-  const { problem, text, textSource, points, highlights } = item
-  return { ...mapItem(item), problem, text, textSource, points, highlights }
+  const { problem, text, textSource, points, highlights, passages } = item
+  // Its passages are where it can be cited (UIItem.indexed), not what an
+  // answer was given.
+  const card = mapItem({ ...item, passages: undefined })
+  return { ...card, problem, text, textSource, points, highlights, indexed: passages }
 }
 
 // The message to show for a failed call. `byCode` maps a server code to the
@@ -82,7 +86,8 @@ export const API = {
     // Only a save-only key is answered without the card, and this app is a
     // person signed in.
     if (!item) throw new Error('Saved, but the server sent back no card.')
-    return { item: mapItem(item), alreadySaved }
+    // Its passages are where it can be cited, not what an answer was given.
+    return { item: mapItem({ ...item, passages: undefined }), alreadySaved }
   },
   updateItem: (id: string, patch: { tags?: string[]; note?: string }) => one(api.updateItem(id, patch)),
   relabelItem: (id: string) => one(api.relabelItem(id)),

@@ -18,7 +18,7 @@ interface CoreViewProps {
   taRef: React.RefObject<HTMLTextAreaElement | null>
   coreRef: React.RefObject<HTMLDivElement | null>
   thread: ThreadMsg[]
-  jumpTo: (item: UIItem) => void
+  jumpTo: (item: UIItem, passage: number | null) => void
   pendingImg: string | null
   onImageFile: (file: File | null | undefined) => void
   clearImg: () => void

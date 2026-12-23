@@ -128,11 +128,22 @@ function Field({ label, value, big }: { label: string; value: string; big?: bool
   )
 }
 
-export function MainPanel({ item, slidesLoading }: { item: UIItem; slidesLoading?: boolean }): ReactElement {
-  if (item.type === 'image' || item.type === 'pdf' || item.type === 'note') return <OwnPanel item={item} />
+// `passage`: the one an Ask citation opened. The stages that draw saved text
+// mark it there; the sidebar shows the rest (Cited.tsx).
+export function MainPanel({
+  item,
+  slidesLoading,
+  passage,
+}: {
+  item: UIItem
+  slidesLoading?: boolean
+  passage: number | null
+}): ReactElement {
+  if (item.type === 'image' || item.type === 'pdf' || item.type === 'note')
+    return <OwnPanel item={item} passage={passage} />
   const brand = sourceGlyph(item)
   if (brand === 'github') return <GithubPanel item={item} />
   if (brand === 'reddit') return <RedditPanel item={item} />
   if (isMediaFirst(item)) return <MediaPanel item={item} slidesLoading={slidesLoading} />
-  return <ArticlePanel item={item} />
+  return <ArticlePanel item={item} passage={passage} />
 }

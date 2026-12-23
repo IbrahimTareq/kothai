@@ -3,8 +3,9 @@
 // minus the format-detection/ZIP-reading machinery (there's only one shape
 // to write here: our own).
 //
-// Search vectors are made from the rest, so they're left out to keep the file
-// small and human-readable.
+// Search vectors and passages are made from the rest, so they're left out to
+// keep the file small and human-readable: an article's passages are its text
+// again.
 import * as chats from '../core/db/chats.ts'
 import { selectItems } from '../core/db/items.ts'
 import * as settings from '../core/db/settings.ts'
@@ -17,7 +18,10 @@ export function handleExport(userId: string, res: ServerResponse) {
   const bundle = {
     version: 2,
     exportedAt: new Date().toISOString(),
-    items: selectItems(u, 'ORDER BY i.seq DESC').map(toDetail),
+    items: selectItems(u, 'ORDER BY i.seq DESC').map(i => {
+      const { passages, ...item } = toDetail(i)
+      return item
+    }),
     spaces: spaces.all(u).map(toSpace),
     chats: chats.all(u).map(toChat),
     settings: { current: settings.get(u) },

@@ -1,5 +1,5 @@
 // What the screens pass around. What the server sends is in packages/api.
-import type { ItemDetail, ItemType, Space as SentSpace } from '@kothai/api'
+import type { ItemDetail, ItemType, SourcePassage, Space as SentSpace } from '@kothai/api'
 
 export type ViewMode = 'grid4' | 'grid6' | 'grid8'
 export type CaptureMode = 'store' | 'ask'
@@ -33,6 +33,11 @@ export interface UIItem {
   textSource?: ItemDetail['textSource']
   points?: string[]
   highlights?: ItemDetail['highlights'] // text order, those no longer in the text last
+  // Every passage it has now, and where: what a citation opens. Only on an
+  // item fetched whole. Not `passages`, which on a source of an answer are the
+  // numbered ones it was given, as the server sends them.
+  indexed?: ItemDetail['passages']
+  passages?: SourcePassage[]
   slides?: string[]
   siteName?: string | null
   seed?: number

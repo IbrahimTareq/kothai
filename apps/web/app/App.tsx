@@ -14,7 +14,7 @@ import { ExpandedView } from '../views/Expanded'
 import { SettingsView } from '../views/Settings'
 import { FirstRun } from '../views/FirstRun'
 import { CaptureModal } from '../components/Capture'
-import { pathToRoute, routeToPath, chatPath } from './router'
+import { pathToRoute, routeToPath, chatPath, passageOf } from './router'
 import { applyTheme } from './theme'
 import { SOURCE_BY_KEY, sourceGlyph } from '../domain/source'
 import { CoreView } from '../views/Core'
@@ -51,6 +51,13 @@ export default function App() {
   // and refreshes land on the right screen.
   const initialRoute = pathToRoute(typeof location !== 'undefined' ? location.pathname : '/')
   const [nav, setNav] = useState<string>(initialRoute.nav)
+  // The passage an Ask citation opened, with the item it is in: kept by id, so
+  // a swipe to the next item leaves it behind. Opening a tile clears it.
+  // Read here, not in the landing effect: the address is rewritten before it.
+  const [cited, setCited] = useState(() => {
+    const passage = typeof location === 'undefined' ? null : passageOf(location.search)
+    return initialRoute.item && passage !== null ? { item: initialRoute.item, passage } : null
+  })
   // After nav: useChat reloads the saved-conversation list on entering Ask.
   const chat = useChat(nav)
   const [captureOpen, setCaptureOpen] = useState(false)
@@ -98,10 +105,14 @@ export default function App() {
     Boolean(SOURCE_BY_KEY[k]),
   )
   const notes = useItems(boardQ, galleryActive)
+  const openPassage = cited && cited.item === expanded?.id ? cited.passage : null
   useEffect(() => {
-    const url = location.pathname + (search && galleryActive ? `?q=${encodeURIComponent(search)}` : '')
+    // Rewritten from state, so `?passage=` is too: the jump that set it also
+    // changed the board, and the rewrite dropped it from the address.
+    const query = search && galleryActive ? `?q=${encodeURIComponent(search)}` : ''
+    const url = location.pathname + (query || (openPassage === null ? '' : `?passage=${openPassage}`))
     if (url !== location.pathname + location.search) history.replaceState(null, '', url)
-  }, [search, galleryActive, nav])
+  }, [search, galleryActive, nav, openPassage])
   const writes = useItemWrites(notes, spaceNotesRef, nav + JSON.stringify(boardQ), expanded, setExpanded)
   const { remove: deleteItem, update: updateItem, retag: retagItem, patch: patchItem } = writes
   // Keep the open detail modal in sync with background completions (e.g.
@@ -198,6 +209,7 @@ export default function App() {
   // same item, and Back closes the overlay onto the view underneath.
   const openExpanded = (item: UIItem) => {
     setExpanded(item)
+    setCited(null)
     const path = routeToPath(nav, item.id)
     if (location.pathname === path) return
     // Replace rather than stack when one overlay opens another (canvas → item),
@@ -269,6 +281,8 @@ export default function App() {
       setSearch(new URLSearchParams(location.search).get('q') ?? '')
       if (r.item) showItemById(r.item, r.nav)
       else setExpanded(null)
+      const at = passageOf(location.search)
+      setCited(r.item && at !== null ? { item: r.item, passage: at } : null)
       // Back and forward move through conversations too: into one loads it,
       // out of one empties the thread.
       if (r.nav === 'core') {
@@ -286,12 +300,14 @@ export default function App() {
   // click landed on a grid with nothing expanded. Can't reuse navigate() +
   // openExpanded() here — openExpanded reads `nav` from the render closure,
   // which is still the Ask view at this point — so push the combined path.
-  const jumpTo = (item: UIItem) => {
+  // A citation's number opens its passage (`passage`); a source's tile, none.
+  const jumpTo = (item: UIItem, passage: number | null) => {
     beforeSettings.current = item.type
     setNav(item.type)
     setExpanded(item)
-    const path = routeToPath(item.type, item.id)
-    if (location.pathname === path) return
+    setCited(passage === null ? null : { item: item.id, passage })
+    const path = routeToPath(item.type, item.id) + (passage === null ? '' : `?passage=${passage}`)
+    if (location.pathname + location.search === path) return
     history.pushState(null, '', path)
     pushedItem.current = true
   }
@@ -445,6 +461,7 @@ export default function App() {
           onRemoveFrom={removeFromSpace}
           onNav={navExpanded}
           slidesLoading={slidesLoading === expanded.id}
+          passage={openPassage}
         />
       )}
 

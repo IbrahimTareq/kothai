@@ -44,6 +44,10 @@ test('the export holds items, spaces, chats and settings, and downloads as a fil
   const [question, answer] = records(records(bundle.chats)[0].messages)
   assert.deepEqual([question.text, answer.text], ['hi', 'hello'])
   assert.equal(records(answer.sources)[0].title, 'Item one')
+  // Made again from the rest, as vectors are. And the item handed whole to a
+  // chat is not an answer's numbered passages.
+  assert.equal(kept.passages, undefined)
+  assert.equal(records(answer.sources)[0].passages, undefined)
   assert.equal(record(record(bundle.settings).current).llm, 'model-a')
 })
 

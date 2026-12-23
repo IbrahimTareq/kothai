@@ -50,11 +50,8 @@ export interface Item {
   passages?: SourcePassage[] // what an answer was given of it; absent in chats from before passages were cited
 }
 
-// A passage an answer was given, under the number the answer cites it by. Kept
-// in the chat as it was, so the answer still opens what it was written from
-// after the item is edited.
-export interface SourcePassage {
-  n: number
+// A piece of an item that search reads, and where it is.
+export interface Passage {
   id: number
   kind: string
   text: string
@@ -63,13 +60,23 @@ export interface SourcePassage {
   foundId: number | null
 }
 
+// A passage an answer was given, under the number the answer cites it by. Kept
+// in the chat as it was, so the answer still opens what it was written from
+// after the item is edited.
+export interface SourcePassage extends Passage {
+  n: number
+}
+
 // In types.ts and not a file of its own: index.ts re-exporting one would count
 // as a second export against the shape ratchet (scripts/lint-shape.ts).
 // What each bracket number in an answer opens. An answer cites passages by the
 // numbers they carry. One from before passages were cited numbered its items,
 // [n] for the nth source, and has no passage to open.
-export function citeTable(sources: Item[]): Map<number, { item: Item; passage: SourcePassage | null }> {
-  const table = new Map<number, { item: Item; passage: SourcePassage | null }>()
+// Generic so the web app's own shape of an item passes through it.
+export function citeTable<T extends Pick<Item, 'passages'>>(
+  sources: T[],
+): Map<number, { item: T; passage: SourcePassage | null }> {
+  const table = new Map<number, { item: T; passage: SourcePassage | null }>()
   for (const [i, item] of sources.entries()) {
     if (!item.passages) table.set(i + 1, { item, passage: null })
     else for (const passage of item.passages) table.set(passage.n, { item, passage })
@@ -77,8 +84,11 @@ export function citeTable(sources: Item[]): Map<number, { item: Item; passage: S
   return table
 }
 
-// One item in full: what its own page shows, and what an export holds.
-export interface ItemDetail extends Item {
+// One item in full: what its own page shows, and what an export holds. Its
+// passages are every one it has now, numbered by nothing: a citation names one
+// by id and finds it here (`?passage=` on the web, /item/<id>?passage= from MCP).
+export interface ItemDetail extends Omit<Item, 'passages'> {
+  passages: Passage[]
   text: string | null
   // 'typed' is the person's own, from before Kothai saved links only.
   textSource: 'page' | 'captions' | 'typed' | 'article' | 'file' | null

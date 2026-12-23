@@ -4,6 +4,7 @@
 // on the right.
 import { useEffect, useRef, useState } from 'react'
 import { Icon, CAT } from '../components/icons'
+import { CitedPassage } from '../components/Cited'
 import { HighlightsSection } from '../components/Highlights'
 import { MainPanel } from './MainPanel'
 import { relTime } from '../util/format'
@@ -40,6 +41,8 @@ interface ExpandedProps {
   // True while this item's carousel slides are still being fetched (App owns
   // that request). Drives the "Loading slides" affordance on the media panel.
   slidesLoading?: boolean
+  // The passage an Ask citation opened this at (`?passage=`), or none.
+  passage?: number | null
 }
 
 export function ExpandedView({
@@ -53,6 +56,7 @@ export function ExpandedView({
   onRemoveFrom,
   onNav,
   slidesLoading,
+  passage = null,
 }: ExpandedProps) {
   const [tags, setTags] = useState<string[]>(item.tags || [])
   const [note, setNote] = useState<string>(item.note || '')
@@ -232,7 +236,7 @@ export function ExpandedView({
         onPointerUp={onGestureEnd}
         onPointerCancel={onGestureCancel}
       >
-        <MainPanel item={item} slidesLoading={slidesLoading} />
+        <MainPanel item={item} slidesLoading={slidesLoading} passage={passage} />
       </div>
 
       <aside className="exp-side">
@@ -249,6 +253,7 @@ export function ExpandedView({
             <span>{relTime(item.ts)}</span>
           </div>
           {!staged && item.summary && <p className="exp-gist">{item.summary}</p>}
+          {passage !== null && <CitedPassage item={item} passage={passage} inText={staged} />}
           <HighlightsSection id={item.id} />
           {/* Labels, not titles, and no rules or counts: hardly an item has a note or
               a space, and three titled boxes made reading one look like filling in a form. */}

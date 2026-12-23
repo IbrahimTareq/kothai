@@ -106,6 +106,34 @@ export function highlightWords(
   }
 }
 
+/** The mark's id for the passage a citation opened, drawn apart from the
+ * reader's own highlights (which have uuids for ids). */
+export const CITED = 'cited'
+
+/** Where a passage starting at `at` of the stored text ends: once as many
+ * letters as its words hold have been passed. Counted without spaces, since a
+ * passage is tidied and its blocks joined; and an article's words are read
+ * from the Markdown's spans, whose links and emphasis run longer than the
+ * words they hold (apps/server/understand/passages.ts). */
+export function passageEnd(stored: string, article: boolean, at: number, words: string): number {
+  const letters = (s: string) => s.replace(/\s/g, '').length
+  let left = letters(words)
+  const spans = article
+    ? placed(parseMarkdown(stored), stored.length)
+    : [{ text: stored, from: 0, to: stored.length, placed: true }]
+  for (const s of spans) {
+    if (s.to <= at) continue
+    if (!s.placed) {
+      left -= letters(s.text)
+      if (left <= 0) return s.to
+      continue
+    }
+    for (let i = Math.max(at - s.from, 0); i < s.text.length; i++)
+      if (/\S/.test(s.text[i]) && --left <= 0) return s.from + i + 1
+  }
+  return stored.length
+}
+
 // A span and the line it is drawn on: each block and each hard break starts a
 // new one, which the list shows as a space. A placed span is the source at
 // [from, to); one with no `at` lies somewhere between the placed spans either
