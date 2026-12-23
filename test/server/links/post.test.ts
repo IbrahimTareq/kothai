@@ -148,10 +148,10 @@ test("a TikTok's title is its caption's first line, at most 120 characters; an I
   assert.equal((await read(REEL, { extractor_key: 'Instagram', description })).siteTitle, null)
 })
 
-test('one slide that will not download is dropped, not left as a hole', async () => {
+test('a slide that will not download is null in its place, so a short deck can be told from a failed one', async () => {
   refused = [`${IG}slide-2.jpg`]
   const meta = await read(REEL, fixture('instagram-carousel'))
-  assert.deepEqual(meta.slides, ['meta-a-0.jpg', 'meta-a-2.jpg', 'meta-a-3.jpg'])
+  assert.deepEqual(meta.slides, ['meta-a-0.jpg', null, 'meta-a-2.jpg', 'meta-a-3.jpg'])
   refused = []
 })
 

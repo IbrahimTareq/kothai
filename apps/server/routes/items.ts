@@ -166,6 +166,8 @@ export const handleItem = (userId: string, res: ServerResponse, id: string) => a
 // would be hours of requests and thousands of pictures for decks nobody has
 // looked at. 'boot', because work Kothai starts by itself on a saved item goes
 // straight to the index (queueNext): opening a card must not start paid work.
+// The open waits behind the 15 s Instagram gap at most once, since a waitedFor
+// job goes first in its lane.
 // Always answers with the current item, so a single-image post or a failed read
 // just comes back deck-less rather than erroring; the view keeps showing its
 // single thumbnail either way.

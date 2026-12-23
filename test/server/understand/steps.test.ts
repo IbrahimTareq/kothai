@@ -402,6 +402,36 @@ test('a re-read with a new deck removes the files of the old one', async () => {
   )
 })
 
+// post.ts gives null for a slide that would not download.
+const holed = (names: (string | null)[]) => async (_u: string, id: string) => ({
+  ...NOTHING,
+  slides: names.map(n => n && picture(`meta-${id}-${n}`).thumb),
+})
+
+test('a re-read with a failed slide does not shrink the stored deck', async () => {
+  web.page = post(['0.jpg', '1.jpg', '2.jpg'])
+  const before = await process1({ url: IG })
+  web.page = holed(['0.jpg', null, '2.jpg'])
+  queue(before.id, 'fetch')
+  await work()
+  const after = get(before.id)
+  assert.deepEqual(
+    after.slides.map(s => s.name),
+    before.slides.map(s => s.name),
+  )
+  assert.equal(after.slides.length, 3)
+  assert.equal(after.slidesCheckedAt, before.slidesCheckedAt)
+})
+
+test('a first fetch with a failed slide keeps what came and is not marked checked', async () => {
+  web.page = holed(['0.jpg', null, '2.jpg'])
+  const item = await process1({ url: IG })
+  assert.deepEqual(
+    [item.slides.map(s => s.name), item.slidesCheckedAt],
+    [['0.jpg', '2.jpg'].map(n => `meta-${item.id}-${n}`), null],
+  )
+})
+
 test('a gone post keeps its caption', async () => {
   web.page = async () => {
     throw new YtDlpFailed('gone')

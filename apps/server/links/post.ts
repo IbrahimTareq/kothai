@@ -102,10 +102,11 @@ export async function fetchPost(url: string, itemId: string, opts: Clock = {}): 
   if (!isInstagramPost(url)) return meta
   meta.slides = []
   for (const [i, src] of slides.entries()) {
-    // One slide failing is survivable, a short deck beats no deck, but it is
-    // dropped rather than left as a hole.
+    // One slide failing is survivable, a short deck beats no deck. Its null stays:
+    // dropped without a word, 8 failures of 10 read as a post of 2 and replaced
+    // the stored deck.
     const local = await saveThumb(src, `${itemId}-${i}`).catch(() => null)
-    if (local) meta.slides.push(local.thumb)
+    meta.slides.push(local?.thumb ?? null)
   }
   return meta
 }

@@ -102,11 +102,13 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
     imageSource: page.thumb ? null : page.thumbSrc || undefined,
   })
   // Present only for an Instagram post. One slide is a single picture, not a
-  // deck, and none can be a re-read whose downloads all failed: neither takes
-  // away a stored deck. Either way the post has been looked at.
+  // deck. A read with a failed download must not take slides from a stored deck,
+  // nor mark the post checked: the next open tries again.
   if (meta.slides) {
-    if (meta.slides.length > 1) setSlides(userId, itemId, meta.slides)
-    patchItem(userId, itemId, { slidesCheckedAt: new Date().toISOString() })
+    const kept = meta.slides.filter(n => n !== null)
+    const failed = kept.length < meta.slides.length
+    if (kept.length > 1 && !(failed && kept.length < item.slides.length)) setSlides(userId, itemId, kept)
+    if (!failed) patchItem(userId, itemId, { slidesCheckedAt: new Date().toISOString() })
   }
   if (page.thumb) setThumb(userId, itemId, { name: page.thumb, ratio: page.thumbRatio ?? null })
   else if (page.thumbSrc) queue(userId, itemId, 'image', { priority, reason, runAfter: Date.now() + PICTURE_RETRY_MS })

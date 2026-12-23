@@ -4,7 +4,7 @@ import { test, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mockReq, mockRes } from '../../helpers/http.ts'
 import { add, calls, get, jobsLeft, model, NOTHING, reset, u, web, work } from '../../helpers/work.ts'
-import { getItem } from '../../../apps/server/core/db/items.ts'
+import { getItem, patchItem } from '../../../apps/server/core/db/items.ts'
 import * as jobs from '../../../apps/server/core/db/jobs.ts'
 import { insertUsage } from '../../../apps/server/core/db/usage.ts'
 import * as settings from '../../../apps/server/core/db/settings.ts'
@@ -216,5 +216,15 @@ test('opening an old post labels nothing', async () => {
   await stopJobs()
   await work()
   assert.equal(calls.classify.length, 0)
+  assert.deepEqual(jobsLeft(), [])
+})
+
+// No runner is started: an open that queued anything would never be answered.
+test('opening a checked post queues nothing', async () => {
+  const { id } = add({ url: IG, fetchedAt: 'x' })
+  patchItem(u, id, { slidesCheckedAt: 'x' })
+  const { res, sent } = mockRes()
+  await handleItemSlides(me(), res, id)
+  assert.equal(sent.code, 200)
   assert.deepEqual(jobsLeft(), [])
 })

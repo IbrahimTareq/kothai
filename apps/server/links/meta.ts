@@ -194,7 +194,7 @@ export interface LinkMeta {
   author?: string | null
   wall?: boolean // see walls.ts; nothing here is the saved page's
   moved?: boolean // see movedAway; the page's own fields are left out, as a wall's are
-  slides?: string[] // files in data/uploads, in post order; present only when looked for (Instagram)
+  slides?: (string | null)[] // files in data/uploads, in post order, null where one failed; Instagram only
 }
 
 // A parked domain or a site that sends its old addresses to its home page
