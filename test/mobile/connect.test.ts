@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import { connect } from '../../apps/mobile/src/lib/connect.ts'
+import { connect, connectWithCode } from '../../apps/mobile/src/lib/connect.ts'
 
 const info = { apiVersion: 1, minClientVersion: 1, signIn: ['password'] }
 const input = { server: 'https://kothai.test', email: 'me@x.test', password: 'pw' }
@@ -109,4 +109,71 @@ test('a bare name that is unreachable is never retried over http', async () => {
   const result = await connect({ ...input, server: 'box:5173' }, fetch, 'Android phone')
   assert.match(!result.ok ? result.message : '', /type http:\/\/ in front/)
   assert.ok(urls.every(u => u.startsWith('https://')))
+})
+
+const scanned = { server: 'https://kothai.test', code: 'c'.repeat(43) }
+const fullKey = () => Response.json({ key: { id: 'k', scope: 'full' }, token: 'tok' })
+const AWAY = "Can't reach your Kothai at kothai.test. Is this phone on the same Wi-Fi or Tailscale?"
+
+test('a code is swapped for the same connection a password gives', async () => {
+  mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 23, 9, 30) })
+  try {
+    const { calls, fetch } = server(fullKey)
+    assert.deepEqual(await connectWithCode(scanned, fetch, 'iPhone'), {
+      ok: true,
+      server: 'https://kothai.test',
+      token: 'tok',
+      keyName: 'iPhone · 23 Dec 2026',
+      keyId: 'k',
+    })
+    assert.deepEqual(
+      calls.map(c => c.url),
+      ['https://kothai.test/api/v1/info', 'https://kothai.test/api/v1/phone-codes/use'],
+    )
+    assert.equal(calls[0].body, undefined)
+    assert.deepEqual(JSON.parse(calls[1].body ?? ''), { code: scanned.code, keyName: 'iPhone · 23 Dec 2026' })
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('no code is sent to something that is not Kothai', async () => {
+  const { calls, fetch } = server(
+    fullKey,
+    () => new Response('<!doctype html><title>Router</title>', { headers: { 'content-type': 'text/html' } }),
+  )
+  assert.deepEqual(await connectWithCode(scanned, fetch, 'iPhone'), {
+    ok: false,
+    message: "That address isn't a Kothai server",
+  })
+  assert.equal(calls.length, 1)
+})
+
+test('an expired code says where to make another', async () => {
+  const { fetch } = server(() => refusal(410, 'code_expired', 'This code has been used or has expired.'))
+  assert.deepEqual(await connectWithCode(scanned, fetch, 'iPhone'), {
+    ok: false,
+    message: 'This code has expired. Make a new one in Settings → Phone & keys',
+  })
+})
+
+test('a server that cannot be reached is named, whether at the check or at the swap', async () => {
+  const off = () => {
+    throw new Error('refused')
+  }
+  for (const { fetch } of [server(fullKey, off), server(off)])
+    assert.deepEqual(await connectWithCode(scanned, fetch, 'iPhone'), { ok: false, message: AWAY })
+})
+
+test('plain http that iPhone blocks reads as needs https', async () => {
+  const { fetch } = server(fullKey, () => {
+    throw new Error('App Transport Security policy requires a secure connection (NSURLErrorDomain -1022)')
+  })
+  const result = await connectWithCode({ ...scanned, server: 'http://kothai.example.com' }, fetch, 'iPhone')
+  assert.match(!result.ok ? result.message : '', /^iOS needs an https address for this server\./)
+})
+
+test('any other refusal of a code is passed on', async () => {
+  const { fetch } = server(() => refusal(500, 'internal', 'Something broke.'))
+  assert.deepEqual(await connectWithCode(scanned, fetch, 'iPhone'), { ok: false, message: 'Something broke.' })
 })
