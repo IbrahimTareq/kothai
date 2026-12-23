@@ -94,3 +94,23 @@ test('a highlight whose words are gone lists its quote as words', () => {
     'a (b)',
   )
 })
+
+// Words with no one offset (an escaped link's, code in a quote) have no edge to
+// cut, but a highlight running across them covers them whole. Dropped, the
+// common Turndown link "[my\_project](…)" left "See  and more".
+test('a highlight across a link with escaped words keeps them', () => {
+  const md = 'See [a \\[1\\]](https://x.example) and more'
+  assert.equal(words(md, 0, md.length), 'See a [1] and more')
+  const quoted = 'Top.\n\n> ```\n> code here\n> ```\n\nAfter.'
+  assert.equal(words(quoted, 0, quoted.length), 'Top. code here After.')
+  // A highlight ending before such a link does not take it.
+  assert.equal(words(md, 0, 3), 'See')
+})
+
+// Re-anchoring matches the raw quote anywhere, so offsets can fall wholly
+// inside words with no place: listed as "", the row was blank and search
+// dropped the passage.
+test('a highlight with no placed words in it lists its quote as words', () => {
+  const md = 'See [a \\[1\\]](https://x.example) and more'
+  assert.equal(words(md, md.indexOf('a \\['), md.indexOf('](')), 'a [1]')
+})

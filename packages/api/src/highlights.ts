@@ -63,16 +63,19 @@ export function pdfParagraphs(text: string): { page: number | null; at: number; 
 // ("the words](https://b.example/x) and more"), one that ended on bold words
 // kept the opening "**", and code was read as prose. Half a construct cannot
 // be parsed, so the whole article is, once, and each highlight takes the part
-// of every span it covers. A span with no `at` (markdown.ts) has no place to
-// cover and gives nothing. A highlight whose words are gone (start null) has
-// no offsets into this text, so its quote is all there is.
+// of every span it covers. A span with no `at` (markdown.ts) has no edge to
+// cut, so it is taken whole when the highlight covers what stands on both
+// sides of it, and not at all otherwise. A highlight whose words are gone
+// (start null) has no offsets into this text, so its quote is all there is;
+// so is it for one that covers no placed words (re-anchoring matches the raw
+// quote anywhere): listed as "", its row was blank and search dropped it.
 export function highlightWords(
   markdown: string,
 ): (h: { quote: string; start: number | null; end: number | null }) => string {
   let spans: Placed[] | undefined
   return h => {
     if (h.start === null || h.end === null) return plainText(h.quote)
-    spans ??= placed(parseMarkdown(markdown))
+    spans ??= placed(parseMarkdown(markdown), markdown.length)
     const { start, end } = h
     // The spans are in source order and never overlap, so their ends rise too:
     // find the first ending past `start` by halving, not by a walk per highlight
@@ -81,37 +84,56 @@ export function highlightWords(
     let hi = spans.length
     while (lo < hi) {
       const mid = (lo + hi) >> 1
-      if (spans[mid].at + spans[mid].text.length > start) hi = mid
+      if (spans[mid].to > start) hi = mid
       else lo = mid + 1
     }
     let out = ''
     let line = -1
-    for (let i = lo; i < spans.length && spans[i].at < end; i++) {
-      const s = spans[i]
-      if (line !== -1 && s.line !== line) out += ' '
-      out += s.text.slice(Math.max(start - s.at, 0), Math.min(end, s.at + s.text.length) - s.at)
-      line = s.line
+    // One space where pieces meet across lines, or where both edges bring one:
+    // never two.
+    const add = (piece: string, on: number) => {
+      if (!piece) return
+      if (line !== -1 && on !== line && !/\s$/.test(out) && !/^\s/.test(piece)) out += ' '
+      out += out.endsWith(' ') && piece.startsWith(' ') ? piece.slice(1) : piece
+      line = on
     }
-    return out
+    for (let i = lo; i < spans.length && spans[i].from < end; i++) {
+      const s = spans[i]
+      if (s.placed) add(s.text.slice(Math.max(start - s.from, 0), Math.min(end, s.to) - s.from), s.line)
+      else if (start <= s.from && s.to <= end) add(s.text, s.line)
+    }
+    return out.trim() ? out : plainText(h.quote)
   }
 }
 
-// A span with a place in the source, and the line it is drawn on: each block
-// and each hard break starts a new one, which the list shows as a space.
+// A span and the line it is drawn on: each block and each hard break starts a
+// new one, which the list shows as a space. A placed span is the source at
+// [from, to); one with no `at` lies somewhere between the placed spans either
+// side of it, from the end of the one before to the start of the one after.
 interface Placed {
   text: string
-  at: number
+  from: number
+  to: number
   line: number
+  placed: boolean
 }
 
-function placed(blocks: Block[]): Placed[] {
+function placed(blocks: Block[], length: number): Placed[] {
   const out: Placed[] = []
   let line = 0
+  const push = (text: string, at: number | undefined, on: number) =>
+    out.push({
+      text,
+      from: at ?? 0,
+      to: at === undefined ? length : at + text.length,
+      line: on,
+      placed: at !== undefined,
+    })
   const inline = (spans: Inline[]) => {
     for (const s of spans) {
       if (s.kind === 'br') line++
       else if (s.kind === 'strong' || s.kind === 'em') inline(s.spans)
-      else if (s.at !== undefined) out.push({ text: s.text, at: s.at, line })
+      else push(s.text, s.at, line)
     }
   }
   const block = (spans: Inline[]) => {
@@ -129,9 +151,20 @@ function placed(blocks: Block[]): Placed[] {
       if (b.kind === 'p' || b.kind === 'h') block(b.spans)
       else if (b.kind === 'ul' || b.kind === 'ol') list(b)
       else if (b.kind === 'quote') walk(b.blocks)
-      else if (b.kind === 'pre' && b.at !== undefined) out.push({ text: b.text, at: b.at, line: line++ })
+      else if (b.kind === 'pre') push(b.text, b.at, line++)
     }
   }
   walk(blocks)
+  // Bound each unplaced span by its placed neighbours, one pass each way.
+  let before = 0
+  for (const s of out) {
+    if (s.placed) before = s.to
+    else s.from = before
+  }
+  let after = length
+  for (let i = out.length - 1; i >= 0; i--) {
+    if (out[i].placed) after = out[i].from
+    else out[i].to = after
+  }
   return out
 }
