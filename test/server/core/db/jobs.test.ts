@@ -31,7 +31,6 @@ test('work goes to the lane it belongs to', () => {
   const ig = item('https://www.instagram.com/reel/abc/')
   const web = item()
   for (const id of [ig, web]) for (const kind of ['fetch', 'label', 'index'] as const) queue(id, kind)
-  queue(ig, 'slides')
   queue(web, 'image')
   const lanes = db()
     .prepare('SELECT item_id, kind, lane FROM jobs')
@@ -41,7 +40,6 @@ test('work goes to the lane it belongs to', () => {
     'ig fetch instagram',
     'ig index ai',
     'ig label ai',
-    'ig slides instagram',
     'web fetch web',
     'web image web',
     'web index ai',

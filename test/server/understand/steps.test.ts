@@ -32,6 +32,7 @@ import { claim, fail, reclaimExpired } from '../../../apps/server/core/db/jobs.t
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { FeatureDisabledError } from '../../../apps/server/ai/roles.ts'
 import { plainText } from '../../../apps/server/links/article.ts'
+import { YtDlpFailed } from '../../../apps/server/lib/ytdlp.ts'
 
 // Imported late: it must meet the stand-ins the helper has just installed.
 const { fetchPage } = await import('../../../apps/server/understand/fetch.ts')
@@ -353,35 +354,87 @@ test('something that is not a picture is let go', async () => {
   assert.deepEqual(jobsLeft(), [])
 })
 
-// Nothing records them until the slides are kept with the item, and unrecorded
-// files stayed in uploads for good.
-test("a fetched post's slides are not left in uploads", async () => {
-  web.page = async (_u, id) => ({
+// Posts: slides come with the fetch (links/post.ts), so what it brings is what
+// the card keeps.
+const post =
+  (names: string[], more: object = {}) =>
+  async (_u: string, id: string) => ({
     ...NOTHING,
     ...picture(`meta-${id}.jpg`),
-    slides: [0, 1].map(n => picture(`meta-${id}-${n}.jpg`).thumb),
+    slides: names.map(n => picture(`meta-${id}-${n}`).thumb),
+    ...more,
   })
+const uploaded = (name: string) => existsSync(path.join(UPLOADS, name))
+
+test('a carousel fetch stores every slide and marks them checked', async () => {
+  web.page = post(['0.jpg', '1.jpg', '2.jpg'])
   const item = await process1({ url: IG })
+  const names = ['0.jpg', '1.jpg', '2.jpg'].map(n => `meta-${item.id}-${n}`)
   assert.deepEqual(
-    [`meta-${item.id}.jpg`, `meta-${item.id}-0.jpg`, `meta-${item.id}-1.jpg`].map(n =>
-      existsSync(path.join(UPLOADS, n)),
-    ),
-    [true, false, false],
+    item.slides.map(s => s.name),
+    names,
+  )
+  assert.deepEqual(names.map(uploaded), [true, true, true])
+  assert.ok(item.slidesCheckedAt)
+})
+
+test('a single-picture post is checked but keeps no deck, and no stray file', async () => {
+  web.page = post(['0.jpg'])
+  const item = await process1({ url: IG })
+  assert.deepEqual([item.slides, Boolean(item.slidesCheckedAt)], [[], true])
+  assert.deepEqual([`meta-${item.id}.jpg`, `meta-${item.id}-0.jpg`].map(uploaded), [true, false])
+})
+
+test('a link that is not a post leaves slides alone', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 'A page' })
+  assert.equal((await process1()).slidesCheckedAt, null)
+})
+
+test('a re-read with a new deck removes the files of the old one', async () => {
+  web.page = post(['a.jpg', 'b.jpg'])
+  const { id } = await process1({ url: IG })
+  web.page = post(['c.jpg', 'd.jpg'])
+  queue(id, 'fetch')
+  await work()
+  assert.deepEqual(
+    ['a.jpg', 'b.jpg', 'c.jpg', 'd.jpg'].map(n => uploaded(`meta-${id}-${n}`)),
+    [false, false, true, true],
   )
 })
 
-test('slides are kept for a carousel, and a single picture is only marked as checked', async () => {
-  web.slides = async () => ['meta-a-0.jpg', 'meta-a-1.jpg']
-  const deck = await process1({ url: IG, fetchedAt: 'x' }, 'slides')
+test('a gone post keeps its caption', async () => {
+  web.page = async () => {
+    throw new YtDlpFailed('gone')
+  }
+  const item = await process1({ url: IG, siteText: 'old caption' })
+  assert.equal(item.siteText, 'old caption')
   assert.deepEqual(
-    deck.slides.map(s => s.name),
-    ['meta-a-0.jpg', 'meta-a-1.jpg'],
+    db()
+      .prepare("SELECT state, error FROM jobs WHERE kind = 'fetch'")
+      .all()
+      .map(r => ({ ...r })),
+    [{ state: 'failed', error: 'This post has been removed or made private.' }],
   )
-  assert.ok(deck.slidesCheckedAt)
-  web.slides = async () => ['meta-b-0.jpg']
-  const single = await process1({ url: `${IG}b`, fetchedAt: 'x' }, 'slides')
-  assert.deepEqual([single.slides, Boolean(single.slidesCheckedAt)], [[], true])
-  assert.equal(calls.classify.length, 0, 'opening a post does not relabel it')
+})
+
+test('a thinner re-read changes nothing it lacks', async () => {
+  web.page = post(['0.jpg', '1.jpg', '2.jpg'], { siteText: LONG })
+  const before = await process1({ url: IG })
+  web.page = async () => ({ ...NOTHING })
+  queue(before.id, 'fetch')
+  await work()
+  const after = get(before.id)
+  assert.deepEqual(
+    [after.siteText, after.thumb?.name, after.slides.map(s => s.name)],
+    [LONG, before.thumb?.name, before.slides.map(s => s.name)],
+  )
+  assert.equal(after.slides.length, 3)
+})
+
+test('a TikTok fetch fills the caption and the account', async () => {
+  web.page = async () => ({ ...NOTHING, siteText: LONG, author: 'someone' })
+  const item = await process1({ url: 'https://www.tiktok.com/@someone/video/7000000000000000000' })
+  assert.deepEqual([item.siteText, item.account], [LONG, 'someone'])
 })
 
 // ---- describe ---------------------------------------------------------------------

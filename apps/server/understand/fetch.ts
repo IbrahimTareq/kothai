@@ -9,7 +9,6 @@ import { transaction } from '../core/db/open.ts'
 import { removeUnused } from '../core/uploads.ts'
 import { type Article, plainText, withPictures } from '../links/article.ts'
 import { saveThumb } from '../links/fetch.ts'
-import { fetchInstagramSlides } from '../links/instagram.ts'
 import { fetchLinkMeta } from '../links/meta.ts'
 import type { LinkMeta } from '../links/meta.ts'
 import { savePictures } from '../links/pictures.ts'
@@ -35,8 +34,8 @@ export async function fetchPage(job: Job): Promise<void> {
   // The files this may replace, read before anything replaces them, and the
   // new ones as they come; removeUnused keeps whichever are still in use. So a
   // new picture is removed too when its item was deleted meanwhile.
-  // A post's slides are recorded nowhere yet, so they are removed here too:
-  // left out, they stayed in uploads for good.
+  // A post's new slides are among them: the ones apply records are kept, and
+  // the rest (a single picture's, a stale run's) would stay in uploads for good.
   const names: (string | null | undefined)[] = [meta.thumb, ...(meta.slides ?? [])]
   try {
     names.push(...fileNames(job.userId, before.id))
@@ -102,6 +101,13 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
     title: (!item.labelledAt && reason !== 'boot' && page.siteTitle) || undefined,
     imageSource: page.thumb ? null : page.thumbSrc || undefined,
   })
+  // Present only for an Instagram post. One slide is a single picture, not a
+  // deck, and none can be a re-read whose downloads all failed: neither takes
+  // away a stored deck. Either way the post has been looked at.
+  if (meta.slides) {
+    if (meta.slides.length > 1) setSlides(userId, itemId, meta.slides)
+    patchItem(userId, itemId, { slidesCheckedAt: new Date().toISOString() })
+  }
   if (page.thumb) setThumb(userId, itemId, { name: page.thumb, ratio: page.thumbRatio ?? null })
   else if (page.thumbSrc) queue(userId, itemId, 'image', { priority, reason, runAfter: Date.now() + PICTURE_RETRY_MS })
   // Labelled while its page was out of reach, from the bare address. Now that
@@ -159,19 +165,4 @@ export async function fetchImage(job: Job): Promise<void> {
     patchItem(job.userId, item.id, { imageSource: null })
   })
   if (saved) await removeUnused([saved.thumb])
-}
-
-// The rest of a multi-photo Instagram post, when someone opens it and never in
-// bulk: a library of a few thousand posts would be hours of requests and
-// thousands of pictures for decks nobody has looked at.
-export async function fetchSlides(job: Job): Promise<void> {
-  const item = getItem(job.userId, job.itemId)
-  if (!item?.url) return void complete(job, () => {})
-  const names = await fetchInstagramSlides(item.url, item.id)
-  complete(job, () => {
-    // One slide is a single picture, not a deck: only that it was checked.
-    if (names.length > 1) setSlides(job.userId, item.id, names)
-    patchItem(job.userId, item.id, { slidesCheckedAt: new Date().toISOString() })
-  })
-  await removeUnused(names)
 }

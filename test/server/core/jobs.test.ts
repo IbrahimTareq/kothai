@@ -26,7 +26,6 @@ const done = (job: Job) => void jobs.finish(job, () => {})
 const handlers = (over: Partial<Handlers>): Handlers => ({
   fetch: async job => done(job),
   image: async job => done(job),
-  slides: async job => done(job),
   describe: async job => done(job),
   label: async job => done(job),
   index: async job => done(job),
@@ -90,9 +89,9 @@ test('a job queued while the runner is idle starts at once', async () => {
 })
 
 test('settled answers after a failure too', async () => {
-  startJobs(handlers({ slides: async () => Promise.reject(new Error('no')) }))
-  const id = queue('slides')
-  await settled(id, 'slides')
+  startJobs(handlers({ image: async () => Promise.reject(new Error('no')) }))
+  const id = queue('image')
+  await settled(id, 'image')
   assert.equal(progress(u).failed, 1)
 })
 
@@ -267,8 +266,8 @@ test('starting on a database that refuses writes is logged, not fatal', async ()
 
 test('waiting for a job whose item is deleted first does not wait for ever', async () => {
   startJobs(handlers({ fetch: () => tick(30).then(() => {}) }), { sleep: () => tick(1) })
-  const id = queue('slides', 'https://www.instagram.com/p/a/')
-  const waiting = settled(id, 'slides')
+  const id = queue('fetch', 'https://www.instagram.com/p/a/')
+  const waiting = settled(id, 'fetch')
   deleteItem(u, id)
   await waiting
 })

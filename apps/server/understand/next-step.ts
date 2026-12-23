@@ -82,7 +82,7 @@ export const rolesOn = (): Record<Role, boolean> => ({
 // to the index. Having a model read what was saved before costs money, so it
 // waits for the person to ask.
 export function queueNext(job: Job): void {
-  if (job.kind === 'index' || job.kind === 'slides') return
+  if (job.kind === 'index') return
   const item = getItem(job.userId, job.itemId)
   if (!item) return
   const { priority, reason } = job

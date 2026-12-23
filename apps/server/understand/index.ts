@@ -2,7 +2,7 @@
 import { startJobs } from '../core/jobs.ts'
 import type { Handlers } from '../core/jobs.ts'
 import { describe } from './describe.ts'
-import { fetchImage, fetchPage, fetchSlides } from './fetch.ts'
+import { fetchImage, fetchPage } from './fetch.ts'
 import { indexItem } from './index-item.ts'
 import { label } from './label.ts'
 import { queueNext } from './next-step.ts'
@@ -11,7 +11,6 @@ import { readPdfJob } from './read.ts'
 const handlers: Handlers = {
   fetch: fetchPage,
   image: fetchImage,
-  slides: fetchSlides,
   describe,
   label,
   index: indexItem,

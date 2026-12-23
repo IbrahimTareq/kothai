@@ -3,10 +3,9 @@
 import { test, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { mockReq, mockRes } from '../../helpers/http.ts'
-import { add, calls, get, model, reset, u, web, work } from '../../helpers/work.ts'
+import { add, calls, get, jobsLeft, model, NOTHING, reset, u, web, work } from '../../helpers/work.ts'
 import { getItem } from '../../../apps/server/core/db/items.ts'
 import * as jobs from '../../../apps/server/core/db/jobs.ts'
-import { progress } from '../../../apps/server/core/db/job-progress.ts'
 import { insertUsage } from '../../../apps/server/core/db/usage.ts'
 import * as settings from '../../../apps/server/core/db/settings.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
@@ -167,9 +166,9 @@ test('prioritize promotes the fetches of what is on screen, at most 200 at a tim
 
 test('opening an Instagram post fetches its slides once, and waits for them', async () => {
   let fetches = 0
-  web.slides = async () => {
+  web.page = async () => {
     fetches++
-    return ['a-0.jpg', 'a-1.jpg']
+    return { ...NOTHING, slides: ['a-0.jpg', 'a-1.jpg'] }
   }
   startWork()
   const { id } = add({ url: IG, ...DONE })
@@ -192,7 +191,7 @@ test('opening an Instagram post fetches its slides once, and waits for them', as
 })
 
 test('a post whose slides cannot be fetched still opens, and asks again next time', async () => {
-  web.slides = async () => Promise.reject(Object.assign(new Error('HTTP 429'), { status: 429 }))
+  web.page = async () => Promise.reject(Object.assign(new Error('HTTP 429'), { status: 429 }))
   startWork()
   const { id } = add({ url: IG, ...DONE })
   for (let i = 0; i < 2; i++) {
@@ -201,5 +200,21 @@ test('a post whose slides cannot be fetched still opens, and asks again next tim
     assert.equal(sent.code, 200)
   }
   assert.equal(getItem(u, id)?.slidesCheckedAt, null)
-  assert.deepEqual(progress(u), { waiting: 1, running: 0, failed: 0 })
+  assert.ok(
+    jobsLeft().some(j => j.startsWith('fetch waiting')),
+    'tried again later',
+  )
+})
+
+// Opening a card must not start paid work on a library that was never labelled.
+test('opening an old post labels nothing', async () => {
+  web.page = async () => ({ ...NOTHING, siteText: 'a caption to label it from', slides: [] })
+  const { id } = add({ url: IG, fetchedAt: 'x' })
+  startWork()
+  await handleItemSlides(me(), mockRes().res, id)
+  // What the fetch queued runs to its end before anything is counted.
+  await stopJobs()
+  await work()
+  assert.equal(calls.classify.length, 0)
+  assert.deepEqual(jobsLeft(), [])
 })

@@ -161,17 +161,20 @@ function decoded(name: string): string {
 // the board has loaded, so it asks for just that item.
 export const handleItem = (userId: string, res: ServerResponse, id: string) => answer(res, getItem(userId, id))
 
-// Fetch (once) the carousel slides of an Instagram post, when the expanded view
-// opens it (see fetchSlides in understand/fetch.ts for why not in bulk). Always
-// answers with the current item, so a single-image post or a failed scrape just
-// comes back deck-less rather than erroring; the view keeps showing its single
-// thumbnail either way.
+// Fetch (once) an Instagram post whose slides were never checked, when the
+// expanded view opens it, and never in bulk: a library of a few thousand posts
+// would be hours of requests and thousands of pictures for decks nobody has
+// looked at. 'boot', because work Kothai starts by itself on a saved item goes
+// straight to the index (queueNext): opening a card must not start paid work.
+// Always answers with the current item, so a single-image post or a failed read
+// just comes back deck-less rather than erroring; the view keeps showing its
+// single thumbnail either way.
 export async function handleItemSlides(userId: string, res: ServerResponse, id: string) {
   const u = userId
   const item = getItem(u, id)
   if (item && !item.slidesCheckedAt && item.url && isInstagramPost(item.url)) {
-    queue(u, id, 'slides', { priority: PRIORITY.waitedFor, reason: 'save' })
-    await settled(id, 'slides')
+    queue(u, id, 'fetch', { priority: PRIORITY.waitedFor, reason: 'boot' })
+    await settled(id, 'fetch')
   }
   answer(res, getItem(u, id) ?? item)
 }

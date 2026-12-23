@@ -10,7 +10,7 @@ import { db, nextRev, transaction } from './open.ts'
 import { touchItem } from './items.ts'
 import type { Trigger } from '../../ai/usage.ts'
 
-export type Kind = 'fetch' | 'image' | 'slides' | 'describe' | 'label' | 'index' | 'read' | 'points'
+export type Kind = 'fetch' | 'image' | 'describe' | 'label' | 'index' | 'read' | 'points'
 export type Lane = 'web' | 'instagram' | 'ai' | 'file'
 
 // What a person is looking at and waiting for, then what they just did, then

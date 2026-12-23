@@ -27,7 +27,6 @@ export const NOTHING: LinkMeta = { siteTitle: null, siteText: null, siteName: nu
 export const web = {
   page: async (_url: string, _id: string, _opts?: object): Promise<LinkMeta> => NOTHING,
   captions: async (_url: string): Promise<{ text: string | null; done: boolean }> => ({ text: null, done: true }),
-  slides: async (_url: string, _id: string): Promise<string[]> => [],
   image: async (_url: string, _key: string): Promise<{ thumb: string; thumbRatio: number } | null> => null,
   // Anything that slips past the stand-ins below fails here, instead of quietly
   // asking a real site. A test that serves its own pictures answers it.
@@ -46,7 +45,6 @@ mock.module('../../apps/server/lib/ssrf.ts', {
 
 const meta = await import('../../apps/server/links/meta.ts')
 const youtube = await import('../../apps/server/links/youtube.ts')
-const instagram = await import('../../apps/server/links/instagram.ts')
 const links = await import('../../apps/server/links/fetch.ts')
 export const asked: string[] = [] // every link fetched, in order
 mock.module('../../apps/server/links/meta.ts', {
@@ -60,9 +58,6 @@ mock.module('../../apps/server/links/meta.ts', {
 })
 mock.module('../../apps/server/links/youtube.ts', {
   namedExports: { ...youtube, fetchYouTubeCaptions: (url: string) => web.captions(url) },
-})
-mock.module('../../apps/server/links/instagram.ts', {
-  namedExports: { ...instagram, fetchInstagramSlides: (url: string, id: string) => web.slides(url, id) },
 })
 mock.module('../../apps/server/links/fetch.ts', {
   namedExports: { ...links, saveThumb: (url: string, key: string) => web.image(url, key) },

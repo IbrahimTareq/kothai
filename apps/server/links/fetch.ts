@@ -1,6 +1,6 @@
 // The outbound half of link metadata: the one fetch every scrape goes through,
 // and the thumbnail download that writes what it finds into data/uploads.
-// Shared by the generic link path (meta.ts) and the Instagram one, which is
+// Shared by the generic link path (meta.ts) and the post one (post.ts), which is
 // why it is not in either.
 import { existsSync } from 'node:fs'
 import { readdir, readFile, rename, writeFile } from 'node:fs/promises'
@@ -21,8 +21,8 @@ const THUMB_EDGE = 960
 const PICTURE_EDGE = 1440
 const UA = 'Mozilla/5.0 (compatible; Kothai/1.0; local notes app)'
 
-// A cheap synchronous http(s)-only check, used to filter scraped URL lists
-// (parseInstagramCarousel) before any of them is worth a fetch. It says nothing
+// A cheap synchronous http(s)-only check, used to filter URLs someone else
+// named (a post's pictures, post.ts) before any of them is worth a fetch. It says nothing
 // about where a URL points — http://169.254.169.254 passes it — so it is a
 // pre-filter, never the guard. safeFetch(), inside get() below, is the guard.
 export function isSafeFetchUrl(url: string): boolean {
@@ -34,7 +34,7 @@ export function isSafeFetchUrl(url: string): boolean {
 }
 
 // The one outbound fetch in the whole server: every og:image scrape, oEmbed
-// lookup, Instagram embed page and thumbnail download goes through here, and
+// lookup and thumbnail download goes through here, and
 // all of those URLs come from content the user did not write. safeFetch applies
 // the SSRF guard (see apps/server/lib/ssrf.ts) to this URL and to every redirect hop.
 //
