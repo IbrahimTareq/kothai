@@ -1,8 +1,8 @@
 // One Instagram or TikTok post, read through yt-dlp: caption, author, cover and,
 // for Instagram, every slide. fetchLinkMeta in meta.ts hands every post URL
-// here, a TikTok short link once it has followed it.
+// here, and every TikTok short link, which is followed here too.
 import { isInstagramPost, isTikTokPost, runYtDlp } from '../lib/ytdlp.ts'
-import { isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
+import { get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
 import type { LinkMeta } from './meta.ts'
 
 const MAX_SLIDES = 20
@@ -73,14 +73,33 @@ async function throttle(
   last[site] = now()
 }
 
-// YtDlpFailed is the caller's: it says whether the job is tried again.
-export async function fetchPost(url: string, itemId: string, opts: Clock = {}): Promise<LinkMeta> {
-  const site = isTikTokPost(url) ? 'TikTok' : 'Instagram'
-  const ask = () => throttle(site, opts).then(() => runYtDlp(url))
+// safeFetch follows each redirect itself, so this is the last address.
+async function landing(url: string): Promise<string> {
+  const res = await get(url, 'text/html,*/*')
+  await res.body?.cancel()
+  return res.url
+}
+
+// YtDlpFailed is the caller's: it says whether the job is tried again. A short
+// link that lands on anything but a TikTok video resolves with the address it
+// landed on, for meta.ts to read as a page: a photo, which yt-dlp cannot read,
+// or somewhere off TikTok, which yt-dlp must never be pointed at.
+export async function fetchPost(url: string, itemId: string, opts: Clock = {}): Promise<LinkMeta | string> {
+  const site = isInstagramPost(url) ? 'Instagram' : 'TikTok'
+  // Followed inside the turn, where it is one more TikTok page load: followed
+  // before it, a bulk import of share-button links loaded TikTok four at once.
+  const ask = async () => {
+    await throttle(site, opts)
+    // Nothing else reaches here: meta.ts sends only posts and short links.
+    const post = site === 'Instagram' || isTikTokPost(url) ? url : await landing(url)
+    return site === 'Instagram' || isTikTokPost(post) ? { json: await runYtDlp(post) } : post
+  }
   const answer = site === 'TikTok' ? tiktokTurn.then(ask) : ask()
   // Caught: one post that fails must not fail every TikTok after it.
   if (site === 'TikTok') tiktokTurn = answer.catch(() => {})
-  const { caption, author, cover, slides } = readPost(await answer)
+  const read = await answer
+  if (typeof read === 'string') return read
+  const { caption, author, cover, slides } = readPost(read.json)
   // Instagram's siteTitle stays null. The caption's FIRST LINE is, for a real
   // Instagram caption, almost always the poster's username, not a title, and the
   // client prefers `note.siteTitle` over the LLM's generated `note.title` for

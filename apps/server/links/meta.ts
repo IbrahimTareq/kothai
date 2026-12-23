@@ -179,13 +179,6 @@ function isTikTokShortLink(url: string): boolean {
   return Boolean(u && /^v[mt]\.tiktok\.com$/.test(u.hostname) && /^\/[\w-]+\/?$/.test(u.pathname))
 }
 
-// safeFetch follows each redirect itself, so this is the last address.
-async function landing(url: string): Promise<string> {
-  const res = await get(url, 'text/html,*/*')
-  await res.body?.cancel()
-  return res.url
-}
-
 // Real content wins by going first; oEmbed's author-only line (if any) still
 // adds a little context rather than being thrown away. Pure, split out for
 // testability — fetchLinkMeta's network calls aren't unit-tested.
@@ -239,11 +232,17 @@ export async function fetchLinkMeta(
   itemId: string,
   { reread = false, hasArticle = false } = {},
 ): Promise<LinkMeta> {
-  // What TikTok's share button gives. Followed here, through the guard, and
-  // where it lands decides: yt-dlp followed it unguarded, and one landing on a
-  // photo, which yt-dlp cannot read, failed "No suitable extractor found".
-  const asked = isTikTokShortLink(rawUrl) ? await landing(rawUrl) : rawUrl
-  if (isInstagramPost(asked) || isTikTokPost(asked)) return fetchPost(asked, itemId)
+  // A short link is what TikTok's share button gives. post.ts follows it,
+  // through the guard, and where it lands decides: yt-dlp followed it
+  // unguarded, and one landing on a photo, which yt-dlp cannot read, failed
+  // "No suitable extractor found". Anywhere but a video comes back to be read
+  // as a page.
+  let asked = rawUrl
+  if (isInstagramPost(rawUrl) || isTikTokPost(rawUrl) || isTikTokShortLink(rawUrl)) {
+    const read = await fetchPost(rawUrl, itemId)
+    if (typeof read !== 'string') return read
+    asked = read
+  }
   // Resolved before anything else looks at it, so oEmbed and the OpenGraph
   // scrape both see a canonical post URL — see isRedditShare.
   const url = isRedditShare(asked) ? (await resolveRedditShare(asked)) || asked : asked

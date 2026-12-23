@@ -3,7 +3,7 @@
 // @instagram and @metmuseum, trimmed, with the CDN addresses stood in for.
 //
 // Mocks are installed before post.ts is imported; see oembed.test.ts.
-import { test, mock } from 'node:test'
+import { type TestContext, test, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { mkdtempSync, readFileSync } from 'node:fs'
 import os from 'node:os'
@@ -23,6 +23,8 @@ let refused: string[] = []
 // What get() answers for each address: the page, and where its redirects landed.
 let pages: Record<string, { landed?: string; html?: string }> = {}
 let got: string[] = []
+// Awaited inside get(), before it answers: what a page load costs.
+let loading = async () => {}
 
 const realYtdlp = await import('../../../apps/server/lib/ytdlp.ts')
 mock.module('../../../apps/server/lib/ytdlp.ts', {
@@ -40,6 +42,7 @@ mock.module('../../../apps/server/links/fetch.ts', {
     ...realFetch,
     get: async (url: string) => {
       got.push(url)
+      await loading()
       const page = pages[url]
       if (!page) throw Object.assign(new Error('HTTP 404'), { status: 404 })
       const res = new Response(page.html ?? '', { headers: { 'content-type': 'text/html' } })
@@ -61,8 +64,9 @@ const VIDEO = 'https://www.tiktok.com/@chef/video/7300000000000000000'
 const IG = 'https://scontent.cdninstagram.com/v/'
 
 // The throttle remembers across tests, so the clock only goes forward, and
-// sleeping moves it. It starts far behind the real one, which the last test
-// reads: ahead of it, that fetch slept out the difference.
+// sleeping moves it. It starts far behind the real one. fetchLinkMeta takes no
+// clock, so its tests move Date.now onto this one: on the real one, each
+// TikTok there slept out the real 4 s gap after the one before.
 let time = 1e9
 let slept: number[] = []
 const clock = {
@@ -72,10 +76,13 @@ const clock = {
     time += ms
   },
 }
-const read = (url: string, json: unknown) => {
+const onFakeClock = (t: TestContext) => t.mock.method(Date, 'now', () => (time += 60_000))
+const read = async (url: string, json: unknown) => {
   answer = json
   saved = []
-  return fetchPost(url, 'a', clock)
+  const meta = await fetchPost(url, 'a', clock)
+  assert.ok(typeof meta !== 'string')
+  return meta
 }
 
 test('a reel gives its caption, author and cover, no slides', () => {
@@ -223,10 +230,11 @@ test('a TikTok post that cannot be read does not hold up the next', async () => 
   const [first, second] = await Promise.allSettled([1, 2].map(() => fetchPost(VIDEO, 'a', clock)))
   ytdlp = async () => answer
   assert.equal(first.status, 'rejected')
-  assert.equal(second.status === 'fulfilled' && second.value.siteText, 'next')
+  assert.equal(second.status === 'fulfilled' && typeof second.value !== 'string' && second.value.siteText, 'next')
 })
 
-test('fetchLinkMeta hands a post to yt-dlp, not to the page', async () => {
+test('fetchLinkMeta hands a post to yt-dlp, not to the page', async t => {
+  onFakeClock(t)
   answer = fixture('tiktok-video')
   asked = []
   const meta = await fetchLinkMeta(VIDEO, 'a')
@@ -238,7 +246,8 @@ test('fetchLinkMeta hands a post to yt-dlp, not to the page', async () => {
 // and one landing on a photo failed "No suitable extractor found", for good.
 const SHORT = 'https://vm.tiktok.com/ZMabc123/'
 
-test('a TikTok short link is followed by Kothai, and a video it lands on goes to yt-dlp', async () => {
+test('a TikTok short link is followed by Kothai, and a video it lands on goes to yt-dlp', async t => {
+  onFakeClock(t)
   answer = fixture('tiktok-video')
   asked = []
   got = []
@@ -248,7 +257,8 @@ test('a TikTok short link is followed by Kothai, and a video it lands on goes to
   assert.equal(meta.author, 'metmuseum')
 })
 
-test('a TikTok short link that lands on a photo is read off the page', async () => {
+test('a TikTok short link that lands on a photo is read off the page', async t => {
+  onFakeClock(t)
   const photo = 'https://www.tiktok.com/@chef/photo/7300000000000000001'
   asked = []
   pages = {
@@ -258,4 +268,48 @@ test('a TikTok short link that lands on a photo is read off the page', async () 
   const meta = await fetchLinkMeta(SHORT, 'a')
   assert.deepEqual(asked, [])
   assert.equal(meta.siteText, 'Same-day sourdough')
+})
+
+// Followed in fetchLinkMeta, a short link loaded TikTok outside the turn: a bulk
+// import of share-button links sent four page loads at once, the web lane's
+// width, with no gap between them.
+test('TikTok short links followed at once take their turns, 4 s apart', async () => {
+  time += 60_000
+  answer = {}
+  asked = []
+  const other = 'https://vt.tiktok.com/ZSdef456'
+  pages = { [SHORT]: { landed: VIDEO }, [other]: { landed: VIDEO } }
+  let running = 0
+  let most = 0
+  const started: number[] = []
+  loading = async () => {
+    started.push(time)
+    most = Math.max(most, ++running)
+    await new Promise(r => setTimeout(r, 20))
+    running--
+  }
+  const sleep = async (ms: number) => {
+    await new Promise(setImmediate)
+    time += ms
+  }
+  await Promise.all([SHORT, other].map(url => fetchPost(url, 'a', { now: clock.now, sleep })))
+  loading = async () => {}
+  assert.equal(most, 1)
+  assert.equal(started.length, 2)
+  assert.ok(started[1] - started[0] >= 4_000, `${started[1] - started[0]}`)
+  assert.deepEqual(asked, [VIDEO, VIDEO])
+})
+
+// A post's URL is checked before yt-dlp sees it, so one TikTok's redirect sends
+// it nowhere else: not even to an Instagram post, read through a lane of its own.
+test('a TikTok short link that lands off TikTok never reaches yt-dlp', async t => {
+  onFakeClock(t)
+  asked = []
+  pages = {
+    [SHORT]: { landed: REEL },
+    [REEL]: { html: '<html><head><meta property="og:description" content="A reel"></head></html>' },
+  }
+  const meta = await fetchLinkMeta(SHORT, 'a')
+  assert.deepEqual(asked, [])
+  assert.equal(meta.siteText, 'A reel')
 })
