@@ -24,3 +24,23 @@ test('only util/clipboard.ts touches navigator.clipboard', () => {
     .map(f => f.slice(CLIENT.length + 1))
   assert.deepEqual(direct, [])
 })
+
+// The item view and its menus hold focus, so the fallback's hidden box lost it
+// the moment it was selected: execCommand reported a copy, the button said
+// "Copied", and the clipboard never got the link (found 2026-12-23).
+test('the fallback copies the text even when an open dialog takes the focus back', async () => {
+  const page = new EventTarget()
+  let clipboard = ''
+  const execCommand = () => {
+    const data = { setData: (_: string, text: string) => (clipboard = text) }
+    const e = Object.assign(new Event('copy', { cancelable: true }), { clipboardData: data })
+    page.dispatchEvent(e) // unhandled, a copy takes the selection, and the dialog has none
+    return true
+  }
+  const box = { style: {}, setAttribute() {}, select() {}, remove() {} }
+  Object.assign(page, { execCommand, createElement: () => box, body: { appendChild() {}, removeChild() {} } })
+  Object.assign(globalThis, { document: page })
+  const { writeClipboard } = await import('../../apps/web/util/clipboard.ts')
+  assert.equal(await writeClipboard('https://example.com/a'), true)
+  assert.equal(clipboard, 'https://example.com/a')
+})

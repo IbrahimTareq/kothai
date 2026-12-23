@@ -9,6 +9,14 @@ export async function writeClipboard(text: string): Promise<boolean> {
   } catch {
     /* try the fallback */
   }
+  // Hands over the text itself rather than trusting the selection: an open
+  // dialog or menu takes focus back from the box below, and the copy then took
+  // nothing while still reporting success.
+  const give = (e: ClipboardEvent) => {
+    e.clipboardData?.setData('text/plain', text)
+    e.preventDefault()
+  }
+  document.addEventListener('copy', give, true)
   try {
     const ta = document.createElement('textarea')
     ta.value = text
@@ -21,5 +29,7 @@ export async function writeClipboard(text: string): Promise<boolean> {
     return ok
   } catch {
     return false
+  } finally {
+    document.removeEventListener('copy', give, true)
   }
 }
