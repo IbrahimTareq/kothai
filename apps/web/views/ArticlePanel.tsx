@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../components/icons'
+import { Lede } from '../components/Lede'
 import { Markdown } from '../components/Markdown'
 import { API } from '../data/api'
 import { sourceGlyph, sourceLabel } from '../domain/source'
@@ -19,7 +20,6 @@ import type { UIItem } from '../types'
 
 export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
   const brand = sourceGlyph(item)
-  const lede = item.note || item.summary
   const saved = useSavedText(item)
   return (
     <div className="exp-article">
@@ -37,7 +37,7 @@ export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
         {item.siteName || item.host || sourceLabel(item)}
       </div>
       <h1 className="exp-article-title">{item.title || item.host || 'Untitled'}</h1>
-      {lede && <p className="exp-article-lede">{lede}</p>}
+      <Lede note={item.note || ''} gist={item.summary || ''} />
       {item.url && (
         <a className="exp-article-cta" href={item.url} target="_blank" rel="noreferrer">
           <Icon name="article" size={14} /> Read the original

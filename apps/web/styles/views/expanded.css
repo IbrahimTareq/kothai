@@ -100,6 +100,9 @@
 .exp-article-title{margin:0;font-size:var(--text-3xl);color:var(--ink);text-wrap:balance}
 .exp-article-lede{margin:0;max-width:52ch;font-size:var(--text-md);line-height:var(--leading-normal);
 color:var(--ink-dim)}
+/* your own words lead in ink, and the gist sits under them a step dimmer */
+.exp-article-lede.yours{color:var(--ink)}
+.exp-gist{margin:0;max-width:52ch;font-size:var(--text-sm);line-height:var(--leading-normal);color:var(--ink-dim)}
 .exp-article-problem{margin:0;color:var(--ink-mute);font-size:var(--text-xs)}
 /* the article as saved, under its masthead: left-set at a reading measure, its
    headings a step up from the note-sized ones an answer uses. The scale has no
@@ -120,6 +123,7 @@ color:var(--ink-dim)}
 color:var(--ink)}
 .exp-meta{margin-top:var(--space-10);display:flex;align-items:center;gap:var(--space-10);flex-wrap:wrap;
   color:var(--ink-mute);font-size:var(--text-xs)}
+.exp-meta+.exp-gist{margin-top:var(--space-14)}
 .exp-src{display:inline-flex;align-items:center;gap:var(--space-6);color:var(--ink-mute)}
 /* the source is the way out to the original — the sidebar has no separate CTA */
 a.exp-src{text-decoration:none;transition:var(--dur-fast)}

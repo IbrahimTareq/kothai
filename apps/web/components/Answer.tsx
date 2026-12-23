@@ -289,6 +289,8 @@ function PreviewCard({ item, n, onJump }: { item: UIItem; n: number; onJump: (it
       </div>
       <div className="tile-cap">
         {titled && <span className="tile-title">{title}</span>}
+        {/* The excerpt stands in for a picture, so a tile with one had no gist. */}
+        {media && it.summary && <span className="tile-gist">{it.summary}</span>}
         <span className="tile-meta">{tileMeta(it)}</span>
       </div>
     </article>

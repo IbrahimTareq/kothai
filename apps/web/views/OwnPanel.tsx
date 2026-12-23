@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import type { ReactElement } from 'react'
 import { Icon } from '../components/icons'
+import { Lede } from '../components/Lede'
 import { Markdown } from '../components/Markdown'
 import { API } from '../data/api'
 import type { UIItem } from '../types'
@@ -49,6 +50,7 @@ function PdfPanel({ item, title }: { item: UIItem; title: string }): ReactElemen
         <Icon name="article" size={15} /> PDF
       </div>
       <h1 className="exp-article-title">{title}</h1>
+      <Lede note={item.note || ''} gist={item.summary || ''} />
       {item.file && (
         <a className="exp-article-cta" href={item.file} target="_blank" rel="noopener noreferrer">
           <Icon name="article" size={14} /> Open PDF

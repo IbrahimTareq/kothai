@@ -366,6 +366,7 @@ export function ExpandedView({
               <span className="exp-src">{srcInner}</span>
             )}
           </div>
+          {isMediaFirst(item) && item.summary && <p className="exp-gist">{item.summary}</p>}
 
           <section className="exp-sec">
             <div className="exp-sec-h">

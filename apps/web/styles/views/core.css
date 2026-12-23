@@ -135,6 +135,10 @@
    one glance rather than a page of scrolling. */
 .preview-list{display:grid;grid-template-columns:repeat(auto-fill,minmax(184px,1fr));
   gap:var(--space-20) var(--space-16);margin-top:var(--space-24)}
+/* One line under a pictured source's title. Clamped rather than nowrap: an
+   unbreakable line would widen the tile in the phone's scrolling row. */
+.tile-gist{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;
+  font-size:var(--text-xs);color:var(--ink-dim)}
 /* collapsible "also considered" evidence */
 /* pulled out by its own padding, so the label starts at the text's edge */
 .also{margin-top:var(--space-12)}

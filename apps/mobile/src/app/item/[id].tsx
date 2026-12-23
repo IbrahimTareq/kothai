@@ -66,6 +66,17 @@ export default function ItemScreen() {
   const note =
     item.type === 'note' && item.note.startsWith(item.title) ? item.note.slice(item.title.length).trim() : item.note
   const inSpaces = spaces.filter(s => s.itemIds.includes(id))
+  const yourNote = (
+    <Section title={item.type === 'note' ? undefined : 'Your note'}>
+      <Pressable
+        onPress={() => setSheet('note')}
+        accessibilityRole="button"
+        accessibilityLabel={item.note ? 'Edit note' : 'Add a note'}
+      >
+        {note ? <Markdown text={note} /> : <Text tone="mute">{item.note ? 'Edit' : 'Add a note'}</Text>}
+      </Pressable>
+    </Section>
+  )
   return (
     <>
       <Bar title={sourceLabel(item)}>
@@ -98,17 +109,10 @@ export default function ItemScreen() {
           </View>
 
           <Open item={item} />
-          {item.type === 'note' ? null : <Words item={item} loading={isPlaceholderData} failed={!!error} />}
-
-          <Section title={item.type === 'note' ? undefined : 'Your note'}>
-            <Pressable
-              onPress={() => setSheet('note')}
-              accessibilityRole="button"
-              accessibilityLabel={item.note ? 'Edit note' : 'Add a note'}
-            >
-              {note ? <Markdown text={note} /> : <Text tone="mute">{item.note ? 'Edit' : 'Add a note'}</Text>}
-            </Pressable>
-          </Section>
+          {/* Your note leads and the gist sits under it; with none, the gist leads. */}
+          {item.note ? yourNote : null}
+          <Words item={item} loading={isPlaceholderData} failed={!!error} />
+          {item.note ? null : yourNote}
 
           <Section title="Tags">
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -283,7 +287,7 @@ function Words({ item, loading, failed }: { item: Shown; loading: boolean; faile
             ))
         : null}
       {/* A failed read is not the same as nothing saved. */}
-      {loading && failed ? <Text tone="mute">Couldn't load the saved copy.</Text> : null}
+      {loading && failed && item.type !== 'note' ? <Text tone="mute">Couldn't load the saved copy.</Text> : null}
     </>
   )
 }
