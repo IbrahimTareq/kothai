@@ -7,11 +7,15 @@ import { Composer } from '../../ui/Composer'
 import { Title } from '../../ui/Header'
 import { KeyboardAvoider } from '../../ui/KeyboardAvoider'
 import { Row } from '../../ui/controls'
+import { useTabBarSpace } from '../../ui/TabBar'
 import { Text } from '../../ui/Text'
+import { useKeyboardHeight } from '../../ui/useKeyboardHeight'
 
 const RECENT = 6
 
 export default function Ask() {
+  const bottom = useTabBarSpace()
+  const keyboard = useKeyboardHeight()
   const chats = useChats()
   const list = chats.data?.pages.flatMap(p => p.chats) ?? []
   return (
@@ -40,6 +44,8 @@ export default function Ask() {
         </View>
       </ScrollView>
       <Composer
+        // The keyboard covers the bar.
+        bottom={keyboard ? 0 : bottom}
         onSend={q => {
           // Left focused, iPhone brought the keyboard back up on the way back.
           Keyboard.dismiss()

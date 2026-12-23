@@ -14,10 +14,12 @@ import { Row } from '../../ui/controls'
 import { Title } from '../../ui/Header'
 import { Icon } from '../../ui/Icon'
 import { useNotice } from '../../ui/Notice'
+import { useTabBarSpace } from '../../ui/TabBar'
 import { Text } from '../../ui/Text'
 
 export default function Settings() {
   const c = useColors()
+  const bottom = useTabBarSpace()
   const { at, api, leave } = useAccount()
   const client = useQueryClient()
   const confirm = useConfirm()
@@ -65,7 +67,7 @@ export default function Settings() {
   }
 
   return (
-    <ScrollView contentContainerStyle={{ paddingBottom: 32 }} showsVerticalScrollIndicator={false}>
+    <ScrollView contentContainerStyle={{ paddingBottom: 32 + bottom }} showsVerticalScrollIndicator={false}>
       <Title>Settings</Title>
       <View style={{ paddingHorizontal: PAGE, gap: 28 }}>
         <View>

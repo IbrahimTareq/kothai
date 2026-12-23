@@ -34,7 +34,7 @@ export function NoticeProvider({ children }: { children: ReactNode }) {
             position: 'absolute',
             left: 16,
             right: 16,
-            bottom: insets.bottom + 68,
+            bottom: insets.bottom + 96,
             alignSelf: 'center',
             backgroundColor: c.accent,
             borderRadius: radius.card,

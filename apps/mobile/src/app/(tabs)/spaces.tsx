@@ -6,9 +6,11 @@ import { useColors } from '../../theme'
 import { IconButton, Message } from '../../ui/controls'
 import { Title } from '../../ui/Header'
 import { NewSpace, SpaceTiles } from '../../ui/Spaces'
+import { useTabBarSpace } from '../../ui/TabBar'
 
 export default function Spaces() {
   const c = useColors()
+  const bottom = useTabBarSpace()
   const spaces = useSpaces()
   const [adding, setAdding] = useState(false)
   const [pulling, setPulling] = useState(false)
@@ -16,7 +18,7 @@ export default function Spaces() {
   return (
     <>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 24 }}
+        contentContainerStyle={{ paddingBottom: 24 + bottom }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl

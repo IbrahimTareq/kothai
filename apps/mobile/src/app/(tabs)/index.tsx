@@ -8,6 +8,7 @@ import { PAGE } from '../../theme'
 import { Chip, Field, Message } from '../../ui/controls'
 import { FadeScrollRow } from '../../ui/FadeScrollRow'
 import { Title } from '../../ui/Header'
+import { useTabBarSpace } from '../../ui/TabBar'
 import { Wall } from '../../ui/Wall'
 
 export default function Everything() {
@@ -24,6 +25,7 @@ export default function Everything() {
     ...(filter?.type ? { type: filter.type } : {}),
     ...(filter?.source ? { source: filter.source } : {}),
   })
+  const bottom = useTabBarSpace()
   const wall = useRef<FlashListRef<Item>>(null)
   const chips = useDeferredValue(filters(list.first?.facets ?? { types: {}, sources: {} }, filter))
   const pick = (f?: Filter) => {
@@ -35,6 +37,7 @@ export default function Everything() {
     <Wall
       ref={wall}
       list={list}
+      bottom={bottom}
       header={
         <>
           <Title count={list.first?.total}>Everything</Title>

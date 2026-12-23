@@ -15,11 +15,14 @@ export function Wall({
   list,
   header,
   empty,
+  bottom = 0,
   ref,
 }: {
   list: ReturnType<typeof useItems>
   header: ReactElement
   empty: ReactElement
+  /** What floats over its end. */
+  bottom?: number
   ref?: Ref<FlashListRef<Item>>
 }) {
   const c = useColors()
@@ -40,7 +43,7 @@ export function Wall({
           <Card item={item} />
         </View>
       )}
-      contentContainerStyle={{ paddingHorizontal: PAGE - GAP / 2, paddingBottom: 24 }}
+      contentContainerStyle={{ paddingHorizontal: PAGE - GAP / 2, paddingBottom: 24 + bottom }}
       ListHeaderComponent={<View style={{ marginHorizontal: GAP / 2 - PAGE }}>{header}</View>}
       ListEmptyComponent={
         failed ? (
