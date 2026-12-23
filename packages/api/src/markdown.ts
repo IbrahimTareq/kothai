@@ -114,15 +114,20 @@ export function parseInline(src: string, base = 0): Inline[] {
       i = em.end
       continue
     }
-    if (c === '[') {
-      const link = bracket(src, i)
+    // A picture inside a sentence is not drawn, and is not a link either: its
+    // words stay, without the "!" that read as part of them ("x !p y").
+    const picture = c === '!' && src[i + 1] === '['
+    if (c === '[' || picture) {
+      const link = bracket(src, picture ? i + 1 : i)
       if (link) {
+        if (picture) i++
         const inner = parseInline(link.text, base + i + 1)
-        if (WEB.test(link.url) && URL.canParse(link.url)) {
+        if (!picture && WEB.test(link.url) && URL.canParse(link.url)) {
           const words = plain(inner)
           push({ kind: 'link', text: words, href: link.url, ...(words === link.text && { at: base + i + 1 }) })
         } else {
-          // A javascript: or relative link keeps only its words, each where it was.
+          // A picture, or a javascript: or relative link, keeps only its words,
+          // each where it was.
           end()
           for (const span of asText(inner)) out.push(span)
         }
@@ -314,12 +319,61 @@ function blocks(lines: Line[], depth: number): Block[] {
   return out
 }
 
-// A picture is a line of its own, "![alt](src)". Undefined when the line is
-// not one; null when it is, but its src is not a stored file.
-function image(line: string): Block | null | undefined {
+/** Markdown → the words a reader sees, for search: link targets and picture
+ * references go, their words stay, escapes give back the literal characters. */
+// It lived in the server (apps/server/links/article.ts) with rules of its own,
+// and search read "~~~" code as Markdown and dropped the asterisks of
+// "2 * 3 * 4". Each line is read here by the parse's own rules now, and
+// test/server/links/plain-text.test.ts holds the two together. Its own inline
+// pass once reread the rest of a line for each unclosed `[a](` (13 s for one
+// stored page); test/server/links/article.test.ts still times that page.
+export function plainText(markdown: string): string {
+  // The quote prefix an open fence sits under and its closing rule, or null
+  // outside a fence. Inside one, a line is code: only that prefix comes off,
+  // never a `>` of its own.
+  let fence: { prefix: string; close: RegExp } | null = null
+  const lines: string[] = []
+  for (const line of markdown.split('\n')) {
+    // A quote ends at its first line without a ">", and code opened in it too.
+    if (fence?.prefix && !QUOTE.test(line)) fence = null
+    if (fence !== null) {
+      const { prefix, close } = fence
+      const code = line.startsWith(prefix) ? line.slice(prefix.length) : line === prefix.trimEnd() ? '' : line
+      if (close.test(code)) fence = null
+      else lines.push(code)
+      continue
+    }
+    const bare = line.replace(/^(?:>\s?)*/, '')
+    const open = FENCE.exec(bare)
+    const picture = pictureOf(bare.trim())
+    if (open && !open[2].includes(open[1][0]))
+      fence = { prefix: line.slice(0, line.length - bare.length), close: CLOSE[open[1][0]] }
+    else if (RULE.test(bare)) lines.push('')
+    // Only a picture the reader draws keeps its words, and one toArticle has yet
+    // to fetch: its text decides whether the page is an article at all.
+    else if (picture) lines.push(STORED.test(picture.src) || PENDING.test(picture.src) ? picture.alt : '')
+    else lines.push(plain(parseInline(bare.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d{1,9}[.)]\s+)?/, ''))))
+  }
+  return lines.join('\n')
+}
+
+// What toArticle (apps/server/links/article.ts) writes for a picture before
+// the fetch job stores it, or drops its line.
+const PENDING = /^kothai-picture:\d+$/
+
+// A picture is a line of its own, "![alt](src)". Undefined when the line is not one.
+function pictureOf(line: string): { alt: string; src: string } | undefined {
   const m = line.startsWith('![') ? bracket(line, 1) : null
   if (!m || m.end !== line.length) return undefined
-  return STORED.test(m.url) ? { kind: 'img', alt: plain(parseInline(m.text)), src: m.url } : null
+  return { alt: plain(parseInline(m.text)), src: m.url }
+}
+
+// Undefined when the line is not a picture; null when it is, but its src is
+// not a stored file.
+function image(line: string): Block | null | undefined {
+  const picture = pictureOf(line)
+  if (!picture) return undefined
+  return STORED.test(picture.src) ? { kind: 'img', ...picture } : null
 }
 
 // Consecutive list lines join the list already in progress. A line indented

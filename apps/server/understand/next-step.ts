@@ -9,7 +9,7 @@ import { jobKinds } from '../core/db/job-progress.ts'
 import { finish, queue } from '../core/db/jobs.ts'
 import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
-import { plainText } from '../links/article.ts'
+import { plainText } from '@kothai/api/markdown'
 import { isInstagramPost } from '../lib/ytdlp.ts'
 import { writeWords } from './words.ts'
 

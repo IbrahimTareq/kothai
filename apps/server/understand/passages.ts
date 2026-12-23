@@ -3,7 +3,7 @@
 // gained a field the others were forgotten.
 import type { Item } from '../core/db/items.ts'
 import type { Passage } from '../core/db/passages.ts'
-import { plainText } from '../links/article.ts'
+import { plainText } from '@kothai/api/markdown'
 import { tidy } from '../find/words.ts'
 
 const PIECE = 1200

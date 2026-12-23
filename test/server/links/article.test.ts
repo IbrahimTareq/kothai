@@ -2,7 +2,8 @@
 // Pure (html string in, Markdown out), so no network or fetch mocking.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { plainText, toArticle } from '../../../apps/server/links/article.ts'
+import { plainText } from '@kothai/api/markdown'
+import { toArticle } from '../../../apps/server/links/article.ts'
 
 const PAGE_URL = 'https://bake.example/posts/1'
 

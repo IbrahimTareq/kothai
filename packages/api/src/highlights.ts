@@ -31,15 +31,19 @@ export function cut(text: string, at: number, marks: Mark[]): { text: string; at
 const BREAK = /\f|\n[^\S\n\f]*\n/g
 
 /** A PDF's stored text as paragraphs, each with its page (from 1) and where
- * its first character is in the stored text. */
-export function pdfParagraphs(text: string): { page: number; at: number; text: string }[] {
-  const out: { page: number; at: number; text: string }[] = []
+ * its first character is in the stored text. Text with no form feed has no
+ * page to give: a PDF read before pages were kept has them joined by line
+ * breaks, and calling it all page 1 would send every citation to the wrong one
+ * (apps/server/understand/passages.ts says the same). */
+export function pdfParagraphs(text: string): { page: number | null; at: number; text: string }[] {
+  const out: { page: number | null; at: number; text: string }[] = []
+  const paged = text.includes('\f')
   let page = 1
   let from = 0
   const take = (to: number) => {
     const raw = text.slice(from, to)
     const words = raw.trim()
-    if (words) out.push({ page, at: from + raw.length - raw.trimStart().length, text: words })
+    if (words) out.push({ page: paged ? page : null, at: from + raw.length - raw.trimStart().length, text: words })
   }
   for (const m of text.matchAll(BREAK)) {
     take(m.index)

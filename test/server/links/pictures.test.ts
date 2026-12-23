@@ -18,7 +18,7 @@ import { record } from '../../helpers/http.ts'
 const { call } = await import('../../helpers/call.ts')
 const { deleteItem, setContent } = await import('../../../apps/server/core/db/items.ts')
 const { db } = await import('../../../apps/server/core/db/open.ts')
-const { plainText } = await import('../../../apps/server/links/article.ts')
+const { plainText } = await import('@kothai/api/markdown')
 const { savePictures } = await import('../../../apps/server/links/pictures.ts')
 
 const solid = (width: number, height: number, alpha = 1) =>

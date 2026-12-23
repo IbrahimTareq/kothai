@@ -9,6 +9,7 @@
 //
 // Pictures are not fetched here. Each is written as ![alt](kothai-picture:N),
 // N indexing `pictures`, for the fetch job to download and rewrite.
+import { plainText } from '@kothai/api/markdown'
 import { clip } from '../ai/prompts.ts'
 import { type DomNode, readable } from './readable.ts'
 
@@ -82,34 +83,14 @@ export function toArticle(html: string, pageUrl: string): Article | null {
   return { markdown, text, pictures: ctx.pictures.slice(0, used + 1) }
 }
 
-// Markdown → the words a reader sees, for search. Link targets and picture
-// references go; their words stay; escapes give back the literal characters.
-export function plainText(markdown: string): string {
-  // The quote prefix an open fence sits under, or null outside a fence. Inside
-  // one, a line is code: only that prefix comes off, never a `>` of its own.
-  let fence: string | null = null
-  const lines: string[] = []
-  for (const line of markdown.split('\n')) {
-    if (fence !== null) {
-      const code = line.startsWith(fence) ? line.slice(fence.length) : line === fence.trimEnd() ? '' : line
-      if (code.startsWith('```')) fence = null
-      else lines.push(code)
-      continue
-    }
-    const bare = line.replace(/^(?:>\s?)*/, '')
-    if (bare.startsWith('```')) fence = line.slice(0, line.length - bare.length)
-    else lines.push(unmark(bare.replace(/^\s*(?:#{1,6}\s+|[-*+]\s+|\d+[.)]\s+)?/, '')))
-  }
-  return lines.join('\n')
-}
-
 // Each picture line pointed at the file the fetch job kept for it, or gone
 // with the blank line after it, so paragraphs stay one blank line apart, when
 // none was kept. Only a line that is a picture and nothing else, never one
 // inside a code block — ``` or ~~~, as the web app reads them — where the same
 // characters are the article's own text.
 export function withPictures(markdown: string, fileIds: (string | null)[]): string {
-  // As in plainText, with the marker that opened it: ~~~ does not close ```.
+  // As in plainText (packages/api/src/markdown.ts), with the marker that
+  // opened it: ~~~ does not close ```.
   let fence: { prefix: string; marker: string } | null = null
   let dropped = false
   const lines: string[] = []
@@ -137,16 +118,6 @@ export function withPictures(markdown: string, fileIds: (string | null)[]): stri
     lines.push(line)
   }
   return lines.join('\n').trimEnd()
-}
-
-// A link's URL stops at `(` as well as `)`: toArticle writes neither raw, and
-// without it each unclosed `[a](` reread the rest of the line — 13 s for one
-// stored page. Every scan here must stop where the next one could start.
-function unmark(s: string): string {
-  return s.replace(
-    /\\([!-/:-@[-`{-~])|`([^`]*)`|!?\[((?:\\.|[^[\]\\])*)\]\([^()\s]*\)|\*\*?/g,
-    (_, esc?: string, code?: string, label?: string) => esc ?? code ?? (label === undefined ? '' : unmark(label)),
-  )
 }
 
 function blocks(node: DomNode, ctx: Ctx): string[] {

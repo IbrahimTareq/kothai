@@ -50,3 +50,13 @@ test('pdfParagraphs numbers pages from 1 and keeps offsets into the stored text'
   ])
   for (const p of got) assert.equal(text.slice(p.at, p.at + p.text.length), p.text)
 })
+
+// A PDF read before pages were kept has its pages joined by line breaks, as
+// passages.ts says: calling it all page 1 would send every citation to the
+// wrong page until it is read again.
+test('pdfParagraphs gives no page to text that has no page breaks', () => {
+  assert.deepEqual(pdfParagraphs('One.\n\nTwo.'), [
+    { page: null, at: 0, text: 'One.' },
+    { page: null, at: 6, text: 'Two.' },
+  ])
+})

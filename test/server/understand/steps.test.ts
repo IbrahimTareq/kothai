@@ -33,7 +33,7 @@ import { db } from '../../../apps/server/core/db/open.ts'
 import { claim, fail, reclaimExpired } from '../../../apps/server/core/db/jobs.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { FeatureDisabledError } from '../../../apps/server/ai/roles.ts'
-import { plainText } from '../../../apps/server/links/article.ts'
+import { plainText } from '@kothai/api/markdown'
 import { YtDlpFailed } from '../../../apps/server/lib/ytdlp.ts'
 
 // Imported late: it must meet the stand-ins the helper has just installed.
