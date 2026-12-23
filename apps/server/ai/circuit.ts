@@ -7,7 +7,7 @@
 // config error, and each retry against a metered endpoint costs money. The
 // remote provider decides what it marks: an embed 400 is about one input, not
 // the config, so it reaches here as transient or not at all (see
-// recordFailure in providers/remote.ts).
+// recordFailure in providers/remote-gate.ts).
 
 export interface CircuitOptions {
   threshold?: number
