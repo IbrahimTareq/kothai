@@ -1,7 +1,8 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { bestFirst, judge, report } from '../../scripts/eval/judge.ts'
-import type { Question, Ranked } from '../../scripts/eval/judge.ts'
+import type { Item, SourcePassage } from '@kothai/api'
+import { bestFirst, chooseMargin, citesAnswer, judge, report } from '../../scripts/eval/judge.ts'
+import type { Question, Ranked, SweepRow } from '../../scripts/eval/judge.ts'
 
 const question = (over: Partial<Question> = {}): Question => ({
   id: 'q1',
@@ -93,4 +94,42 @@ test('bestFirst puts the passage search ranked best first, of those the model wa
       ],
     },
   ])
+})
+
+const row = (margin: number, none: number, found: number): SweepRow => ({ margin, none, found, cited: 0 })
+
+test('chooseMargin takes the smallest margin that empties every no-answer question and keeps every find', () => {
+  const rows = [row(0, 6, 70), row(0.01, 9, 70), row(0.02, 10, 70), row(0.03, 10, 70), row(0.04, 10, 68)]
+  assert.deepEqual(chooseMargin(rows, 10), { margin: 0.02, clean: true })
+})
+
+test('a margin that empties them all but loses a find is not clean', () => {
+  const rows = [row(0, 8, 70), row(0.01, 10, 69), row(0.02, 10, 66)]
+  assert.deepEqual(chooseMargin(rows, 10), { margin: 0.01, clean: false })
+})
+
+test('with no margin reaching 10/10, the best no-answer count that loses the fewest finds', () => {
+  const rows = [row(0, 5, 70), row(0.01, 8, 69), row(0.02, 8, 70), row(0.03, 8, 70), row(0.04, 7, 60)]
+  assert.deepEqual(chooseMargin(rows, 10), { margin: 0.02, clean: false })
+})
+
+const source = (id: string, ...passages: [number, string][]): Item =>
+  ({
+    id,
+    passages: passages.map(
+      ([n, text]): SourcePassage => ({ n, id: n, kind: 'body', text, at: null, page: null, foundId: null }),
+    ),
+  }) as Item
+const sources = [source('a', [1, 'a card about bread']), source('b', [2, 'Pasta alla   Norma, tonight'])]
+
+test('citesAnswer: a cited passage holds the answer', () => {
+  assert.deepEqual(citesAnswer('Try the pasta [2].', sources, 'pasta alla norma'), { numbers: [2], cited: true })
+})
+
+test('citesAnswer: citing only a passage without it is not cited', () => {
+  assert.equal(citesAnswer('Bread [1].', sources, 'pasta alla norma').cited, false)
+})
+
+test('citesAnswer: a number the sources do not hold opens nothing', () => {
+  assert.deepEqual(citesAnswer('Somewhere [7].', sources, 'pasta alla norma'), { numbers: [7], cited: false })
 })

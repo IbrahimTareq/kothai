@@ -1,6 +1,8 @@
 // Judging a search run: did the right item come back, and does the passage
 // search ranked best of those Ask showed hold the answer. Pure, so it is tested
 // without a library.
+import { citeTable } from '@kothai/api'
+import type { Item } from '@kothai/api'
 
 export interface Question {
   id: string
@@ -98,4 +100,37 @@ export function report(verdicts: Verdict[], questions: Question[]): string {
     failed.length ? `Failures (${failed.length}):` : 'No failures.',
     ...failed.map(({ v, q }) => failure(v, q)),
   ].join('\n')
+}
+
+// One margin of `--margin-sweep`: how many no-answer questions came back empty,
+// and how many answerable ones were found in the top and cited.
+export interface SweepRow {
+  margin: number
+  none: number
+  found: number
+  cited: number
+}
+
+// The smallest margin that leaves every no-answer question empty and loses no
+// find; the smallest, because a margin too high costs answers nothing
+// downstream can recover (find/floor.ts). When none does, the one that empties
+// the most and, of those, loses the fewest finds, marked not clean so the run
+// says so.
+export function chooseMargin(rows: SweepRow[], noAnswer: number): { margin: number; clean: boolean } {
+  const most = Math.max(...rows.map(r => r.found))
+  const clean = rows.find(r => r.none === noAnswer && r.found === most)
+  if (clean) return { margin: clean.margin, clean: true }
+  const best = [...rows].sort((a, b) => b.none - a.none || b.found - a.found || a.margin - b.margin)[0]
+  return { margin: best.margin, clean: false }
+}
+
+// Whether an answer cites a passage holding the answer, by the numbers its
+// sources carry as the app opens them (citeTable). A number the table lacks
+// opens nothing, so it cites nothing.
+export function citesAnswer(text: string, sources: Item[], answer: string): { numbers: number[]; cited: boolean } {
+  const table = citeTable(sources)
+  const numbers = [...new Set([...text.matchAll(/\[(\d+)\]/g)].map(m => Number(m[1])))]
+  const wanted = normalise(answer)
+  const cited = numbers.some(n => normalise(table.get(n)?.passage?.text ?? '').includes(wanted))
+  return { numbers, cited }
 }

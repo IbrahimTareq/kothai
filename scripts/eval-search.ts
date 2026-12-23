@@ -2,6 +2,11 @@
 // in the top 5, and does the passage a citation opens hold the answer.
 //
 //   pnpm eval:search <copy-dir>
+//   pnpm eval:search <copy-dir> --margin-sweep   sets find/floor.ts's MARGIN
+//   pnpm eval:search <copy-dir> --ask <n>        real answers to the first n
+//
+// --ask also needs the chat model (KOTHAI_AI_BASE_URL, KOTHAI_AI_API_KEY,
+// KOTHAI_AI_LLM_MODEL), and pays for it.
 //
 // The folder holds library.db, uploads/ and questions.json. The embedding model
 // comes from the environment:
@@ -13,9 +18,9 @@ import { existsSync, readFileSync } from 'node:fs'
 import path from 'node:path'
 import { createInterface } from 'node:readline/promises'
 import { parseArgs } from 'node:util'
-import { bestFirst, judge, report } from './eval/judge.ts'
+import { bestFirst, chooseMargin, citesAnswer, judge, report } from './eval/judge.ts'
 import { isOneOf } from './eval/same-folder.ts'
-import type { Question, Ranked } from './eval/judge.ts'
+import type { Question, Ranked, SweepRow } from './eval/judge.ts'
 
 function stop(message: string): never {
   console.error(message)
@@ -26,8 +31,9 @@ const { values, positionals } = parseArgs({
   allowPositionals: true,
   options: { ask: { type: 'string' }, 'margin-sweep': { type: 'boolean' } },
 })
-if (values['margin-sweep']) stop('--margin-sweep is not available until Task 8.')
-if (values.ask !== undefined) stop('--ask is not available until Task 9.')
+const asking = values.ask === undefined ? 0 : Number(values.ask)
+if (values.ask !== undefined && !(Number.isInteger(asking) && asking > 0))
+  stop('--ask takes how many answerable questions to ask: a whole number.')
 
 const dir = positionals[0] && path.resolve(positionals[0])
 if (!dir || !existsSync(path.join(dir, 'library.db')))
@@ -45,6 +51,8 @@ if (isOneOf(dir, [resolveConfig(before).DATA_DIR, resolveConfig({}).DATA_DIR]))
 
 // Read before anything is spent on embedding.
 const questions: Question[] = JSON.parse(readFileSync(path.join(dir, 'questions.json'), 'utf8'))
+const asked = questions.filter(q => q.expect.length && q.answer).slice(0, asking)
+const used = asking ? asked : questions
 
 const { openLibrary, ownerId } = await import('../apps/server/core/db/open.ts')
 const { listItems } = await import('../apps/server/core/db/items.ts')
@@ -54,7 +62,9 @@ const ai = await import('../apps/server/ai/index.ts')
 const { embedKey } = await import('../apps/server/understand/embed-key.ts')
 const { answerContext } = await import('../apps/server/find/ask.ts')
 const { search } = await import('../apps/server/find/search.ts')
-const { measureFloor } = await import('../apps/server/find/floor.ts')
+const { MARGIN, controlScores, measureFloor, median } = await import('../apps/server/find/floor.ts')
+const { answerSystemPrompt } = await import('../apps/server/ai/prompts.ts')
+const { toItem } = await import('../apps/server/routes/wire.ts')
 const { embed } = await import('../apps/server/understand/index-item.ts')
 
 openLibrary(path.join(dir, 'library.db'))
@@ -66,6 +76,8 @@ await ai.initProvider(settings.get(userId))
 const key = embedKey(userId)
 if (!key || !getAiConfig().roles.embed.baseUrl)
   stop('No embedding model. Set KOTHAI_AI_EMBED_BASE_URL, KOTHAI_AI_EMBED_API_KEY and KOTHAI_AI_EMBED_MODEL.')
+if (asking && !ai.roleEnabled('llm'))
+  stop('--ask needs the chat model. Set KOTHAI_AI_BASE_URL, KOTHAI_AI_API_KEY and KOTHAI_AI_LLM_MODEL.')
 
 await confirmSpend(key)
 await embedLibrary(key)
@@ -74,18 +86,109 @@ await embedLibrary(key)
 const floor = await measureFloor(userId, key)
 console.log(`Floor: ${floor.toFixed(3)}`)
 
-const verdicts = []
-for (const q of questions) verdicts.push(judge(q, await rank(q.q, key, floor)))
-console.log(report(verdicts, questions))
+// Once each: the floor only filters, so one vector serves every margin. A
+// failed one ends the run: the app falls back on words there, which would be
+// measured as if it were the whole search.
+const vectors = new Map<string, number[]>()
+for (const q of used) vectors.set(q.id, await ai.embedText(q.q, { mode: 'query' }))
+const vectorOf = (q: Question): number[] => vectors.get(q.id)!
+
+if (values['margin-sweep']) await sweep(floor - MARGIN)
+else if (asking) await askCheck()
+else
+  console.log(
+    report(
+      questions.map(q => judge(q, rank(q, floor))),
+      questions,
+    ),
+  )
+
+// What Ask would put in front of the answer model, as the route finds it.
+function shown(q: Question, floor: number) {
+  const hits = search({ userId, text: q.q, use: 'ask', meaning: { model: key!, vector: vectorOf(q), floor } })
+  return { hits, found: answerContext(userId, hits) }
+}
 
 // The one part later tasks change. What Ask gives the answer model, with each
-// item's passages in the order search ranked them (eval/judge.ts). A failed
-// question vector ends the run: the app falls back on words there, which would
-// be measured as if it were the whole search.
-async function rank(question: string, model: string, floor: number): Promise<Ranked[]> {
-  const vector = await ai.embedText(question, { mode: 'query' })
-  const hits = search({ userId, text: question, use: 'ask', meaning: { model, vector, floor } })
-  return bestFirst(hits, answerContext(userId, hits))
+// item's passages in the order search ranked them (eval/judge.ts).
+function rank(q: Question, floor: number): Ranked[] {
+  const { hits, found } = shown(q, floor)
+  return bestFirst(hits, found)
+}
+
+// Each margin over the noise the app measured, as the floor the library would
+// get with it (spec §3). The noise is measured again with the controls embedded
+// anew, and from each half of them: a floor that moves more than STEADY between
+// those is noise itself, and no margin on top of it means anything.
+async function sweep(noise: number): Promise<void> {
+  const STEADY = 0.03
+  const scores = await controlScores(userId, key!)
+  // A second copy of the module starts with no control vectors kept, so its
+  // measure embeds them again rather than reusing the first one's.
+  const fresh = '../apps/server/find/floor.ts?again'
+  const again: typeof import('../apps/server/find/floor.ts') = await import(fresh)
+  const half = scores.length / 2
+  const floors = [
+    ['as the app measured it', noise],
+    ['measured again, controls re-embedded', median(await again.controlScores(userId, key!))],
+    ['first half of the controls', median(scores.slice(0, half))],
+    ['second half of the controls', median(scores.slice(half))],
+  ] as const
+  console.log('Noise (median of the controls’ best scores):')
+  for (const [how, value] of floors) console.log(`  ${value.toFixed(3)}  ${how}`)
+  const spread = Math.max(...floors.map(f => f[1])) - Math.min(...floors.map(f => f[1]))
+
+  const none = questions.filter(q => !q.expect.length)
+  const answerable = questions.length - none.length
+  const rows: SweepRow[] = Array.from({ length: 9 }, (_, i) => {
+    const margin = i / 100
+    const verdicts = questions.map(q => judge(q, rank(q, noise + margin)))
+    const byId = new Map(verdicts.map(v => [v.id, v]))
+    const kept = (q: Question) => byId.get(q.id)!
+    return {
+      margin,
+      none: none.filter(q => kept(q).found).length,
+      found: questions.filter(q => q.expect.length && kept(q).found).length,
+      cited: verdicts.filter(v => v.cited).length,
+    }
+  })
+  console.log(`\nmargin  floor  empty/${none.length}  found/${answerable}  cited/${answerable}`)
+  for (const r of rows)
+    console.log(
+      `${r.margin.toFixed(2).padEnd(8)}${(noise + r.margin).toFixed(3).padEnd(7)}${String(r.none).padEnd(10)}${String(r.found).padEnd(10)}${r.cited}`,
+    )
+
+  if (spread > STEADY)
+    stop(`\nThe noise moved by ${spread.toFixed(3)} across those measures, more than ${STEADY}: no margin chosen.`)
+  const { margin, clean } = chooseMargin(rows, none.length)
+  console.log(
+    clean
+      ? `\nChosen: ${margin.toFixed(2)}, the smallest that leaves all ${none.length} no-answer questions empty and loses no find.`
+      : `\nNo margin leaves all ${none.length} no-answer questions empty without losing a find. Nearest: ${margin.toFixed(2)}.`,
+  )
+}
+
+// Real answers, by the route's own steps (routes/ask.ts): the found passages to
+// the chat model, its [n] opened as the app opens them. Cited when one of the
+// passages it cites holds the answer.
+async function askCheck(): Promise<void> {
+  const misses: string[] = []
+  for (const q of asked) {
+    const { found } = shown(q, floor)
+    const answer = await ai.answerStream({
+      question: q.q,
+      contextNotes: found.map(f => ({ ...f.item, passages: f.passages })),
+      history: [],
+    })
+    const sources = found.map(f => ({ ...toItem(f.item), score: f.score, passages: f.passages }))
+    const { numbers, cited } = citesAnswer(answer, sources, q.answer)
+    if (!cited)
+      misses.push(
+        `  ${q.id} ${q.q}\n    cites ${numbers.map(n => `[${n}]`).join(' ') || 'nothing'}, wanted "${q.answer}"\n    ${answer.replace(/\s+/g, ' ')}`,
+      )
+  }
+  console.log(`Ask: ${asked.length - misses.length}/${asked.length} cite the right passage`)
+  if (misses.length) console.log(`Misses (${misses.length}):\n${misses.join('\n')}`)
 }
 
 // Every run pays for the question vectors, and the first for the library's as
@@ -95,14 +198,27 @@ async function confirmSpend(model: string): Promise<void> {
   const size = (texts: string[]) => texts.reduce((n, t) => n + t.length, 0)
   const library = size(missing.map(p => p.text))
   // The floor's twenty short questions are left out: a few hundred tokens.
-  const asked = size(questions.map(q => q.q))
-  const tokens = Math.round((library + asked) / 4)
+  const questioned = size(used.map(q => q.q))
+  const tokens = Math.round((library + questioned) / 4)
+  const embedding = (tokens * 0.02) / 1e6
   console.log(
     `To embed with ${model}:\n` +
       `  ${missing.length} passages without a vector, ${library} characters\n` +
-      `  ${questions.length} questions, ${asked} characters\n` +
-      `About ${tokens} tokens; at $0.02 per million (text-embedding-3-small) that is $${((tokens * 0.02) / 1e6).toFixed(4)}.`,
+      `  ${used.length} questions, ${questioned} characters\n` +
+      `About ${tokens} tokens; at $0.02 per million (text-embedding-3-small) that is $${embedding.toFixed(4)}.`,
   )
+  if (asked.length) {
+    // Each answer at its most: the instructions, a full context (find/ask.ts's
+    // CONTEXT_CHARS, 12,000 characters) and the question in; a long answer out.
+    const tokensIn = Math.round((asked.length * (answerSystemPrompt().length + 12_000) + questioned) / 4)
+    const tokensOut = asked.length * 500
+    const chat = (tokensIn * 0.15 + tokensOut * 0.6) / 1e6
+    console.log(
+      `To answer ${asked.length} questions with ${getAiConfig().envModels.llm ?? 'the chat model'}:\n` +
+        `  about ${tokensIn} tokens in and ${tokensOut} out; at $0.15 and $0.60 per million (gpt-4o-mini) that is $${chat.toFixed(4)}.\n` +
+        `In all $${(embedding + chat).toFixed(4)}.`,
+    )
+  }
   const prompt = createInterface({ input: process.stdin, output: process.stdout })
   const reply = await prompt.question('Go on? y/N ')
   prompt.close()

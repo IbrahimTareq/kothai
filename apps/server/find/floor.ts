@@ -72,13 +72,22 @@ const CONTROL_QUESTIONS = [
 // smallest margin at which every no-answer question in the test set returns
 // nothing while every answered one keeps its source. 0.02 until that run.
 //
+// No margin from 0.00 to 0.08 did that, on 2026-12-24 (eval copy, 1,913 items,
+// text-embedding-3-small; noise 0.263, the same re-embedded and within 0.002
+// from either half of the controls). The no-answer questions left empty went
+// 3, 4, 4, then 5 of 10 from 0.03 on, never more; finds held at 64 of 80 to
+// 0.05, then fell. So 0.03, the row that decided it: floor 0.293, 5 of 10
+// empty, 64 found, 52 cited. The five still answered ("a recipe for haggis",
+// "how to replace a car clutch") come back at every floor up to 0.343, so a
+// margin is not what will keep them out.
+//
 // The smallest, because that is the direction to err in. Too low and some noise
 // reaches the prompt, where the empty-context instruction and the words' own
 // filtering still produce the right answer, as observed with 0.44, whose margin
 // over the out-of-library band was that thin (0.439 vs 0.44). Too high and a
 // real question loses the evidence that would have answered it, which nothing
 // downstream can recover.
-export const MARGIN = 0.02
+export const MARGIN = 0.03
 
 // A library that has grown this much since its floor is a different library.
 const REMEASURE_AFTER = 200
@@ -102,18 +111,29 @@ export function floorDue(userId: string, key: string): boolean {
 
 export async function measureFloor(userId: string, key: string): Promise<number> {
   const items = countItems(userId)
-  const best = (await controlVectors(key))
-    .flatMap(vector => similarPassages(userId, key, vector, { floor: -1, limit: 1 }).map(p => p.score))
-    .sort((a, b) => a - b)
+  const scores = await controlScores(userId, key)
   // A library whose only item has no passages yet (a picture not yet described)
   // has nothing to score against. Stored, a floor from nothing would hold for
   // the next 200 items; not stored, the next item indexed measures again.
-  if (!best.length) throw new Error('no vectors to measure the floor against')
-  const middle = best.length / 2
-  const median = best.length % 2 ? best[Math.floor(middle)] : (best[middle - 1] + best[middle]) / 2
-  const floor = median + MARGIN
+  if (!scores.length) throw new Error('no vectors to measure the floor against')
+  const floor = median(scores) + MARGIN
   settings.saveFloor(userId, { floor, key, items })
   return floor
+}
+
+// Each control's best score, in the order of CONTROL_QUESTIONS. Exported with
+// median for `pnpm eval:search --margin-sweep`, which sets MARGIN from the same
+// noise the app measures and checks it holds across halves of the controls.
+export async function controlScores(userId: string, key: string): Promise<number[]> {
+  return (await controlVectors(key)).flatMap(vector =>
+    similarPassages(userId, key, vector, { floor: -1, limit: 1 }).map(p => p.score),
+  )
+}
+
+export function median(values: number[]): number {
+  const sorted = [...values].sort((a, b) => a - b)
+  const middle = sorted.length / 2
+  return sorted.length % 2 ? sorted[Math.floor(middle)] : (sorted[middle - 1] + sorted[middle]) / 2
 }
 
 // Asked as queries with no title, as a person's question is (ai/prompts.ts's
