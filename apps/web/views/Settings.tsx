@@ -1,14 +1,15 @@
 // Settings.tsx — an index of four pages, each line saying how that part stands
-// now. It was one scroll of eight sections with a paragraph on every row, and
+// now, where it has a state. It was one scroll of eight sections with a paragraph on every row, and
 // what you check weekly sat among what you set once.
 //
 // A page is an id in app/router.ts and an entry in PAGES. Its content is built
-// from <SettingsGroup> and <SettingsRow> (components/settings/SettingsRow.tsx):
-// a row is a title and one short sentence, with its control on the right, and
-// expands in place. What an action costs is said where it is confirmed.
+// from <SettingsRow> and <SettingsFold> (components/settings/SettingsRow.tsx): a
+// row is a title and one short sentence, with its control on the right, and
+// expands in place. What an action costs is said where it is confirmed. A page
+// is one list; a heading over a single row only said the row's name twice.
 import { useState, useEffect } from 'react'
 import type { ReactNode } from 'react'
-import { SettingsGroup, SettingsRow, RowStatus } from '../components/settings/SettingsRow'
+import { SettingsRow, RowStatus } from '../components/settings/SettingsRow'
 import { AdvancedAi } from '../components/settings/AdvancedAi'
 import { AiActivity } from '../components/settings/AiActivity'
 import { ConnectionPanel } from '../components/settings/ConnectionPanel'
@@ -25,11 +26,15 @@ import { PageHeader } from '../ui/PageHeader'
 import { Segmented } from '../ui/Segmented'
 import { Confirm } from '../ui/Confirm'
 
-const PAGES: Record<string, { title: string; body: () => ReactNode }> = {
+const PAGES: Record<string, { title: string; summary?: string; body: () => ReactNode }> = {
   'settings:ai': { title: 'AI', body: () => <AiPage /> },
   'settings:import': { title: 'Import', body: () => <ImportSection /> },
   'settings:backups': { title: 'Backups & data', body: () => <BackupsPage /> },
-  'settings:keys': { title: 'Phone & keys', body: () => <AccessSection /> },
+  'settings:keys': {
+    title: 'Phone & keys',
+    summary: 'A key lets a Shortcut, a script or the phone reach Kothai without signing in.',
+    body: () => <AccessSection />,
+  },
 }
 
 type Theme = 'dark' | 'light'
@@ -51,6 +56,7 @@ export function SettingsView({
       <PageHeader
         title={page?.title ?? 'Settings'}
         trail={page && [{ key: 'settings', label: 'Settings', onClick: () => navigate('settings') }]}
+        summary={page?.summary && <p className="settings-row-desc">{page.summary}</p>}
       />
       <div className="settings-body">
         {page ? page.body() : <Index navigate={navigate} theme={theme} setTheme={setTheme} />}
@@ -90,7 +96,6 @@ function Index({
   }, [])
   const lines: Record<string, { text: string; alert?: true } | null> = {
     'settings:ai': cfg && settingsLine.ai(cfg, jobs),
-    'settings:import': { text: 'Bring in saves from elsewhere' },
     'settings:backups': backups && settingsLine.backups(backups),
     'settings:keys': keys && settingsLine.keys(keys),
   }
@@ -127,7 +132,6 @@ function Index({
         <SettingsRow
           className="settings-row settings-appearance"
           title="Theme"
-          desc="Remembered on this device."
           action={
             <Segmented
               label="Theme"
@@ -150,8 +154,8 @@ function SignOutRow() {
   const [error, setError] = useState<string | null>(null)
   return (
     <SettingsRow
-      title="Sign out"
-      desc="Only this browser. Keys keep working."
+      title="This browser"
+      desc="Signing out leaves your keys working."
       action={
         // Reloading lands on the server's own sign-in page. Only once
         // signed out: reloading after a failure looked like it worked.
@@ -185,11 +189,11 @@ function AiPage() {
   if (failed) return <RowStatus tone="error">Could not load your AI settings. Is the server reachable?</RowStatus>
   if (!cfg) return <div className="settings-loading">Loading…</div>
   return (
-    <>
+    <div className="settings-rows">
       <ConnectionPanel cfg={cfg} onChanged={setCfg} />
       <AiActivity nudge={woke} />
       <AdvancedAi cfg={cfg} onChanged={setCfg} onWoke={() => setWoke(n => n + 1)} />
-    </>
+    </div>
   )
 }
 
@@ -200,29 +204,27 @@ function BackupsPage() {
         <BackupsRow />
         <SettingsRow
           title="Download a copy"
-          desc="A backup has everything, images included, and can be restored. The export is JSON, without the images."
+          desc="To keep somewhere else, in case this disk fails. A backup has everything and can be restored. The export is JSON, without the images."
           action={
-            <div className="conn-actions">
-              <Button asChild>
-                <a href={API.links.backupNow} download>
-                  Backup
-                </a>
-              </Button>
+            <>
               <Button asChild>
                 <a href={API.links.export} download>
                   Export
                 </a>
               </Button>
-            </div>
+              <Button asChild>
+                <a href={API.links.backupNow} download>
+                  Backup
+                </a>
+              </Button>
+            </>
           }
         />
         <RestoreRow />
       </div>
-      <SettingsGroup label="Erase">
-        <div className="settings-rows">
-          <EraseRow />
-        </div>
-      </SettingsGroup>
+      <div className="settings-rows settings-foot">
+        <EraseRow />
+      </div>
     </>
   )
 }
@@ -266,13 +268,8 @@ function EraseRow() {
 
   return (
     <SettingsRow
-      danger
       title="Erase all data"
-      desc={
-        <>
-          Notes, spaces, chats, tags and images. <b>This cannot be undone.</b>
-        </>
-      }
+      desc="Notes, spaces, chats, tags and images."
       action={
         !wipeArmed && (
           <Button
@@ -283,7 +280,7 @@ function EraseRow() {
               setWipeResult(null)
             }}
           >
-            Erase all data…
+            Erase…
           </Button>
         )
       }
@@ -295,8 +292,8 @@ function EraseRow() {
             guard={WIPE_TOKEN}
             question={
               <>
-                Your models and settings stay. Download a backup first if there's any doubt. Type <b>{WIPE_TOKEN}</b> to
-                confirm.
+                This cannot be undone. Your models and settings stay. Download a backup first if there's any doubt. Type{' '}
+                <b>{WIPE_TOKEN}</b> to confirm.
               </>
             }
             confirmLabel="Erase everything"

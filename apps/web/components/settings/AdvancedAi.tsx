@@ -2,7 +2,7 @@
 // service for search or pictures, and the model names. Closed until opened.
 import { useState } from 'react'
 import type { Settings } from '@kothai/api'
-import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
+import { SettingsFold, SettingsRow, RowStatus } from './SettingsRow'
 import { KeyField } from './KeyField'
 import { RemoteModelField, ROLE_META, type Role } from './ModelPicker'
 import { API, apiError } from '../../data/api'
@@ -58,7 +58,6 @@ export function AdvancedAi({
   /** A role that was off now has a model, so there may be saved items to read. */
   onWoke: () => void
 }) {
-  const [shown, setShown] = useState(false)
   const [open, setOpen] = useState<'address' | Job | null>(null)
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -96,82 +95,76 @@ export function AdvancedAi({
   }
 
   return (
-    <SettingsGroup label="Advanced">
-      <div className="settings-rows">
-        <SettingsRow
-          title="Models and addresses"
-          desc="Your own address, a separate service for search or pictures, and the model names."
-          action={
-            <Button aria-expanded={shown} onClick={() => setShown(s => !s)}>
-              {shown ? 'Hide' : 'Show'}
-            </Button>
-          }
-        >
-          {err && <RowStatus tone="error">{err}</RowStatus>}
-        </SettingsRow>
-        {shown && !env && (
-          <>
-            <SettingsRow
-              title="Your own address"
-              desc="Anything that speaks the OpenAI format: llama.cpp, vLLM, LM Studio, or an Ollama somewhere else."
-              action={
-                open !== 'address' ? (
-                  <Button onClick={() => setOpen('address')}>Set address</Button>
-                ) : (
-                  <Button onClick={() => setOpen(null)}>Cancel</Button>
-                )
-              }
-            >
-              {open === 'address' && <AddressForm onConnected={adopt} />}
-            </SettingsRow>
-            {cfg.endpoint.configured &&
-              (Object.keys(JOBS) as Job[]).map(job => (
-                <SettingsRow
-                  key={job}
-                  title={JOBS[job]}
-                  desc={where(job)}
-                  action={
-                    <div className="conn-actions">
-                      {!cfg.endpoints[job].inherited && !(job === 'embed' && chatOnly) && (
-                        <Button disabled={busy} onClick={() => run(() => API.disconnectAi({ role: job }))}>
-                          Use the main service
-                        </Button>
-                      )}
-                      {open !== job ? (
-                        <Button onClick={() => setOpen(job)}>Use another service</Button>
-                      ) : (
-                        <Button onClick={() => setOpen(null)}>Cancel</Button>
-                      )}
-                    </div>
-                  }
-                >
-                  {open === job && (
-                    <div className="settings-row-extra">
-                      <KeyField services={cfg.catalogue} job={job} onConnected={adopt} />
-                    </div>
-                  )}
-                </SettingsRow>
-              ))}
-          </>
-        )}
-        {/* Not while nothing is connected: three fields with no list of models to
-            offer, for a service that is not there. */}
-        {shown &&
-          (Object.keys(ROLE_META) as Role[])
-            .filter(role => cfg.endpoints[role].configured)
-            .map(role => (
-              <SettingsRow key={role} title={`${ROLE_META[role].title} model`} desc={ROLE_META[role].sub}>
-                <RemoteModelField
-                  role={role}
-                  value={cfg.models[role]}
-                  options={cfg.presets[role]}
-                  busy={busy}
-                  envSet={cfg.envModels[role]}
-                  onCommit={v => nameModel(role, v)}
-                />
+    <SettingsFold title="Advanced" desc="Your own address, a separate service for search or pictures, and model names.">
+      {err && <RowStatus tone="error">{err}</RowStatus>}
+      {!env && (
+        <>
+          <SettingsRow
+            title="Your own address"
+            desc="Anything that speaks the OpenAI format: llama.cpp, vLLM, LM Studio, or an Ollama somewhere else."
+            action={
+              open !== 'address' ? (
+                <Button onClick={() => setOpen('address')}>Set address</Button>
+              ) : (
+                <Button onClick={() => setOpen(null)}>Cancel</Button>
+              )
+            }
+          >
+            {open === 'address' && <AddressForm onConnected={adopt} />}
+          </SettingsRow>
+          {cfg.endpoint.configured &&
+            (Object.keys(JOBS) as Job[]).map(job => (
+              <SettingsRow
+                key={job}
+                title={JOBS[job]}
+                desc={where(job)}
+                action={
+                  <>
+                    {!cfg.endpoints[job].inherited && !(job === 'embed' && chatOnly) && (
+                      <Button tone="ghost" disabled={busy} onClick={() => run(() => API.disconnectAi({ role: job }))}>
+                        Use the main service
+                      </Button>
+                    )}
+                    {open !== job ? (
+                      <Button aria-label={`Change service for ${JOBS[job].toLowerCase()}`} onClick={() => setOpen(job)}>
+                        Change
+                      </Button>
+                    ) : (
+                      <Button onClick={() => setOpen(null)}>Cancel</Button>
+                    )}
+                  </>
+                }
+              >
+                {open === job && (
+                  <div className="settings-row-extra">
+                    <KeyField services={cfg.catalogue} job={job} onConnected={adopt} />
+                  </div>
+                )}
               </SettingsRow>
             ))}
-      </div>
-    </SettingsGroup>
+        </>
+      )}
+      {/* Not while nothing is connected: three fields with no list of models to
+          offer, for a service that is not there. */}
+      {(Object.keys(ROLE_META) as Role[])
+        .filter(role => cfg.endpoints[role].configured)
+        .map(role => (
+          <SettingsRow
+            key={role}
+            title={`${ROLE_META[role].title} model`}
+            desc={ROLE_META[role].sub}
+            action={
+              <RemoteModelField
+                role={role}
+                value={cfg.models[role]}
+                options={cfg.presets[role]}
+                busy={busy}
+                envSet={cfg.envModels[role]}
+                onCommit={v => nameModel(role, v)}
+              />
+            }
+          />
+        ))}
+    </SettingsFold>
   )
 }

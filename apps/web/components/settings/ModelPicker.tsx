@@ -91,13 +91,10 @@ export function RemoteModelField({
   if (envSet) {
     return (
       <div className="remote-model">
-        <Input
-          compact
-          readOnly
-          className="remote-model-input mono"
-          aria-label={`${role} model`}
-          value={`${envSet} (set by KOTHAI_AI_${role.toUpperCase()}_MODEL)`}
-        />
+        <Input compact readOnly className="remote-model-input mono" aria-label={`${role} model`} value={envSet} />
+        <div className="remote-model-desc">
+          Set by <code>{`KOTHAI_AI_${role.toUpperCase()}_MODEL`}</code>
+        </div>
       </div>
     )
   }
@@ -183,13 +180,7 @@ export function RemoteModelField({
         </ul>
       </Popover>
 
-      <div className="remote-model-desc">
-        {!ids.length
-          ? 'Endpoint did not return a model list — type the name directly.'
-          : showAll
-            ? `All ${ids.length} models this endpoint serves.`
-            : `${matched.length} of ${ids.length} models suit this role.`}
-      </div>
+      {!ids.length && <div className="remote-model-desc">It gave no list of models. Type the name.</div>}
     </div>
   )
 }

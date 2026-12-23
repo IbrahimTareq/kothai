@@ -5,18 +5,17 @@
 // The downloads are not a convenience. On a PaaS the volume has no other way
 // out, and a copy that stays on the disk it protects is lost with that disk.
 import { useEffect, useState } from 'react'
-import { SettingsRow, RowStatus } from './SettingsRow'
+import { SettingsFold, SettingsRow, RowStatus } from './SettingsRow'
 import { API, apiError } from '../../data/api'
 import { relTime, fmtSize } from '../../util/format'
 import type { Backups } from '@kothai/api'
 import { Button } from '../../ui/Button'
 import { Segmented } from '../../ui/Segmented'
 
-const KIND = { daily: 'Daily', 'before-restore': 'Before a restore', 'before-merge': 'Before merging duplicates' }
+const KIND = { 'before-restore': 'Before a restore', 'before-merge': 'Before merging duplicates' }
 
 export function BackupsRow() {
   const [data, setData] = useState<Backups | null>(null)
-  const [open, setOpen] = useState(false)
   const [saving, setSaving] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
@@ -41,66 +40,53 @@ export function BackupsRow() {
   const status = !data
     ? null
     : !data.enabled
-      ? 'Off — nothing is backed up automatically.'
+      ? 'Off. Nothing is backed up by itself.'
       : latest
-        ? `Last backup ${relTime(Date.parse(latest.at))}, ${fmtSize(latest.size)}.`
-        : 'No backup yet — the first is made within the hour.'
+        ? `Once a day, on this disk. The last was ${relTime(Date.parse(latest.at))}.`
+        : 'Once a day, on this disk. The first is made within the hour.'
 
   return (
-    <SettingsRow
-      title="Automatic backups"
-      desc="Once a day, newest 5 kept. They are lost if this disk is, so download one now and then."
-      action={
-        data && (
-          <Segmented
-            label="Automatic backups"
-            value={data.enabled ? 'on' : 'off'}
-            onChange={v => toggle(v === 'on')}
-            disabled={saving}
-            options={[
-              { value: 'on', label: 'On' },
-              { value: 'off', label: 'Off' },
-            ]}
-          />
-        )
-      }
-    >
-      {status && (
-        <RowStatus>
-          <div>{status}</div>
-          {data && data.files.length > 0 && (
-            <div className="avail-actions">
-              <Button onClick={() => setOpen(!open)} aria-expanded={open}>
-                {open ? (
-                  'Hide backups'
-                ) : (
-                  <>
-                    Show backups <span className="meta dim">{data.files.length}</span>
-                  </>
-                )}
-              </Button>
-            </div>
-          )}
-        </RowStatus>
-      )}
-      {data?.failure && (
-        <RowStatus tone="error">
-          The last backup failed {relTime(Date.parse(data.failure.at))}: {data.failure.error} Kothai tries again every
-          hour.
-        </RowStatus>
-      )}
-      {open && data && (
-        <div className="settings-row-extra">
+    <>
+      <SettingsRow
+        title="Automatic backups"
+        desc={status && <span role="status">{status}</span>}
+        action={
+          data && (
+            <Segmented
+              label="Automatic backups"
+              value={data.enabled ? 'on' : 'off'}
+              onChange={v => toggle(v === 'on')}
+              disabled={saving}
+              options={[
+                { value: 'on', label: 'On' },
+                { value: 'off', label: 'Off' },
+              ]}
+            />
+          )
+        }
+      >
+        {data?.failure && (
+          <RowStatus tone="error">
+            The last backup failed {relTime(Date.parse(data.failure.at))}: {data.failure.error} Kothai tries again every
+            hour.
+          </RowStatus>
+        )}
+        {error && <RowStatus tone="error">{error}</RowStatus>}
+      </SettingsRow>
+      {data && data.files.length > 0 && (
+        <SettingsFold
+          title="Kept backups"
+          desc={`${data.files.length} on this disk. The newest 5 daily ones are kept.`}
+        >
           <ul className="file-list">
             {data.files.map(f => (
               <li key={f.name} className="file-row">
-                <div className="file-main">
-                  <span className="file-name" title={f.name}>
-                    {new Date(f.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })} · {KIND[f.kind]}
-                  </span>
-                  <span className="file-size meta">{fmtSize(f.size)}</span>
-                </div>
-                <Button asChild>
+                <span className="file-name" title={f.name}>
+                  {new Date(f.at).toLocaleString([], { dateStyle: 'medium', timeStyle: 'short' })}
+                  {f.kind !== 'daily' && ` · ${KIND[f.kind]}`}
+                </span>
+                <span className="file-size meta">{fmtSize(f.size)}</span>
+                <Button asChild size="xs" tone="ghost">
                   <a href={API.links.backup(f.name)} download>
                     Download
                   </a>
@@ -108,9 +94,8 @@ export function BackupsRow() {
               </li>
             ))}
           </ul>
-        </div>
+        </SettingsFold>
       )}
-      {error && <RowStatus tone="error">{error}</RowStatus>}
-    </SettingsRow>
+    </>
   )
 }

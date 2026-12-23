@@ -83,7 +83,7 @@ export function KeyField({
       {asking ? (
         <div className="key-asking" role="alert">
           <p>Kothai doesn’t recognise this key, so it hasn’t sent it anywhere. Which service is it from?</p>
-          <div className="conn-actions">
+          <div className="key-services">
             {withKeys.map(s => (
               <Button key={s.id} type="button" disabled={busy} onClick={() => connect({ providerId: s.id })}>
                 {s.label}

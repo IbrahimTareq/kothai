@@ -1,58 +1,59 @@
 // The primitives the settings surface is built from, lifted out of
 // Settings.tsx so per-section components (see ImportSection.tsx) can use them
 // without importing the view that renders them.
-import type { HTMLAttributes, ReactNode } from 'react'
+import type { DetailsHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
+import { Icon } from '../icons'
 
-// Reusable settings block: a label + optional sub-line, hosting any content.
-// Drop a new <SettingsGroup label="…">…</SettingsGroup> to add a section.
-export function SettingsGroup({
-  label,
-  sub,
-  className,
-  children,
-}: {
-  label: string
-  sub?: ReactNode
-  className?: string
-  children: ReactNode
-}) {
-  return (
-    <section className={`settings-group${className ? ` ${className}` : ''}`}>
-      <h2 className="recent-h">{label}</h2>
-      {sub && <div className="settings-group-sub">{sub}</div>}
-      {children}
-    </section>
-  )
-}
-
-// One row of the settings row list: title + explanation on the left, its
-// control on the right. `children` renders full-width beneath the row — the
-// confirmation steps and result/error messages expand there in place.
+// One row of a settings list: a title and a sentence on the left, its control on
+// the right. `children` renders beneath, where confirmation steps and results
+// expand in place. What a row is set to now is its sentence, not a line under
+// it: three sizes of text to a row was most of the noise on this surface.
 export function SettingsRow({
   title,
   desc,
   action,
-  danger,
   children,
   ...rest
 }: {
   title: string
-  desc: ReactNode
+  desc?: ReactNode
   action?: ReactNode
-  danger?: boolean
   children?: ReactNode
 } & HTMLAttributes<HTMLDivElement>) {
   return (
-    <div className="settings-row" data-danger={danger || undefined} {...rest}>
+    <div className="settings-row" {...rest}>
       <div className="settings-row-head">
         <div className="settings-row-main">
           <div className="settings-row-title">{title}</div>
-          <div className="settings-row-desc">{desc}</div>
+          {desc && <div className="settings-row-desc">{desc}</div>}
         </div>
         {action && <div className="settings-row-action">{action}</div>}
       </div>
       {children}
     </div>
+  )
+}
+
+// A row that only opens: the whole line is the target and a chevron says so. A
+// button is for a row that does something. Import was six identical outlined
+// "Import…" buttons, none of which imported anything.
+export function SettingsFold({
+  title,
+  desc,
+  children,
+  ...rest
+}: { title: string; desc: ReactNode; children: ReactNode } & DetailsHTMLAttributes<HTMLDetailsElement>) {
+  return (
+    <details className="settings-row settings-fold" {...rest}>
+      <summary className="settings-row-head">
+        <div className="settings-row-main">
+          <div className="settings-row-title">{title}</div>
+          <div className="settings-row-desc">{desc}</div>
+        </div>
+        <Icon name="chevron" size={16} />
+      </summary>
+      {children}
+    </details>
   )
 }
 

@@ -15,7 +15,7 @@
 // instructions below, and a parser in apps/server/import/.
 import { useState, useRef } from 'react'
 import type { ChangeEvent, DragEvent, ReactNode } from 'react'
-import { SettingsRow, RowStatus } from './SettingsRow'
+import { SettingsFold, RowStatus } from './SettingsRow'
 import type { ImportResult } from '@kothai/api'
 import { API, apiError } from '../../data/api'
 import { IMPORT_SOURCES, validateImportFiles, type ImportSource } from '../../domain/importFile'
@@ -121,6 +121,7 @@ function ImportSourceRow({ source }: { source: ImportSource }) {
   // A dropped file has been through no `accept` filter at all, so the checks
   // have to run in code, not just on the input.
   const acceptFiles = (files: File[]) => {
+    setOpen(true) // a drop on a folded row reports inside it
     const reason = validateImportFiles(files, source)
     if (reason) {
       setError(reason)
@@ -169,32 +170,27 @@ function ImportSourceRow({ source }: { source: ImportSource }) {
   }
 
   return (
-    <SettingsRow
+    <SettingsFold
       title={source.label}
-      desc={FROM[source.id]}
+      desc={importing ? 'Importing…' : dragging ? 'Drop to import' : FROM[source.id]}
+      open={open}
+      onToggle={e => setOpen(e.currentTarget.open)}
       data-drag={dragging || undefined}
       onDragEnter={onDragEnter}
       onDragOver={onDragOver}
       onDragLeave={onDragLeave}
       onDrop={onDrop}
-      action={
-        <Button aria-expanded={open} onClick={() => setOpen(o => !o)}>
-          {importing ? 'Importing…' : dragging ? 'Drop to import' : open ? 'Close' : 'Import…'}
-        </Button>
-      }
     >
-      {open && (
-        <div className="settings-row-extra import-steps">
-          <p className="settings-row-desc">{INSTRUCTIONS[source.id]}</p>
-          <Button asChild className="import-pick" aria-disabled={importing}>
-            <label>
-              <input type="file" multiple accept={source.accept} disabled={importing} onChange={onFileChange} />
-              <span aria-live="polite">{importing ? 'Importing…' : 'Choose files'}</span>
-            </label>
-          </Button>
-          <span className="import-hint">or drop them here</span>
-        </div>
-      )}
+      <div className="settings-row-extra import-steps">
+        <p className="settings-row-desc">{INSTRUCTIONS[source.id]}</p>
+        <Button asChild className="import-pick" aria-disabled={importing}>
+          <label>
+            <input type="file" multiple accept={source.accept} disabled={importing} onChange={onFileChange} />
+            <span aria-live="polite">{importing ? 'Importing…' : 'Choose files'}</span>
+          </label>
+        </Button>
+        <span className="import-hint">or drop them here</span>
+      </div>
       {result && (
         <RowStatus>
           <div>{summarizeImport(result)}</div>
@@ -208,7 +204,7 @@ function ImportSourceRow({ source }: { source: ImportSource }) {
         </RowStatus>
       )}
       {error && <RowStatus tone="error">{error}</RowStatus>}
-    </SettingsRow>
+    </SettingsFold>
   )
 }
 

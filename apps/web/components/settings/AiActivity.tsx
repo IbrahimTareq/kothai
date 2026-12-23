@@ -1,7 +1,7 @@
-// What the AI has been doing, on Settings' AI page: the background reading and
-// re-tagging everything, then what the last 30 days of model calls came to.
+// What the AI has been doing, as rows of Settings' AI page: the background
+// reading, re-tagging everything, and what 30 days of model calls came to.
 import { useEffect, useState } from 'react'
-import { SettingsGroup, SettingsRow, RowStatus } from './SettingsRow'
+import { SettingsFold, SettingsRow, RowStatus } from './SettingsRow'
 import { API, apiError } from '../../data/api'
 import { workStatus } from '../../domain/workStatus'
 import type { Jobs, Usage, UsageGroup } from '@kothai/api'
@@ -15,13 +15,9 @@ export function AiActivity({ nudge }: { nudge: number }) {
   const [queued, setQueued] = useState(0)
   return (
     <>
-      <SettingsGroup label="Reading">
-        <div className="settings-rows">
-          <EnrichmentRow nudge={nudge + queued} />
-          <RetagRow onQueued={() => setQueued(n => n + 1)} />
-        </div>
-      </SettingsGroup>
-      <UsageSection />
+      <EnrichmentRow nudge={nudge + queued} />
+      <RetagRow onQueued={() => setQueued(n => n + 1)} />
+      <UsageRow />
     </>
   )
 }
@@ -83,7 +79,7 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
   return (
     <SettingsRow
       title="New saves"
-      desc="Each one is fetched, titled, tagged and made searchable in the background."
+      desc={<span role="status">{p ? workStatus(p) : 'Titled, tagged and made searchable in the background.'}</span>}
       action={
         p &&
         p.failed + p.count > 0 && (
@@ -102,7 +98,6 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
         )
       }
     >
-      {p && <RowStatus>{workStatus(p)}</RowStatus>}
       {error && <RowStatus tone="error">{error}</RowStatus>}
     </SettingsRow>
   )
@@ -156,7 +151,7 @@ function RetagRow({ onQueued }: { onQueued: () => void }) {
             }}
             disabled={retagging}
           >
-            Re-tag all notes…
+            Re-tag…
           </Button>
         )
       }
@@ -238,11 +233,20 @@ const time = (ms: number) =>
       ? `${(ms / 60_000).toFixed(1)} min`
       : `${(ms / 1000).toFixed(1)} s`
 function cost(g: UsageGroup) {
-  const sum = g.costUsd === null ? '—' : `$${g.costUsd < 0.01 ? g.costUsd.toFixed(4) : g.costUsd.toFixed(2)}`
+  if (g.costUsd === null) return '—'
+  const sum = `$${g.costUsd < 0.01 ? g.costUsd.toFixed(4) : g.costUsd.toFixed(2)}`
   return g.costUnknownCalls ? `${sum} + ${g.costUnknownCalls} unpriced` : sum
 }
 
-function UsageSection() {
+// The folded row's sentence: the bill, and how much of it nobody priced.
+function spent({ calls, costUsd, costUnknownCalls }: UsageGroup) {
+  const said = `${calls.toLocaleString('en')} AI call${calls === 1 ? '' : 's'} in the last 30 days`
+  if (costUsd === null) return `${said}.`
+  const rest = costUnknownCalls ? `, not counting ${costUnknownCalls.toLocaleString('en')} without a price` : ''
+  return `${said}. They cost $${costUsd.toFixed(2)}${rest}.`
+}
+
+function UsageRow() {
   const [data, setData] = useState<Usage | null>(null)
   const [by, setBy] = useState<'step' | 'trigger'>('step')
   useEffect(() => {
@@ -254,58 +258,49 @@ function UsageSection() {
   const groups = data ? (by === 'step' ? data.byStep : data.byTrigger) : []
   const names = by === 'step' ? STEPS : TRIGGERS
 
+  if (!data) return null
+  if (!data.totals.calls) return <SettingsRow title="Usage" desc="No AI calls in the last 30 days." />
   return (
-    <SettingsGroup label="Usage">
-      <div className="settings-rows">
-        <SettingsRow
-          title="Last 30 days"
-          desc="What your AI service was asked to do, and the cost where it says."
-          action={
-            <Segmented
-              label="Break usage down by"
-              value={by}
-              onChange={setBy}
-              options={[
-                { value: 'step', label: 'By step' },
-                { value: 'trigger', label: 'By trigger' },
-              ]}
-            />
-          }
-        >
-          {data && data.totals.calls === 0 && <p className="usage-empty">No AI calls in the last 30 days.</p>}
-          {groups.length > 0 && (
-            <div className="usage-scroll">
-              <table className="usage-table">
-                <thead>
-                  <tr>
-                    <th scope="col">{by === 'step' ? 'Step' : 'Trigger'}</th>
-                    <th scope="col">Calls</th>
-                    <th scope="col">Tokens in / out</th>
-                    <th scope="col">Time</th>
-                    <th scope="col">Cost</th>
-                  </tr>
-                </thead>
-                <tbody>
-                  {groups.map(g => (
-                    <tr key={g.key}>
-                      <th scope="row">{names[g.key] ?? g.key}</th>
-                      <td>
-                        {g.calls}
-                        {g.failed > 0 && <span className="usage-failed"> ({g.failed} failed)</span>}
-                      </td>
-                      <td>
-                        {tokens(g.inputTokens)} / {tokens(g.outputTokens)}
-                      </td>
-                      <td>{time(g.ms)}</td>
-                      <td>{cost(g)}</td>
-                    </tr>
-                  ))}
-                </tbody>
-              </table>
-            </div>
-          )}
-        </SettingsRow>
+    <SettingsFold title="Usage" desc={spent(data.totals)}>
+      <Segmented
+        className="usage-by"
+        label="Break usage down by"
+        value={by}
+        onChange={setBy}
+        options={[
+          { value: 'step', label: 'By step' },
+          { value: 'trigger', label: 'By trigger' },
+        ]}
+      />
+      <div className="usage-scroll">
+        <table className="usage-table">
+          <thead>
+            <tr>
+              <th scope="col">{by === 'step' ? 'Step' : 'Trigger'}</th>
+              <th scope="col">Calls</th>
+              <th scope="col">Tokens in / out</th>
+              <th scope="col">Time</th>
+              <th scope="col">Cost</th>
+            </tr>
+          </thead>
+          <tbody>
+            {groups.map(g => (
+              <tr key={g.key}>
+                <th scope="row">{names[g.key] ?? g.key}</th>
+                <td>
+                  {g.calls}
+                  {g.failed > 0 && <span className="usage-failed"> ({g.failed} failed)</span>}
+                </td>
+                <td>
+                  {tokens(g.inputTokens)} / {tokens(g.outputTokens)}
+                </td>
+                <td>{time(g.ms)}</td>
+                <td>{cost(g)}</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
       </div>
-    </SettingsGroup>
+    </SettingsFold>
   )
 }

@@ -20,20 +20,20 @@ test('Settings never offers a chat-only main service for search by meaning', () 
 test('the Connection panel is read-only when env vars set the endpoint, and says which one to set', () => {
   const panel = src('components/settings/ConnectionPanel.tsx')
   assert.match(panel, /const env = cfg\.source === 'env'/)
-  assert.match(panel, /\{!env && !open && \(/, 'no actions in env mode')
+  assert.match(panel, /action=\{\s*!env &&/, 'no actions in env mode')
+  assert.match(panel, /\{noSearch && !env && \(/, 'nor an offer of a second service')
   assert.match(panel, /location\.hash === '#connect' && cfg\.source !== 'env'/, 'nor the banner link opening the field')
   assert.match(panel, /Set by KOTHAI_AI_\* environment variables\./)
   assert.match(panel, /To use a separate embeddings endpoint, set KOTHAI_AI_EMBED_BASE_URL\./)
-  assert.match(src('components/settings/AdvancedAi.tsx'), /\{shown && !env && \(/)
+  assert.match(src('components/settings/AdvancedAi.tsx'), /\{!env && \(/)
   assert.match(src('views/FirstRun.tsx'), /if \(cfg\?\.source === 'env'\)/, 'nor does first run ask for a key')
 })
 
 // The model column showed the stored name while KOTHAI_AI_<ROLE>_MODEL won.
 test('Settings shows the model env pins, read-only and naming the variable', () => {
-  assert.match(
-    src('components/settings/ModelPicker.tsx'),
-    /\$\{envSet\} \(set by KOTHAI_AI_\$\{role\.toUpperCase\(\)\}_MODEL\)/,
-  )
+  const picker = src('components/settings/ModelPicker.tsx')
+  assert.match(picker, /readOnly[\s\S]{0,160}value=\{envSet\}/)
+  assert.match(picker, /Set by <code>\{`KOTHAI_AI_\$\{role\.toUpperCase\(\)\}_MODEL`\}/)
   assert.match(src('components/settings/AdvancedAi.tsx'), /envSet=\{cfg\.envModels\[role\]\}/)
 })
 

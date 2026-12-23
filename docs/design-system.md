@@ -182,8 +182,17 @@ language carry it, and keep only layout in their own rule. It was mono 10px in
 tracked caps, the most repeated mark in the app and the one that most made it
 read as a terminal costume, written thirteen times in three sizes, two trackings
 and three greys. **A section of a page is a real heading** instead, 22px over a
-hairline (`.recent-h`): Settings' groups. Ask's recent chats are a list under
+hairline (`.recent-h`). Ask's recent chats are a list under
 the composer rather than a section, so their heading is the quiet one.
+
+**A Settings page is one list of rows, and a row has two voices.** A 16px title and
+one 13px sentence in `--ink-mute`, held to 58 characters, with the control on the
+right; hairlines between rows and none at either end. What a row is set to now is
+that sentence, not a brighter line under it. No headings: over one row, a heading
+says the row's name twice. A row that only opens is `<SettingsFold>`, the whole
+line with a chevron; a button is for a row that does something, and its label
+does not repeat the title ("Erase…", not "Erase all data…"). A second, rarer
+action beside it is ghost. Red is for Erase and for a confirm.
 
 **Every page opens with `<PageHeader>`** (`apps/web/ui/`). Two rows: identity
 (`title`, a `meta` count, `actions` on the right) over a toolbar

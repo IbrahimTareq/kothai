@@ -5,36 +5,18 @@
    the column's width instead, it scrolled there, and its scrollbar stood in the
    middle of the page beside the text. */
 .settings-view{padding:var(--topbar-h) max(var(--gutter),calc((100% - 760px) / 2 + var(--gutter))) var(--space-48);
-  overflow-y:auto;height:100%}
+  overflow-y:auto;height:100%;scrollbar-gutter:stable}
+/* scrollbar-gutter: a page that scrolled set its controls 9px left of one that did not. */
 /* the column is the gutter here, so the header drops its own */
 .settings-view .page-head{padding-left:0;padding-right:0}
 
-/* ── the four type roles ──────────────────────────────────────────────────
-   Every piece of text on this surface plays one of four parts. Each section
-   used to style them for itself — CONNECTION set its title in Geist Mono at
-   14px, MODEL CORES set its own at 10px, the settings rows at sans/500/tight
-   — so one thing read as three fonts down a single page. Declaring the four
-   here, as one selector list each, is what stops that: a new section joins a
-   list rather than writing a fifth variant.
-
-     heading  22      a group's name, over its rule (.recent-h, in core.css)
-     title    16      the name of the thing a row acts on
-     desc     13 mute the sentence explaining it
-     meta     11 caps a size or a count (.meta, in primitives.css)
-
-   The model rows once titled themselves in mono caps ("LANGUAGE") beside sans
-   titles in every other group, and set the picked model in mono too, so one
-   row switched face twice. Mono is only for literal text in a field or <code>
-   (see base.css), and for .meta. */
-.settings-row-title,
-.conn-where {
-  font-size: var(--text-md);
-  color: var(--ink);
-}
+/* ── type ─────────────────────────────────────────────────────────────────
+   A row is a title (16) over one quiet sentence (13), and nothing louder at
+   rest: a row's state used to sit under its sentence at 14px in full ink, so
+   the least important line was the brightest. Counts and sizes are .meta. */
+.settings-row-title { font-size: var(--text-md); color: var(--ink); }
 .settings-row-desc,
 .settings-link-state,
-.settings-group-sub,
-.conn-sub,
 .conn-warn,
 .key-hint,
 .remote-model-desc {
@@ -42,7 +24,10 @@
   color: var(--ink-mute);
   line-height: var(--leading-normal);
 }
-.file-size { color: var(--ink-mute); }
+/* Short enough to read in one or two lines, and never up against the control. */
+.settings-row-desc { max-width: 58ch; margin: 0; text-wrap: pretty; }
+.settings-row-desc p { margin: 0; }
+.settings-row-desc p + p { margin-top: var(--space-6); }
 
 /* Every field here is an <Input> (apps/web/ui/Input.tsx) — the box this surface
    first defined. What is left is layout: the danger confirm's field focuses
@@ -50,11 +35,7 @@
 .settings-input{width:100%}
 
 .settings-loading{color:var(--ink-mute);font-size:var(--text-xs);padding:var(--space-32) 0}
-/* modular settings group — one reusable block, drop in a new group to extend */
-.settings-group{margin-top:var(--space-48)}
-.settings-group:first-child{margin-top:var(--space-32)}
 .settings-body > .settings-rows:first-child{margin-top:var(--space-24)}
-.settings-group-sub{margin:var(--space-12) 0 var(--space-4)}
 
 /* ─────────────────────────── first-run onboarding ─────────────────────────── */
 /* brief splash while the first /api/v1/status poll resolves */
@@ -74,20 +55,30 @@
 /* a borderless way out starts where the text does, not its unseen box */
 .onboarding-foot .btn--ghost:first-child{margin-left:calc(var(--space-24) * -1)}
 
-/* Settings row list — rows divided by hairlines, each an action: title and
-   explanation on the left, its control on the right. Confirmation steps and
-   result messages expand full-width beneath the row that owns them, so the
-   list never reflows into a different shape. */
-.settings-row { padding: var(--space-18) 0; border-bottom: 1px solid var(--line-2); }
-.settings-row-head { display: flex; align-items: center; gap: var(--space-22); }
-.settings-row-main { flex: 1; min-width: 0; }
-.settings-row-desc { margin-top: var(--space-4); }
-.settings-row-desc b { color: var(--ink); font-weight: var(--fw-medium); }
-.settings-row-action { flex-shrink: 0; }
-.settings-row-extra { margin-top: var(--space-12); }
-/* The erase row keeps the quiet rule; only its own control is red, so
-   the destructive action reads as one row rather than restyling the list. */
-.settings-row[data-danger] .settings-row-title { color: var(--danger); }
+/* A list of rows, divided by hairlines and by nothing at either end. The control
+   ends at the right edge, and drops under the text only where the two do not fit,
+   so a phone keeps a short one beside its title. */
+.settings-row { padding: var(--space-18) 0; }
+.settings-row + .settings-row,
+.settings-fold > .settings-row { border-top: 1px solid var(--line-2); }
+.settings-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12) var(--space-24); }
+.settings-row-main { flex: 999 1 11rem; min-width: 0; }
+.settings-row-title + .settings-row-desc { margin-top: var(--space-4); }
+.settings-row-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); max-width: 100%; margin-left: auto; }
+/* a borderless control ends where the column does, not its unseen box */
+.settings-row-action > .btn--ghost:last-child { margin-right: calc(var(--space-16) * -1); }
+.settings-row-extra { margin-top: var(--space-16); }
+
+/* A row that opens (<SettingsFold>). What it holds is a level down, so the rows
+   inside Advanced take the smaller title. */
+.settings-fold > summary { flex-wrap: nowrap; border-radius: var(--radius-sm); list-style: none; cursor: pointer; }
+.settings-fold > summary::-webkit-details-marker { display: none; }
+.settings-fold > summary svg { flex: none; color: var(--ink-mute); }
+.settings-fold > summary:hover svg { color: var(--ink); }
+.settings-fold[open] > summary svg { transform: rotate(180deg); }
+.settings-fold > .settings-row .settings-row-title { font-size: var(--text-sm); }
+.settings-fold > summary + .settings-row { margin-top: var(--space-18); }
+.settings-fold[open]:has(> .settings-row) { padding-bottom: 0; }
 
 /* The index: each line opens a page and says how that part stands now. */
 .settings-link { display: flex; align-items: center; gap: var(--space-12); text-decoration: none; }
@@ -97,15 +88,12 @@
 .settings-link:hover svg { color: var(--ink); }
 .settings-foot { margin-top: var(--space-48); }
 
-/* Import: the whole row is the drop target, folded or not. The
-   affordance is the hint beside the picker plus the highlight below — no
-   resting outline, so the import rows still read as part of the settings list
-   rather than as cut-out upload boxes. */
-.settings-row[data-drag] { border-color: var(--ink); }
-.settings-row[data-drag] .btn { border-color: var(--ink); }
-.import-steps { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12); }
-.import-steps .settings-row-desc { flex: 1 0 100%; margin: 0; }
-.import-hint { color: var(--ink-mute); font-size: var(--text-xs); }
+/* Import: the whole row is the drop target, folded or not. It has no outline at
+   rest, and takes the hover fill while a file is over it. */
+.settings-row[data-drag] { margin-inline: calc(var(--space-16) * -1); padding-inline: var(--space-16);
+  border-radius: var(--radius-lg); background: var(--panel-2); }
+.import-steps .settings-row-desc { margin: 0 0 var(--space-14); }
+.import-hint { margin-left: var(--space-12); color: var(--ink-mute); font-size: var(--text-xs); }
 /* Children of the row would otherwise fire their own dragenter/dragleave as
    the pointer crosses them. dragDepth in Settings.tsx already tolerates that,
    but ignoring pointer events on the inner content is cheaper and steadier. */
@@ -120,17 +108,11 @@
    Paired with --bp-md in tokens.css; custom properties cannot be read inside a
    media condition, so the width is written out. */
 @media (min-width: 641px) { .settings-appearance { display: none; } }
-
-/* Narrow screens: the control drops under the text rather than squeezing it. */
-@media (max-width: 560px) {
-  .settings-row-head { flex-direction: column; align-items: flex-start; gap: var(--space-12); }
-  /* Beside its buttons the sentence had a third of the row. */
-  .conn { flex-direction: column; }
-  .conn > .conn-actions { align-self: flex-start; }
-}
+/* nothing to drag with */
+@media (hover: none) { .import-hint { display: none; } }
 
 /* What a row just did, said under it. */
-.row-result, .row-error { color: var(--ink); font-size: var(--text-sm); line-height: var(--leading-normal); }
+.row-result, .row-error { max-width: 58ch; color: var(--ink-dim); font-size: var(--text-xs); line-height: var(--leading-normal); }
 .import-warnings { margin: var(--space-6) 0 0; padding-left: var(--space-18); color: var(--ink-dim);
   font-size: var(--text-xs); line-height: var(--leading-normal); }
 .import-warnings li { margin-top: var(--space-2); }
@@ -139,7 +121,10 @@
 /* Endpoint model field — a combobox, not a native datalist. The browser's own
    dropdown cannot be styled, renders differently everywhere, and offered all
    seventy of an endpoint's models for every role. */
-.remote-model { position: relative; padding: var(--space-12) 0; }
+/* 19rem beside its text, and the whole row once it drops under it: the text
+   outgrows the field 999 to 1 while they share a line. */
+.settings-row-action:has(.remote-model) { flex: 1 1 19rem; }
+.remote-model { width: 100%; }
 .remote-model-box { display: flex; align-items: center; gap: var(--space-4); }
 .remote-model-input { flex: 1; }
 
@@ -152,55 +137,22 @@
 .remote-model-more { color: var(--ink-mute); }
 .remote-model-desc { margin-top: var(--space-6); }
 
-/* A row's secondary action, conditional on what the status above it found —
-   BackupsRow's show/hide toggle
-   for a list that only exists once there's something in it. It sits under the
-   status rather than in the row's own action slot, which is unconditional. */
-.avail-actions{margin-top:var(--space-10)}
-
-/* A file list inside a settings row (BackupsRow): one line per file,
-   its size on the right of the name, and its control after. The name is the
-   only elastic part — sizes and controls keep their width so the column of
-   numbers stays readable as the list scrolls. First drawn for the removed
-   on-device model cache. */
-.file-list {
-  margin: var(--space-10) 0 0;
-  padding: 0;
-  list-style: none;
-}
-.file-row {
-  display: flex;
-  align-items: center;
-  gap: var(--space-10);
-  padding: var(--space-8) 0;
-  border-top: 1px solid var(--line-2);
-}
-.file-main { display: flex; align-items: baseline; gap: var(--space-8); min-width: 0; flex: 1; }
-.file-name {
-  min-width: 0;
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-  color: var(--ink);
-  font-size: var(--text-xs);
-}
-.file-size { flex: none; }
-
-/* Phone: the name gets the full width and its controls drop beneath it, rather
-   than three things fighting over 375px. Same --bp-sm as the row above it, so
-   a row and its file list reflow together (written out — custom properties
-   cannot be read inside a media condition). */
-@media (max-width: 560px) {
-  .file-row { flex-wrap: wrap; }
-  .file-main { flex: 1 1 100%; }
-}
+/* The kept backups: when, how big, and a way to take one away. */
+.file-list { margin: var(--space-12) 0 0; padding: 0; list-style: none; }
+.file-row { display: flex; align-items: center; gap: var(--space-12); }
+.file-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap;
+  color: var(--ink-dim); font-size: var(--text-xs); }
+.file-size { flex: none; color: var(--ink-mute); }
+/* its text, not its unseen box, ends at the column's edge */
+.file-row .btn { margin-right: calc(var(--space-12) * -1); }
 
 /* AI usage. A plain table: apps/web/ui has no table component, and the panel
    is a report the eye scans down a column, which is what a table is for.
    Numbers are right-aligned so their magnitudes line up. The wrapper scrolls
    sideways when a phone is too narrow for five columns, so the page never
    does. */
-.usage-scroll { margin: var(--space-10) 0 0; overflow-x: auto; }
+.usage-by { margin-top: var(--space-16); }
+.usage-scroll { margin: var(--space-14) 0 0; overflow-x: auto; }
 .usage-table {
   width: 100%;
   border-collapse: collapse;
@@ -209,16 +161,15 @@
 }
 .usage-table th,
 .usage-table td {
-  padding: var(--space-10) 0 var(--space-10) var(--space-16);
-  border-top: 1px solid var(--line-2);
+  padding: var(--space-6) 0 var(--space-6) var(--space-16);
+  color: var(--ink-dim);
   text-align: right;
   white-space: nowrap;
 }
 .usage-table th:first-child { padding-left: 0; text-align: left; }
-.usage-table thead th { border-top: 0; color: var(--ink-mute); font-weight: var(--fw-normal); }
+.usage-table thead th { color: var(--ink-mute); font-weight: var(--fw-normal); }
 .usage-table tbody th { color: var(--ink); font-weight: var(--fw-normal); }
-.usage-failed { color: var(--ink-mute); }
-.usage-empty { margin: var(--space-10) 0 0; color: var(--ink-mute); font-size: var(--text-xs); }
+.usage-table .usage-failed { color: var(--ink-mute); }
 /* ---- the AI key field ---------------------------------------------------- */
 /* Spacing tokens are literal pixels (--space-12 is 12px), and the house style
    in this file is compact single-line declarations — match both. */
@@ -234,31 +185,19 @@
   font-size:var(--text-xs);line-height:var(--leading-normal);color:var(--ink-dim)}
 .key-asking p{margin:0}
 .key-ollama{display:flex;align-items:center;justify-content:space-between;gap:var(--space-12);
-  margin-top:var(--space-14);padding-top:var(--space-14);border-top:1px solid var(--line-2);
-  font-size:var(--text-xs);color:var(--ink-dim)}
+  margin-top:var(--space-20);font-size:var(--text-xs);color:var(--ink-dim)}
+.key-services{display:flex;flex-wrap:wrap;gap:var(--space-8)}
 .key-sources{display:flex;flex-direction:column;gap:var(--space-12);margin:0;padding:0;list-style:none;max-width:32ch}
 .key-sources a{display:block;font-size:var(--text-sm);color:var(--ink)}
 .key-sources span{font-size:var(--text-xs);color:var(--ink-dim)}
 .key-hint{margin:var(--space-6) 0 0}
 
 /* ---- connection panel ---------------------------------------------------- */
-.conn{display:flex;align-items:flex-start;justify-content:space-between;gap:var(--space-16);
-  padding:var(--space-18) 0;border-bottom:1px solid var(--line-2)}
-.conn-state{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-6)}
-.conn-actions{display:flex;flex-wrap:wrap;gap:var(--space-8);flex-shrink:0;align-self:center}
 /* One gap here and the blocks' own margins off: with each block carrying its
    own, the spacing ran 36/20/14/20/0 down the card. */
-.conn-edit{display:flex;flex-direction:column;gap:var(--space-16);
-  padding:var(--space-18) 0;border-bottom:1px solid var(--line-2)}
-.conn-edit > .key-field,
-.conn-edit > .conn-warn{margin:0}
-/* Reads as the panel's footer rather than another line of its body — the same
-   move the settings rows make with their own divider. */
-.conn-edit > .conn-actions{padding-top:var(--space-16);border-top:1px solid var(--line-2)}
-/* Centring is for the row beside .conn-state. In a column it floated Cancel in
-   the middle, under a divider as short as the button. */
-:is(.conn-edit,.key-asking) > .conn-actions{align-self:stretch}
-.conn-warn{margin:var(--space-12) 0 0}
+.conn-edit{display:flex;flex-direction:column;gap:var(--space-16)}
+.conn-edit > .key-field{margin:0}
+.conn-warn{max-width:58ch;margin:0;text-wrap:pretty}
 /* --danger, as every other failure is (.row-error, .cap-error): in plain ink it
    read as one more line of help under the field. */
 .conn-err{margin-top:var(--space-10);font-size:var(--text-xs);line-height:var(--leading-normal);
