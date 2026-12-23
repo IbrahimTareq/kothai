@@ -51,6 +51,9 @@ services:
   kothai:
     image: ghcr.io/ibrahimtareq/kothai:latest
     container_name: kothai
+    # Node would be PID 1, and it reaps no orphans: a killed yt-dlp leaves its
+    # child behind (apps/server/lib/ytdlp.ts), and those piled up for good.
+    init: true
     # Shares the sidecar's network namespace, so Kothai has no network identity
     # of its own. That is why there is no `ports:` block, why serve.json can
     # proxy to plain 127.0.0.1, and why the image's baked-in healthcheck still

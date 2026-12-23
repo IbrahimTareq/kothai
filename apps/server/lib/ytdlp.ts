@@ -5,8 +5,10 @@
 // spelled again from its parsed parts onto Instagram's or TikTok's own host, and
 // yt-dlp may use only their extractors. Its generic one follows redirects
 // anywhere, and l.instagram.com/p/x/?u=… is a link that redirects anywhere.
-import { execFile } from 'node:child_process'
+import { spawn } from 'node:child_process'
+import { mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
+import { join } from 'node:path'
 
 export function isInstagramPost(url: string): boolean {
   try {
@@ -93,14 +95,6 @@ const STDERR: [Reason, RegExp][] = [
   ['stale', /unable to extract|unsupported url/i],
 ]
 
-function reasonFor(error: { code?: unknown; killed?: boolean }, stderr: string): Reason {
-  if (error.code === 'ENOENT') return 'missing'
-  // Before `killed`: passing the cap kills the child too.
-  if (error.code === 'ERR_CHILD_PROCESS_STDIO_MAXBUFFER') return 'too-big'
-  if (error.killed) return 'timeout'
-  return STDERR.find(([, pattern]) => pattern.test(stderr))?.[0] ?? 'failed'
-}
-
 // Resolves with what `yt-dlp -J` printed, parsed and otherwise unchecked: it
 // describes someone else's post, so the caller checks its shape. `bin` exists
 // for tests.
@@ -123,27 +117,61 @@ export function runYtDlp(
   flags.push('--ignore-no-formats-error')
   // Never the generic extractor: see the top of this file.
   flags.push('--use-extractors', 'Instagram,TikTok,vm.tiktok')
+  const maxBytes = opts.maxBytes ?? 5_000_000
+  // yt-dlp's Linux builds are one-file: a loader unpacks into $TMPDIR/_MEI…,
+  // runs the real program as its child and deletes the folder once it exits.
+  // Killing only the loader left that child running, reading Instagram outside
+  // the throttle, and its folder behind. So the run gets a folder of its own,
+  // removed whatever happens, and a process group of its own, killed whole.
+  const tmp = mkdtempSync(join(tmpdir(), 'kothai-ytdlp-'))
   return new Promise((resolve, reject) => {
-    execFile(
-      opts.bin ?? 'yt-dlp',
-      [...flags, postUrl(url)],
-      {
-        timeout: opts.deadlineMs ?? 60_000,
-        maxBuffer: opts.maxBytes ?? 5_000_000,
-        killSignal: 'SIGKILL',
-        // Only PATH, as in child.ts: the server's environment holds its
-        // secrets, and what yt-dlp reads is untrusted.
-        env: { PATH: process.env.PATH },
-        cwd: tmpdir(),
-      },
-      (error, stdout, stderr) => {
-        if (error) return reject(new YtDlpFailed(reasonFor(error, stderr)))
+    const child = spawn(opts.bin ?? 'yt-dlp', [...flags, postUrl(url)], {
+      detached: true,
+      // Only PATH and the run's folder, as in child.ts: the server's
+      // environment holds its secrets, and what yt-dlp reads is untrusted.
+      env: { PATH: process.env.PATH, TMPDIR: tmp },
+      cwd: tmp,
+      stdio: ['ignore', 'pipe', 'pipe'],
+    })
+    const out = { stdout: '', stderr: '' }
+    // The first reason wins: passing the cap kills the run too, and that is
+    // not a timeout.
+    let cut: Reason | null = null
+    const kill = (reason: Reason) => {
+      cut ??= reason
+      // A negative pid is the group; 0 would be the server's own.
+      if (child.pid)
         try {
-          resolve(JSON.parse(stdout))
+          process.kill(-child.pid, 'SIGKILL')
         } catch {
-          reject(new YtDlpFailed('failed'))
+          // The group is gone already.
         }
-      },
-    )
+    }
+    const timer = setTimeout(() => kill('timeout'), opts.deadlineMs ?? 60_000)
+    for (const name of ['stdout', 'stderr'] as const)
+      child[name].setEncoding('utf8').on('data', (chunk: string) => {
+        if (cut) return
+        out[name] += chunk
+        if (out[name].length > maxBytes) kill('too-big')
+      })
+    let settled = false
+    const settle = (reason: Reason | null) => {
+      if (settled) return
+      settled = true
+      clearTimeout(timer)
+      rmSync(tmp, { recursive: true, force: true })
+      if (reason) return reject(new YtDlpFailed(reason))
+      try {
+        resolve(JSON.parse(out.stdout))
+      } catch {
+        reject(new YtDlpFailed('failed'))
+      }
+    }
+    child.on('error', (e: NodeJS.ErrnoException) => settle(e.code === 'ENOENT' ? 'missing' : 'failed'))
+    child.on('close', code => settle(cut ?? (code === 0 ? null : reasonFor(out.stderr))))
   })
+}
+
+function reasonFor(stderr: string): Reason {
+  return STDERR.find(([, pattern]) => pattern.test(stderr))?.[0] ?? 'failed'
 }

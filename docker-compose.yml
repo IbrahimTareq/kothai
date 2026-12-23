@@ -14,6 +14,9 @@ services:
     # build: .
     container_name: kothai
     restart: unless-stopped
+    # Node would be PID 1, and it reaps no orphans: a killed yt-dlp leaves its
+    # child behind (apps/server/lib/ytdlp.ts), and those piled up for good.
+    init: true
     ports:
       - "5173:5173"
     volumes:

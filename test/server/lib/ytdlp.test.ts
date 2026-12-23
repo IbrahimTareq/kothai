@@ -23,7 +23,15 @@ function fake(mode: string): string {
   return bin
 }
 const ran = () => existsSync(log)
-const seen = () => JSON.parse(readFileSync(log, 'utf8')) as { args: string[]; env: string[]; pid: number }
+const seen = () =>
+  JSON.parse(readFileSync(log, 'utf8')) as { args: string[]; env: string[]; pid: number; child: number; tmp: string }
+const alive = (pid: number) => {
+  try {
+    return process.kill(pid, 0)
+  } catch {
+    return false
+  }
+}
 const args = () => seen().args
 
 const failed = (reason: YtDlpFailed['reason'], transient: boolean) => (e: unknown) =>
@@ -178,12 +186,36 @@ test('output past the cap is refused', async () => {
   await assert.rejects(runYtDlp(REEL, { bin: fake('huge') }), failed('too-big', false))
 })
 
+// yt-dlp's Linux builds are one-file: a loader unpacks into TMPDIR and runs the
+// real program as its child. Killing only the loader left the child reading
+// Instagram outside the throttle, and Node, PID 1 in the image, never reaped it.
+test('a kill at the deadline takes yt-dlp and every process it started', async () => {
+  await assert.rejects(runYtDlp(REEL, { bin: fake('fork'), deadlineMs: 1_000 }), failed('timeout', true))
+  const { pid, child } = seen()
+  assert.ok(child > 0)
+  await new Promise(r => setTimeout(r, 100))
+  assert.deepEqual([alive(pid), alive(child)], [false, false])
+})
+
+// The folder the loader unpacks into is its own to delete, and a killed loader
+// never does.
+test('each run has a folder of its own, gone when it ends', async () => {
+  await runYtDlp(REEL, { bin: fake('ok') })
+  const { tmp } = seen()
+  assert.ok(tmp && tmp !== tmpdir())
+  assert.equal(existsSync(tmp), false)
+  await assert.rejects(runYtDlp(REEL, { bin: fake('fork'), deadlineMs: 500 }), failed('timeout', true))
+  assert.equal(existsSync(seen().tmp), false)
+  await assert.rejects(runYtDlp(REEL, { bin: fake('huge') }), failed('too-big', false))
+  assert.equal(existsSync(seen().tmp), false)
+})
+
 test('the server environment is not passed on', async () => {
   process.env.KOTHAI_CANARY_KEY = 'secret'
   await runYtDlp(REEL, { bin: fake('ok') })
   delete process.env.KOTHAI_CANARY_KEY
-  // Besides PATH: what sh and macOS add on their own.
-  const added = ['PATH', 'PWD', 'OLDPWD', 'SHLVL', '_', '__CF_USER_TEXT_ENCODING']
+  // Besides PATH and the run's own TMPDIR: what sh and macOS add on their own.
+  const added = ['PATH', 'TMPDIR', 'PWD', 'OLDPWD', 'SHLVL', '_', '__CF_USER_TEXT_ENCODING']
   assert.ok(seen().env.includes('PATH'))
   assert.deepEqual(
     seen().env.filter(k => !added.includes(k)),

@@ -1,12 +1,19 @@
 // A stand-in for yt-dlp: `<mode> <log file> <yt-dlp args…>`. The mode travels
-// as an argument because the runner passes on nothing but PATH.
+// as an argument because the runner passes on nothing but PATH and TMPDIR.
+import { spawn } from 'node:child_process'
 import { writeFileSync } from 'node:fs'
+import { join } from 'node:path'
 
 const [mode = '', log = '', ...args] = process.argv.slice(2)
-writeFileSync(log, JSON.stringify({ args, env: Object.keys(process.env), pid: process.pid }))
+const tmp = process.env.TMPDIR ?? ''
+// As yt-dlp's one-file build does: the real program runs as a child, out of a
+// folder unpacked into TMPDIR.
+const child = mode === 'fork' ? spawn(process.execPath, ['-e', 'setTimeout(() => {}, 10_000)']).pid : null
+if (tmp) writeFileSync(join(tmp, 'unpacked'), '')
+writeFileSync(log, JSON.stringify({ args, env: Object.keys(process.env), pid: process.pid, child, tmp }))
 
 if (mode === 'ok') console.log('{"id":"x"}')
-else if (mode === 'sleep') setTimeout(() => {}, 10_000)
+else if (mode === 'sleep' || mode === 'fork') setTimeout(() => {}, 10_000)
 else if (mode === 'huge') process.stdout.write('x'.repeat(6_000_000))
 else if (mode === 'garbage') console.log('not json')
 else if (mode.startsWith('err:')) {

@@ -22,3 +22,10 @@ test('docker-compose.yml maps host.docker.internal on the kothai service', () =>
 test('the tailscale compose file maps it on the service that owns the network', () => {
   assert.match(service(read('docker-compose.tailscale.yml'), 'tailscale'), MAPPED)
 })
+
+// Node is PID 1 in the image and reaps no orphans, and yt-dlp's one-file loader
+// leaves its child behind when it is killed (apps/server/lib/ytdlp.ts).
+test('both compose files run kothai under an init that reaps orphans', () => {
+  for (const f of ['docker-compose.yml', 'docker-compose.tailscale.yml'])
+    assert.match(service(read(f), 'kothai'), /\n\s+init: true\n/, f)
+})
