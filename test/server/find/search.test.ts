@@ -221,6 +221,12 @@ test('board meaning hits exclude items already found by words, and stop at 24', 
   assert.equal(similar[0].itemId, 'n29')
 })
 
+test('a long item found by meaning alone is listed once', () => {
+  const article = Array.from({ length: 1000 }, (_, i) => `Sentence ${i} about nothing much.`).join(' ')
+  near(0.9, { id: 'long', title: 'A long read', content: article })
+  assert.deepEqual(ids(onBoard('zebra')), ['long'])
+})
+
 test('board meaning hits fill to 24 past long items and items found by words', () => {
   const article = Array.from({ length: 1000 }, (_, i) => `Sentence ${i} about nothing much.`).join(' ')
   for (let i = 0; i < 5; i++) near(0.9, { id: `long${i}`, title: `pasta ${i}`, content: article })
@@ -276,6 +282,9 @@ test('a follow-up with nothing by meaning needs only its own words, not the turn
   save({ id: 'hotels', title: 'Hotels in Lisbon' })
   save({ id: 'trains', title: 'Night trains to Porto' })
   assert.deepEqual(ids(followUp('lisbon flights', 'and hotels?')), ['hotels'])
+  // Not even one of them: four words in all asked two of an item.
+  save({ id: 'porto', title: 'Best hotels in Porto' })
+  assert.deepEqual(ids(followUp('cheap lisbon flights', 'and hotels?')).sort(), ['hotels', 'porto'])
 })
 
 test('a question with no telling words finds nothing', () => {

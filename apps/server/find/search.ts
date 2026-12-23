@@ -184,6 +184,9 @@ function byWords(userId: string, text: string, required: string | null): Side {
   const held = new Map<string, number>()
   for (const { items } of terms) for (const id of items) held.set(id, (held.get(id) ?? 0) + 1)
 
+  const own = required === null ? [] : askTerms(required).map(t => t.text)
+  const musts = terms.filter(t => own.includes(t.term.text))
+
   // One term out of five matching is not evidence: it is the coincidence any
   // sufficiently long query is guaranteed to produce somewhere in a library
   // this size, and it would be the ENTIRE context the answer model sees. So a
@@ -194,9 +197,11 @@ function byWords(userId: string, text: string, required: string | null): Side {
   // for two hits means an item must contain BOTH words, which is a phrase
   // search nobody asked for. The ratio below lands on 1 up to three terms and 2
   // beyond, which is where the two failure modes trade off.
-  const enough = Math.min(2, Math.ceil(terms.length / 3))
-  const own = required === null ? [] : askTerms(required).map(t => t.text)
-  const musts = terms.filter(t => own.includes(t.term.text))
+  //
+  // Holding every word the question asks is enough. Counted over both turns,
+  // "and hotels?" after "cheap lisbon flights" is four words, and two of them
+  // would make an item hold one of the turn before as well.
+  const enough = musts.length ? 1 : Math.min(2, Math.ceil(terms.length / 3))
   const most = [...held].filter(([id, n]) => n >= enough && musts.every(t => t.items.has(id)))
   const best = newestFirst(
     userId,
