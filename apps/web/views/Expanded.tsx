@@ -30,7 +30,7 @@ function openUrl(url?: string | null) {
 
 function GithubPanel({ item }: { item: UIItem }): ReactElement {
   const { owner, repo } = githubParts(item.url)
-  const desc = item.note || item.summary
+  const desc = item.note
   return (
     <div className="exp-card gh">
       <div className="exp-card-logo">
@@ -54,7 +54,7 @@ function RedditPanel({ item }: { item: UIItem }): ReactElement {
       </div>
       <div className="exp-reddit-body">
         <div className="exp-reddit-tag">reddit</div>
-        <div className="exp-reddit-text">{item.title || item.note || item.summary}</div>
+        <div className="exp-reddit-text">{item.title || item.note}</div>
         {item.url && (
           <a className="exp-card-cta ghost" href={item.url} target="_blank" rel="noreferrer">
             <Icon name="reddit" size={14} /> View on Reddit
@@ -320,6 +320,9 @@ export function ExpandedView({
   )
 
   const title = item.title || 'Untitled'
+  // The article and PDF stages print the gist themselves (Lede); no other stage does.
+  const staged =
+    item.type === 'pdf' || (item.type === 'link' && !['github', 'reddit'].includes(brand ?? '') && !isMediaFirst(item))
 
   // Follows the drag 1:1 and fades toward (never quite reaching) transparent,
   // so the board underneath is visibly there before the release decides
@@ -366,7 +369,7 @@ export function ExpandedView({
               <span className="exp-src">{srcInner}</span>
             )}
           </div>
-          {isMediaFirst(item) && item.summary && <p className="exp-gist">{item.summary}</p>}
+          {!staged && item.summary && <p className="exp-gist">{item.summary}</p>}
 
           <section className="exp-sec">
             <div className="exp-sec-h">

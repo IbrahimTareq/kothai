@@ -234,7 +234,7 @@ function PreviewCard({ item, n, onJump }: { item: UIItem; n: number; onJump: (it
   const media = it.thumb
   // A link with no picture has its description in the slot the media would
   // occupy — the tile keeps its footprint instead of collapsing.
-  const excerpt = !media ? (it.note || it.summary || '').trim() : ''
+  const excerpt = !media ? (it.summary || it.note || '').trim() : ''
   const title = tileTitle(it)
   // An excerpt that opens with the title would print the same sentence on the
   // tile twice. The excerpt is the fuller of the two, so it is the one that

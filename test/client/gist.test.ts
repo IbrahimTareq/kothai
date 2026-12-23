@@ -3,51 +3,109 @@
 // view, on an Ask source, and on the phone.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { readFileSync } from 'node:fs'
-import { createRequire } from 'node:module'
+import { existsSync, readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { fileURLToPath } from 'node:url'
 import { createElement, type FunctionComponent } from 'react'
 import { renderToStaticMarkup } from 'react-dom/server'
 import ts from 'typescript'
 
-const src = (path: string) => readFileSync(new URL(`../../apps/${path}`, import.meta.url), 'utf8')
+// Node strips types but not JSX and wants extensions, so the web app's modules
+// are compiled and resolved here: what a view renders is checked, not how it is
+// spelled. The dialog is a passthrough, since a portal renders nothing without a
+// page to render into.
+const DIALOG = 'data:text/javascript,export const Dialog = p => p.children'
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.endsWith('/ui/Dialog')) return { url: DIALOG, shortCircuit: true }
+    if (specifier.startsWith('.') && context.parentURL?.includes('/apps/web/'))
+      for (const ext of ['.tsx', '.ts']) {
+        const url = new URL(specifier + ext, context.parentURL)
+        if (existsSync(url)) return next(url.href, context)
+      }
+    return next(specifier, context)
+  },
+  load(url, context, next) {
+    if (!url.endsWith('.tsx')) return next(url, context)
+    const { outputText } = ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX },
+    })
+    return { format: 'module', source: outputText, shortCircuit: true }
+  },
+})
 
-// Node strips types but not JSX, so the component is compiled here: what it
-// renders is checked, not how it is spelled.
-function lede(note: string, gist: string): string {
-  const { outputText } = ts.transpileModule(src('web/components/Lede.tsx'), {
-    compilerOptions: { module: ts.ModuleKind.CommonJS, jsx: ts.JsxEmit.ReactJSX },
-  })
-  const exports: { Lede?: FunctionComponent<{ note: string; gist: string }> } = {}
-  new Function('require', 'exports', outputText)(createRequire(import.meta.url), exports)
-  return renderToStaticMarkup(createElement(exports.Lede!, { note, gist }))
+async function render(path: string, name: string, props: object): Promise<string> {
+  const mod: Record<string, FunctionComponent<object>> = await import(
+    new URL(`../../apps/web/${path}`, import.meta.url).href
+  )
+  return renderToStaticMarkup(createElement(mod[name], props))
 }
 
-test('the lede shows the note and the gist under it', () => {
+const src = (path: string) => readFileSync(new URL(`../../apps/${path}`, import.meta.url), 'utf8')
+const lede = (note: string, gist: string) => render('components/Lede.tsx', 'Lede', { note, gist })
+
+const save = (more: object) => ({ id: 'a', ts: 0, type: 'link', tags: [], title: 'Ragu', ...more })
+const expanded = (more: object) =>
+  render('views/Expanded.tsx', 'ExpandedView', { item: save(more), spaces: [], onClose() {} })
+const count = (html: string, text: string) => html.split(text).length - 1
+const inSidebar = (html: string) => /<aside[\s\S]*<p class="exp-gist">A slow ragu\.<\/p>/.test(html)
+
+test('the lede shows the note and the gist under it', async () => {
   assert.equal(
-    lede('Try on Sunday', 'A slow ragu.'),
+    await lede('Try on Sunday', 'A slow ragu.'),
     '<p class="exp-article-lede yours">Try on Sunday</p><p class="exp-gist">A slow ragu.</p>',
   )
   assert.match(src('web/styles/views/expanded.css'), /\.exp-gist\{[^}]*color:var\(--ink-dim\)/)
   assert.match(src('web/styles/views/expanded.css'), /\.exp-article-lede\.yours\{color:var\(--ink\)\}/)
 })
 
-test('with no note the gist is the lede', () => {
-  assert.equal(lede('', 'A slow ragu.'), '<p class="exp-article-lede">A slow ragu.</p>')
-  assert.equal(lede('Try on Sunday', ''), '<p class="exp-article-lede yours">Try on Sunday</p>')
-  assert.equal(lede('', ''), '')
+test('with no note the gist is the lede', async () => {
+  assert.equal(await lede('', 'A slow ragu.'), '<p class="exp-article-lede">A slow ragu.</p>')
+  assert.equal(await lede('Try on Sunday', ''), '<p class="exp-article-lede yours">Try on Sunday</p>')
+  assert.equal(await lede('', ''), '')
 })
 
-test('an article and a PDF open with the lede', () => {
-  for (const file of ['web/views/ArticlePanel.tsx', 'web/views/OwnPanel.tsx'])
-    assert.match(src(file), /<Lede note=\{item\.note \|\| ''\} gist=\{item\.summary \|\| ''\} \/>/, file)
+for (const [kind, more] of [
+  ['image', { type: 'image' }],
+  ['note', { type: 'note', note: 'Ragu\nslow' }],
+  ['GitHub', { url: 'https://github.com/a/b' }],
+  ['Reddit', { url: 'https://reddit.com/r/a/comments/b' }],
+  ['media', { type: 'video' }],
+] as const)
+  test(`a saved ${kind} shows its gist once, in the sidebar`, async () => {
+    const html = await expanded({ ...more, summary: 'A slow ragu.' })
+    assert.ok(inSidebar(html), html)
+    assert.equal(count(html, 'A slow ragu.'), 1)
+  })
+
+for (const [kind, more] of [
+  ['article', { url: 'https://example.com/ragu' }],
+  ['PDF', { type: 'pdf' }],
+] as const)
+  test(`a saved ${kind} shows its gist once, in the lede and not the sidebar`, async () => {
+    const html = await expanded({ ...more, note: 'Try on Sunday', summary: 'A slow ragu.' })
+    assert.ok(!inSidebar(html), html)
+    assert.match(html, /exp-article-lede yours">Try on Sunday<\/p><p class="exp-gist">A slow ragu\./)
+    assert.equal(count(html, 'A slow ragu.'), 1)
+  })
+
+test('a GitHub save with a note keeps the note in its field and the gist in the sidebar', async () => {
+  const html = await expanded({ url: 'https://github.com/a/b', note: 'Try on Sunday', summary: 'A slow ragu.' })
+  assert.match(html, /exp-field-val">Try on Sunday<\/div>/)
+  assert.ok(inSidebar(html), html)
 })
 
-test('a media save shows its gist in the sidebar under the meta line', () => {
-  const side = src('web/views/Expanded.tsx').split('className="exp-meta"')[1].split('className="exp-sec"')[0]
-  assert.match(
-    side,
-    /<\/div>\s*\{isMediaFirst\(item\) && item\.summary && <p className="exp-gist">\{item\.summary\}<\/p>\}/,
-  )
+// The excerpt was the note first, so a noted link's tile never said what it was.
+test('an Ask source tile without a picture shows the gist rather than the note', async () => {
+  const tile = (more: object) =>
+    render('components/Answer.tsx', 'AiAnswer', {
+      m: { lead: 'Yes [1].', cited: [save(more)] },
+      jumpTo() {},
+    })
+  const both = await tile({ note: 'Try on Sunday', summary: 'A slow ragu.' })
+  assert.match(both, /tile-excerpt">A slow ragu\.</)
+  assert.equal(count(both, 'A slow ragu.'), 1)
+  assert.match(await tile({ note: 'Try on Sunday' }), /tile-excerpt">Try on Sunday</)
 })
 
 test('an Ask source tile with a picture still shows the gist', () => {
