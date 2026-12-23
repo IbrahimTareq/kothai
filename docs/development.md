@@ -14,6 +14,8 @@ git config --local core.hooksPath .githooks   # commit-msg runs commitlint
 
 Node **24** is pinned in [`.nvmrc`](../.nvmrc) and matched by CI and the Dockerfile.
 
+Reading Instagram and TikTok posts needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) on your PATH (`brew install yt-dlp`). The Docker image brings its own.
+
 ## Commands
 
 | | |

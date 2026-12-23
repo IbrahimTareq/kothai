@@ -28,6 +28,10 @@ Every URL Kothai fetches for a link preview is attacker-influenced. The SSRF gua
 
 `KOTHAI_ALLOW_PRIVATE_FETCH=1` disables the check for previewing intranet links on a trusted network.
 
+## yt-dlp
+
+Instagram and TikTok posts are read by [yt-dlp](https://github.com/yt-dlp/yt-dlp), which makes its own requests, outside the SSRF guard. So it runs only for the URL of an Instagram or TikTok post, with only those sites' extractors, no environment but `PATH`, no config files and no downloads. The pictures it names are fetched by Kothai, through the guard.
+
 ## Secrets handling
 
 A backup holds the library, never the way in: no email, password hash, session or key.

@@ -50,9 +50,28 @@ ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
 WORKDIR /app
 
+# yt-dlp, the one way Instagram and TikTok posts are read (lib/ytdlp.ts). Bump
+# YTDLP_VERSION and both hashes (from that release's SHA2-256SUMS) with EVERY
+# Kothai release: a 9-month-old yt-dlp failed on every Instagram reel (research
+# note, 2026-12-23). It must be one of these standalone builds: they bundle
+# curl_cffi, without which yt-dlp never calls Instagram's API. Fetched with
+# node: the slim base has no curl, as the HEALTHCHECK below says.
+ARG TARGETARCH
+ARG YTDLP_VERSION=2026.12.12
+RUN case "$TARGETARCH" in \
+      amd64) file=yt-dlp_linux sum=57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a ;; \
+      arm64) file=yt-dlp_linux_aarch64 sum=13bfe554bc33a4c476a57f95484ddc3003a67d57381002ce2193005b84cbb81a ;; \
+      *) echo "no yt-dlp for TARGETARCH '$TARGETARCH'" >&2; exit 1 ;; \
+    esac \
+ && node -e "fetch(process.argv[1]).then(async r => { if (!r.ok) throw new Error('HTTP ' + r.status); require('node:fs').writeFileSync('/tmp/yt-dlp', Buffer.from(await r.arrayBuffer())) })" \
+      "https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/$file" \
+ && echo "$sum  /tmp/yt-dlp" | sha256sum -c - \
+ && install -m 755 /tmp/yt-dlp /usr/local/bin/yt-dlp \
+ && rm /tmp/yt-dlp
+
 # Runtime deps only (--prod) — react/vite/typescript were build-time only and
-# are already baked into ./dist. No native deps, so this stage is also
-# arch-independent: nothing here can SIGILL on a Pi.
+# are already baked into ./dist. No native deps to compile here, so nothing
+# these install can SIGILL on a Pi (yt-dlp above is picked per architecture).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/api/package.json ./packages/api/package.json
 RUN pnpm install --prod --frozen-lockfile

@@ -47,6 +47,10 @@ Then choose **Use Ollama** on the first screen. Kothai finds it at `http://ollam
 > [!IMPORTANT]
 > **Create your account first.** Creating it takes the setup code: it is in the link the installer opens, and otherwise in Kothai's log. Whoever has the code can create the account. Do that before Kothai is reachable from anywhere else (a public hostname, a VPS, a forwarded port), and put TLS in front of it. Forgot the password? `kothai reset-password`. [security.md](security.md) has the threat model.
 
+## Keeping it current
+
+Instagram and TikTok change often, and the image holds the yt-dlp that reads them. When posts stop being read, the failed job says `Kothai's post reader is out of date: update Kothai, then try again.` Run `kothai update`, or with compose `docker compose pull && docker compose up -d`.
+
 ## Build from source
 
 Instead of pulling the published image, uncomment `build: .` in `docker-compose.yml`, then:
@@ -64,3 +68,5 @@ corepack enable          # provides the pnpm version pinned in package.json
 pnpm install
 pnpm start
 ```
+
+Install [yt-dlp](https://github.com/yt-dlp/yt-dlp) too, on your PATH, if you save Instagram or TikTok posts, and keep it updated.
