@@ -8,9 +8,6 @@ import UniformTypeIdentifiers
 // symlink per file: Xcode copied a symlinked folder as a resource and compiled
 // none of it.
 
-private let appGroup = "group.app.kothai.mobile"
-private let groupRoot = FileManager.default.containerURL(forSecurityApplicationGroupIdentifier: appGroup)!
-
 /// Saves from inside the share sheet and never opens Kothai: opening the app
 /// from an extension is what the iOS 26 share-extension reports are about
 /// (the prototype's findings §3: `git show 60dde1e:apps/mobile/FINDINGS.md`),
@@ -42,10 +39,10 @@ final class ShareViewController: UIViewController {
     defer { network.cancel() }
     let outbox = Outbox(root: groupRoot)
     // Only request(for:) and outcome(status:body:) are used: every save goes out
-    // on the background session, whose answers arrive through Uploads.
+    // on the background session, whose answers arrive through BackgroundUploads.
     let sender = Sender(session: .shared, credentials: credentials)
-    Uploads.shared.sender = sender
-    Uploads.shared.onOutcome = { id, outcome in
+    BackgroundUploads.shared.sender = sender
+    BackgroundUploads.shared.onOutcome = { id, outcome in
       DispatchQueue.main.async { self.answers[id] = outcome }
     }
 
@@ -53,7 +50,7 @@ final class ShareViewController: UIViewController {
     // this share's entries exist so none is sent twice. One a previous share
     // started may still be uploading (a 50 MB PDF): sending it again would upload
     // it twice and its two answers would each be settled, so live tasks are skipped.
-    let live = Set(await Uploads.session.allTasks.compactMap(\.taskDescription))
+    let live = Set(await BackgroundUploads.session.allTasks.compactMap(\.taskDescription))
     for entry in outbox.pending() where !live.contains(entry.clientId) { start(entry, sender) }
 
     let inbox = groupRoot.appending(path: "inbox/\(UUID().uuidString)")
@@ -85,22 +82,24 @@ final class ShareViewController: UIViewController {
 
   private func start(_ entry: Entry, _ sender: Sender) {
     var (request, bodyFile) = sender.request(for: entry)
-    if bodyFile == nil {
-      // A background session uploads only from a file, so a link or note's
-      // JSON is written out; the delegate deletes it once answered.
-      let file = Uploads.sending.appending(path: "\(entry.clientId).json")
-      do {
-        try FileManager.default.createDirectory(at: Uploads.sending, withIntermediateDirectories: true)
-        try request.httpBody!.write(to: file)
-      } catch {
-        // It is in the outbox already: the app's next drain sends it.
-        answers[entry.clientId] = .unreachable
-        return
-      }
-      request.httpBody = nil
-      bodyFile = file
+    // The marker tells the app's drain this entry is on its way, so a PDF still
+    // uploading after the sheet closed is not sent a second time. A background
+    // session uploads only from a file, so a link or note's JSON is the marker;
+    // the delegate deletes it once answered.
+    let marker = Outbox(root: groupRoot).marker(entry.clientId)
+    do {
+      try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+      try (bodyFile == nil ? request.httpBody! : Data()).write(to: marker)
+    } catch {
+      // It is in the outbox already: the app's next drain sends it.
+      answers[entry.clientId] = .unreachable
+      return
     }
-    let task = Uploads.session.uploadTask(with: request, fromFile: bodyFile!)
+    if bodyFile == nil {
+      request.httpBody = nil
+      bodyFile = marker
+    }
+    let task = BackgroundUploads.session.uploadTask(with: request, fromFile: bodyFile!)
     task.taskDescription = entry.clientId
     task.resume()
   }
@@ -217,47 +216,6 @@ private func message(_ outcomes: [Outcome], waiting: Bool, offline: Bool) -> Str
   if waiting { return "Sending… you can close this" }
   if outcomes.contains(where: { if case .alreadySaved = $0 { true } else { false } }) { return "Already saved" }
   return outcomes.count == 1 ? "Saved" : "Saved \(outcomes.count)"
-}
-
-/// Every save goes out on a background session, so a large upload finishes
-/// after the sheet is gone.
-private final class Uploads: NSObject, URLSessionDataDelegate {
-  static let shared = Uploads()
-  static let sending = groupRoot.appending(path: "sending")
-  // One per process: iOS refuses a second session with the same identifier,
-  // and one extension process can serve several shares.
-  static let session: URLSession = {
-    let config = URLSessionConfiguration.background(withIdentifier: "app.kothai.mobile.share")
-    // Background uploads from an extension need the container they share with the app.
-    config.sharedContainerIdentifier = appGroup
-    return URLSession(configuration: config, delegate: shared, delegateQueue: nil)
-  }()
-
-  // Set before the session is first touched, so answers for uploads a previous
-  // process started (delivered to the first session made with this identifier)
-  // still settle.
-  var sender: Sender!
-  var onOutcome: ((String, Outcome) -> Void)?
-  // The session's own serial delegate queue is the only one to touch this.
-  private var bodies: [Int: Data] = [:]
-
-  func urlSession(_ session: URLSession, dataTask: URLSessionDataTask, didReceive data: Data) {
-    bodies[dataTask.taskIdentifier, default: Data()].append(data)
-  }
-
-  func urlSession(_ session: URLSession, task: URLSessionTask, didCompleteWithError error: Error?) {
-    let body = bodies.removeValue(forKey: task.taskIdentifier)
-    guard let id = task.taskDescription else { return }
-    try? FileManager.default.removeItem(at: Self.sending.appending(path: "\(id).json"))
-    let outcome =
-      if error == nil, let response = task.response as? HTTPURLResponse {
-        sender.outcome(status: response.statusCode, body: body)
-      } else {
-        Outcome.unreachable
-      }
-    Outbox(root: groupRoot).settle(id, outcome)
-    onOutcome?(id, outcome)
-  }
 }
 
 private final class Card: ObservableObject {

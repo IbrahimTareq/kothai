@@ -27,6 +27,7 @@ public enum Outcome: Codable, Equatable, Sendable {
 /// both see them: one JSON file per entry, beside its payload, in `<root>/outbox/`.
 public final class Outbox {
   private let dir: URL
+  private let sendingDir: URL
   private let recentFile: URL
   private let fm = FileManager.default
   /// Tests swap this to make the entry's write fail after its payload moved in.
@@ -34,6 +35,7 @@ public final class Outbox {
 
   public init(root: URL) {
     dir = root.appending(path: "outbox")
+    sendingDir = root.appending(path: "sending")
     recentFile = root.appending(path: "recent.json")
   }
 
@@ -106,6 +108,25 @@ public final class Outbox {
   /// The last 5 answered saves, newest first.
   public func recent() -> [Outcome] {
     (try? JSONDecoder().decode([Outcome].self, from: Data(contentsOf: recentFile))) ?? []
+  }
+
+  /// Written when the share extension starts an entry's background upload and
+  /// removed when it is answered; a link or note's body is the marker itself,
+  /// since a background session uploads only from a file.
+  public func marker(_ id: String) -> URL { sendingDir.appending(path: "\(id).json") }
+
+  /// Entries a background upload is still carrying, which a drain must not send
+  /// again: the app re-uploaded a 50 MB PDF the sheet was still sending. A
+  /// marker over a day old is ignored: the extension can be killed and iOS never
+  /// wake the app with the answer, and that entry must still go (its client id
+  /// keeps a resend from saving twice).
+  public func sending(now: Date = Date()) -> Set<String> {
+    let markers = (try? fm.contentsOfDirectory(at: sendingDir, includingPropertiesForKeys: [.contentModificationDateKey])) ?? []
+    return Set(
+      markers.filter {
+        let written = (try? $0.resourceValues(forKeys: [.contentModificationDateKey]))?.contentModificationDate ?? .distantPast
+        return now.timeIntervalSince(written) < 24 * 60 * 60
+      }.map { $0.deletingPathExtension().lastPathComponent })
   }
 
   private func entryFile(_ id: String) -> URL { dir.appending(path: "\(id).json") }

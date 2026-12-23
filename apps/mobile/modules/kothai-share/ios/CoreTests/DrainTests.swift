@@ -134,6 +134,38 @@ final class DrainTests: XCTestCase {
     XCTAssertEqual(Outbox(root: moved).pending().count, 0)
   }
 
+  // The share sheet's background upload of a 50 MB PDF outlives the sheet; the
+  // app's drain sent it again on an ordinary session, and Recent read
+  // "Already saved" for a first save.
+  func testDrainSkipsAnEntryTheExtensionIsStillUploading() async throws {
+    let entry = try outbox.add(.note("milk"))
+    try mark(entry, age: 60)
+
+    let outcomes = await sender.drain(outbox)
+    XCTAssertEqual(outcomes, [])
+    XCTAssertEqual(Stub.sent.count, 0)
+    XCTAssertEqual(outbox.pending().map(\.clientId), [entry.clientId])
+  }
+
+  // A marker outlives an upload whose answer never came (the extension was
+  // killed and iOS never woke the app): the entry must still go eventually.
+  func testDrainSendsAnEntryWhoseMarkerIsOverADayOld() async throws {
+    let entry = try outbox.add(.note("milk"))
+    try mark(entry, age: 25 * 60 * 60)
+    Stub.replies = [.status(200, Data(#"{"id":"it_1","alreadySaved":false}"#.utf8))]
+
+    let outcomes = await sender.drain(outbox)
+    XCTAssertEqual(outcomes, [.saved(id: "it_1")])
+    XCTAssertEqual(outbox.pending().count, 0)
+  }
+
+  private func mark(_ entry: Entry, age: TimeInterval) throws {
+    let marker = outbox.marker(entry.clientId)
+    try FileManager.default.createDirectory(at: marker.deletingLastPathComponent(), withIntermediateDirectories: true)
+    try Data().write(to: marker)
+    try FileManager.default.setAttributes([.modificationDate: Date().addingTimeInterval(-age)], ofItemAtPath: marker.path)
+  }
+
   func testRecentKeepsTheLastFiveNewestFirst() throws {
     for n in 1...7 {
       let entry = try outbox.add(.note("\(n)"))

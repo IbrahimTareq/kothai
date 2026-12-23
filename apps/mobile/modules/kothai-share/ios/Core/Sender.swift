@@ -57,10 +57,12 @@ public struct Sender: Sendable {
 
   /// Sends queued entries oldest first. Stops at the first save that does not
   /// get an answer: after a 401 every other one would be a 401 too, and offline
-  /// or rate-limited each would only wait out its own failure.
+  /// or rate-limited each would only wait out its own failure. Entries the share
+  /// extension is still uploading are left to it.
   public func drain(_ outbox: Outbox) async -> [Outcome] {
     var outcomes: [Outcome] = []
-    for entry in outbox.pending() {
+    let sending = outbox.sending()
+    for entry in outbox.pending() where !sending.contains(entry.clientId) {
       let outcome = await send(entry)
       outcomes.append(outcome)
       outbox.settle(entry.clientId, outcome)

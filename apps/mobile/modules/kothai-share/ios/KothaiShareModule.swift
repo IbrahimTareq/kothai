@@ -2,15 +2,10 @@ import ExpoModulesCore
 import Foundation
 import QuickLook
 
-// The share extension's own folder (targets/share/ShareViewController.swift):
-// the app and the extension must read and write one outbox.
-private let groupRoot = FileManager.default.containerURL(
-  forSecurityApplicationGroupIdentifier: "group.app.kothai.mobile")!
-
-/// Core, as the app's screens need it. Saves go out on an ordinary session,
-/// which cannot see the extension's background uploads: an entry the extension
-/// is still uploading may be sent again from here. That is safe because both
-/// carry one client id, which the server answers with the first item.
+/// Core, as the app's screens need it. Saves go out on an ordinary session;
+/// the drain leaves entries the extension is still uploading to it
+/// (Outbox.sending), and the app finishes those uploads when iOS wakes it
+/// (BackgroundSessionSubscriber).
 public class KothaiShareModule: Module {
   public func definition() -> ModuleDefinition {
     Name("KothaiShare")
