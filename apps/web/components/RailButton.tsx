@@ -20,7 +20,12 @@ export function RailButton({
 }) {
   return (
     <Tooltip label={label} side="right">
-      <button className={`rail-btn${active ? ' active' : ''}`} aria-label={label} onClick={onClick}>
+      <button
+        className={`rail-btn${active ? ' active' : ''}`}
+        aria-label={label}
+        aria-current={active ? 'page' : undefined}
+        onClick={onClick}
+      >
         <Icon name={icon} size={size} />
         <span className="rail-label">{label}</span>
       </button>

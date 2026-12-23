@@ -4,6 +4,7 @@ import { useEffect, useId, useState } from 'react'
 import type { Connected, EndpointOption } from '@kothai/api'
 import { API } from '../../data/api'
 import { useConnectAi } from '../../data/useConnectAi'
+import { Icon } from '../icons'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
 import { Popover } from '../../ui/Popover'
@@ -42,7 +43,7 @@ export function KeyField({
       }}
     >
       <div className="key-head">
-        <label className="key-label" htmlFor={id}>
+        <label className="eyebrow" htmlFor={id}>
           AI key
         </label>
         <Popover
@@ -57,7 +58,7 @@ export function KeyField({
             {withKeys.map(s => (
               <li key={s.id}>
                 <a href={s.keyUrl} target="_blank" rel="noreferrer">
-                  {s.label} ↗
+                  {s.label} <Icon name="external" size={12} />
                 </a>
                 <span>{s.note}</span>
               </li>
@@ -72,7 +73,7 @@ export function KeyField({
           type="password"
           autoComplete="off"
           value={key}
-          placeholder="paste it here"
+          placeholder="Paste it here"
           onChange={e => setKey(e.target.value)}
         />
         <Button type="submit" tone="solid" disabled={busy || !key.trim()}>

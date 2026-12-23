@@ -10,6 +10,7 @@ import { captureKind, detectType, enterSaves } from '../domain/detect'
 import type { ItemType } from '@kothai/api'
 import { Button } from '../ui/Button'
 import { Dialog } from '../ui/Dialog'
+import { Tooltip } from '../ui/Tooltip'
 
 interface CaptureModalProps {
   onClose: () => void
@@ -74,11 +75,12 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
       overlayClassName={`cap-overlay${closing ? ' closing' : ''}`}
       className="cap-modal"
     >
-      <div className={`input-shell${text ? ' focus' : ''}`}>
+      <div className="input-shell">
         <textarea
           ref={taRef}
           rows={1}
           value={text}
+          aria-label="Link or note to save"
           placeholder="Paste a link or write a note…"
           onChange={e => {
             setText(e.target.value)
@@ -93,9 +95,18 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
         )}
         {/* Named as Ask's is: it is icon-only, and had no name at all, so a
               screen reader announced a bare "button". */}
-        <button className="send-btn" aria-label="Save" title="Save" disabled={!kind || saving} onClick={() => save()}>
-          <Icon name="send" size={18} />
-        </button>
+        <Tooltip label="Save">
+          <Button
+            size="icon"
+            tone="solid"
+            className="send-btn"
+            aria-label="Save"
+            disabled={!kind || saving}
+            onClick={() => save()}
+          >
+            <Icon name="send" size={18} />
+          </Button>
+        </Tooltip>
       </div>
       {error && (
         <div className="cap-error" role="alert">

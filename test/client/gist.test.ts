@@ -120,3 +120,27 @@ test('the phone shows the gist for every type, under the note', () => {
   assert.match(src('mobile/src/ui/Reading.tsx'), /const lede = item\.summary \|\| item\.siteText/)
   assert.match(screen, /\{item\.note \? yours : null\}\s*<Words [^>]*\/>\s*\{item\.note \? null : yours\}/)
 })
+
+// The sidebar was three titled boxes and four bare glyphs, one of them a second
+// copy of the stage's own way out.
+test('the sidebar has one way out, and only where the stage has none', async () => {
+  const actions = async (more: object) => (await expanded(more)).split('class="exp-side-actions"')[1]
+  const reel = { type: 'video', url: 'https://www.instagram.com/reel/x/', host: 'instagram.com' }
+  assert.match(
+    await actions(reel),
+    /<a[^>]*href="https:\/\/www\.instagram\.com\/reel\/x\/"[^>]*>Open on Instagram<\/a>/,
+  )
+  assert.match(await actions({ type: 'image', file: '/files/a.png' }), /href="\/files\/a\.png"[^>]*>Open image<\/a>/)
+  for (const more of [
+    { url: 'https://github.com/a/b', host: 'github.com' },
+    { url: 'https://example.com/a', host: 'example.com' },
+    { type: 'pdf', file: '/files/a.pdf' },
+    { type: 'note' },
+  ])
+    assert.doesNotMatch(await actions(more), /<a /, JSON.stringify(more))
+})
+
+test('a re-tag under way is said beside the tags', async () => {
+  assert.match(await expanded({ pending: true }), />Tags<[\s\S]*Tagging…/)
+  assert.doesNotMatch(await expanded({}), /Tagging…/)
+})

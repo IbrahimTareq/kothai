@@ -134,7 +134,7 @@ export function RemoteModelField({
             />
             <Button
               size="icon"
-              className="remote-model-toggle"
+              tone="ghost"
               type="button"
               disabled={busy || !ids.length}
               aria-label={open ? 'Hide models' : 'Show models'}
@@ -165,12 +165,12 @@ export function RemoteModelField({
               </button>
             </li>
           ))}
-          {!shown.length && <li className="remote-model-empty">No match — type the name and press Enter.</li>}
+          {!shown.length && <li className="menu-empty">No match — type the name and press Enter.</li>}
           {Boolean(rest.length) && !showAll && (
             <li>
               <button
                 type="button"
-                className="remote-model-more"
+                className="menu-item remote-model-more"
                 onMouseDown={e => {
                   e.preventDefault()
                   setShowAll(true)

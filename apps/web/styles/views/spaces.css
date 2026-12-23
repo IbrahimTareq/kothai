@@ -2,7 +2,6 @@
    Part of the Kothai design system. Loaded via index.css. */
 /* ---- Spaces landing ---- */
 .spaces-view { display: flex; flex-direction: column; height: 100%; overflow: hidden; padding-top: var(--topbar-h); }
-.spaces-scroll { flex: 1; overflow-y: auto; padding: var(--under-head) var(--gutter) var(--space-40); }
 .spaces-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(200px, 1fr)); gap: var(--space-32) var(--space-20); }
 /* The card itself is the shared .tile (primitives.css). All that is left here
    is scale: these run wider than an Ask citation, so the name steps up one
@@ -70,21 +69,4 @@
 .rulepop-input { width: 100%; }
 .rulepop-list { display: flex; flex-direction: column; gap: var(--space-2); max-height: 210px; overflow-y: auto; }
 .rulepop-new .menu-label { color: var(--ink-dim); }
-.rulepop-empty { margin: 0; padding: var(--space-4) var(--space-12); font-size:var(--text-xs); color: var(--ink-dim); }
-
-/* ---- Expanded sidebar: Spaces membership ----
-   The list is the item's memberships only — every row is a space it is in, a
-   pill like the tag chips above it. The row itself is inert; only its cross
-   removes. Everything else lives behind the add button's menu. */
-.exp-colls { display: flex; flex-direction: column; gap: var(--space-6); }
-.exp-coll, .exp-coll-plus { display: flex; align-items: center; gap: var(--space-8); min-height: var(--control-md); padding: 0 var(--space-14); border: 1px solid var(--line); border-radius: var(--radius-full); font-size: var(--text-sm); }
-.exp-coll { color: var(--ink-dim); text-align: left; }
-.exp-coll-name { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-.exp-coll-x { display: flex; padding: 0; border: 0; background: transparent; color: var(--ink-mute); cursor: pointer; transition: var(--dur-fast); }
-.exp-coll-x:hover { color: var(--danger); }
-
-/* add button for the spaces this item is not in yet. Its <Menu> is portaled,
-   so it no longer has to open upward to avoid scrolling .exp-side-scroll —
-   Radix flips it above the button when there is no room below. */
-.exp-coll-plus { justify-content: center; width: 100%; background: transparent; color: var(--ink-mute); font-family: inherit; cursor: pointer; transition: var(--dur-fast); }
-.exp-coll-plus:hover, .exp-coll-plus[data-state="open"] { border-color: var(--ink); color: var(--ink); }
+.rulepop-list .menu-empty { margin: 0; }

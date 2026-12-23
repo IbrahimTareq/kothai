@@ -85,8 +85,11 @@ export function SpaceView({
   if (!space) {
     return (
       <div className="collection-view">
-        <div className="empty">
-          <p>Space not found</p>
+        <div className="gal-scroll">
+          <div className="empty">
+            <p>Space not found</p>
+            <Button onClick={() => navigate('spaces')}>All spaces</Button>
+          </div>
         </div>
       </div>
     )
@@ -195,6 +198,7 @@ export function SpaceView({
             <input
               className="coll-name-input"
               autoFocus
+              aria-label="Space name"
               value={nameDraft}
               onChange={e => setNameDraft(e.target.value)}
               onKeyDown={e => {
@@ -246,7 +250,8 @@ export function SpaceView({
                   compact
                   className="rulepop-input"
                   value={tagDraft}
-                  placeholder="filter or add a tag…"
+                  aria-label="Filter or add a tag"
+                  placeholder="Filter or add a tag…"
                   onChange={e => setTagDraft(e.target.value)}
                   onKeyDown={e => {
                     if (e.key === 'Enter') {
@@ -267,12 +272,12 @@ export function SpaceView({
                   ))}
                   {canAddNew && (
                     <button className="menu-item rulepop-new" onClick={() => addRule(q)}>
-                      <span className="menu-label">+ add “{q}”</span>
+                      <span className="menu-label">+ Add “{q}”</span>
                       <span className="menu-trailing meta">new</span>
                     </button>
                   )}
                   {!suggestions.length && !canAddNew && (
-                    <p className="rulepop-empty">{poolSize ? 'No matching tags' : 'No tags in your vault yet'}</p>
+                    <p className="menu-empty">{poolSize ? 'No matching tags' : 'No tags in your vault yet'}</p>
                   )}
                 </div>
               </Popover>
@@ -366,9 +371,7 @@ export function SpaceView({
               // The button is the way to fill it, which the message only named.
               <div className="empty">
                 <p>{space.tags.length > 0 ? 'Nothing matches its tags yet' : 'Nothing here yet'}</p>
-                <Button className="coll-browse" onClick={() => navigate('all')}>
-                  Browse Everything
-                </Button>
+                <Button onClick={() => navigate('all')}>Browse Everything</Button>
               </div>
             )
           )}

@@ -168,6 +168,7 @@ export function GalleryView({
           <div className={`search-box${searchFocus ? ' focus' : ''}`}>
             <Icon name="search" size={16} />
             <input
+              aria-label="Search"
               value={search}
               placeholder="Search anything…"
               onChange={e => setSearch(e.target.value)}
@@ -268,9 +269,7 @@ export function GalleryView({
             ) : (
               <>
                 <p>Nothing added yet</p>
-                <Button tone="solid" onClick={onCapture}>
-                  Capture
-                </Button>
+                <Button onClick={onCapture}>Capture</Button>
               </>
             )}
           </div>

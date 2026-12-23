@@ -2,15 +2,12 @@
    Part of the Kothai design system. Loaded via index.css. */
 /* ── image attach + captured images ──────────────────────────────────────── */
 .input-shell .attach-preview{position:relative;flex-shrink:0;width:42px;height:42px;
-  border-radius:var(--radius-sm);overflow:hidden;align-self:center;border:1px solid var(--line)}
-.input-shell .attach-preview img{width:100%;height:100%;object-fit:cover;display:block}
+  align-self:center}
+.input-shell .attach-preview img{width:100%;height:100%;object-fit:cover;display:block;
+  border:1px solid var(--line);border-radius:var(--radius-sm)}
 .input-shell .attach-x{position:absolute;top:-6px;right:-6px;width:18px;height:18px;
   border-radius:var(--radius-circle);border:0;cursor:pointer;background:var(--ink);color:var(--on-accent);
-  font-size:var(--text-2xs);line-height:var(--leading-none);display:grid;place-items:center}
-.attach-btn{width:var(--control-lg);height:var(--control-lg);flex-shrink:0;display:grid;place-items:center;
-  border:0;border-radius:var(--radius-circle);background:transparent;
-  color:var(--ink-mute);cursor:pointer;transition:var(--dur-fast)}
-.attach-btn:hover{color:var(--ink);background:var(--panel-2)}
+  padding:0;display:grid;place-items:center}
 .img-thumb.real{cursor:zoom-in;background-color:var(--letterbox);background-clip:padding-box;display:block;height:auto}
 .img-thumb.real img{position:static;display:block;width:100%;height:auto}
 
@@ -37,7 +34,7 @@
 @keyframes cap-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(10px) scale(.985)}}
 /* Opaque, so it reads clearly against the backdrop in both themes. */
 .cap-modal .input-shell{width:100%;border-color:var(--line-hover)}
-.cap-modal .input-shell.focus{border-color:var(--line-focus)}
+.cap-modal .input-shell:has(textarea:focus){border-color:var(--line-focus)}
 /* Save failure, shown under the (still filled) input rather than as a toast —
    the modal stays open on failure, so the message belongs next to the retry. */
 .cap-error{align-self:flex-start;margin-top:-10px;font-size:var(--text-xs);

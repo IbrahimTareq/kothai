@@ -40,7 +40,6 @@ export function useChat(nav: string) {
   const chatNext = useRef<string | null>(null) // where the rest of the list starts
   const [text, setText] = useState('')
   const [pendingImg, setPendingImg] = useState<string | null>(null)
-  const [focus, setFocus] = useState(false)
   const taRef = useRef<HTMLTextAreaElement>(null)
   const msgSeq = useRef(0) // ids for pending answer slots (see sendQuestion)
   const askAbort = useRef<AbortController | null>(null) // backs the composer's stop button
@@ -251,7 +250,6 @@ export function useChat(nav: string) {
     text,
     setText,
     pendingImg,
-    focus,
     taRef,
     asking,
     onKey: (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
@@ -260,8 +258,6 @@ export function useChat(nav: string) {
         sendQuestion()
       }
     },
-    onFocus: () => setFocus(true),
-    onBlur: () => setFocus(false),
     onImageFile: (file: File | null | undefined) => {
       if (!file) return
       const r = new FileReader()

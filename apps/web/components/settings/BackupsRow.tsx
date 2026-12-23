@@ -71,7 +71,13 @@ export function BackupsRow() {
           {data && data.files.length > 0 && (
             <div className="avail-actions">
               <Button onClick={() => setOpen(!open)} aria-expanded={open}>
-                {open ? 'Hide backups' : `Show backups (${data.files.length})`}
+                {open ? (
+                  'Hide backups'
+                ) : (
+                  <>
+                    Show backups <span className="meta dim">{data.files.length}</span>
+                  </>
+                )}
               </Button>
             </div>
           )}

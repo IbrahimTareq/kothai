@@ -14,6 +14,7 @@ const HEAD = `<!doctype html>
 <title>Kothai</title>
 <style>
 @font-face{font-family:"Geist";font-style:normal;font-weight:300 700;font-display:swap;src:url("/vendor/fonts/Geist-latin.woff2") format("woff2")}
+@font-face{font-family:"Geist Mono";font-style:normal;font-weight:300 700;font-display:swap;src:url("/vendor/fonts/GeistMono-latin.woff2") format("woff2")}
 :root{color-scheme:dark;--bg:#000;--ink:#fff;--ink-mute:rgba(255,255,255,.60);--line:rgba(255,255,255,.14);--accent:#fff;--on-accent:#000;--danger:#f87171}
 :root[data-theme="light"]{color-scheme:light;--bg:#f6f5f1;--ink:#111;--ink-mute:rgba(17,17,17,.66);--line:rgba(17,17,17,.14);--accent:#111;--on-accent:#fff;--danger:#b42318}
 *{box-sizing:border-box}
@@ -33,7 +34,7 @@ button{width:100%;height:48px;margin-top:12px;padding:0 24px;border:0;border-rad
 button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 button:disabled{opacity:.5;cursor:default}
 .err{min-height:20px;margin-top:12px;font-size:13px;color:var(--danger)}
-code{font-family:ui-monospace,monospace;font-size:13px}
+code{font-family:"Geist Mono",ui-monospace,monospace;font-size:13px}
 form>div:not(.err):not([hidden]){margin-bottom:16px}
 .hint{margin:-8px 0 16px;font-size:13px}
 </style>

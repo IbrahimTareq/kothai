@@ -92,7 +92,7 @@
   .gallery-view .page-title{position:absolute;clip-path:inset(50%);white-space:nowrap}
   .gallery-view .page-actions{flex:1;margin-left:0}
   /* clears the tab bar, so the last row of cards can still be read and tapped */
-  .gal-scroll,.spaces-scroll,.settings-view{padding-bottom:calc(var(--navbar-h) + var(--space-40))}
+  .gal-scroll,.settings-view{padding-bottom:calc(var(--navbar-h) + var(--space-40))}
 
   /* Capture is a circle in the middle of the bar. It is rendered at app level
      rather than by the gallery, so it is on every page. It once overlapped the
@@ -156,11 +156,6 @@
      the surrounding box, so a 20px-tall input was the whole target */
   .search-box input{align-self:stretch}
 
-  /* Both composers' buttons.
-     Scoped to .core alone, this left quick capture's attach and save — the same
-     buttons — at 40px on a phone. */
-  .attach-btn,.send-btn{width:var(--control-md);height:var(--control-md)}
-
   /* The canonical buttons size to their content, so they had no floor at all:
      Settings' own rows ("Download export", "Erase all data…") measured 36-39px.
      One rule covers .btn wherever it lands — see components/primitives.css.
@@ -168,15 +163,14 @@
   .btn{min-height:var(--control-md)}
 
   /* Expanded view */
-  .exp-close-m{width:44px;height:44px}
-  .exp-side-actions button{width:44px;height:44px}
-  .chip--compact,.exp-tag-input{height:var(--control-md)}
-  .exp-coll-plus{min-height:var(--control-md)}
+  .chip--compact,.exp-tag-input{height:var(--space-36)}
+  /* 36 and the list's gap of 8 make 44, so the pads tile with no overlap */
+  .chip--compact.chip--add::after,.chip--compact .chip-x::after{content:"";position:absolute;
+    inset:calc(var(--space-4) * -1 - 1px) 0}  /* token-lint-ignore: 1px more for the pill's border, which inset starts inside */
 
   /* ── hit pads: box unchanged, target extended ── */
-  /* an 11px cross on a space row */
-  .exp-coll-x{position:relative}
-  .exp-coll-x::after{content:"";position:absolute;top:50%;left:50%;
+  /* the 18px cross on an attached picture */
+  .attach-x::after{content:"";position:absolute;top:50%;left:50%;
     transform:translate(-50%,-50%);width:44px;height:44px}
   /* the source link is 18px of inline text — pad it out rather than grow it,
      so the meta line it sits on keeps its height */

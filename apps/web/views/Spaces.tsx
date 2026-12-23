@@ -140,7 +140,7 @@ export function SpacesView({ spaces, createSpace, navigate }: SpacesViewProps) {
     <div className="spaces-view">
       <PageHeader title="Spaces" meta={`${roots.length} space${roots.length === 1 ? '' : 's'}`} actions={newSpace} />
 
-      <div className="spaces-scroll">
+      <div className="gal-scroll">
         {roots.length === 0 && !creating ? (
           <div className="empty">
             <p>No spaces yet</p>

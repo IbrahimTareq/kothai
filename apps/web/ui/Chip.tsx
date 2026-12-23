@@ -8,7 +8,8 @@ import type { ComponentProps } from 'react'
 // "Add to space" below it were dashed and quiet. One pill, four states:
 //
 //   on         a filter that is applied; sets aria-pressed
-//   compact    in a list rather than on a toolbar (Expanded's tags)
+//   compact    a soft fill in a list rather than an outline on a toolbar
+//              (an item's tags); its × shows on hover or focus
 //   add        the quiet "+ …" that adds one to the set
 //   onRemove   its × takes it away, and reddens the pill on hover
 //

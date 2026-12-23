@@ -29,6 +29,10 @@
   --xy-controls-button-color-hover: var(--ink);
   --xy-controls-button-border-color: var(--line);
   --xy-controls-box-shadow: none;
+  /* Its own defaults here were a blue resize handle and two greys of ours. */
+  --xy-resize-background-color: var(--ink);
+  --xy-edge-stroke: var(--line-hover);
+  --xy-background-pattern-color: var(--line);
 }
 .cv-canvas .react-flow__controls { border: 1px solid var(--line); border-radius: var(--radius-lg); overflow: hidden; }
 .cv-canvas .react-flow__node { font: inherit; }

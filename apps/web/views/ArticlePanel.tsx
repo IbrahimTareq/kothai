@@ -6,8 +6,8 @@
 // what they saved it for. An article reads top-down — image, masthead, headline,
 // standfirst, way in — so this is laid out as the article itself is: the hero
 // above, the publisher named under it, the headline set large and centred, the
-// description as a standfirst, and the way back to the original as the one
-// filled control on the stage. Under that, the article as it was saved, so it
+// description as a standfirst, and the way back to the original as an outlined
+// button (the page's one filled control is Capture). Under that, the article as it was saved, so it
 // still reads once its site is gone.
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
@@ -20,6 +20,7 @@ import { Markdown } from '../components/Markdown'
 import { API } from '../data/api'
 import { sourceGlyph, sourceLabel } from '../domain/source'
 import type { UIItem } from '../types'
+import { Button } from '../ui/Button'
 
 export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
   const brand = sourceGlyph(item)
@@ -45,9 +46,11 @@ export function ArticlePanel({ item }: { item: UIItem }): ReactElement {
       <Lede note={item.note || ''} gist={item.summary || ''} />
       <KeyPoints points={full?.item?.points ?? []} />
       {item.url && (
-        <a className="exp-article-cta" href={item.url} target="_blank" rel="noreferrer">
-          <Icon name="article" size={14} /> Read the original
-        </a>
+        <Button asChild size="lg">
+          <a href={item.url} target="_blank" rel="noopener noreferrer">
+            <Icon name="article" size={14} /> Read the original
+          </a>
+        </Button>
       )}
       {saved && (
         <div className="exp-article-body" ref={hl.body} onClick={hl.onClick}>

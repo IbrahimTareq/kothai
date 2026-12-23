@@ -36,7 +36,7 @@ function AddressForm({ onConnected }: { onConnected: () => Promise<void> }) {
         type="password"
         autoComplete="off"
         aria-label="Key, if it needs one"
-        placeholder="key, if it needs one"
+        placeholder="Key, if it needs one"
         value={key}
         onChange={e => setKey(e.target.value)}
       />

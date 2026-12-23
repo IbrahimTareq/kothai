@@ -290,7 +290,7 @@ An outlined pill, 36px, 14px medium. **Solid** is the accent fill. **Ghost** has
 The one filled control on a page: a 48px pill in the bottom corner. Below 1100px that corner belongs to the page, so it is a 46px circle at the head of the rail, and on phones the round button in the middle of the bar.
 
 ### Chips
-Outlined pills, 36px (28px compact). `on` fills with the accent. `add` is `ink-mute`. `removable` reddens on its ×.
+Outlined pills, 36px. `compact` is for lists: 28px, a `panel-2` fill in place of the outline, and an × that shows on hover or focus. `on` fills with the accent. `add` is `ink-mute`. `removable` reddens on its ×.
 
 ### Cards
 A picture with a caption beneath and no box. A headline tile (a link, PDF or note) has a `bg-raise` surface and a `line-2` hairline, since it has no picture to give it an edge. On the desktop the add and remove buttons appear on hover or focus, as 28px scrim circles.

@@ -5,6 +5,7 @@ import { isMediaFirst, sourceGlyph } from '../domain/source'
 import { byPath, spaceLabel } from '../domain/spaceTree'
 import type { Space, UIItem } from '../types'
 import { Menu } from '../ui/Menu'
+import { Tooltip } from '../ui/Tooltip'
 import { CardInner } from './CardBody'
 import { routeToPath } from '../app/router'
 
@@ -58,9 +59,11 @@ export function ItemCard({
             title="Add to space"
             empty="No spaces yet"
             trigger={
-              <button className="card-act add" title="Add to space" aria-label="Add to space">
-                <Icon name="plus" size={14} />
-              </button>
+              <Tooltip label="Add to space">
+                <button className="card-act" aria-label="Add to space">
+                  <Icon name="plus" size={14} />
+                </button>
+              </Tooltip>
             }
             items={byPath(spaces!, spaces!).map(c => {
               const on = c.itemIds.includes(item.id)
@@ -79,15 +82,17 @@ export function ItemCard({
           />
         )}
         {corner && (
-          <button className="card-act del" title={corner.label} aria-label={corner.label} onClick={corner.run}>
-            <Icon name={corner.icon} size={13} />
-          </button>
+          <Tooltip label={corner.label}>
+            <button className="card-act del" aria-label={corner.label} onClick={corner.run}>
+              <Icon name={corner.icon} size={14} />
+            </button>
+          </Tooltip>
         )}
       </div>
     </Fragment>
   )
   return (
-    <article className={`item-card type-${item.type}${headline ? ' linktile' : ''}${openable ? ' openable' : ''}`}>
+    <article className={`item-card${headline ? ' linktile' : ''}${openable ? ' openable' : ''}`}>
       {/* The card opens through a link stretched under its corner actions, not
           by being a button itself: a button role holding real buttons nests
           controls, which assistive tech flattens, and the card was named by its

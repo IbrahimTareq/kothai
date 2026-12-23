@@ -36,7 +36,6 @@
 .settings-group-sub,
 .conn-sub,
 .conn-warn,
-.key-label,
 .key-hint,
 .remote-model-desc {
   font-size: var(--text-xs);
@@ -143,9 +142,6 @@
 .remote-model { position: relative; padding: var(--space-12) 0; }
 .remote-model-box { display: flex; align-items: center; gap: var(--space-4); }
 .remote-model-input { flex: 1; }
-.remote-model-toggle { color: var(--ink-mute); }
-.remote-model-toggle:hover:not(:disabled) { color: var(--ink); }
-.remote-model-toggle:disabled { opacity: 0.4; }
 
 /* The box, surface and scroll come from <Popover>'s .pop--list, and each row
    is a .menu-item. Unpicked ids stay dim so the current one stands out. */
@@ -153,19 +149,7 @@
 .remote-model-opt { color: var(--ink-dim); }
 .remote-model-opt.active { color: var(--ink); }
 .remote-model-opt.picked { color: var(--ink); }
-.remote-model-empty { padding: var(--space-8) var(--space-12); font-size: var(--text-xs); color: var(--ink-mute); }
-.remote-model-more {
-  display: block; width: 100%;
-  margin-top: var(--space-4);
-  padding: var(--space-10) var(--space-12);
-  text-align: left;
-  font-size: var(--text-xs);
-  color: var(--ink-mute);
-  background: none;
-  border: 0; border-top: 1px solid var(--line);
-  cursor: pointer;
-}
-.remote-model-more:hover { color: var(--ink-dim); }
+.remote-model-more { color: var(--ink-mute); }
 .remote-model-desc { margin-top: var(--space-6); }
 
 /* A row's secondary action, conditional on what the status above it found —
@@ -221,6 +205,7 @@
   width: 100%;
   border-collapse: collapse;
   font-size: var(--text-xs);
+  font-variant-numeric: tabular-nums;
 }
 .usage-table th,
 .usage-table td {
@@ -240,6 +225,8 @@
 .key-field{margin-bottom:var(--space-14)}
 .key-head{display:flex;align-items:baseline;justify-content:space-between;gap:var(--space-12);
   margin-bottom:var(--space-6)}
+/* its text, not its unseen box, ends at the field's edge */
+.key-head>.btn{margin-right:calc(var(--space-12) * -1)}
 /* The field and its button are one control, so they share a line at any width. */
 .key-row{display:flex;gap:var(--space-8);align-items:center}
 .key-row .field{flex:1;min-width:0}
@@ -268,11 +255,14 @@
 /* Reads as the panel's footer rather than another line of its body — the same
    move the settings rows make with their own divider. */
 .conn-edit > .conn-actions{padding-top:var(--space-16);border-top:1px solid var(--line-2)}
+/* Centring is for the row beside .conn-state. In a column it floated Cancel in
+   the middle, under a divider as short as the button. */
+:is(.conn-edit,.key-asking) > .conn-actions{align-self:stretch}
 .conn-warn{margin:var(--space-12) 0 0}
-/* Full --ink, not the desc role's --ink-mute: this is the failure the user
-   has to read before the field above it means anything. */
+/* --danger, as every other failure is (.row-error, .cap-error): in plain ink it
+   read as one more line of help under the field. */
 .conn-err{margin-top:var(--space-10);font-size:var(--text-xs);line-height:var(--leading-normal);
-color:var(--ink)}
+color:var(--danger)}
 
 .keys-new{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8)}
 .keys-new .settings-input{flex:1;width:auto;min-width:12rem}

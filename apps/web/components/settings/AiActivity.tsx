@@ -94,7 +94,7 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
               </Button>
             )}
             {p.count > 0 && (
-              <Button tone="solid" onClick={() => start(API.readSaved)} disabled={starting}>
+              <Button onClick={() => start(API.readSaved)} disabled={starting}>
                 {starting ? 'Starting…' : 'Read them now'}
               </Button>
             )}

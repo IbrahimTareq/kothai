@@ -6,7 +6,6 @@
     "fields": 2
   },
   "apps/web/components/Capture.tsx": {
-    "buttons": 1,
     "fields": 2
   },
   "apps/web/components/Cards.tsx": {
@@ -40,7 +39,7 @@
     "sizes": 13
   },
   "apps/web/styles/foundation/responsive.css": {
-    "sizes": 10
+    "sizes": 6
   },
   "apps/web/styles/views/canvas.css": {
     "sizes": 4
@@ -49,7 +48,7 @@
     "sizes": 12
   },
   "apps/web/styles/views/expanded.css": {
-    "sizes": 22
+    "sizes": 20
   },
   "apps/web/styles/views/gallery.css": {
     "sizes": 5
@@ -61,11 +60,10 @@
     "sizes": 1
   },
   "apps/web/views/Core.tsx": {
-    "buttons": 5,
+    "buttons": 1,
     "fields": 2
   },
   "apps/web/views/Expanded.tsx": {
-    "buttons": 3,
     "fields": 1
   },
   "apps/web/views/Gallery.tsx": {

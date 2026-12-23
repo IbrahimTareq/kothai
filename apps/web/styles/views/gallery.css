@@ -44,6 +44,12 @@
   font-size:var(--text-sm)}
 .search-box input::placeholder{color:var(--ink-mute)}
 .gal-scroll{flex:1;overflow-y:auto;padding:var(--under-head) var(--gutter) var(--space-40)}
+/* The scrollbar stands in the gutter rather than beside it: taking its 9px out of
+   the board, it left the last column short of the header's edge above it. Only
+   where the bar is ours to size (card.css) and takes room at all. */
+@supports selector(::-webkit-scrollbar){
+  @media (hover:hover){.gal-scroll{scrollbar-gutter:stable;padding-right:calc(var(--gutter) - var(--space-8))}}
+}
 .tagging-bar{flex:none;margin:var(--space-14) var(--gutter) 0;color:var(--ink-dim)}
 /* board (windowed masonry) — every cell is absolutely positioned from
    coordinates computed in lib/masonry.ts, which also owns the column count and

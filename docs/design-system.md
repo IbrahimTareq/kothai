@@ -109,7 +109,7 @@ so the scale describes the app. There are no per-view aliases of `.btn` left —
 `.conn-btn`/`.wizard-test`/`.chat-confirm`/`.onboarding-start`/`.space-form-go`
 each hand-rolled the same box separately; all are gone now, and
 `npm run lint:tokens` fails any new one. The other button-shaped classes —
-`.rail-btn`, the composer's `.send-btn`/`.attach-btn` and the rest — are
+`.rail-btn` and the rest — are
 distinct components with their own box, but each is still a raw `<button>` a
 view drew. They sit on a ratchet
 (below) until each becomes `<Button>` or its own primitive in `apps/web/ui/`.
@@ -127,18 +127,28 @@ and stay raw fields on the ratchet below.
 **A glyph is named by `<Tooltip>`** (`apps/web/ui/`, on Radix): a short `label`,
 or a `label` over a `detail` sentence for a tip that explains.
 It shows on hover and on keyboard focus, closes on Escape, and is portaled on
-`--z-portal`. It is never the accessible name — the trigger carries its own
+`--z-portal`. It goes inside a `<Menu>` or `<Popover>` trigger
+(`trigger={<Tooltip label="More"><Button …/></Tooltip>}`), never a `title=`. It is never the accessible name — the trigger carries its own
 `aria-label`, which the rail's buttons need on a phone, where they are tabs and
-no tip shows. It replaced three hand-rolled tips (the rail's, Expanded's actions,
+no tip shows. It replaced three hand-rolled tips (the rail's, the item view's actions,
 a smart space's spark) that answered to the mouse only.
 
 **Pills are `<Chip>`** (`apps/web/ui/`): Everything's filters, a space's rule
 tags, an item's tags. `on` for an applied filter (it sets `aria-pressed`),
-`compact` in a list rather than on a toolbar, `add` for the quiet "+ …", and
+`compact` for a soft fill in a list rather than an outline on a toolbar (its ×
+shows on hover or focus, and always on touch), `add` for the quiet "+ …", and
 `removable` for a pill whose click takes it away — an ×, red on hover. It
 absorbed Expanded's own tag pills, whose annotation had deferred exactly this,
 and settled "add one" on the quiet pill: "+ Add tag" had been a filled accent
 in the same sidebar as an outlined "Add to space".
+
+**The item view's sidebar is read before it is edited.** Title, source and
+gist, then tags, a note and spaces, each under an `.eyebrow` label: no titles,
+rules, counts or boxes at rest, since hardly an item has a note or a space and
+three titled boxes read as a form to fill in. One rhythm separates them: 36px
+between sections, 12px from a label to its content, 8px between tags. Its foot
+holds one labelled way out, only where the stage has none, and a "…" menu for
+the rest.
 
 **A modal is `<Dialog>`** (`apps/web/ui/`, on Radix): the item view and quick
 capture. It traps focus, hides the page behind it from a screen reader, names
@@ -205,9 +215,8 @@ replaced three hand-built pickers that had two surfaces, two radii, three row
 fills and a z-index that put one of them under its neighbours.
 
 A view may still pass a `className` for genuine layout, the way `.mf-delete`
-pins itself right. What it may not do is rebuild the box. (`.chat-more`,
-`.remote-model-toggle` and Expanded's `.del` restyle it today — debt, not
-precedent.)
+pins itself right. What it may not do is rebuild the box. (`.chat-more`
+restyles it today — debt, not precedent.)
 
 ## Deliberate exceptions
 

@@ -8,6 +8,7 @@ import type { Space } from '../types'
 import { Button } from '../ui/Button'
 import { Confirm } from '../ui/Confirm'
 import { Menu } from '../ui/Menu'
+import { Tooltip } from '../ui/Tooltip'
 
 interface SpaceActionsProps {
   space: Space
@@ -43,9 +44,11 @@ export function SpaceActions({ space, spaces, onRename, onNewSub, onMove, onDele
   ]
   return (
     <>
-      <Button size="icon" tone="ghost" title="New space inside this one" aria-label="New sub-space" onClick={onNewSub}>
-        <Icon name="plus" size={14} />
-      </Button>
+      <Tooltip label="New space inside this one" side="bottom">
+        <Button size="icon" tone="ghost" aria-label="New space inside this one" onClick={onNewSub}>
+          <Icon name="plus" size={16} />
+        </Button>
+      </Tooltip>
       {/* One menu rather than an icon each: four icons beside the name left a
           long one about 79px on a phone. */}
       <Menu
@@ -53,9 +56,11 @@ export function SpaceActions({ space, spaces, onRename, onNewSub, onMove, onDele
         empty="No other spaces"
         onOpenChange={open => !open && setMoving(false)}
         trigger={
-          <Button size="icon" tone="ghost" title="More" aria-label="Space actions">
-            <Icon name="more" size={16} />
-          </Button>
+          <Tooltip label="More" side="bottom">
+            <Button size="icon" tone="ghost" aria-label="Space actions">
+              <Icon name="more" size={16} />
+            </Button>
+          </Tooltip>
         }
         items={
           moving

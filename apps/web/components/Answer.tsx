@@ -59,9 +59,10 @@ export function AiAnswer({ m, jumpTo }: { m: ThreadMsg; jumpTo: (item: UIItem) =
       {others.length > 0 && (
         <div className="also">
           <Button size="xs" tone="ghost" onClick={() => setShowOthers(v => !v)} aria-expanded={showOthers}>
-            <span className={`also-caret${showOthers ? ' open' : ''}`}></span>
-            {featured.length > 0 ? 'Also considered' : 'Sources searched'}{' '}
-            <span className="also-count meta">{others.length}</span>
+            <span className="also-caret">
+              <Icon name="chevron" size={14} />
+            </span>
+            {featured.length > 0 ? 'Also considered' : 'Sources searched'} <span className="meta">{others.length}</span>
           </Button>
           {showOthers && (
             <div className="cited-list">
@@ -240,21 +241,8 @@ function PreviewCard({ item, n, onJump }: { item: UIItem; n: number; onJump: (it
   // tile twice. The excerpt is the fuller of the two, so it is the one that
   // stays.
   const titled = !(excerpt && norm(excerpt).startsWith(norm(title)))
-  const jump = () => onJump(it)
   return (
-    <article
-      className={`tile ask-tile type-${it.type}`}
-      tabIndex={0}
-      role="button"
-      title="Open in vault"
-      onClick={jump}
-      onKeyDown={e => {
-        if (e.key === 'Enter' || e.key === ' ') {
-          e.preventDefault()
-          jump()
-        }
-      }}
-    >
+    <SourceLink className="tile" item={it} onJump={onJump}>
       <div className={`tile-media${media || !excerpt ? '' : ' quote'}`}>
         {media ? (
           // The glyph sits under the picture, which covers it — so a thumbnail
@@ -293,7 +281,7 @@ function PreviewCard({ item, n, onJump }: { item: UIItem; n: number; onJump: (it
         {media && it.summary && <span className="tile-gist">{it.summary}</span>}
         <span className="tile-meta">{tileMeta(it)}</span>
       </div>
-    </article>
+    </SourceLink>
   )
 }
 

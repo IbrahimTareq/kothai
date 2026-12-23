@@ -41,8 +41,8 @@
 .input-shell{position:relative;display:flex;align-items:flex-end;gap:var(--space-4);
   background:var(--bg-raise);border:1px solid var(--line);border-radius:var(--radius-field);
   padding:var(--space-6) var(--space-6) var(--space-6) var(--space-20);transition:border-color var(--dur-mid)}
-.input-shell.focus{border-color:var(--line-focus)}
-.input-shell textarea{flex:1;min-width:0;background:transparent;border:0;outline:none;resize:none;  /* token-lint-ignore: .input-shell.focus shows focus on the whole composer */
+.input-shell:has(textarea:focus){border-color:var(--line-focus)}
+.input-shell textarea{flex:1;min-width:0;background:transparent;border:0;outline:none;resize:none;  /* token-lint-ignore: .input-shell:has(textarea:focus) shows focus on the whole composer */
   color:var(--ink);font-family:var(--font-sans);font-size:var(--text-md);
   line-height:var(--leading-normal);field-sizing:content;
   max-height:200px;padding:var(--space-8) 0}
@@ -50,11 +50,10 @@
 .detect-chip{display:flex;align-items:center;gap:var(--space-6);
   font-size:var(--text-xs);color:var(--ink-mute);
   padding:0 var(--space-10);white-space:nowrap;align-self:center;animation:exp-fade var(--dur-mid) ease}
-.send-btn{width:var(--control-lg);height:var(--control-lg);flex-shrink:0;display:grid;place-items:center;border:0;
-  border-radius:var(--radius-circle);background:var(--accent);color:var(--on-accent);cursor:pointer;
-  transition:var(--dur-fast)}
-.send-btn:disabled{background:var(--panel-3);color:var(--ink-faint);cursor:default}
-.send-btn:not(:disabled):hover{background:var(--accent-hover)}
+/* <Button size="icon">s a step larger than the toolbar's: they fill the one-line
+   pill. Both composers', since scoped to .core quick capture's stayed at 40px on
+   a phone. */
+.attach-btn,.send-btn{width:max(var(--control-lg),var(--control-md));height:max(var(--control-lg),var(--control-md))}
 
 /* A section's heading with its list under it: Settings' groups. */
 .recent-h{margin:0;padding-bottom:var(--space-12);border-bottom:1px solid var(--line-2);font-size:var(--text-xl)}
@@ -78,7 +77,7 @@
 .chat-open{position:absolute;inset:0;z-index:var(--z-raised);border-radius:inherit}
 .chat-row:hover .chat-title{text-decoration:underline;text-decoration-color:var(--ink-faint);text-underline-offset:.2em}
 .chat-title{flex:1;min-width:0;font-size:var(--text-md);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.chat-when{flex-shrink:0;font-size:var(--text-xs);color:var(--ink-mute)}
+.chat-when{flex-shrink:0;color:var(--ink-mute)}
 
 /* ask thread */
 .thread{width:min(720px,100%);margin-top:var(--space-24);display:flex;flex-direction:column;
@@ -143,10 +142,8 @@
 /* pulled out by its own padding, so the label starts at the text's edge */
 .also{margin-top:var(--space-12)}
 .also>.btn{margin-left:calc(var(--space-12) * -1)}
-.also-caret{flex-shrink:0;width:0;height:0;border-style:solid;
-  border-width:4px 0 4px 6px;border-color:transparent transparent transparent currentColor;
-  transition:transform var(--dur-fast) ease}
-.also-caret.open{transform:rotate(90deg)}
+.also-caret{display:grid;transform:rotate(-90deg);transition:transform var(--dur-fast) ease}
+[aria-expanded="true"]>.also-caret{transform:none}
 .also .cited-list{margin-top:var(--space-12)}
 .thinking{display:flex;gap:var(--space-6);align-items:center;height:20px}
 .thinking span:not(.warming){width:6px;height:6px;border-radius:var(--radius-circle);background:var(--ink-mute);
@@ -218,12 +215,9 @@
 /* Nothing hovers on a touch screen — the button would otherwise be unreachable. */
 @media (hover:none){.core .msg-copy{opacity:1}}
 
-.core .jump-latest{position:absolute;left:50%;bottom:10px;transform:translateX(-50%);
-  display:flex;align-items:center;gap:var(--space-6);z-index:var(--z-content);
-  padding:var(--space-6) var(--space-14) var(--space-6) var(--space-10);border-radius:var(--radius-full);cursor:pointer;
-  background:var(--bg-raise);border:1px solid var(--line);color:var(--ink-dim);
-  font-size:var(--text-xs);transition:color var(--dur-fast), border-color var(--dur-fast)} /* token-lint-ignore: floating scroll affordance, sized to its own pill */
-.core .jump-latest:hover{color:var(--ink);border-color:var(--ink-faint)}
+/* raised, since the answer scrolls under it */
+.core .jump-latest{position:absolute;left:50%;bottom:var(--space-10);transform:translateX(-50%);z-index:var(--z-content);
+  background:var(--bg-raise)}
 
 /* A chat's own menu, over the row's link. With a pointer it takes the time's
    place while the row is under it: kept beside the time, its hidden box left

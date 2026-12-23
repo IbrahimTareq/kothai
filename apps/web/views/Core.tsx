@@ -8,11 +8,9 @@ import { AiAnswer } from '../components/Answer'
 import type { ChatSummary } from '@kothai/api'
 import type { ThreadMsg, UIItem } from '../types'
 import { Button } from '../ui/Button'
+import { Tooltip } from '../ui/Tooltip'
 
 interface CoreViewProps {
-  focus: boolean
-  onFocus: () => void
-  onBlur: () => void
   onKey: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void
   text: string
   setText: (s: string) => void
@@ -41,9 +39,6 @@ interface CoreViewProps {
 }
 
 export function CoreView({
-  focus,
-  onFocus,
-  onBlur,
   onKey,
   text,
   setText,
@@ -260,9 +255,9 @@ export function CoreView({
               )}
             </div>
             {!pinned && (
-              <button className="jump-latest" onClick={jumpToLatest} aria-label="Jump to the latest message">
+              <Button size="xs" className="jump-latest" onClick={jumpToLatest} aria-label="Jump to the latest message">
                 <Icon name="chevron" size={14} /> Latest
-              </button>
+              </Button>
             )}
           </div>
         )}
@@ -273,18 +268,15 @@ export function CoreView({
             <span>No AI model is connected, so questions can't be answered. Connect one in Settings.</span>
           </div>
         ) : (
-          <div className={`input-shell${focus ? ' focus' : ''}`}>
+          <div className="input-shell">
             {pendingImg && (
               <span className="attach-preview">
                 <img src={pendingImg} alt="attachment" />
-                <button
-                  className="attach-x"
-                  aria-label="Remove attached image"
-                  title="Remove attached image"
-                  onClick={clearImg}
-                >
-                  ✕
-                </button>
+                <Tooltip label="Remove attached image">
+                  <button className="attach-x" aria-label="Remove attached image" onClick={clearImg}>
+                    <Icon name="close" size={10} stroke={2.4} />
+                  </button>
+                </Tooltip>
               </span>
             )}
             <textarea
@@ -295,8 +287,6 @@ export function CoreView({
               aria-label="Ask a question about your vault"
               placeholder={`${hasThread ? 'Ask a follow-up…' : 'Ask anything…'}${keywordOnly ? ' Keyword search only' : ''}`}
               onChange={e => setText(e.target.value)}
-              onFocus={onFocus}
-              onBlur={onBlur}
               onKeyDown={onKeyDown}
               onPaste={e => {
                 const it = Array.from(e.clipboardData?.items || []).find(x => x.type.startsWith('image/'))
@@ -316,30 +306,39 @@ export function CoreView({
                 e.target.value = ''
               }}
             />
-            <button
-              className="attach-btn"
-              aria-label="Attach an image"
-              title="Attach an image"
-              onClick={() => fileRef.current?.click()}
-            >
-              <Icon name="image" size={17} />
-            </button>
+            <Tooltip label="Attach an image">
+              <Button
+                size="icon"
+                tone="ghost"
+                className="attach-btn"
+                aria-label="Attach an image"
+                onClick={() => fileRef.current?.click()}
+              >
+                <Icon name="image" size={17} />
+              </Button>
+            </Tooltip>
             {/* One control in one place: while an answer is in flight the send
               button becomes the way to abandon it, rather than a second button
               appearing next to a dead one. */}
             {busy ? (
-              <button className="send-btn stop" aria-label="Stop generating" title="Stop generating" onClick={stop}>
-                <Icon name="stop" size={18} />
-              </button>
+              <Tooltip label="Stop generating">
+                <Button size="icon" tone="solid" className="send-btn" aria-label="Stop generating" onClick={stop}>
+                  <Icon name="stop" size={18} />
+                </Button>
+              </Tooltip>
             ) : (
-              <button
-                className="send-btn"
-                aria-label="Send question"
-                disabled={llmOff || (!text.trim() && !pendingImg)}
-                onClick={send}
-              >
-                <Icon name="send" size={18} />
-              </button>
+              <Tooltip label="Send">
+                <Button
+                  size="icon"
+                  tone="solid"
+                  className="send-btn"
+                  aria-label="Send question"
+                  disabled={llmOff || (!text.trim() && !pendingImg)}
+                  onClick={send}
+                >
+                  <Icon name="send" size={18} />
+                </Button>
+              </Tooltip>
             )}
           </div>
         )}

@@ -93,8 +93,7 @@ test('a PDF read before pages were kept has no page markers', async () => {
 
 test('Open PDF stays', async () => {
   await mount(OwnPanel, pdf, { text: paged, textSource: 'file' }, root => {
-    const link = root.querySelector('a.exp-article-cta')
-    assert.equal(link?.getAttribute('href'), '/files/a.pdf')
+    const link = root.querySelector('a[href="/files/a.pdf"]')
     assert.match(link?.textContent ?? '', /Open PDF/)
   })
 })

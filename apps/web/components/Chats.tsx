@@ -93,9 +93,11 @@ function ChatMenu({ title, setMode }: { title: string; setMode: (m: Mode) => voi
   return (
     <Menu
       trigger={
-        <Button size="icon" tone="ghost" className="chat-act" aria-label={`More actions: ${title}`}>
-          <Icon name="more" size={16} />
-        </Button>
+        <Tooltip label="More">
+          <Button size="icon" tone="ghost" className="chat-act" aria-label={`More actions: ${title}`}>
+            <Icon name="more" size={16} />
+          </Button>
+        </Tooltip>
       }
       empty=""
       items={[
@@ -146,7 +148,7 @@ export function ChatRow({
           gave the title 83px of 334: twelve characters, and these titles nearly
           all open "what content did I save about…". */}
       <span className="chat-title">{chat.title}</span>
-      <span className="chat-when">{relTime(Date.parse(chat.updatedAt))}</span>
+      <span className="chat-when meta">{relTime(Date.parse(chat.updatedAt))}</span>
       <ChatMenu title={chat.title} setMode={setMode} />
     </div>
   )
@@ -177,9 +179,11 @@ export function ChatBar({
     <div className="chat-bar">
       <Menu
         trigger={
-          <Button size="icon" tone="ghost" aria-label="Chat history" title="Chat history">
-            <Icon name="history" size={18} />
-          </Button>
+          <Tooltip label="Chat history" side="bottom">
+            <Button size="icon" tone="ghost" aria-label="Chat history">
+              <Icon name="history" size={18} />
+            </Button>
+          </Tooltip>
         }
         title="Recent chats"
         empty="No chats yet"
@@ -187,7 +191,7 @@ export function ChatBar({
           ...recent.slice(0, RECENT).map(c => ({
             key: c.id,
             label: c.title,
-            trailing: relTime(Date.parse(c.updatedAt)),
+            trailing: <span className="meta">{relTime(Date.parse(c.updatedAt))}</span>,
             onSelect: () => open(c),
           })),
           { key: 'all', label: 'All chats', onSelect: newChat },

@@ -20,9 +20,9 @@ export function Highlights({
   if (!highlights.length) return null
   return (
     <section className="exp-sec">
-      <div className="exp-sec-h">
-        Highlights <span className="exp-sec-n meta">{highlights.length}</span>
-      </div>
+      <h3 className="exp-sec-h eyebrow">
+        Highlights <span className="meta">{highlights.length}</span>
+      </h3>
       <div className="exp-hls">
         {highlights.map(h =>
           h.start === null ? (

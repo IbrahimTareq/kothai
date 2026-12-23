@@ -81,7 +81,7 @@ function ItemNode({ data }: NodeProps<FlowNode>) {
       </span>
     ) : undefined
   return (
-    <div className={`cv-item item-card type-${it.type}${headline ? ' linktile' : ''}`} title={it.title || ''}>
+    <div className={`cv-item item-card${headline ? ' linktile' : ''}`} title={it.title || ''}>
       <div className="card-content">
         <CardInner item={it} overlay={overlay} />
       </div>
@@ -118,6 +118,7 @@ function TextNode({ id, data, selected }: NodeProps<FlowNode>) {
         ref={ref}
         className="nodrag nowheel"
         rows={1}
+        aria-label="Note"
         placeholder="Write…"
         value={String(data.text ?? '')}
         onChange={e => setData(id, { text: e.target.value })}
@@ -142,6 +143,7 @@ function FrameNode({ id, data, selected }: NodeProps<FlowNode>) {
           className="nodrag"
           size={Math.max(6, String(data.label ?? '').length + 1)}
           value={String(data.label ?? '')}
+          aria-label="Frame name"
           placeholder="Frame"
           onChange={e => setData(id, { label: e.target.value })}
         />

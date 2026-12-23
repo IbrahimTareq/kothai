@@ -7,8 +7,10 @@ const Canvas = lazy(() => import('./Canvas').then(m => ({ default: m.Canvas })))
 
 export function CanvasLoading() {
   return (
-    <div className="empty">
-      <p>Loading canvas…</p>
+    <div className="gal-scroll">
+      <div className="empty">
+        <p>Loading canvas…</p>
+      </div>
     </div>
   )
 }

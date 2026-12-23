@@ -31,18 +31,19 @@ function openUrl(url?: string | null) {
 
 function GithubPanel({ item }: { item: UIItem }): ReactElement {
   const { owner, repo } = githubParts(item.url)
-  const desc = item.note
   return (
-    <div className="exp-card gh">
+    <div className="exp-card">
       <div className="exp-card-logo">
         <Icon name="github" size={44} />
       </div>
       <Field label="Project name" value={repo || item.title || ''} big />
-      {desc && <Field label="Description" value={desc} />}
+      {item.note && <Field label="Description" value={item.note} />}
       {(owner || item.siteName) && <Field label="Owner" value={owner || item.siteName || ''} />}
-      <a className="exp-card-cta" href={item.url ?? undefined} target="_blank" rel="noreferrer">
-        <Icon name="github" size={14} /> View on GitHub
-      </a>
+      <Button asChild size="lg">
+        <a href={item.url ?? undefined} target="_blank" rel="noopener noreferrer">
+          <Icon name="github" size={14} /> View on GitHub
+        </a>
+      </Button>
     </div>
   )
 }
@@ -57,9 +58,11 @@ function RedditPanel({ item }: { item: UIItem }): ReactElement {
         <div className="exp-reddit-tag">reddit</div>
         <div className="exp-reddit-text">{item.title || item.note}</div>
         {item.url && (
-          <a className="exp-card-cta ghost" href={item.url} target="_blank" rel="noreferrer">
-            <Icon name="reddit" size={14} /> View on Reddit
-          </a>
+          <Button asChild size="lg">
+            <a href={item.url} target="_blank" rel="noopener noreferrer">
+              <Icon name="reddit" size={14} /> View on Reddit
+            </a>
+          </Button>
         )}
       </div>
     </div>
@@ -217,6 +220,7 @@ export function ExpandedView({
   const { ref: mainRef, className: mainFade } = useScrollEdges('y', [item.id], { resetScroll: true })
 
   const inSpaces = spaces.filter(c => c.itemIds.includes(item.id))
+  const leave = (c: Space) => onRemoveFrom(c.id, item.id)
   const openSpaces = spaces.filter(c => !c.itemIds.includes(item.id))
 
   // reset local editing state when a different item is opened
@@ -325,6 +329,10 @@ export function ExpandedView({
   const staged =
     item.type === 'pdf' || (item.type === 'link' && !['github', 'reddit'].includes(brand ?? '') && !isMediaFirst(item))
 
+  // The way out to the thing itself, unless the stage has its own button for it:
+  // the reading, repo and post stages do, and so does a PDF.
+  const original = item.type === 'image' || isMediaFirst(item) ? (item.url ?? item.file) : null
+
   // Follows the drag 1:1 and fades toward (never quite reaching) transparent,
   // so the board underneath is visibly there before the release decides
   // whether the gesture actually commits.
@@ -340,9 +348,9 @@ export function ExpandedView({
       className={`exp-shell${dragging ? ' dragging' : ''}`}
       style={shellStyle}
     >
-      <button className="exp-close-m" aria-label="Close" onClick={onClose}>
+      <Button size="icon" className="exp-close-m" aria-label="Close" onClick={onClose}>
         <Icon name="close" size={16} />
-      </button>
+      </Button>
       {/* The gesture area. Pointer handlers live here (not on .exp-shell or
             .exp-overlay) so .exp-side's own vertical scroll — the tags/notes/
             spaces form — is never in competition with them. */}
@@ -361,7 +369,6 @@ export function ExpandedView({
         <div className="exp-side-scroll">
           <h2 className="exp-title">{title}</h2>
           <div className="exp-meta">
-            {relTime(item.ts)}
             {item.url ? (
               <a className="exp-src" href={item.url} target="_blank" rel="noreferrer">
                 {srcInner}
@@ -369,29 +376,27 @@ export function ExpandedView({
             ) : (
               <span className="exp-src">{srcInner}</span>
             )}
+            <span>{relTime(item.ts)}</span>
           </div>
           {!staged && item.summary && <p className="exp-gist">{item.summary}</p>}
           <HighlightsSection id={item.id} />
+          {/* Labels, not titles, and no rules or counts: hardly an item has a note or
+              a space, and three titled boxes made reading one look like filling in a form. */}
           <section className="exp-sec">
-            <div className="exp-sec-h">
-              Tags <span className="exp-sec-n meta">{tags.length}</span>
-              {item.pending && <span>Tagging…</span>}
-            </div>
+            <h3 className="exp-sec-h eyebrow">Tags</h3>
             <div className="exp-tags">
-              <Chip compact add onClick={() => setAdding(true)}>
-                + Add tag
-              </Chip>
               {tags.map(t => (
                 <Chip compact key={t} removeLabel={`Remove tag ${t}`} onRemove={() => removeTag(t)}>
                   {t}
                 </Chip>
               ))}
-              {adding && (
+              {adding ? (
                 <input
                   className="exp-tag-input"
                   autoFocus
                   value={draft}
-                  placeholder="tag…"
+                  aria-label="New tag"
+                  placeholder="Tag…"
                   onChange={e => setDraft(e.target.value)}
                   onKeyDown={e => {
                     if (e.key === 'Enter') addTag()
@@ -402,15 +407,24 @@ export function ExpandedView({
                   }}
                   onBlur={addTag}
                 />
+              ) : (
+                <Chip compact add onClick={() => setAdding(true)}>
+                  + Tag
+                </Chip>
               )}
+              {/* the only sign a re-tag took, now that it is asked for from a menu */}
+              {item.pending && <span className="exp-tagging">Tagging…</span>}
             </div>
           </section>
 
           <section className="exp-sec">
-            <div className="exp-sec-h">{item.type === 'note' ? 'Text' : 'Notes'}</div>
+            <h3 className="exp-sec-h eyebrow">{item.type === 'note' ? 'Text' : 'Note'}</h3>
+            {/* a note's own words are what the page is for, so they keep the field's box */}
             <Textarea
-              className="exp-note"
-              placeholder={item.type === 'note' ? 'Type the note…' : 'Type here to add a note…'}
+              className={item.type === 'note' ? 'exp-text' : 'exp-note'}
+              rows={1}
+              aria-label={item.type === 'note' ? 'Text' : 'Note'}
+              placeholder={item.type === 'note' ? 'Type the note…' : 'Add a note…'}
               value={note}
               onChange={e => setNote(e.target.value)}
               onBlur={commitNote}
@@ -418,29 +432,20 @@ export function ExpandedView({
           </section>
 
           <section className="exp-sec">
-            <div className="exp-sec-h">
-              Spaces <span className="exp-sec-n meta">{inSpaces.length}</span>
-            </div>
-            <div className="exp-colls">
+            <h3 className="exp-sec-h eyebrow">Spaces</h3>
+            <div className="exp-tags">
               {inSpaces.map(c => (
-                <div key={c.id} className="exp-coll">
+                <Chip compact key={c.id} removeLabel={`Remove from ${c.name}`} onRemove={() => leave(c)}>
                   {c.tags.length > 0 && <Icon name="spark" size={11} />}
-                  <span className="exp-coll-name">{spaceLabel(spaces, c.id)}</span>
-                  <button
-                    className="exp-coll-x"
-                    aria-label={`Remove from ${c.name}`}
-                    onClick={() => onRemoveFrom(c.id, item.id)}
-                  >
-                    <Icon name="close" size={11} />
-                  </button>
-                </div>
+                  <span className="exp-space">{spaceLabel(spaces, c.id)}</span>
+                </Chip>
               ))}
               <Menu
                 empty={spaces.length ? 'In every space' : 'No spaces yet'}
                 trigger={
-                  <button className="exp-coll-plus">
-                    <Icon name="plus" size={12} /> Add to space
-                  </button>
+                  <Chip compact add>
+                    + Add to space
+                  </Chip>
                 }
                 items={byPath(openSpaces, spaces).map(c => ({
                   key: c.id,
@@ -458,45 +463,38 @@ export function ExpandedView({
         </div>
 
         <div className="exp-side-actions">
-          {/* Tips hang on a wrapper: a disabled button fires no pointer events,
-                and while a retag runs "Retagging…" is the only sign it took. */}
-          {/* Left out, not left dead, where there is nothing to copy or open (a note) or the stage opens it (a PDF). */}
-          {[
-            ...(item.url ? [{ label: copyLabel, icon: 'copy', onClick: copyLink }] : []),
-            ...(item.url || (item.file && item.type !== 'pdf')
-              ? [{ label: 'Open original', icon: 'external', onClick: () => openUrl(item.url ?? item.file) }]
-              : []),
-            {
-              label: item.pending ? 'Retagging…' : 'Re-tag',
-              icon: 'retag',
-              disabled: item.pending,
-              onClick: () => onRetag(item.id),
-            },
-            {
-              label: 'Delete',
-              icon: 'trash',
-              className: 'del',
-              onClick: () => {
-                onDelete(item)
-                onClose()
-              },
-            },
-          ].map(a => (
-            <Tooltip key={a.icon} label={a.label}>
-              <span className="exp-tip-wrap">
-                <Button
-                  size="icon"
-                  tone="ghost"
-                  className={a.className}
-                  aria-label={a.label}
-                  disabled={a.disabled}
-                  onClick={a.onClick}
-                >
-                  <Icon name={a.icon} size={16} />
+          {original && (
+            <Button asChild>
+              <a href={original} target="_blank" rel="noopener noreferrer">
+                {!item.url ? 'Open image' : brand ? `Open on ${sourceLabel(item)}` : 'Open original'}
+              </a>
+            </Button>
+          )}
+          <Menu
+            empty=""
+            align="end"
+            onOpenChange={open => !open && setCopied(null)}
+            trigger={
+              <Tooltip label="More">
+                <Button size="icon" tone="ghost" className="exp-more" aria-label="Item actions">
+                  <Icon name="more" size={16} />
                 </Button>
-              </span>
-            </Tooltip>
-          ))}
+              </Tooltip>
+            }
+            items={[
+              // stays open, so its row can say whether the copy took
+              ...(item.url ? [{ key: 'copy', label: copyLabel, keepOpen: true, onSelect: copyLink }] : []),
+              ...(item.pending ? [] : [{ key: 'retag', label: 'Re-tag', onSelect: () => onRetag(item.id) }]),
+              {
+                key: 'delete',
+                label: 'Delete',
+                onSelect: () => {
+                  onDelete(item)
+                  onClose()
+                },
+              },
+            ]}
+          />
         </div>
       </aside>
     </Dialog>

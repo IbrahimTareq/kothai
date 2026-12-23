@@ -9,6 +9,7 @@ import { Lede } from '../components/Lede'
 import { Markdown } from '../components/Markdown'
 import { PdfText } from '../components/PdfText'
 import type { UIItem } from '../types'
+import { Button } from '../ui/Button'
 import { useFullItem } from './ArticlePanel'
 
 export function OwnPanel({ item }: { item: UIItem }): ReactElement {
@@ -48,9 +49,11 @@ function PdfPanel({ item, title }: { item: UIItem; title: string }): ReactElemen
       <Lede note={item.note || ''} gist={item.summary || ''} />
       <KeyPoints points={full?.points ?? []} />
       {item.file && (
-        <a className="exp-article-cta" href={item.file} target="_blank" rel="noopener noreferrer">
-          <Icon name="article" size={14} /> Open PDF
-        </a>
+        <Button asChild size="lg">
+          <a href={item.file} target="_blank" rel="noopener noreferrer">
+            <Icon name="article" size={14} /> Open PDF
+          </a>
+        </Button>
       )}
       {problem && <p className="exp-article-problem">{problem}</p>}
       {fresh && !full && <p className="exp-article-problem">Couldn't load the saved copy.</p>}

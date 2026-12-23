@@ -31,6 +31,7 @@ export function Menu({
   title,
   items,
   empty,
+  align = 'start',
   onOpenChange,
   onClosed,
 }: {
@@ -38,6 +39,7 @@ export function Menu({
   title?: string
   items: Item[]
   empty: string
+  align?: 'start' | 'end' // 'end' for a trigger at a panel's right edge, or the menu hangs out over it
   onOpenChange?: (open: boolean) => void // to reset a keepOpen step when the menu closes
   // For an item that puts a field where the trigger was: runs once the menu has
   // gone, in place of handing focus back to the trigger.
@@ -49,7 +51,7 @@ export function Menu({
       <DropdownMenu.Portal>
         <DropdownMenu.Content
           className="menu"
-          align="start"
+          align={align}
           sideOffset={6}
           collisionPadding={8}
           onCloseAutoFocus={onClosed && (() => onClosed())}

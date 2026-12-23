@@ -155,7 +155,7 @@ export function CardInner({ item, overlay }: { item: UIItem; overlay?: ReactElem
             {overlay}
           </div>
           <div className="card-cap">
-            <div className="card-title sm">{it.title}</div>
+            <div className="card-title">{it.title}</div>
             <div className="card-host">
               <Icon name="video" size={11} /> {it.siteName || it.host}
             </div>

@@ -9,7 +9,7 @@
    are no per-view aliases of .btn left, and lint:tokens fails any new
    duplicate of this box — see scripts/button-chrome.ts. That doesn't cover
    every button-shaped class in the app: .seg-btn (drawn by <Segmented>),
-   .rail-btn, .send-btn and .attach-btn are distinct components with their own
+   .rail-btn and .fab are distinct components with their own
    box, not .btn under another name. A view may still add a rule for genuine layout
    on top of .btn. */
 
@@ -91,11 +91,9 @@
   white-space:nowrap;cursor:pointer;transition:var(--dur-fast)}
 .chip:hover{color:var(--ink);border-color:var(--ink)}
 .chip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
-/* The states <Chip> composes. An item's tags sit in a list, not on a toolbar,
-   so they take the compact height; "add one" is the quiet pill everywhere,
+/* The states <Chip> composes. "Add one" is the quiet pill everywhere,
    where "+ Add tag" had been a filled accent; removing reddens the pill, not
    only its ×. */
-.chip--compact{height:var(--control-sm);gap:var(--space-6);padding:0 var(--space-12);font-size:var(--text-xs)}
 .chip--add{color:var(--ink-mute)}
 .chip--add[data-state="open"]{color:var(--ink);border-color:var(--ink)}
 /* A removable chip is text; only its × removes it (ui/Chip.tsx). The × is the
@@ -108,6 +106,32 @@
   background:none;color:var(--ink-mute);font:inherit;cursor:pointer}
 .chip-x:hover{color:var(--danger)}
 .chip--removable:has(.chip-x:hover){border-color:var(--danger)}
+/* compact: one of a list, not a control on a toolbar, so it is a soft fill with
+   no outline. An item averages eight tags: outlined pills each with its own ×
+   were the loudest thing beside it, and bare words ran together like a
+   sentence. The pill never changes width, or the list would rewrap under the
+   pointer: the word slides over by --space-6 and the × takes the room. Held
+   in the end padding alone it sat 3px off the word, against the curve. Its
+   target runs back over the word, which is only text. */
+.chip--compact{position:relative;height:var(--control-sm);gap:var(--space-8);padding:0 var(--space-14);
+  font-size:var(--text-xs)}
+.chip--compact.chip--removable{border-color:transparent;background:var(--panel-2)}
+.chip--compact.chip--removable:hover{color:var(--ink);background:var(--panel-3)}
+.chip--compact .chip-x{position:absolute;inset:0 0 0 auto;place-items:center end;min-width:0;width:var(--space-24);
+  margin:0;padding-right:var(--space-8);opacity:0;transition:var(--dur-fast)}
+.chip--compact:has(.chip-x:focus-visible){outline:var(--focus-ring);outline-offset:2px}
+.chip--compact .chip-x:focus-visible{outline:none}  /* token-lint-ignore: the pill draws the ring, above; the target runs back over the word, so its own ring cut through the last letters */
+@media (hover:hover){
+  .chip--compact.chip--removable:is(:hover,:has(.chip-x:focus-visible)){padding-inline:var(--space-8) var(--space-20)}
+  .chip--compact:hover .chip-x,.chip--compact .chip-x:focus-visible{opacity:1}
+}
+/* nothing to hover with: the × is there from the start, close to its word and as
+   far from the pill's end as the word is from its start */
+@media (hover:none){
+  .chip--compact.chip--removable{padding-right:0}
+  .chip--compact .chip-x{position:relative;place-items:center start;width:var(--space-32);
+    margin-left:calc(-1 * var(--space-12));padding:0 0 0 var(--space-12);opacity:1}
+}
 
 /* ── segmented control ────────────────────────────────────────────────────
    What <Segmented> in apps/web/ui/ draws, and the one box for every "pick one of
@@ -141,7 +165,7 @@
    .tile-media is a fixed ratio, which is what keeps a row of
    tiles aligned however unlike their contents are, and it holds itself open
    with a plain field when there is no picture. */
-.tile{display:flex;flex-direction:column;cursor:pointer;text-align:left;
+.tile{display:flex;flex-direction:column;cursor:pointer;text-align:left;text-decoration:none;
   background:none;border:0;border-radius:var(--radius-sm);color:inherit;padding:0}
 .tile:hover .tile-title{text-decoration:underline;text-decoration-color:var(--ink-faint);text-underline-offset:.2em}
 
@@ -278,6 +302,9 @@ color:var(--ink-dim);white-space:pre-wrap;
 .field:disabled{opacity:.5}
 .field--compact{min-height:var(--control-md);padding:0 var(--space-14);font-size:var(--text-xs)}
 .field--danger:focus{border-color:var(--danger)}
+/* The buttons after a field stand as tall as it, so the two read as one control:
+   Connect sat 4px short of the key it submits. */
+.field:not(.field--compact) ~ .btn{min-height:max(var(--control-lg),var(--control-md))}
 /* several lines in a pill would lose their corners */
 textarea.field{resize:vertical;padding:var(--space-12) var(--space-14);border-radius:var(--radius-lg);line-height:var(--leading-normal)}
 
@@ -324,9 +351,8 @@ textarea.field{resize:vertical;padding:var(--space-12) var(--space-14);border-ra
 .confirm--inline .confirm-actions{flex:none;flex-wrap:nowrap}
 
 /* ── eyebrow ───────────────────────────────────────────────────────────────
-   The name over a section or beside a field: Ask's chat history,
-   Settings' groups, Expanded's Tags / Notes / Spaces and field labels, a menu's
-   title, a code block's language. Settings named this role and thirteen rules
+   The name over a value or beside a field: Expanded's field labels, the AI key,
+   a menu's title, a space's "Auto-adds". Settings named this role and thirteen rules
    wrote it anyway, in three sizes, two trackings and three greys. Add the
    class; keep only layout in the view's own rule.
    It was mono 10px in tracked caps until the typeface pass: the most
