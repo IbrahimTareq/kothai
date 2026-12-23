@@ -12,7 +12,10 @@ export function clearLibrary(userId: string): { items: number; spaces: number; c
       items: countItems(userId),
       spaces: count('SELECT count(*) AS n FROM spaces WHERE user_id = ? AND deleted_at IS NULL'),
       chats: count('SELECT count(*) AS n FROM chats WHERE user_id = ?'),
-      tags: count('SELECT count(DISTINCT tag) AS n FROM item_tags WHERE user_id = ?'),
+      tags: count(
+        `SELECT count(DISTINCT tag) AS n FROM item_tags t JOIN items i ON i.id = t.item_id
+           WHERE t.user_id = ? AND i.deleted_at IS NULL`,
+      ),
     }
     db().prepare('DELETE FROM passage_words WHERE rowid IN (SELECT id FROM passages WHERE user_id = ?)').run(userId)
     // Lifted first: a space may not be deleted while another names it as parent.

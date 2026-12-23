@@ -6,6 +6,7 @@ import { _useMemoryDb, currentRev, db, libraryId, ownerId } from '../../../../ap
 import { addItem, countItems, deleteItem } from '../../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../../apps/server/core/db/files.ts'
 import { clearLibrary } from '../../../../apps/server/core/db/library.ts'
+import { trashItem } from '../../../../apps/server/core/db/trash.ts'
 import * as spaces from '../../../../apps/server/core/db/spaces.ts'
 import * as chats from '../../../../apps/server/core/db/chats.ts'
 import * as settings from '../../../../apps/server/core/db/settings.ts'
@@ -38,6 +39,13 @@ test('clearLibrary empties every content table, counts what went, and leaves it 
   assert.equal(settings.get(u).llm, 'm')
   addItem(u, { type: 'link', url: 'https://x/1', title: 'again' })
   assert.equal(countItems(u), 1)
+})
+
+test('what is in the trash goes with the library, and its tags are not counted', () => {
+  addItem(u, { type: 'link', url: 'https://x/1', title: 'a', tags: ['live', 'both'] })
+  trashItem(u, addItem(u, { type: 'link', url: 'https://x/2', title: 'b', tags: ['both', 'trashed'] }).id)
+  assert.deepEqual(clearLibrary(u), { items: 1, spaces: 0, chats: 0, tags: 2 })
+  for (const t of ['items', 'item_tags']) assert.equal(db().prepare(`SELECT count(*) AS n FROM ${t}`).get()?.n, 0, t)
 })
 
 test('clearing an empty library counts nothing', () => {

@@ -37,7 +37,7 @@ Without a sign-in that answers 401. From a script, send a `full` key made in Set
 curl -fO -J -H "Authorization: Bearer $KOTHAI_KEY" http://localhost:5173/api/v1/backups/now
 ```
 
-You get one `.tar.gz` holding the whole library: the database and every uploaded image. The database part uses SQLite's `VACUUM INTO`, which reads one consistent snapshot and writes a fresh, compacted file. No stopping, no three-file dance. Use it on a PaaS where you can't stop the container, or whenever you just want a copy right now.
+You get one `.tar.gz` holding the whole library: the database and every uploaded image. It includes the trash, which a restore brings back as trash, each item's 30 days still counted from when it was deleted. The database part uses SQLite's `VACUUM INTO`, which reads one consistent snapshot and writes a fresh, compacted file. No stopping, no three-file dance. Use it on a PaaS where you can't stop the container, or whenever you just want a copy right now.
 
 It briefly needs free disk space equal to the database's size. Your account, sessions and keys, and the AI key are never in it.
 

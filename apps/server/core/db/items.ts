@@ -328,10 +328,11 @@ export function setContent(userId: string, id: string, source: ContentSource, bo
 // device that was away has 90 days from here to learn of it.
 //
 // Leaves a marker, so a client that was away learns to drop the item, and
-// nothing else: the marker is kept for 90 days and goes into backups, where a
-// deleted item's words have no business being. Files on disk are the caller's
-// (core/remove-item.ts), and so is membership in spaces. The client id goes
-// too: its unique index would otherwise refuse that id's next save outright.
+// nothing else: the marker is kept for 90 days and goes into backups, where the
+// words of an item that has left the trash have no business being. Files on
+// disk are the caller's (core/remove-item.ts), and so is membership in spaces.
+// The client id goes too: its unique index would otherwise refuse that id's
+// next save outright.
 export function deleteItem(userId: string, id: string): boolean {
   return transaction(() => {
     const gone = db()

@@ -49,10 +49,17 @@ const chats = await import('../../../apps/server/core/db/chats.ts')
 const settings = await import('../../../apps/server/core/db/settings.ts')
 const { indexed } = await import('../../helpers/library.ts')
 const { passagesFor } = await import('../../../apps/server/understand/passages.ts')
+const { addHighlight } = await import('../../../apps/server/core/db/annotations.ts')
+const { listTrash, setKept, trashItem } = await import('../../../apps/server/core/db/trash.ts')
+const { restoreItem, wipeExpired } = await import('../../../apps/server/bringback/trash.ts')
+const { initProvider } = await import('../../../apps/server/ai/index.ts')
+const { provider } = await import('../../helpers/providers.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
 // Signed in, as every request past the gate must be.
 const { fetchSignedIn: fetch } = await import('../../helpers/call.ts')
 
+// Restoring from the trash asks which models are on.
+await initProvider({}, { load: () => provider() })
 mkdirSync(UPLOADS)
 openLibrary(path.join(DATA_DIR, 'library.db'))
 const u = ownerId()
@@ -360,6 +367,118 @@ test('a backup from before passages knew their place restores', async () => {
   empty()
   await restored(pack(dir))
   assert.deepEqual(places(), [[null, null]])
+})
+
+// Deleted when it says, not now: a restore that began the thirty days again
+// would otherwise look the same.
+function trashAt(id: string, at: string) {
+  trashItem(u, id)
+  db().prepare('UPDATE items SET deleted_at = ? WHERE id = ?').run(at, id)
+}
+
+test('a backup with something in the trash restores, and it is still in the trash', async () => {
+  const deletedAt = new Date(Date.now() - 5 * 86_400_000).toISOString()
+  add('https://live.example')
+  const { id } = add('https://trashed.example', { title: 'Ouagadougou', tags: ['b', 'a'] })
+  items.setContent(u, id, 'article', 'The article.')
+  addHighlight(u, id, 0, 3)
+  setThumb(u, id, { name: 'trashed.png', ratio: 1 })
+  writeFileSync(path.join(UPLOADS, 'trashed.png'), 'trashed')
+  const space = spaces.create(u, { name: 'Reading' })
+  spaces.addItem(u, space.id, id)
+  trashAt(id, deletedAt)
+  // Wiped rather than trashed: its marker stays behind.
+  items.deleteItem(u, add('https://wiped.example').id)
+  const backup = await takeBackup()
+  empty()
+
+  const answer = await restored(backup)
+  assert.deepEqual(answer.restored, { items: 1, spaces: 1, chats: 0 })
+  assert.deepEqual(urls(), ['https://live.example'])
+  assert.deepEqual(
+    listTrash(u).map(i => [i.id, i.deletedAt]),
+    [[id, deletedAt]],
+  )
+  assert.equal(db().prepare('SELECT count(*) AS n FROM items').get()?.n, 2)
+  assert.deepEqual(spaces.get(u, space.id)?.itemIds, [])
+  assert.equal(readFileSync(path.join(UPLOADS, 'trashed.png'), 'utf8'), 'trashed')
+
+  const back = restoreItem(u, id)
+  assert.equal(back?.content?.text, 'The article.')
+  assert.deepEqual(back?.tags, ['b', 'a'])
+  assert.deepEqual(
+    back?.highlights.map(h => h.quote),
+    ['The'],
+  )
+  assert.equal(back?.thumb?.name, 'trashed.png')
+  assert.deepEqual(spaces.get(u, space.id)?.itemIds, [id])
+  assert.deepEqual(indexed('text:ouagadougou'), [id])
+})
+
+test('a restore leaves what is in the trash alone, and housekeeping wipes it once its time is up', async () => {
+  const link = 'https://twice.example'
+  const save = (day: string, name: string) => {
+    const card = add(link, { createdAt: `${day}T00:00:00.000Z`, title: 'Ouagadougou' })
+    setThumb(u, card.id, { name, ratio: 1 })
+    writeFileSync(path.join(UPLOADS, name), name)
+    return card.id
+  }
+  // The oldest is the one a merge would keep, were the trash part of it.
+  const id = save('2023-01-01', 'trashed.png')
+  const first = save('2024-01-01', 'first.png')
+  save('2024-02-01', 'second.png')
+  trashAt(id, '2024-03-01T00:00:00.000Z')
+  const backup = await takeBackup()
+  empty()
+
+  assert.deepEqual((await restored(backup)).restored, { items: 1, spaces: 0, chats: 0 })
+  assert.deepEqual(
+    items.listItems(u).map(i => i.id),
+    [first],
+  )
+  assert.deepEqual(
+    listTrash(u).map(i => i.id),
+    [id],
+  )
+  assert.equal(db().prepare('SELECT count(*) AS n FROM jobs WHERE item_id = ?').get(id)?.n, 0)
+  assert.equal(db().prepare('SELECT count(*) AS n FROM passages WHERE item_id = ?').get(id)?.n, 0)
+  assert.deepEqual(indexed('text:ouagadougou'), [first])
+  assert.ok(existsSync(path.join(UPLOADS, 'trashed.png')))
+
+  await wipeExpired()
+  assert.deepEqual(listTrash(u), [])
+  assert.equal(existsSync(path.join(UPLOADS, 'trashed.png')), false)
+})
+
+test('opened and kept times survive a restore', async () => {
+  const { id } = add('https://x/1')
+  const [opened, kept] = ['2026-03-01T00:00:00.000Z', '2026-04-01T00:00:00.000Z']
+  db().prepare('UPDATE items SET opened_at = ? WHERE id = ?').run(opened, id)
+  setKept(u, id, kept)
+  const backup = await takeBackup()
+  empty()
+  await restored(backup)
+  assert.deepEqual(
+    { ...db().prepare('SELECT opened_at, kept_at FROM items WHERE id = ?').get(id) },
+    {
+      opened_at: opened,
+      kept_at: kept,
+    },
+  )
+})
+
+test('a backup from before the trash still restores', async () => {
+  add('https://live.example')
+  items.deleteItem(u, add('https://deleted.example').id)
+  const dir = unpack(await takeBackup())
+  const d = new DatabaseSync(path.join(dir, 'library.db'))
+  d.exec(`DROP INDEX items_trash; ALTER TABLE items DROP COLUMN trashed; ALTER TABLE items DROP COLUMN opened_at;
+    ALTER TABLE items DROP COLUMN kept_at; UPDATE meta SET value = '9' WHERE key = 'schema'`)
+  d.close()
+  empty()
+  assert.deepEqual((await restored(pack(dir))).restored, { items: 1, spaces: 0, chats: 0 })
+  assert.deepEqual(urls(), ['https://live.example'])
+  assert.deepEqual(listTrash(u), [])
 })
 
 test('the library being replaced is saved first, as a backup that can itself be restored', async () => {

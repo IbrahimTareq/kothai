@@ -3,6 +3,7 @@
 import { DatabaseSync } from 'node:sqlite'
 import { checkNesting, MoveError } from './old-format.ts'
 import { connect, db, nextRev, transaction } from './open.ts'
+import { countItems } from './items.ts'
 import { clearLibrary, queueMissing } from './library.ts'
 import { indexWords } from './passages.ts'
 
@@ -12,12 +13,12 @@ import { indexWords } from './passages.ts'
 const literal = (value: string) => `'${value.replace(/'/g, "''")}'`
 
 // One consistent copy of the live library, taken while it runs. A backup holds
-// what was saved and never the way in: no address, no password hash, no
-// session, key or reset link (all only hashes, but each one opens). Nor jobs,
-// which belong to the server that queued them. Vacuumed again afterwards,
-// because deleted bytes otherwise stay in the file for anyone to find. The word
-// index is rewritten for the same reason: it keeps the words of what was
-// deleted until it next tidies itself.
+// what was saved, the trash included, and never the way in: no address, no
+// password hash, no session, key or reset link (all only hashes, but each one
+// opens). Nor jobs, which belong to the server that queued them. Vacuumed again
+// afterwards, because the bytes of what has left the trash otherwise stay in
+// the file for anyone to find. The word index is rewritten for the same reason:
+// it keeps the words of what was deleted until it next tidies itself.
 export function copyLibraryTo(file: string): void {
   db().exec(`VACUUM INTO ${literal(file)}`)
   const copy = new DatabaseSync(file)
@@ -72,7 +73,7 @@ export function checkLibraryFile(file: string): void {
 // Puts the library in `file` in place of this one, as one change: it is wholly
 // the backup's or wholly what it was. Everything in it becomes this user's;
 // their settings, and the record of AI calls, stay as they are here. Counts
-// what came back.
+// what came back, but not what came back to the trash.
 export function replaceLibrary(userId: string, file: string): { items: number; spaces: number; chats: number } {
   db().prepare('ATTACH DATABASE ? AS backup').run(file)
   try {
@@ -91,12 +92,15 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
             .run(...Object.values(own)).changes,
         )
       const user = { user_id: userId }
-      const items = copy(
+      // The trash too, as trash and still deleted when it was. The tables below
+      // hold its tags, text and files, and copying those without their item
+      // failed the whole restore. A marker of one deleted for good has none.
+      copy(
         'items',
         `id, type, url, canonical_url, title, summary, category, note, account, site_title, site_text, site_name,
            image_text, image_source, tags_edited, created_at, imported_at, updated_at, fetched_at, described_at,
-           labelled_at, slides_checked_at, fetch_tries, points, pointed_at`,
-        'WHERE deleted_at IS NULL ORDER BY seq',
+           labelled_at, slides_checked_at, fetch_tries, points, pointed_at, deleted_at, trashed, opened_at, kept_at`,
+        'WHERE deleted_at IS NULL OR trashed = 1 ORDER BY seq',
         { ...user, rev },
       )
       copy('item_tags', 'item_id, pos, tag', '', user)
@@ -114,7 +118,7 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
       copy('files', 'id, item_id, message_id, role, pos, name, ratio', '', user)
       copyIndex(userId)
       queueMissing(userId)
-      return { items, spaces, chats }
+      return { items: countItems(userId), spaces, chats }
     })
   } finally {
     db().exec('DETACH DATABASE backup')
