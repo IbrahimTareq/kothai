@@ -6,11 +6,10 @@ import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import * as chats from '../core/db/chats.ts'
 import { countItems } from '../core/db/items.ts'
-import { FLOOR, searchAsk } from '../find/ask.ts'
+import { searchAsk } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
-import type { QueryMeaning } from '../find/search.ts'
+import { queryMeaning } from '../find/query.ts'
 import { fail, json, readBodyAs, saveImage } from '../lib/http.ts'
-import { searchKey } from '../understand/embed-key.ts'
 import { toItem } from './wire.ts'
 
 // For caught values. `e.message` rather than the usual
@@ -46,22 +45,6 @@ function openStream(res: ServerResponse) {
 }
 
 const cards = (found: Found[]): Item[] => found.map(f => ({ ...toItem(f.item), score: f.score }))
-
-// The question as a vector, to find by meaning. Null when there is nothing to
-// compare it with, or no answer: the embedding model is often another service
-// than the one that writes, and words alone still find most things.
-async function meaningOf(userId: string, question: string): Promise<QueryMeaning | null> {
-  const model = searchKey(userId)
-  if (!model) return null
-  try {
-    // A question is embedded as a query, not as a document: see prompts.ts's
-    // embedInput.
-    return { model, vector: await ai.embedText(question, { mode: 'query' }), floor: FLOOR }
-  } catch (e) {
-    console.error('[ask] finding by words only:', isRecord(e) ? e.message : e)
-    return null
-  }
-}
 
 export async function handleAsk(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const u = userId
@@ -162,7 +145,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     // answer a different question than the model is then asked.
     const queryText = prompts.retrievalQuery(question, history)
 
-    const sources = searchAsk(u, queryText, await meaningOf(u, queryText), question)
+    const sources = searchAsk(u, queryText, await queryMeaning(u, queryText), question)
     // The cards can render while the prose is still arriving, so the sources
     // go out as soon as retrieval has them rather than with the answer.
     if (wantsStream) {

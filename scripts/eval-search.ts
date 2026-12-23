@@ -52,7 +52,8 @@ const { withoutVector } = await import('../apps/server/core/db/passages.ts')
 const settings = await import('../apps/server/core/db/settings.ts')
 const ai = await import('../apps/server/ai/index.ts')
 const { embedKey } = await import('../apps/server/understand/embed-key.ts')
-const { FLOOR, searchAsk } = await import('../apps/server/find/ask.ts')
+const { searchAsk } = await import('../apps/server/find/ask.ts')
+const { measureFloor } = await import('../apps/server/find/floor.ts')
 const { embed } = await import('../apps/server/understand/index-item.ts')
 
 openLibrary(path.join(dir, 'library.db'))
@@ -67,17 +68,21 @@ if (!key || !getAiConfig().roles.embed.baseUrl)
 
 await confirmSpend(key)
 await embedLibrary(key)
+// Measured on the copy as the app measures it, so the run judges the floor the
+// library would get, not a number of its own.
+const floor = await measureFloor(userId, key)
+console.log(`Floor: ${floor.toFixed(3)}`)
 
 const verdicts = []
-for (const q of questions) verdicts.push(judge(q, await rank(q.q, key)))
+for (const q of questions) verdicts.push(judge(q, await rank(q.q, key, floor)))
 console.log(report(verdicts, questions))
 
 // The one part later tasks change. Ask's passages have no id yet, so their place
 // stands in. A failed question vector ends the run: the app falls back on words
 // there, which would be measured as if it were the whole search.
-async function rank(question: string, model: string): Promise<Ranked[]> {
+async function rank(question: string, model: string, floor: number): Promise<Ranked[]> {
   const vector = await ai.embedText(question, { mode: 'query' })
-  return searchAsk(userId, question, { model, vector, floor: FLOOR }).map(f => ({
+  return searchAsk(userId, question, { model, vector, floor }).map(f => ({
     itemId: f.item.id,
     passages: f.passages.map((p, id) => ({ id, text: p.text })),
   }))
@@ -89,6 +94,7 @@ async function confirmSpend(model: string): Promise<void> {
   const missing = listItems(userId).flatMap(item => withoutVector(item.id, model))
   const size = (texts: string[]) => texts.reduce((n, t) => n + t.length, 0)
   const library = size(missing.map(p => p.text))
+  // The floor's twenty short questions are left out: a few hundred tokens.
   const asked = size(questions.map(q => q.q))
   const tokens = Math.round((library + asked) / 4)
   console.log(

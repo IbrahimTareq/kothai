@@ -61,13 +61,16 @@ const chats = await import('../../../apps/server/core/db/chats.ts')
 const { saveVector, withoutVector } = await import('../../../apps/server/core/db/passages.ts')
 const { queue } = await import('../../../apps/server/core/db/jobs.ts')
 const { embedKey } = await import('../../../apps/server/understand/embed-key.ts')
+const settings = await import('../../../apps/server/core/db/settings.ts')
 const library = await import('../../helpers/library.ts')
 const put = library.save
-// Gives each of an item's passages this vector, as the index job would.
+// Gives each of an item's passages this vector, as the index job would, and the
+// library a floor for the key, as find/floor.ts would once it was indexed.
 function embedAs(id: string, vector: number[]) {
   const key = embedKey(library.u)
   assert.ok(key)
   for (const p of withoutVector(id, key)) saveVector(p, key, vector)
+  settings.saveFloor(library.u, { floor: 0.44, key, items: 0 })
 }
 
 const server = createServer((req, res) => {

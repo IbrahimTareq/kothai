@@ -1,7 +1,7 @@
 // What a search finds, for the board and for Ask, by words and by meaning,
 // against a real library. Vectors here have two numbers, at a chosen angle from
 // the question's, so how close a passage is can be read off the test. The
-// cut-off itself is measured (find/ask.ts's FLOOR, which the caller passes);
+// cut-off itself is measured (find/floor.ts, which the caller passes);
 // these pin what it does.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'

@@ -1,6 +1,7 @@
 // A user's settings: the model name for each AI role, whether first run is
-// done, and whether the daily backup is on. The provider's address and key are
-// not here but in data/credentials.ts, outside the database and its backups.
+// done, whether the daily backup is on, and the cut-off for meaning. The
+// provider's address and key are not here but in data/credentials.ts, outside
+// the database and its backups.
 import { endpointAt } from '../../ai/endpoints.ts'
 import type { RoleEndpoint } from '../../ai/endpoint-config.ts'
 import { ROLES } from '../../ai/roles.ts'
@@ -32,6 +33,30 @@ export function save(userId: string, { models = {}, configured, backups }: Setti
     for (const role of ROLES) if (models[role] !== undefined) set(role, models[role])
     if (configured !== undefined) set('configured', Number(configured))
     if (backups !== undefined) set('backups', Number(backups))
+  })
+}
+
+// The cut-off for meaning, as find/floor.ts last measured it: for which
+// embedding key, and on how many items.
+export interface Floor {
+  floor: number
+  key: string
+  items: number
+}
+
+export function floor(userId: string): Floor | null {
+  const r = row(userId)
+  return r?.floor_key == null
+    ? null
+    : { floor: Number(r.floor), key: String(r.floor_key), items: Number(r.floor_items) }
+}
+
+export function saveFloor(userId: string, { floor, key, items }: Floor): void {
+  transaction(() => {
+    db().prepare('INSERT OR IGNORE INTO settings (user_id) VALUES (?)').run(userId)
+    db()
+      .prepare('UPDATE settings SET floor = ?, floor_key = ?, floor_items = ? WHERE user_id = ?')
+      .run(floor, key, items, userId)
   })
 }
 

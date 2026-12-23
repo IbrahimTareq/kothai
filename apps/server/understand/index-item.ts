@@ -6,7 +6,8 @@ import type { Item } from '../core/db/items.ts'
 import { queue } from '../core/db/jobs.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { dropOtherVectors, saveVector, withoutVector } from '../core/db/passages.ts'
-import { embedKey } from './embed-key.ts'
+import { floorDue, measureFloor } from '../find/floor.ts'
+import { embedKey, searchKey } from './embed-key.ts'
 import { complete } from './next-step.ts'
 import { learnTags } from './tag-match.ts'
 import { writeWords } from './words.ts'
@@ -25,6 +26,12 @@ export async function indexItem(job: Job): Promise<void> {
     if (now && now.rev !== item.rev) queue(userId, itemId, 'index', { priority, reason })
     if (key) dropOtherVectors(userId, key)
   })
+  // Once the library is indexed for this key, and again as it grows. Not
+  // awaited, and never thrown into this job: the item is indexed either way,
+  // and until a floor is stored meaning simply waits (find/query.ts).
+  const ready = searchKey(userId)
+  if (ready && floorDue(userId, ready))
+    measureFloor(userId, ready).catch(e => console.error('[floor] not measured:', e instanceof Error ? e.message : e))
 }
 
 // One passage the model refuses (too long, or a language it rejects) does not

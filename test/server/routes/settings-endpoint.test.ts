@@ -57,14 +57,15 @@ const OLLAMA = 'http://ollama:11434/v1'
 const HOST_OLLAMA = 'http://host.docker.internal:11434/v1'
 const MINE = 'http://10.0.0.5:8000/v1'
 
-// How many passages were embedded.
+// How many passages were embedded. Not the questions the floor is measured
+// with (find/floor.ts), which are asked as queries once a library is indexed.
 let embeds = 0
 const load = () =>
   provider({
     // On when it has an address, as the real one is.
     roleEnabled: role => getAiConfig().roles[role].baseUrl !== null && settings.get(u)[role] !== '',
-    embedText: async () => {
-      embeds++
+    embedText: async (_text, opts) => {
+      if (opts?.mode !== 'query') embeds++
       return [1]
     },
   })

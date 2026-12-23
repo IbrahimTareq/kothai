@@ -20,46 +20,6 @@ const CONTEXT_CHARS = 12_000
 // Less than this of a passage is a scrap, not evidence.
 const SCRAP = 200
 
-// How close in meaning a passage has to be to count at all.
-//
-// Comparing always returns the closest, however far they are, so a question the
-// library has nothing on ("what is the capital of Mongolia") used to fill the
-// answer prompt with ten unrelated reels, and the model dutifully talked about
-// them instead of saying nothing is saved on this. A floor is what lets such a
-// question reach the prompt with an empty context, which the system prompt
-// already knows how to handle.
-//
-// 0.44 is measured, not guessed. Against the live library (1,686 notes,
-// EmbeddingGemma 300M Q8, query/document task prefixes) over eight in-library
-// and eight out-of-library questions phrased the way a person actually types
-// them — "what did I save about X?", not a bare "X":
-//
-//   in-library      best match  0.464 – 0.748     tenth  0.419 – 0.547
-//   out-of-library  best match  0.324 – 0.439     tenth  0.300 – 0.404
-//
-// At 0.44 every in-library question keeps at least 7 notes (median 15) and
-// every out-of-library question keeps none.
-//
-// The scaffolding matters and is why this number is not 0.40: measured against
-// bare topic phrases the out-of-library band topped out at 0.389, but "what did
-// I save about..." pulls a query toward the generic short-caption notes the
-// library is full of, lifting the whole out-of-library band by about 0.05.
-// Calibrating on bare topics and shipping that number let six unrelated notes
-// into a question about the Derg.
-//
-// The margin above the out-of-library band is thin (0.439 vs 0.44), and that is
-// the deliberate direction to err in. Too low and some noise reaches the prompt,
-// where the empty-context instruction and the words' own filtering still produce
-// the right answer, as observed. Too high and a real question loses the evidence
-// that would have answered it, which nothing downstream can recover.
-//
-// Model-specific by construction: a different embedding model is a different
-// scale. And measured on whole items, before they were cut into passages, so it
-// is due to be measured again.
-//
-// The search is given it with each question's vector (routes/ask.ts).
-export const FLOOR = 0.44
-
 // `meaning` is the question as a vector; null finds by words alone. `question`:
 // the question alone, when `text` has the turn before it in front.
 export function searchAsk(userId: string, text: string, meaning: QueryMeaning | null, question = text): Found[] {

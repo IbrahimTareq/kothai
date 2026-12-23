@@ -2,10 +2,12 @@
 // with, and what makes a library be embedded again.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { add, calls, model, queue, reset, u, work } from '../../helpers/work.ts'
+import { add, calls, jobsLeft, model, queue, reset, u, work } from '../../helpers/work.ts'
 import { patchItem, setContent } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { embedKey } from '../../../apps/server/understand/embed-key.ts'
+import { floorFor } from '../../../apps/server/find/floor.ts'
+import * as settings from '../../../apps/server/core/db/settings.ts'
 import { indexIfNeeded, relabel } from '../../../apps/server/understand/requests.ts'
 
 beforeEach(reset)
@@ -95,4 +97,32 @@ test('the recipe changed, so vectors from recipe 3 are not used', async () => {
   )
   // Indexing again also rewrites the passages, which is how old ones learn `at`.
   assert.equal(db().prepare("SELECT at FROM passages WHERE item_id = ? AND kind = 'body'").get(item.id)?.at, 0)
+})
+
+test('a library indexed for a key has its floor measured', async () => {
+  await indexed()
+  const key = embedKey(u)
+  assert.ok(key)
+  assert.notEqual(floorFor(u, key), null)
+})
+
+test('a floor that cannot be measured fails nothing, and is measured again next time', async t => {
+  const logged = t.mock.method(console, 'error', () => {})
+  // A model of its own: the controls' vectors are kept for each key, and the
+  // test before measured with them.
+  settings.save(u, { models: { embed: 'another-model' } })
+  model.embed = async (_text, opts) => {
+    if (opts?.mode === 'query') throw new Error('the embedding service is down')
+    return [1, 0, 0]
+  }
+  const { id } = await indexed()
+  const key = embedKey(u)
+  assert.ok(key)
+  assert.deepEqual(jobsLeft(), [], 'the item is indexed')
+  assert.equal(floorFor(u, key), null)
+  assert.equal(logged.mock.callCount(), 1, 'and the failure is not kept quiet')
+  model.embed = async () => [1, 0, 0]
+  queue(id, 'index')
+  await work()
+  assert.notEqual(floorFor(u, key), null)
 })
