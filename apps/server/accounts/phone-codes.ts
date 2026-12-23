@@ -4,8 +4,9 @@ import { hashToken, newToken } from '../lib/auth.ts'
 
 const LIFE_MS = 5 * 60_000
 
-// In memory and not SQLite: a backup copies the whole database, and a code worth
-// a full key must not leave with it. A restart drops them; a new one is a click.
+// In memory and not SQLite: a code that lives five minutes needs no row, no
+// expiry sweep and no new kind of session, and losing it at a restart costs one
+// click.
 // One per user, so a QR left on an old screen dies when the next is made.
 const codes = new Map<string, { hash: string; until: number }>()
 

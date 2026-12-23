@@ -70,7 +70,7 @@ test('a save-only key cannot make a code', async () => {
   assert.equal(r.status, 401)
 })
 
-test('a code is not in the database', async () => {
+test('making a code adds no session row', async () => {
   const browser = signedIn()
   const rows = () => db().prepare('SELECT * FROM sessions').all().length
   const before = rows()
