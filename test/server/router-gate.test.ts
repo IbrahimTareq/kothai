@@ -70,6 +70,7 @@ test('only the ways in sit in front of the gate', () => {
       'POST /api/v1/password',
       'POST /api/v1/phone-codes/use',
       'GET /reset',
+      'GET /connect',
     ],
   )
 })

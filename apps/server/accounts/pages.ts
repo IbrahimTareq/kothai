@@ -1,10 +1,11 @@
-// The pages shown to someone not signed in: signing in, creating the account on a
-// new install or after an upgrade, and a link to set a password. Served by the
-// server rather than from ./dist so the gate needs no exception for hashed Vite
-// assets: these depend on nothing but the font. The values are the app's tokens
-// written out (test/server/sign-in-page.test.ts holds the colours to them), and
-// the theme is chosen by the app's own rule (App.tsx): dark until told otherwise.
-export type Door = 'sign-in' | 'setup' | 'upgrade' | 'reset'
+// The pages the server writes itself: signing in, creating the account on a new
+// install or after an upgrade, a link to set a password, and the one a phone's
+// camera opens from the connect code. Served by the server rather than from
+// ./dist so the gate needs no exception for hashed Vite assets: these depend on
+// nothing but the font. The values are the app's tokens written out
+// (test/server/sign-in-page.test.ts holds the colours to them), and the theme is
+// chosen by the app's own rule (App.tsx): dark until told otherwise.
+export type Door = 'sign-in' | 'setup' | 'upgrade' | 'reset' | 'phone'
 
 const HEAD = `<!doctype html>
 <html lang="en">
@@ -22,21 +23,24 @@ html,body{height:100%;margin:0}
 body{display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);
   font-family:"Geist",ui-sans-serif,system-ui,-apple-system,sans-serif;font-size:14px;
   line-height:1.5;-webkit-font-smoothing:antialiased}
-form{width:100%;max-width:360px}
+form,main{width:100%;max-width:360px}
 h1{margin:0 0 8px;font-size:32px;font-weight:400;letter-spacing:-.02em;line-height:1.2}
 p{margin:0 0 28px;color:var(--ink-mute);font-size:16px}
 label{display:block;margin-bottom:6px;font-size:13px;color:var(--ink-mute)}
 input{width:100%;height:48px;padding:0 20px;border:1px solid var(--line);border-radius:999px;background:none;
   color:var(--ink);font:inherit;font-size:16px}
 input:focus{outline:none;border-color:var(--ink)}
-button{width:100%;height:48px;margin-top:12px;padding:0 24px;border:0;border-radius:999px;background:var(--accent);
+button,.go{width:100%;height:48px;margin-top:12px;padding:0 24px;border:0;border-radius:999px;background:var(--accent);
   color:var(--on-accent);font:inherit;font-weight:500;cursor:pointer}
-button:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
+.go{display:grid;place-items:center;text-decoration:none}
+button:focus-visible,a:focus-visible{outline:2px solid var(--ink);outline-offset:2px}
 button:disabled{opacity:.5;cursor:default}
 .err{min-height:20px;margin-top:12px;font-size:13px;color:var(--danger)}
 code{font-family:"Geist Mono",ui-monospace,monospace;font-size:13px}
 form>div:not(.err):not([hidden]){margin-bottom:16px}
 .hint{margin:-8px 0 16px;font-size:13px}
+.get{margin:24px 0 0;font-size:13px;text-align:center}
+.get a{color:var(--ink)}
 </style>
 <script>
 try { if (localStorage.getItem('kothai-theme') === 'light') document.documentElement.dataset.theme = 'light' } catch {}
@@ -94,9 +98,38 @@ f.addEventListener('submit', async (e) => {
 })
 </script>`
 
+// Not a form(): it posts nothing. The code is after `#` and goes only into the
+// app's own link, so no server or proxy logs it. A link and no redirect: the app
+// opens when tapped. Anyone can write what follows `#`, hence the pattern. The
+// state with no link is the markup's own, so a browser without script still says
+// what to do. noreferrer, or getkothai.com would learn a private install's address.
+// It reloads on a new hash: a tab already here kept the old code's link.
+const phone = `<main>
+  <h1>Kothai</h1>
+  <div id="connect" hidden>
+    <p>Connect this phone to your Kothai.</p>
+    <a class="go" id="open">Open in Kothai</a>
+  </div>
+  <div id="scan">
+    <p>To connect a phone, open Settings → Phone &amp; keys on your computer and scan the code there.</p>
+  </div>
+  <p class="get">Don't have the app? <a href="https://getkothai.com/docs/running-it/phone" rel="noreferrer">Get it</a></p>
+</main>
+<script>
+addEventListener('hashchange', () => location.reload())
+const code = location.hash.slice(1)
+if (/^[\\w-]{20,100}$/.test(code) && matchMedia('(pointer: coarse)').matches) {
+  document.getElementById('open').href =
+    'kothai://phone?server=' + encodeURIComponent(location.origin) + '&code=' + encodeURIComponent(code)
+  document.getElementById('connect').hidden = false
+  document.getElementById('scan').hidden = true
+}
+</script>`
+
 const oldPassword = field('password', 'Password', 'type="password" autocomplete="current-password"')
 
 const BODY: Record<Door, string> = {
+  phone,
   'sign-in': form({
     intro: 'Sign in to continue.',
     fields: [email, oldPassword],

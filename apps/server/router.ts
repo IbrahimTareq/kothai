@@ -67,6 +67,9 @@ export const open: OpenRoute[] = [
   // Signed in or not: a reset link opened in a browser that is still signed in
   // must still set the password.
   ['GET', '/reset', c => page(c.res, setupNeeded() ? door() : 'reset')],
+  // Where a phone's camera lands from the connect code. The same page for
+  // everyone: it reads and changes nothing here, and a phone is rarely signed in.
+  ['GET', '/connect', c => page(c.res, 'phone')],
 ]
 
 // Every other route, behind the gate (below).
