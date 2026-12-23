@@ -356,6 +356,21 @@ test('a highlight is a passage of its own, at its start', () => {
   )
 })
 
+// A quote is a raw slice of the Markdown: one starting on a link's first word
+// held its address, and a search for the host found the highlight.
+test('a highlight off a link’s edge is the words seen, without the address', () => {
+  const { id } = add()
+  const stored = 'See [the words](https://harbour.example/x) and more'
+  setContent(u, id, 'article', stored)
+  mark(id, stored, stored.slice(stored.indexOf('the')))
+  assert.deepEqual(
+    highlightsOf(id).map(p => p.text),
+    ['the words and more'],
+  )
+  writeWords(u, id)
+  assert.deepEqual(indexed('text:harbour'), [])
+})
+
 // A PDF's text is not Markdown: its quote keeps what an article's would lose.
 test('a PDF highlight is its quote as it is, on its page', () => {
   const { id } = add()

@@ -2,7 +2,7 @@
 // highlight starts and ends; both are offsets into the stored text.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cut, pdfParagraphs } from '@kothai/api/highlights'
+import { cut, highlightWords, pdfParagraphs } from '@kothai/api/highlights'
 
 test('cut splits a span at a mark’s start and end', () => {
   // "hello world" stored at 100; the mark covers "lo wo".
@@ -59,4 +59,38 @@ test('pdfParagraphs gives no page to text that has no page breaks', () => {
     { page: null, at: 0, text: 'One.' },
     { page: null, at: 6, text: 'Two.' },
   ])
+})
+
+// What the list shows is read from the parsed article, not from the raw slice:
+// half a link listed its address and half a bold its asterisks.
+const words = (md: string, start: number, end: number) =>
+  highlightWords(md)({ quote: md.slice(start, end), start, end })
+
+test('a highlight running off a link lists its words, not its address', () => {
+  const md = 'See [the words](https://b.example/x) and more'
+  assert.equal(words(md, md.indexOf('the'), md.length), 'the words and more')
+  assert.equal(words(md, 0, md.indexOf('](')), 'See the words')
+})
+
+test('a highlight starting inside bold words lists them without the marks', () => {
+  const md = 'Some **bold** then more'
+  assert.equal(words(md, md.indexOf('bold'), md.indexOf(' more')), 'bold then')
+})
+
+test('a highlight inside fenced code keeps what the code says', () => {
+  const md = 'Call it.\n\n```\nf(**kwargs**)\n```\n'
+  assert.equal(words(md, md.indexOf('**'), md.indexOf(')')), '**kwargs**')
+})
+
+test('a highlight across two paragraphs lists both, apart', () => {
+  const md = 'First ends here.\n\nSecond starts here.'
+  assert.equal(words(md, md.indexOf('ends'), md.indexOf(' here.', 20)), 'ends here. Second starts')
+})
+
+// Its offsets point into a copy that is gone; the quote is all there is.
+test('a highlight whose words are gone lists its quote as words', () => {
+  assert.equal(
+    highlightWords('Other text now.')({ quote: '[a](https://x.example) \\(b\\)', start: null, end: null }),
+    'a (b)',
+  )
 })

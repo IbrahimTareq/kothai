@@ -2,8 +2,7 @@
 // text with your highlights drawn in it, and the list of them. Highlights are
 // made and removed on the web; here they are only shown.
 import type { Item, ItemDetail } from '@kothai/api'
-import { pdfParagraphs } from '@kothai/api/highlights'
-import { plainText } from '@kothai/api/markdown'
+import { highlightWords, pdfParagraphs } from '@kothai/api/highlights'
 import { Fragment, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react'
 import { Pressable, type ScrollView, useWindowDimensions, View } from 'react-native'
 import { useColors } from '../theme'
@@ -61,23 +60,29 @@ export function Section({ title, children }: { title?: string; children: ReactNo
 export function Highlights({
   highlights,
   source,
+  text,
   onJump,
 }: {
   highlights: ItemDetail['highlights']
   source: ItemDetail['textSource'] | undefined
+  text: string | null | undefined
   onJump: (start: number) => void
 }) {
   const c = useColors()
   if (!highlights.length) return null
+  const article = highlightWords(text ?? '')
   const rule = { borderLeftWidth: 2, borderLeftColor: c.line, paddingLeft: 14 }
   return (
     <Section title={`Highlights ${highlights.length}`}>
-      {highlights.map(({ id, quote, start }) => {
+      {highlights.map(h => {
+        const { id, quote, start } = h
         const words = (
           <Text key="quote" tone="dim" numberOfLines={2}>
             {/* An article's quote is stored as Markdown: as it is, brackets
-                showed their backslashes and a link its address. */}
-            {source === 'article' ? plainText(quote) : quote}
+                showed their backslashes and a link its address. Its words
+                are read from the whole article: a quote is a raw slice, and
+                half a link kept its "[" once the quote was parsed. */}
+            {source === 'article' ? article(h) : quote}
           </Text>
         )
         // The page was fetched again and the words went: listed, going nowhere.

@@ -233,6 +233,16 @@ test('a listed quote reads as words, not as Markdown', async () => {
   })
 })
 
+// A raw slice that ends on a link's last word kept its opening "[".
+test('a listed quote off a link’s edge reads as the words seen', async () => {
+  const text = 'See [the words](https://b.example/x) and more'
+  const highlights = [hl('1', text.slice(0, text.indexOf('](')), 0)]
+  await mount({ textSource: 'article', text, highlights }, root => {
+    const row = hosts(root).find(h => h.localName === 'button' && h.textContent?.includes('the words'))
+    assert.equal(row?.textContent, 'See the words')
+  })
+})
+
 test('a listed quote scrolls to its paragraph', async () => {
   // In a list under a quote, where a paragraph's own layout y is its parent's.
   const text = 'Top.\n\n> - deep words here\n\nAfter.'

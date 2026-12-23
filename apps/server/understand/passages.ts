@@ -4,6 +4,7 @@
 import type { Item } from '../core/db/items.ts'
 import type { Passage } from '../core/db/passages.ts'
 import { fenceStep } from '@kothai/api/fence'
+import { highlightWords } from '@kothai/api/highlights'
 import { plainText } from '@kothai/api/markdown'
 import { tidy } from '../find/words.ts'
 
@@ -27,15 +28,17 @@ export function passagesFor(item: Item): Passage[] {
   // every one with a picture, and a link's host found the page that linked it.
   const { source, text = '' } = item.content ?? {}
   const body = source === 'article' ? article(text) : source === 'file' ? paged(text) : split(text)
+  const words = highlightWords(text)
   const passages = [
     // A site's title is very often the item's own; once is enough.
     { kind: 'card' as const, text: [...new Set(card)].join('\n') },
     { kind: 'note' as const, text: item.note },
     // Next to the note, as the person's own too: Ask reads an item's passages in
-    // this order. An article's quote is Markdown, like its body.
+    // this order. An article's quote is Markdown, like its body, and a raw
+    // slice of it: its words are read from the parsed article (highlights.ts).
     ...item.highlights.map(h => ({
       kind: 'highlight' as const,
-      text: source === 'article' ? plainText(h.quote) : h.quote,
+      text: source === 'article' ? words(h) : h.quote,
       at: h.start ?? undefined,
       page: h.page ?? undefined,
     })),

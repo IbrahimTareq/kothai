@@ -6,8 +6,7 @@
 // no pill.
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, ReactElement, RefObject } from 'react'
-import type { Mark } from '@kothai/api/highlights'
-import { plainText } from '@kothai/api/markdown'
+import { highlightWords, type Mark } from '@kothai/api/highlights'
 import { API, apiError } from '../data/api'
 import { isShown, showHighlights, useHighlights } from '../data/useHighlights'
 import type { UIItem } from '../types'
@@ -33,9 +32,13 @@ function box(r: DOMRect, root: Element): Box {
 
 // What the sidebar lists. An article's quote is stored as Markdown: as it is,
 // "(see below)" was listed as "\(see below\)" and a link with its address.
+// Its words are read from the whole article (highlights.ts): a quote is a raw
+// slice, and half a link still listed its address once the quote was parsed.
 function listed(item: UIItem | undefined): NonNullable<UIItem['highlights']> {
   const list = item?.highlights ?? []
-  return item?.textSource === 'article' ? list.map(h => ({ ...h, quote: plainText(h.quote) })) : list
+  if (item?.textSource !== 'article') return list
+  const words = highlightWords(item.text ?? '')
+  return list.map(h => ({ ...h, quote: words(h) }))
 }
 
 /** The stage's half of highlighting: the marks to draw, the ref and click

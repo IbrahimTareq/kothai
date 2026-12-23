@@ -374,3 +374,20 @@ test('the sidebar lists an article’s quote as it reads, not as Markdown', asyn
     assert.equal(root.querySelector('.exp-hl-quote')?.textContent, 'the words (see below)')
   })
 })
+
+// A raw slice that starts on a link's first word: as Markdown it listed the
+// link's address ("the words](https://b.example/x) and more").
+test('the sidebar lists a highlight off a link’s edge without its address', async () => {
+  const text = 'See [the words](https://b.example/x) and more'
+  const start = text.indexOf('the')
+  const view = createElement(
+    'div',
+    null,
+    createElement(ArticlePanel, { item: article }),
+    createElement(HighlightsSection, { id: article.id }),
+  )
+  const highlights = [{ id: 'e', quote: text.slice(start), start, end: text.length, page: null }]
+  await mount(view, article, { text, textSource: 'article', highlights }, root => {
+    assert.equal(root.querySelector('.exp-hl-quote')?.textContent, 'the words and more')
+  })
+})
