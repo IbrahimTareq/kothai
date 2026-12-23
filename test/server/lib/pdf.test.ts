@@ -40,6 +40,18 @@ test('the text and title of a PDF come back from the child', async () => {
   assert.equal(pdf.pages, 2)
 })
 
+test('a three-page PDF is stored with two form feeds', async () => {
+  const pdf = await readPdf(file(pdfBytes({ pages: ['first leaf', 'second  leaf\nand more', 'third leaf'] })))
+  assert.equal(pdf.text, 'first leaf\fsecond leaf\nand more\fthird leaf')
+})
+
+// A form feed of the page's own would be counted as the start of another page.
+// Every A of this font reads as one.
+test('a form feed inside a page’s own text is removed', async () => {
+  const pdf = await readPdf(file(pdfBytes({ pages: ['xAy', 'z'], aReadsAs: '\f' })))
+  assert.equal(pdf.text, 'x y\fz')
+})
+
 test('a PDF with no title answers null for it', async () => {
   const pdf = await readPdf(file(pdfBytes({ pages: ['untitled'] })))
   assert.equal(pdf.title, null)

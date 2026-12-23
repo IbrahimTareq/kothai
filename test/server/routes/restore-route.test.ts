@@ -325,6 +325,37 @@ test('the index comes back too, vectors and all, so nothing is embedded again fo
   assert.equal(found.length, 1)
 })
 
+const places = () =>
+  db()
+    .prepare("SELECT kind, page, at FROM passages WHERE kind = 'body'")
+    .all()
+    .map(r => [r.page, r.at])
+
+test('where each passage is comes back with it', async () => {
+  const { id } = add('https://x/1')
+  passages.replacePassages(u, id, [{ kind: 'body', text: 'spoken', page: 2, at: 40 }])
+  const backup = await takeBackup()
+  empty()
+  await restored(backup)
+  assert.deepEqual(places(), [[2, 40]])
+})
+
+// The staged file is brought up to the current schema before it is copied from,
+// so the copy can name columns the backup was made without.
+test('a backup from before passages knew their place restores', async () => {
+  const { id } = add('https://x/1')
+  passages.replacePassages(u, id, [{ kind: 'body', text: 'spoken' }])
+  const dir = unpack(await takeBackup())
+  const d = new DatabaseSync(path.join(dir, 'library.db'))
+  d.exec(`ALTER TABLE passages DROP COLUMN page; ALTER TABLE passages DROP COLUMN at;
+    ALTER TABLE settings DROP COLUMN floor; ALTER TABLE settings DROP COLUMN floor_key;
+    ALTER TABLE settings DROP COLUMN floor_items; UPDATE meta SET value = '6' WHERE key = 'schema'`)
+  d.close()
+  empty()
+  await restored(pack(dir))
+  assert.deepEqual(places(), [[null, null]])
+})
+
 test('the library being replaced is saved first, as a backup that can itself be restored', async () => {
   add('https://from-backup.example')
   const backup = await takeBackup()

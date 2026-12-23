@@ -86,16 +86,30 @@ export function similarPassages(
   })
 }
 
-export const readPassages = (userId: string, ids: number[]): Map<number, Passage & { itemId: string; pos: number }> =>
+type Stored = Pick<Passage, 'kind' | 'text'> & {
+  itemId: string
+  pos: number
+  at: number | null
+  page: number | null
+}
+
+export const readPassages = (userId: string, ids: number[]): Map<number, Stored> =>
   new Map(
     db()
       .prepare(
-        'SELECT id, item_id, kind, pos, text FROM passages WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))',
+        'SELECT id, item_id, kind, pos, text, page, at FROM passages WHERE user_id = ? AND id IN (SELECT value FROM json_each(?))',
       )
       .all(userId, JSON.stringify(ids))
       .map(r => [
         Number(r.id),
-        { itemId: String(r.item_id), kind: r.kind as Passage['kind'], pos: Number(r.pos), text: String(r.text) },
+        {
+          itemId: String(r.item_id),
+          kind: r.kind as Passage['kind'],
+          pos: Number(r.pos),
+          text: String(r.text),
+          at: r.at === null ? null : Number(r.at),
+          page: r.page === null ? null : Number(r.page),
+        },
       ]),
   )
 

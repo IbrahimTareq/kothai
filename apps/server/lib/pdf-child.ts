@@ -7,10 +7,12 @@ const [path, json] = process.argv.slice(2)
 const limits: { pages: number; chars: number } = JSON.parse(json)
 
 // Copied from unpdf's normalizeMergedText, which it does not export: collapse
-// runs of spaces but keep line breaks, and at most one blank line.
+// runs of spaces but keep line breaks, and at most one blank line. Form feeds are
+// kept as well: they part the pages, and collapsed to a space a citation could
+// no longer tell which page to open.
 const normalize = (s: string) =>
   s
-    .replace(/[^\S\n]+/g, ' ')
+    .replace(/[^\S\n\f]+/g, ' ')
     .replace(/ ?\n ?/g, '\n')
     .replace(/\n{3,}/g, '\n\n')
 
@@ -31,14 +33,16 @@ async function read() {
     const { items } = await page.getTextContent()
     const text = items.map(item => ('str' in item ? item.str + (item.hasEOL ? '\n' : '') : '')).join('')
     page.cleanup()
-    texts.push(text)
+    // One of the page's own would count as the start of another page. pdf.js
+    // reads it as a space today; the page count does not rest on that.
+    texts.push(text.replaceAll('\f', ''))
     length += normalize(text).length + 1
   }
   const pages = pdf.numPages
   await pdf.loadingTask.destroy()
   // clip, not slice: a cut through an emoji left half of it, and the embedder
   // refuses a passage holding half a character.
-  const text = clip(normalize(texts.join('\n')), limits.chars)
+  const text = clip(normalize(texts.join('\f')), limits.chars)
   return { ok: true, title: info.Title || null, text, pages }
 }
 

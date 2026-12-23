@@ -126,7 +126,8 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
 function copyIndex(userId: string): void {
   db()
     .prepare(
-      'INSERT INTO main.passages (user_id, item_id, kind, pos, text) SELECT ?, item_id, kind, pos, text FROM backup.passages',
+      `INSERT INTO main.passages (user_id, item_id, kind, pos, text, page, at)
+         SELECT ?, item_id, kind, pos, text, page, at FROM backup.passages`,
     )
     .run(userId)
   for (const p of db().prepare('SELECT id, text FROM main.passages WHERE user_id = ?').all(userId))

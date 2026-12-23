@@ -24,32 +24,111 @@ export function passagesFor(item: Item): Passage[] {
   // An article is stored as Markdown: split as it is, a search for "files" found
   // every one with a picture, and a link's host found the page that linked it.
   const { source, text = '' } = item.content ?? {}
-  const body = source === 'article' ? plainText(text) : text
+  const body = source === 'article' ? article(text) : source === 'file' ? paged(text) : split(text)
   const passages = [
     // A site's title is very often the item's own; once is enough.
     { kind: 'card' as const, text: [...new Set(card)].join('\n') },
     { kind: 'note' as const, text: item.note },
     { kind: 'image' as const, text: item.imageText ?? '' },
-    ...split(body).map(text => ({ kind: 'body' as const, text })),
+    ...body.map(piece => ({ kind: 'body' as const, ...piece })),
   ].filter(p => p.text.trim())
   const seen = new Map(passages.map(p => ({ ...p, text: tidy(p.text) })).map(p => [p.kind + p.text, p]))
   // Each once: a page that repeats itself says nothing new the second time.
   return [...seen.values()]
 }
 
+// A piece of the body, and where its first character is in the stored text,
+// which is what lets a citation open the place.
+interface Piece {
+  text: string
+  at: number
+  page?: number
+}
+
+// A PDF's pages are parted by form feeds, and no piece crosses one: a citation
+// opens one page. Text with none has no page to give: a PDF read before pages
+// were kept has its pages joined by line breaks, and calling it all page 1 would
+// send every citation to the wrong one until it is read again.
+function paged(text: string): Piece[] {
+  if (!text.includes('\f')) return split(text)
+  let start = 0
+  return text.split('\f').flatMap((leaf, i) => {
+    const pieces = split(leaf).map(p => ({ ...p, at: start + p.at, page: i + 1 }))
+    start += leaf.length + 1
+    return pieces
+  })
+}
+
+// An article's pieces are whole blocks, so each one's place in the Markdown is
+// known: the plain text a piece holds is shorter than what it was made from. A
+// short last block or two, a heading say, opens the next piece as well. A block
+// too long for one piece is cut as any text is, and each cut opens that block.
+function article(markdown: string): Piece[] {
+  const pieces: Piece[] = []
+  const size = (run: Piece[]) => run.reduce((n, b) => n + b.text.length + 2, -2)
+  let run: Piece[] = []
+  const emit = () => {
+    if (run.length) pieces.push({ text: run.map(b => b.text).join('\n\n'), at: run[0].at })
+  }
+  for (const block of blocks(markdown)) {
+    if (size([...run, block]) > PIECE) {
+      emit()
+      let from = run.length
+      while (from > 0 && size(run.slice(from - 1)) <= OVERLAP) from--
+      run = run.slice(from)
+      if (size([...run, block]) > PIECE) run = []
+    }
+    if (block.text.length > PIECE) pieces.push(...split(block.text).map(p => ({ text: p.text, at: block.at })))
+    else run.push(block)
+  }
+  emit()
+  return pieces
+}
+
+// The Markdown's blocks, parted by blank lines, each as plain text. A blank line
+// inside a fence parts nothing, and a fence is told as plainText tells it: code
+// cut from its opening line would be read as Markdown and lose characters.
+function blocks(markdown: string): Piece[] {
+  const out: Piece[] = []
+  let lines: string[] = []
+  let start = 0
+  let at = 0
+  let fence: string | null = null
+  const flush = () => {
+    const text = plainText(lines.join('\n')).trim()
+    if (text) out.push({ text, at: start })
+    lines = []
+  }
+  for (const line of markdown.split('\n')) {
+    if (fence === null && !line.trim()) flush()
+    else {
+      if (!lines.length) start = at
+      lines.push(line)
+      if (fence === null) {
+        const bare = line.replace(/^(?:>\s?)*/, '')
+        if (bare.startsWith('```')) fence = line.slice(0, line.length - bare.length)
+      } else if ((line.startsWith(fence) ? line.slice(fence.length) : line).startsWith('```')) fence = null
+    }
+    at += line.length + 1
+  }
+  flush()
+  return out
+}
+
 // Long text in pieces of about 1,200 characters, cut at the end of a sentence
 // where there is one in the second half, and each starting a little before the
 // last one ended, so a thought that straddles the cut is whole in one of them.
-function split(text: string): string[] {
+function split(text: string): Piece[] {
   const all = text.trim()
-  const pieces: string[] = []
+  const lead = text.length - text.trimStart().length
+  const pieces: Piece[] = []
   let from = 0
   while (all.length - from > PIECE) {
     const to = from + cut(all.slice(from, from + PIECE))
-    pieces.push(all.slice(from, to))
+    pieces.push({ text: all.slice(from, to), at: lead + from })
     from = restart(all, to)
   }
-  if (from < all.length) pieces.push(all.slice(from))
+  if (from < all.length) pieces.push({ text: all.slice(from), at: lead + from })
   return pieces
 }
 

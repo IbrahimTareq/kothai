@@ -179,7 +179,7 @@ export function searchAsk(
     userId,
     queue.map(q => q.id),
   )
-  const chosen = new Map<string, (Passage & { pos: number })[]>()
+  const chosen = new Map<string, (Pick<Passage, 'kind' | 'text'> & { pos: number })[]>()
   let room = CONTEXT_CHARS
   for (const { id, itemId } of queue) {
     const passage = read.get(id)

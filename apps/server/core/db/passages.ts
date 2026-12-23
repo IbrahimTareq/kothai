@@ -7,6 +7,8 @@ import { db, transaction } from './open.ts'
 export interface Passage {
   kind: 'card' | 'note' | 'image' | 'body'
   text: string
+  at?: number // where it starts in contents.text as stored; only body pieces
+  page?: number
 }
 
 // The word index keeps no copy of the text, so nothing removes its rows by
@@ -30,7 +32,8 @@ export const dropPassages = (itemId: string): void => drop('item_id = ?', itemId
 
 // Makes an item's passages these. One whose text has not changed is left
 // alone and keeps its vector, so a new note on a long article does not pay for
-// the article again. Nothing is written for an item that has been deleted.
+// the article again; only where it is may have moved. Nothing is written for an
+// item that has been deleted.
 export function replacePassages(userId: string, itemId: string, passages: Passage[]): void {
   transaction(() => {
     const live = db().prepare('SELECT 1 FROM items WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
@@ -42,14 +45,17 @@ export function replacePassages(userId: string, itemId: string, passages: Passag
         .all(itemId)
         .map(r => [key(r.kind, r.text), Number(r.id)]),
     )
-    const move = db().prepare('UPDATE passages SET pos = ? WHERE id = ?')
-    const add = db().prepare('INSERT INTO passages (user_id, item_id, kind, pos, text) VALUES (?, ?, ?, ?, ?)')
+    const move = db().prepare('UPDATE passages SET pos = ?, page = ?, at = ? WHERE id = ?')
+    const add = db().prepare(
+      'INSERT INTO passages (user_id, item_id, kind, pos, text, page, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+    )
     for (const [pos, p] of passages.entries()) {
+      const place = [p.page ?? null, p.at ?? null]
       const kept = have.get(key(p.kind, p.text))
       if (kept !== undefined) {
-        move.run(pos, kept)
+        move.run(pos, ...place, kept)
         have.delete(key(p.kind, p.text))
-      } else indexWords(Number(add.run(userId, itemId, p.kind, pos, p.text).lastInsertRowid), userId, p.text)
+      } else indexWords(Number(add.run(userId, itemId, p.kind, pos, p.text, ...place).lastInsertRowid), userId, p.text)
     }
     for (const id of have.values()) drop('id = ?', id)
   })
