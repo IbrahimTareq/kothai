@@ -56,12 +56,16 @@ WORKDIR /app
 # note, 2026-12-23). It must be one of these standalone builds: they bundle
 # curl_cffi, without which yt-dlp never calls Instagram's API. Fetched with
 # node: the slim base has no curl, as the HEALTHCHECK below says.
+# Only BuildKit sets TARGETARCH. The legacy builder (DOCKER_BUILDKIT=0, or a
+# Pi's docker.io without buildx) left it empty and a build from source failed
+# with "no yt-dlp for TARGETARCH ''"; there the base image is the machine's own,
+# so dpkg names the same architecture.
 ARG TARGETARCH
 ARG YTDLP_VERSION=2026.12.12
-RUN case "$TARGETARCH" in \
+RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
       amd64) file=yt-dlp_linux sum=57fb976d662123be366065e364f0f4a8924007c2988c7b1ca3b309201333cc7a ;; \
       arm64) file=yt-dlp_linux_aarch64 sum=13bfe554bc33a4c476a57f95484ddc3003a67d57381002ce2193005b84cbb81a ;; \
-      *) echo "no yt-dlp for TARGETARCH '$TARGETARCH'" >&2; exit 1 ;; \
+      *) echo "no yt-dlp for architecture '${TARGETARCH:-$(dpkg --print-architecture)}'" >&2; exit 1 ;; \
     esac \
  && node -e "fetch(process.argv[1]).then(async r => { if (!r.ok) throw new Error('HTTP ' + r.status); require('node:fs').writeFileSync('/tmp/yt-dlp', Buffer.from(await r.arrayBuffer())) })" \
       "https://github.com/yt-dlp/yt-dlp/releases/download/${YTDLP_VERSION}/$file" \

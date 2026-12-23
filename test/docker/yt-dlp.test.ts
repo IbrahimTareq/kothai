@@ -18,6 +18,8 @@ test('the runtime stage installs a pinned yt-dlp for both architectures, checked
   assert.match(runtime, /yt-dlp_linux_aarch64\b/) // arm64 (a Raspberry Pi)
   assert.equal((runtime.match(/\b[0-9a-f]{64}\b/g) ?? []).length >= 2, true)
   assert.match(runtime, /sha256sum -c/)
+  // Without it a build without BuildKit has no TARGETARCH, and fails.
+  assert.match(runtime, /dpkg --print-architecture/)
 })
 
 test('yt-dlp is not added to the client stage', () => {
