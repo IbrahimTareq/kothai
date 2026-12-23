@@ -1,0 +1,52 @@
+// The reader draws a highlight by cutting each rendered span where a stored
+// highlight starts and ends; both are offsets into the stored text.
+import { test } from 'node:test'
+import assert from 'node:assert/strict'
+import { cut, pdfParagraphs } from '@kothai/api/highlights'
+
+test('cut splits a span at a mark’s start and end', () => {
+  // "hello world" stored at 100; the mark covers "lo wo".
+  assert.deepEqual(cut('hello world', 100, [{ id: 'h1', start: 103, end: 108 }]), [
+    { text: 'hel', at: 100, mark: null },
+    { text: 'lo wo', at: 103, mark: 'h1' },
+    { text: 'rld', at: 108, mark: null },
+  ])
+  // A mark that only starts inside, and one that only ends inside.
+  assert.deepEqual(
+    cut('abcdef', 10, [
+      { id: 'a', start: 5, end: 12 },
+      { id: 'b', start: 14, end: 30 },
+    ]),
+    [
+      { text: 'ab', at: 10, mark: 'a' },
+      { text: 'cd', at: 12, mark: null },
+      { text: 'ef', at: 14, mark: 'b' },
+    ],
+  )
+})
+
+test('a mark covering a whole span leaves it whole and marked', () => {
+  assert.deepEqual(cut('word', 4, [{ id: 'h', start: 0, end: 50 }]), [{ text: 'word', at: 4, mark: 'h' }])
+  assert.deepEqual(cut('word', 4, [{ id: 'h', start: 4, end: 8 }]), [{ text: 'word', at: 4, mark: 'h' }])
+  // One that ends where the span starts, or starts where it ends, is not in it.
+  assert.deepEqual(
+    cut('word', 4, [
+      { id: 'x', start: 0, end: 4 },
+      { id: 'y', start: 8, end: 9 },
+    ]),
+    [{ text: 'word', at: 4, mark: null }],
+  )
+})
+
+test('pdfParagraphs numbers pages from 1 and keeps offsets into the stored text', () => {
+  const text = 'First para\nstill first.\n\nSecond.\n \n\fPage two.\f\fFour  \n\n\n  last. '
+  const got = pdfParagraphs(text)
+  assert.deepEqual(got, [
+    { page: 1, at: 0, text: 'First para\nstill first.' },
+    { page: 1, at: 25, text: 'Second.' },
+    { page: 2, at: 36, text: 'Page two.' },
+    { page: 4, at: 47, text: 'Four' },
+    { page: 4, at: 58, text: 'last.' },
+  ])
+  for (const p of got) assert.equal(text.slice(p.at, p.at + p.text.length), p.text)
+})

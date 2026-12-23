@@ -1,7 +1,13 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { parseMarkdown, parseInline } from '../../packages/api/src/markdown.ts'
+import { parseMarkdown as parseMarkdownAt, parseInline as parseInlineAt } from '../../packages/api/src/markdown.ts'
 import type { Block, Inline } from '../../packages/api/src/markdown.ts'
+
+// Most of these are about shape, not place: the offsets every span carries are
+// dropped, and tested on their own below.
+const bare = <T>(x: T): T => JSON.parse(JSON.stringify(x, (k, v) => (k === 'at' ? undefined : v)))
+const parseMarkdown = (src: string): Block[] => bare(parseMarkdownAt(src))
+const parseInline = (src: string): Inline[] => bare(parseInlineAt(src))
 
 // The Ask view renders answers through this parser. Its job is narrow: catch
 // the handful of marks a local answer model emits, and leave everything else
@@ -214,9 +220,11 @@ test('only safe links and stored pictures render', () => {
 })
 
 test('escaped characters are shown, never read as syntax', () => {
-  assert.deepEqual(parseInline('\\[x\\](javascript:alert\\(1\\)) \\*no\\* \\_ \\` \\< \\\\'), [
-    { kind: 'text', text: '[x](javascript:alert(1)) *no* _ ` < \\' },
-  ])
+  // Words only, each escaped character opening a span of its own (so its offset
+  // skips the backslash).
+  const escaped = parseInline('\\[x\\](javascript:alert\\(1\\)) \\*no\\* \\_ \\` \\< \\\\')
+  assert.ok(escaped.every(s => s.kind === 'text'))
+  assert.equal(text(escaped), '[x](javascript:alert(1)) *no* _ ` < \\')
   assert.deepEqual(
     parseMarkdown('\\# not a heading\n\n\\> not a quote\n\n\\- not a bullet\n\n1\\. not a number').map(x =>
       x.kind === 'p' ? text(x.spans) : x.kind,
@@ -225,7 +233,13 @@ test('escaped characters are shown, never read as syntax', () => {
   )
   // Escapes inside a mark or a link's words are undone too; code is verbatim.
   assert.deepEqual(parseInline('**a\\*b** [c\\]d](https://e.f) `g\\*h`'), [
-    { kind: 'strong', spans: [{ kind: 'text', text: 'a*b' }] },
+    {
+      kind: 'strong',
+      spans: [
+        { kind: 'text', text: 'a' },
+        { kind: 'text', text: '*b' },
+      ],
+    },
     { kind: 'text', text: ' ' },
     { kind: 'link', text: 'c]d', href: 'https://e.f' },
     { kind: 'text', text: ' ' },
@@ -291,7 +305,7 @@ test('a hostile article parses in linear time', () => {
     const fill = (unit: string) => unit.repeat(Math.ceil(n / unit.length)).slice(0, n)
     const time = (src: string) => {
       const t = performance.now()
-      parseMarkdown(src)
+      parseMarkdownAt(src)
       return performance.now() - t
     }
     const plain = Math.max(time(fill('lorem ipsum dolor ')), 20)
@@ -307,4 +321,88 @@ test('a hostile article parses in linear time', () => {
       )
     }
   }
+})
+
+// A highlight is stored as offsets into the stored Markdown, and the reader
+// draws it over the spans this parse returns, so each span says where its first
+// character came from.
+test('every text span is the source slice it came from', () => {
+  const source = [
+    '# A *heading* here',
+    '',
+    'Some **bold** words, [a link](https://a.b/c) and `code`, then \\[x\\] escaped.',
+    'A second line with a [bad](javascript:x) link.',
+    '',
+    '- one *item*',
+    '  - a sub `item`',
+    '3. numbered',
+    '',
+    '```js',
+    'const a = 1',
+    '```',
+    '',
+    '> quoted **words**',
+    '> ```',
+    '> quoted code',
+    '> ```',
+  ].join('\n')
+  const seen: string[] = []
+  const walk = (spans: Inline[]) => {
+    for (const s of spans) {
+      if (s.kind === 'br') continue
+      if ('spans' in s) walk(s.spans)
+      else {
+        assert.ok(s.at !== undefined, JSON.stringify(s))
+        assert.equal(source.slice(s.at, s.at + s.text.length), s.text, JSON.stringify(s))
+        seen.push(s.text)
+      }
+    }
+  }
+  const visit = (blocks: Block[], quoted: boolean) => {
+    for (const b of blocks) {
+      if (b.kind === 'p' || b.kind === 'h') walk(b.spans)
+      else if (b.kind === 'ul' || b.kind === 'ol')
+        for (const item of b.items) {
+          walk(item.spans)
+          for (const sub of item.sub?.items ?? []) walk(sub.spans)
+        }
+      else if (b.kind === 'quote') visit(b.blocks, true)
+      else if (b.kind === 'pre') {
+        // Code in a quote has a ">" cut from each line: it is no one slice.
+        if (quoted) assert.equal('at' in b, false)
+        else assert.equal(source.slice(b.at, (b.at ?? 0) + b.text.length), b.text)
+      }
+    }
+  }
+  visit(parseMarkdownAt(source), false)
+  // The escaped character opens a span of its own, so the backslash before it
+  // is never inside one.
+  assert.ok(seen.includes('[x'))
+  assert.ok(seen.includes('] escaped.'))
+  assert.ok(seen.includes('a link'))
+  assert.ok(seen.includes('bad'))
+})
+
+test('a span keeps its place when the source breaks lines with \\r\\n', () => {
+  const source = 'one\r\ntwo **three**'
+  const p = parseMarkdownAt(source)[0] as Extract<Block, { kind: 'p' }>
+  const strong = p.spans[3] as Extract<Inline, { kind: 'strong' }>
+  const three = strong.spans[0] as Extract<Inline, { kind: 'text' }>
+  assert.equal(source.slice(three.at, three.at + 5), 'three')
+})
+
+// A footnote is written "[\[1\]](…)" by the converter: its words are "[1]", which
+// is not what the source holds there, so no offset would be true of them.
+test('a link whose words are not the source as written has no place', () => {
+  for (const src of ['[\\[1\\]](https://a.b)', '[**b** c](https://a.b)']) {
+    const [link] = parseInlineAt(src)
+    assert.equal(link.kind, 'link', src)
+    assert.equal('at' in link, false, src)
+  }
+  assert.deepEqual(parseInlineAt('x [plain](https://a.b)')[1], {
+    kind: 'link',
+    text: 'plain',
+    href: 'https://a.b',
+    at: 3,
+  })
 })

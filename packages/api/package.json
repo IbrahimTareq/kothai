@@ -7,7 +7,8 @@
     ".": "./src/index.ts",
     "./requests": "./src/requests.ts",
     "./models": "./src/models.ts",
-    "./markdown": "./src/markdown.ts"
+    "./markdown": "./src/markdown.ts",
+    "./highlights": "./src/highlights.ts"
   },
   "dependencies": {
     "zod": "4.6.7"

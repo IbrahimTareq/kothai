@@ -18,13 +18,20 @@
 // Rendering lives in each app (apps/web/components/Markdown.tsx and
 // apps/mobile/src/ui/Markdown.tsx): the parse is kept pure (and free
 // of React) so Ask's [n] citation linkifier can run over the text spans.
+//
+// A highlight is stored as offsets into the stored Markdown, so each span
+// carries `at`, where its first character is in the source, and keeps
+// source.slice(at, at + text.length) === text. That is why an escape ends the
+// span before it: the backslash is in the source but not in the text.
 
 export type Inline =
-  | { kind: 'text'; text: string }
+  | { kind: 'text'; text: string; at: number }
   | { kind: 'strong'; spans: Inline[] } // text, code and links: a mark holds no other mark
   | { kind: 'em'; spans: Inline[] }
-  | { kind: 'code'; text: string }
-  | { kind: 'link'; text: string; href: string }
+  | { kind: 'code'; text: string; at: number }
+  // No `at` when the words are not the source as written ("[a \[1\]](…)", a
+  // footnote, or "[**b** c](…)"): no one offset is true of them.
+  | { kind: 'link'; text: string; href: string; at?: number }
   | { kind: 'br' }
 
 export type List = { kind: 'ul'; items: ListItem[] } | { kind: 'ol'; items: ListItem[]; start: number }
@@ -37,7 +44,8 @@ export type Block =
   | { kind: 'p'; spans: Inline[] }
   | { kind: 'h'; level: number; spans: Inline[] }
   | List
-  | { kind: 'pre'; text: string; lang: string }
+  // No `at` inside a quote: each line lost its ">", so the code is no one slice.
+  | { kind: 'pre'; text: string; lang: string; at?: number }
   | { kind: 'img'; alt: string; src: string }
   | { kind: 'quote'; blocks: Block[] }
 
@@ -63,52 +71,69 @@ const WEB = /^https?:\/\//i
 // and every level re-reads its lines, so depth also multiplies the cost.
 const MAX_QUOTE = 8
 
-/** Split one line into its inline spans. Never returns a `br`. */
-export function parseInline(src: string): Inline[] {
+/** Split one line into its inline spans. Never returns a `br`. `base` is the
+ * line's offset in the whole source, which every `at` counts from. */
+export function parseInline(src: string, base = 0): Inline[] {
   const out: Inline[] = []
   let text = ''
-  const push = (span: Inline) => {
-    if (text) out.push({ kind: 'text', text })
+  let at = 0
+  // Only ever the next characters of the source: anything else ends the span.
+  const add = (s: string, from: number) => {
+    if (!text) at = base + from
+    text += s
+  }
+  const end = () => {
+    if (text) out.push({ kind: 'text', text, at })
     text = ''
+  }
+  const push = (span: Inline) => {
+    end()
     out.push(span)
   }
   let i = 0
   while (i < src.length) {
     const c = src[i]
     if (c === '\\' && PUNCT.test(src[i + 1] || '')) {
-      text += src[i + 1]
+      end()
+      add(src[i + 1], i + 1)
       i += 2
       continue
     }
     if (c === '`') {
-      const end = src.indexOf('`', i + 1)
-      if (end > i + 1) {
-        push({ kind: 'code', text: src.slice(i + 1, end) })
-        i = end + 1
+      const close = src.indexOf('`', i + 1)
+      if (close > i + 1) {
+        push({ kind: 'code', text: src.slice(i + 1, close), at: base + i + 1 })
+        i = close + 1
         continue
       }
     }
     if (c === '*') {
-      const em = emphasis(src, i)
+      const em = emphasis(src, i, base)
       if (em.span) push(em.span)
-      else text += src.slice(i, em.end)
+      else add(src.slice(i, em.end), i)
       i = em.end
       continue
     }
     if (c === '[') {
       const link = bracket(src, i)
       if (link) {
-        const words = plain(parseInline(link.text))
-        if (WEB.test(link.url) && URL.canParse(link.url)) push({ kind: 'link', text: words, href: link.url })
-        else text += words // a javascript: or relative link keeps only its words
+        const inner = parseInline(link.text, base + i + 1)
+        if (WEB.test(link.url) && URL.canParse(link.url)) {
+          const words = plain(inner)
+          push({ kind: 'link', text: words, href: link.url, ...(words === link.text && { at: base + i + 1 }) })
+        } else {
+          // A javascript: or relative link keeps only its words, each where it was.
+          end()
+          for (const span of asText(inner)) out.push(span)
+        }
         i = link.end
         continue
       }
     }
-    text += c
+    add(c, i)
     i++
   }
-  if (text) out.push({ kind: 'text', text })
+  end()
   return out
 }
 
@@ -119,7 +144,7 @@ export function parseInline(src: string): Inline[] {
 // nothing is passed over whole: stepping one asterisk at a time recounted the
 // run from every position. A link is stepped over whole too, so an asterisk in
 // its url ("https://x.y/*z") never closes the mark around it.
-function emphasis(src: string, i: number): { span?: Inline; end: number } {
+function emphasis(src: string, i: number, base: number): { span?: Inline; end: number } {
   let open = i
   while (src[open] === '*') open++
   const run = open - i
@@ -133,7 +158,7 @@ function emphasis(src: string, i: number): { span?: Inline; end: number } {
   const marks = Math.min(run, close, 3)
   // Asterisks the closing run doesn't match stay text, and the mark opens after them.
   if (run > marks) return { end: i + run - marks }
-  return { span: { kind: marks > 1 ? 'strong' : 'em', spans: parseInline(body) }, end: j + marks }
+  return { span: { kind: marks > 1 ? 'strong' : 'em', spans: parseInline(body, base + open) }, end: j + marks }
 }
 
 // "[words](url)" from the "[" at i: the words run to the first unescaped "]"
@@ -160,14 +185,38 @@ function plain(spans: Inline[]): string {
   return spans.map(s => (s.kind === 'br' ? ' ' : 'spans' in s ? plain(s.spans) : s.text)).join('')
 }
 
-/** Parse Markdown into renderable blocks. Unknown syntax stays literal. */
-export function parseMarkdown(src: string): Block[] {
-  return blocks((src || '').replace(/\r\n?/g, '\n').split('\n'), 0)
+// The same words as text spans that keep their places. A link's words hold no
+// link ("[" ends them) and no br (they are one line), so each is text or code.
+function asText(spans: Inline[]): Inline[] {
+  return spans.flatMap(s =>
+    'spans' in s ? asText(s.spans) : s.kind === 'text' || s.kind === 'code' ? [{ ...s, kind: 'text' as const }] : [],
+  )
 }
 
-function blocks(lines: string[], depth: number): Block[] {
+// A line, and where it starts in the source.
+interface Line {
+  text: string
+  at: number
+}
+
+/** Parse Markdown into renderable blocks. Unknown syntax stays literal. */
+export function parseMarkdown(src: string): Block[] {
+  // Split where the lines break, not after rewriting "\r\n" to "\n": that
+  // would move every offset after the first one.
+  const text = src || ''
+  const lines: Line[] = []
+  let at = 0
+  for (const m of text.matchAll(/\r\n?|\n/g)) {
+    lines.push({ text: text.slice(at, m.index), at })
+    at = m.index + m[0].length
+  }
+  lines.push({ text: text.slice(at), at })
+  return blocks(lines, 0)
+}
+
+function blocks(lines: Line[], depth: number): Block[] {
   const out: Block[] = []
-  let para: string[] = []
+  let para: Line[] = []
 
   // A run of plain lines is one paragraph. A single newline inside it becomes a
   // hard break rather than a space: models don't hard-wrap at a column, so a
@@ -179,14 +228,14 @@ function blocks(lines: string[], depth: number): Block[] {
     const spans: Inline[] = []
     para.forEach((line, i) => {
       if (i) spans.push({ kind: 'br' })
-      for (const span of parseInline(line)) spans.push(span)
+      for (const span of parseInline(line.text, line.at)) spans.push(span)
     })
     out.push({ kind: 'p', spans })
     para = []
   }
 
   for (let i = 0; i < lines.length; i++) {
-    const line = lines[i]
+    const { text: line, at } = lines[i]
 
     // A fence's info string never holds its own marker, so a "~~~ scene
     // break ~~~" saved before the server escaped it is not one.
@@ -194,11 +243,13 @@ function blocks(lines: string[], depth: number): Block[] {
     if (fence && !fence[2].includes(fence[1][0])) {
       flush()
       const body: string[] = []
+      const from = lines[i + 1]?.at ?? at + line.length
       i++
       // ~~~ does not close ```, nor the reverse: the converter fences code
       // that holds the other marker.
-      while (i < lines.length && !CLOSE[fence[1][0]].test(lines[i])) body.push(lines[i++])
-      out.push({ kind: 'pre', text: body.join('\n'), lang: fence[2].trim() })
+      while (i < lines.length && !CLOSE[fence[1][0]].test(lines[i].text)) body.push(lines[i++].text)
+      const pre = { kind: 'pre' as const, text: body.join('\n'), lang: fence[2].trim() }
+      out.push(depth ? pre : { ...pre, at: from })
       continue // i sits on the closing fence (or past the end); the loop steps over it
     }
 
@@ -213,8 +264,12 @@ function blocks(lines: string[], depth: number): Block[] {
 
     if (depth < MAX_QUOTE && QUOTE.test(line)) {
       flush()
-      const inner: string[] = []
-      for (; i < lines.length && QUOTE.test(lines[i]); i++) inner.push(lines[i].replace(QUOTE, ''))
+      const inner: Line[] = []
+      for (; i < lines.length; i++) {
+        const mark = QUOTE.exec(lines[i].text)
+        if (!mark) break
+        inner.push({ text: lines[i].text.slice(mark[0].length), at: lines[i].at + mark[0].length })
+      }
       i--
       out.push({ kind: 'quote', blocks: blocks(inner, depth + 1) })
       continue
@@ -223,7 +278,9 @@ function blocks(lines: string[], depth: number): Block[] {
     const heading = HEADING.exec(line)
     if (heading) {
       flush()
-      out.push({ kind: 'h', level: heading[1].length, spans: parseInline(heading[2].trim()) })
+      // "\s+" took every space before the words, so only the end needs trimming.
+      const title = heading[2].trimEnd()
+      out.push({ kind: 'h', level: heading[1].length, spans: parseInline(title, at + line.length - heading[2].length) })
       continue
     }
 
@@ -232,14 +289,15 @@ function blocks(lines: string[], depth: number): Block[] {
     const bullet = BULLET.exec(line)
     if (bullet) {
       flush()
-      addItem(out, 'ul', bullet[1].length, parseInline(bullet[2]), 1)
+      addItem(out, 'ul', bullet[1].length, parseInline(bullet[2], at + line.length - bullet[2].length), 1)
       continue
     }
 
     const numbered = NUMBER.exec(line)
     if (numbered) {
       flush()
-      addItem(out, 'ol', numbered[1].length, parseInline(numbered[3]), parseInt(numbered[2], 10))
+      const spans = parseInline(numbered[3], at + line.length - numbered[3].length)
+      addItem(out, 'ol', numbered[1].length, spans, parseInt(numbered[2], 10))
       continue
     }
 
@@ -250,7 +308,7 @@ function blocks(lines: string[], depth: number): Block[] {
       continue
     }
 
-    para.push(line)
+    para.push(lines[i])
   }
   flush()
   return out
