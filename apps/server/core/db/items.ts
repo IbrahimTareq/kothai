@@ -263,6 +263,15 @@ export function patchItem(userId: string, id: string, patch: Patch): Item | null
     db()
       .prepare(`UPDATE items SET ${set.map(([c]) => `${c} = ?`)} WHERE id = ?`)
       .run(...set.map(s => s[1]), id)
+    // A body paragraph's vector is made with the title in front, and its own
+    // text does not change with it: left, the vectors kept matching the old
+    // title after a re-tag. The index step that follows remakes them.
+    if (patch.title !== undefined && patch.title !== item.title)
+      db()
+        .prepare(
+          "DELETE FROM vectors WHERE user_id = ? AND passage_id IN (SELECT id FROM passages WHERE item_id = ? AND kind = 'body')",
+        )
+        .run(userId, id)
     touchItem(userId, id)
     return existing(userId, id)
   })

@@ -3,10 +3,10 @@
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { add, calls, model, queue, reset, u, work } from '../../helpers/work.ts'
-import { setContent } from '../../../apps/server/core/db/items.ts'
+import { patchItem, setContent } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { embedKey } from '../../../apps/server/understand/embed-key.ts'
-import { indexIfNeeded } from '../../../apps/server/understand/requests.ts'
+import { indexIfNeeded, relabel } from '../../../apps/server/understand/requests.ts'
 
 beforeEach(reset)
 
@@ -40,6 +40,41 @@ test('card, note and image passages are embedded as they are', async () => {
   assert.equal(titles.size, 4, 'card, note, image and body')
   titles.delete('Leave it overnight.')
   assert.deepEqual([...titles.values()], [undefined, undefined, undefined])
+})
+
+// An item already fetched, labelled and indexed.
+async function labelled() {
+  const item = add({ title: 'Sourdough', note: 'for mum', fetchedAt: 'x', labelledAt: 'x' })
+  setContent(u, item.id, 'page', 'Leave it overnight.')
+  queue(item.id, 'index')
+  await work()
+  return item
+}
+
+test('a new label’s title remakes the body paragraph’s vector', async () => {
+  const titles = recordTitles()
+  const { id } = await labelled()
+  titles.clear()
+  relabel(u, id)
+  await work()
+  assert.equal(titles.get('Leave it overnight.'), 'Labelled title')
+  assert.ok(!titles.has('for mum'), 'what does not carry the title keeps its vector')
+})
+
+test('a title that changes while a paragraph is being embedded leaves no vector of the old one', async () => {
+  const titles: (string | undefined)[] = []
+  const item = add({ title: 'Sourdough', fetchedAt: 'x', labelledAt: 'x' })
+  setContent(u, item.id, 'page', 'Leave it overnight.')
+  model.embed = async (text, opts) => {
+    if (text === 'Leave it overnight.') {
+      titles.push(opts?.title)
+      patchItem(u, item.id, { title: 'Rye bread' })
+    }
+    return [1, 0, 0]
+  }
+  queue(item.id, 'index')
+  await work()
+  assert.deepEqual(titles, ['Sourdough', 'Rye bread'])
 })
 
 test('the recipe changed, so vectors from recipe 3 are not used', async () => {

@@ -81,15 +81,22 @@ export const withoutVector = (itemId: string, model: string): { id: number; kind
 
 // The passage may have gone while its vector was being made, and its number been
 // given to the next one saved, which then kept a vector of something else for
-// good. So it has to say the same still.
-export function saveVector(passage: { id: number; text: string }, model: string, vector: number[]): void {
+// good. So it has to say the same still. So does the title it was made with,
+// where it had one: a re-tag during the call would otherwise have its delete
+// (patchItem) undone by a vector of the old title.
+export function saveVector(
+  passage: { id: number; text: string; title?: string },
+  model: string,
+  vector: number[],
+): void {
   const v = packVector(vector)
   if (v)
     db()
       .prepare(
-        'INSERT OR REPLACE INTO vectors (user_id, model, passage_id, v) SELECT user_id, ?, id, ? FROM passages WHERE id = ? AND text = ?',
+        `INSERT OR REPLACE INTO vectors (user_id, model, passage_id, v) SELECT user_id, ?1, id, ?2 FROM passages p
+           WHERE id = ?3 AND text = ?4 AND (?5 IS NULL OR EXISTS (SELECT 1 FROM items WHERE id = p.item_id AND title = ?5))`,
       )
-      .run(model, v, passage.id, passage.text)
+      .run(model, v, passage.id, passage.text, passage.title ?? null)
 }
 
 // Once every item has been through the new model, the old one's vectors go.

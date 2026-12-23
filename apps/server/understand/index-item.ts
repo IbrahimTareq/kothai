@@ -36,7 +36,7 @@ export async function embed(item: Pick<Item, 'id' | 'title'>, key: string, learn
     // Only a body paragraph can be about something it never names.
     const title = passage.kind === 'body' ? item.title : undefined
     try {
-      saveVector(passage, key, await ai.embedText(passage.text, { title }))
+      saveVector({ ...passage, title }, key, await ai.embedText(passage.text, { title }))
     } catch (e) {
       if ((e as { code?: string }).code !== 'bad_request') throw e
       refused = e
