@@ -362,13 +362,13 @@ test('the page is read again only when it was last read over a day ago', async (
   }
 })
 
-test('a deleted card does not count: the link saves as a new card', async () => {
+test('a deleted card is not “already saved”: saving its link brings it back from the trash', async () => {
   fresh()
   const first = record((await post({ url: 'https://example.com/a' })).body.item)
   await call('DELETE', `/api/v1/items/${first.id}`)
   const again = await post({ url: 'https://example.com/a' })
   assert.equal(again.body.alreadySaved, false)
-  assert.notEqual(record(again.body.item).id, first.id)
+  assert.equal(record(again.body.item).id, first.id)
   assert.equal(countItems(library.u), 1)
 })
 

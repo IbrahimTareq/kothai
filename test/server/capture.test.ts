@@ -7,10 +7,12 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
-import { model, reset, u, UPLOADS } from '../helpers/work.ts'
+import { add, model, reset, u, UPLOADS } from '../helpers/work.ts'
 import { saveCapture } from '../../apps/server/capture.ts'
-import { countItems } from '../../apps/server/core/db/items.ts'
+import { addHighlight } from '../../apps/server/core/db/annotations.ts'
+import { countItems, getItem, listItems, patchItem, setContent } from '../../apps/server/core/db/items.ts'
 import { db } from '../../apps/server/core/db/open.ts'
+import { listTrash, trashItem } from '../../apps/server/core/db/trash.ts'
 import { removeItem } from '../../apps/server/core/remove-item.ts'
 import { toItem } from '../../apps/server/routes/wire.ts'
 import { indexed, jobs } from '../helpers/library.ts'
@@ -170,4 +172,60 @@ test('an image whose pixels do not decode is refused, not a 500', async t => {
   )
   assert.equal(countItems(u), 0)
   assert.deepEqual(readdirSync(UPLOADS).sort(), kept)
+})
+
+// ---- a link that is in the trash ---------------------------------------------
+
+const LINK = 'https://example.com/a'
+
+test('saving a link that is in the trash brings that item back as new', async () => {
+  const old = add({ url: LINK, createdAt: '2024-01-01T00:00:00.000Z', note: 'mine', tags: ['bread'] })
+  setContent(u, old.id, 'article', 'knead the dough')
+  addHighlight(u, old.id, 0, 5)
+  add({ url: 'https://example.com/b', createdAt: new Date(Date.now() - 1000).toISOString() })
+  trashItem(u, old.id)
+  const before = new Date().toISOString()
+
+  const { item, alreadySaved } = await saveCapture(u, { kind: 'link', url: `${LINK}?utm_source=x`, note: 'and more' })
+
+  assert.deepEqual([item.id, alreadySaved], [old.id, false])
+  assert.deepEqual([item.tags, item.content?.text], [['bread'], 'knead the dough'])
+  assert.deepEqual(
+    item.highlights.map(h => h.quote),
+    ['knead'],
+  )
+  assert.equal(item.note, 'mine\n\nand more')
+  assert.ok(item.createdAt >= before, item.createdAt)
+  assert.equal(listItems(u)[0].id, old.id)
+  assert.deepEqual([countItems(u), listTrash(u)], [2, []])
+  assert.deepEqual([indexed('text:dough'), indexed('text:more')], [[old.id], [old.id]])
+})
+
+test('a retry of a save that brought an item back answers that item and changes nothing', async () => {
+  const old = add({ url: LINK, note: 'mine' })
+  trashItem(u, old.id)
+  const input = { kind: 'link', url: LINK, note: 'and more' } as const
+  const first = await saveCapture(u, input, { clientId: 'phone-1' })
+  assert.deepEqual([first.item.id, first.alreadySaved], [old.id, false])
+  // Reworded before the retry: only the client id still says the note was added.
+  patchItem(u, old.id, { note: 'reworded' })
+  const before = [getItem(u, old.id), jobs()]
+
+  const again = await saveCapture(u, input, { clientId: 'phone-1' })
+
+  assert.deepEqual([again.item.id, again.alreadySaved, again.item.note], [old.id, true, 'reworded'])
+  assert.deepEqual([getItem(u, old.id), jobs()], before)
+  assert.equal(countItems(u), 1)
+})
+
+test('a link both on the board and in the trash is the one on the board', async () => {
+  const old = add({ url: LINK })
+  trashItem(u, old.id)
+  const live = add({ url: LINK })
+  const { item, alreadySaved } = await saveCapture(u, { kind: 'link', url: LINK })
+  assert.deepEqual([item.id, alreadySaved], [live.id, true])
+  assert.deepEqual(
+    listTrash(u).map(i => i.id),
+    [old.id],
+  )
 })

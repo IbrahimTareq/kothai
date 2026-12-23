@@ -5,7 +5,7 @@ import type { ImportResult } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { addItem } from '../core/db/items.ts'
-import { findByCanonicalUrl } from '../core/db/links.ts'
+import { findByCanonicalUrl, trashedAtLink } from '../core/db/links.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { fileIntoSpaces } from '../import/spaces.ts'
@@ -178,11 +178,12 @@ function saveAll(
   // Every link this import mentions, by what it really points at: what was
   // already saved as well as what is added now. A collection's members are
   // found through it, so one that was skipped as a duplicate is filed all the
-  // same (see fileIntoSpaces).
+  // same (see fileIntoSpaces). One in the trash counts as saved and stays there,
+  // or importing the same export again would undo a clear-out.
   const byUrl = new Map<string, string>()
   const look = (url: string): string | null => {
     const key = canonicalUrl(url)
-    const id = byUrl.get(key) ?? findByCanonicalUrl(u, url)
+    const id = byUrl.get(key) ?? findByCanonicalUrl(u, url) ?? trashedAtLink(u, url)
     if (id) byUrl.set(key, id)
     return id
   }

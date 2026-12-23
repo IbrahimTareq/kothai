@@ -45,6 +45,8 @@ const { setInline, setThumb } = await import('../../../apps/server/core/db/files
 const items = await import('../../../apps/server/core/db/items.ts')
 const { addHighlight } = await import('../../../apps/server/core/db/annotations.ts')
 const spaces = await import('../../../apps/server/core/db/spaces.ts')
+const { trashedAtLink } = await import('../../../apps/server/core/db/links.ts')
+const { trashItem } = await import('../../../apps/server/core/db/trash.ts')
 const { currentRev, db } = await import('../../../apps/server/core/db/open.ts')
 const { writeBackup } = await import('../../../apps/server/backups.ts')
 const { mergeDuplicates } = await import('../../../apps/server/core/merge-duplicates.ts')
@@ -221,6 +223,18 @@ test('links keyed by an older rule are found', async () => {
   assert.deepEqual(await merge(), { groups: 1, merged: 1 })
   assert.ok(live(keeper.id))
   assert.equal(live(loser.id), null)
+})
+
+test('a trashed link keyed by an older rule is keyed again, and never merged', async () => {
+  const raw = `${URL_A}?utm_source=x`
+  const gone = lib.save({ url: raw, createdAt: '2024-01-01T00:00:00.000Z' })
+  db().prepare('UPDATE items SET canonical_url = ? WHERE id = ?').run(raw, gone.id)
+  trashItem(lib.u, gone.id)
+  const kept = lib.save({ url: URL_A, createdAt: '2024-02-01T00:00:00.000Z' })
+
+  assert.deepEqual(await merge(), { groups: 0, merged: 0 })
+  assert.equal(trashedAtLink(lib.u, URL_A), gone.id)
+  assert.ok(live(kept.id))
 })
 
 test('deleted cards and different links are left alone', async () => {

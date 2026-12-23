@@ -8,10 +8,11 @@ import assert from 'node:assert/strict'
 import { deflateRawSync } from 'node:zlib'
 import { mockReq, mockRes, text, texts } from '../../helpers/http.ts'
 import { fresh, indexed, jobs, save, u } from '../../helpers/library.ts'
-import { getItem, selectCards } from '../../../apps/server/core/db/items.ts'
+import { countItems, getItem, selectCards } from '../../../apps/server/core/db/items.ts'
 import type { NewItem } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
+import { listTrash, trashItem } from '../../../apps/server/core/db/trash.ts'
 import { ownerId as me } from '../../../apps/server/core/db/open.ts'
 
 // The library as it stands, newest added first.
@@ -1173,4 +1174,42 @@ test('a link imported with an old date stays in its place when saved again', asy
   assert.equal(r.body.alreadySaved, true)
   assert.equal(notes().length, 1)
   assert.equal(getItem(u, notes()[0].id)?.createdAt, '2021-06-01T00:00:00.000Z')
+})
+
+// ---- a link in the trash ----------------------------------------------------
+
+test('importing a link that is in the trash leaves it there', async () => {
+  reset()
+  const { id } = save({ url: 'https://www.instagram.com/p/AAA111/' })
+  trashItem(u, id)
+  const payload = savedPostsPayload([post('natgeo', 'AAA111')])
+  const { res, sent } = mockRes()
+  await handleImport(me(), fakeReq({ name: 'saved_posts.json', data: b64(payload) }), res)
+  assert.deepEqual([sent.json().imported, sent.json().skipped], [0, 1])
+  assert.deepEqual(
+    listTrash(u).map(i => i.id),
+    [id],
+  )
+  assert.equal(countItems(u), 0)
+})
+
+test('a collection naming a trashed link does not warn that it is not saved', async () => {
+  reset()
+  const gone = save({ url: 'https://www.instagram.com/p/AAA111/' })
+  const kept = save({ url: 'https://www.instagram.com/p/BBB222/' })
+  trashItem(u, gone.id)
+  const list = ['AAA111', 'BBB222'].map(code => ({ href: `https://www.instagram.com/p/${code}/` }))
+  const payload = collectionsPayload([{ title: 'Reads', list }])
+  const { res, sent } = mockRes()
+  await handleImport(me(), fakeReq({ name: 'saved_collections.json', data: b64(payload) }), res)
+  assert.equal(sent.code, 200)
+  assert.deepEqual(sent.json().warnings, [])
+  assert.deepEqual(
+    all().map(s => [s.name, s.itemIds]),
+    [['Reads', [kept.id]]],
+  )
+  assert.deepEqual(
+    listTrash(u).map(i => i.id),
+    [gone.id],
+  )
 })

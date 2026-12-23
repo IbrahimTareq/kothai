@@ -5,11 +5,12 @@ import { canonicalUrl } from '../../links/canonical.ts'
 import { db } from './open.ts'
 
 // A link keyed by an older rule of canonicalUrl is keyed again first, or its
-// duplicates would never be found.
+// duplicates would never be found. One in the trash too: under its old key,
+// saving the link again would miss it and make a second card.
 export function rekeyLinks(): void {
   const set = db().prepare('UPDATE items SET canonical_url = ? WHERE id = ?')
   for (const r of db()
-    .prepare('SELECT id, url, canonical_url FROM items WHERE url IS NOT NULL AND deleted_at IS NULL')
+    .prepare('SELECT id, url, canonical_url FROM items WHERE url IS NOT NULL AND (deleted_at IS NULL OR trashed = 1)')
     .all()) {
     const key = canonicalUrl(String(r.url))
     if (key !== r.canonical_url) set.run(key, r.id)

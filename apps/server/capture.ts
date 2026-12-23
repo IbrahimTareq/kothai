@@ -6,12 +6,13 @@ import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import * as ai from './ai/index.ts'
+import { restoreItem } from './bringback/trash.ts'
 import { UPLOAD_DIR } from './config.ts'
 import { setOriginal, setThumb } from './core/db/files.ts'
 import { addItem, getItem, patchItem, selectItems } from './core/db/items.ts'
 import type { Item, NewItem } from './core/db/items.ts'
 import { PRIORITY, queue } from './core/db/jobs.ts'
-import { findByCanonicalUrl } from './core/db/links.ts'
+import { findByCanonicalUrl, trashedAtLink } from './core/db/links.ts'
 import { transaction } from './core/db/open.ts'
 import { refused } from './lib/upload.ts'
 import { shrinkThumb } from './links/fetch.ts'
@@ -94,6 +95,15 @@ export async function saveCapture(
       // and make two cards, left apart until the next open's `mergeDuplicates`.
       const had = input.kind === 'link' && findByCanonicalUrl(u, input.url)
       if (had) return { item: saveAgain(u, had, input.note ?? ''), alreadySaved: true }
+      const trashed = input.kind === 'link' && trashedAtLink(u, input.url)
+      if (trashed) {
+        restoreItem(u, trashed, { createdAt: new Date().toISOString() })
+        // Recorded, as for any new save: the trash cleared the card's own, and a
+        // retry that found the card only by its link would add the note again
+        // once the person had reworded it.
+        patchItem(u, trashed, { clientId })
+        return { item: saveAgain(u, trashed, input.note ?? ''), alreadySaved: false }
+      }
       addItem(u, { id, ...columnsOf(input), clientId: clientId ?? null })
       if (files) setOriginal(u, id, files.original)
       if (files?.thumb) setThumb(u, id, files.thumb)
@@ -118,7 +128,8 @@ export async function saveCapture(
 const DAY = 86_400_000
 
 // A link saved again is the card already there, which keeps its place on the
-// board. Its client id is not recorded: the card keeps its own, and the
+// board, unless it was in the trash (saveCapture). For one on the board the
+// save's client id is not recorded: the card keeps its own, and the
 // column is unique. So a retry of this save finds the card by its link, not
 // its id, and a note already in the card's note is not added a second time.
 function saveAgain(userId: string, id: string, note: string): Item {
