@@ -1,0 +1,238 @@
+// The phone shows what the web lets you read and mark: key points, a PDF's text
+// and your highlights. The item screen is mounted for real; React Native and
+// everything that needs a phone is stood in for, as plain elements that keep
+// their props.
+import assert from 'node:assert/strict'
+import { existsSync, readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import test from 'node:test'
+import { fileURLToPath } from 'node:url'
+import { parseHTML } from 'linkedom'
+import type { createElement as CreateElement, ReactNode, Ref } from 'react'
+import ts from 'typescript'
+
+type Props = Record<string, unknown> & { children?: ReactNode; ref?: Ref<unknown>; style?: unknown }
+type Host = Element & { props: Props; y?: number }
+
+const stubs: Record<string, Record<string, unknown>> = {}
+Object.assign(globalThis, { stubs })
+
+// Node strips types but not JSX and wants extensions, and the app's own React
+// would be a second copy beside the one that renders here.
+registerHooks({
+  resolve(specifier, context, next) {
+    const stub = stubs[specifier]
+    if (stub) {
+      const source = Object.keys(stub)
+        .map(name => `export const ${name} = globalThis.stubs[${JSON.stringify(specifier)}].${name}`)
+        .join('\n')
+      return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true }
+    }
+    if (/^react(\/|$)/.test(specifier)) return next(specifier, { ...context, parentURL: import.meta.url })
+    if (specifier.startsWith('.') && context.parentURL?.includes('/apps/mobile/src/'))
+      for (const end of ['.tsx', '.ts', '/index.ts']) {
+        const url = new URL(specifier + end, context.parentURL)
+        if (existsSync(url)) return next(url.href, context)
+      }
+    return next(specifier, context)
+  },
+  load(url, context, next) {
+    if (!url.endsWith('.tsx')) return next(url, context)
+    const { outputText } = ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX },
+    })
+    return { format: 'module', source: outputText, shortCircuit: true }
+  },
+})
+
+const { document } = parseHTML('<div id="root"></div>')
+Object.assign(globalThis, { window: globalThis, document, IS_REACT_ACT_ENVIRONMENT: true })
+const { act, createElement } = await import('react')
+const { createRoot } = await import('react-dom/client')
+
+let scheme: 'light' | 'dark' = 'dark'
+let detail: Record<string, unknown> = {}
+const scrolled: { y: number }[] = []
+
+const host =
+  (tag: string) =>
+  ({ children, ref, ...props }: Props) =>
+    (createElement as typeof CreateElement)(
+      tag,
+      {
+        ref: (node: Host | null) => {
+          if (!node) return
+          Object.assign(node, {
+            props,
+            scrollTo: (to: { y: number }) => scrolled.push(to),
+            measureLayout: (_in: unknown, done: (x: number, y: number) => void) => done(0, node.y ?? 0),
+          })
+          if (typeof ref === 'function') return ref(node)
+          if (ref) ref.current = node
+        },
+      },
+      children,
+    )
+const nothing = () => null
+const all = (...names: string[]) => Object.fromEntries(names.map(n => [n, nothing]))
+
+Object.assign(stubs, {
+  'react-native': {
+    View: host('div'),
+    Text: host('span'),
+    ScrollView: host('section'),
+    Pressable: host('button'),
+    TextInput: nothing,
+    Linking: {},
+    useColorScheme: () => scheme,
+    useWindowDimensions: () => ({ width: 400, height: 900 }),
+  },
+  'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+  'expo-file-system': all('Directory', 'File', 'Paths'),
+  'expo-router': { router: {}, useLocalSearchParams: () => ({ id: 'a' }) },
+  '../../../modules/kothai-share': all('openFile'),
+  '../../lib/account': { useAccount: () => ({ at: null }) },
+  '../../lib/data': {
+    useItem: () => ({ data: detail, isPlaceholderData: false }),
+    useItemActions: () => ({ update: {}, slides: { isIdle: false }, remove: {} }),
+    useSpaces: () => ({ data: [] }),
+  },
+  '../../lib/picture': all('pictureSource'),
+  '../../ui/BottomSheet': all('BottomSheet'),
+  '../../ui/Confirm': { useConfirm: () => nothing },
+  '../../ui/controls': all('Button', 'Chip', 'Field', 'IconButton', 'Message'),
+  '../../ui/Header': all('Bar'),
+  '../../ui/Notice': { useNotice: () => nothing },
+  '../../ui/Picture': all('Picture'),
+  './Picture': all('Picture'),
+  '../../ui/Skeleton': all('Skeleton'),
+  '../../ui/Spaces': all('SpacePicker'),
+})
+
+const { default: ItemScreen } = await import('../../apps/mobile/src/app/item/[id].tsx')
+
+async function mount(full: object, check: (root: Element) => void | Promise<void>): Promise<void> {
+  detail = {
+    id: 'a',
+    type: 'link',
+    url: 'https://a.example',
+    title: 'Title',
+    note: '',
+    summary: 'The gist.',
+    tags: [],
+    slides: [],
+    points: [],
+    highlights: [],
+    text: null,
+    textSource: null,
+    createdAt: '2026-12-01T00:00:00.000Z',
+    ...full,
+  }
+  const root = document.createElement('div')
+  const view = createRoot(root)
+  await act(async () => view.render(createElement(ItemScreen)))
+  try {
+    await check(root)
+  } finally {
+    await act(async () => view.unmount())
+  }
+}
+
+const hosts = (root: Element) => [...root.querySelectorAll('*')] as Host[]
+const style = (of: unknown): Record<string, unknown> =>
+  Array.isArray(of) ? Object.assign({}, ...of.map(style)) : ((of as Record<string, unknown>) ?? {})
+const marked = (root: Element, colour: string) =>
+  hosts(root)
+    .filter(h => style(h.props.style).backgroundColor === colour)
+    .map(h => h.textContent)
+// Where each string first stands in what is read, top to bottom.
+const inOrder = (root: Element, words: string[]) => {
+  const at = words.map(w => root.textContent?.indexOf(w) ?? -1)
+  assert.ok(!at.includes(-1), `missing: ${words.filter((_, i) => at[i] === -1)}`)
+  assert.deepEqual(
+    at,
+    [...at].sort((a, b) => a - b),
+    words.join(' < '),
+  )
+}
+const hl = (id: string, quote: string, start: number | null) => ({
+  id,
+  quote,
+  start,
+  end: start === null ? null : start + quote.length,
+  page: null,
+})
+
+const article =
+  'First paragraph.\n\nSome **bold words** and `some code` in [a link](https://b.example).\n\n- a list item'
+const range = (quote: string) => hl(quote, quote, article.indexOf(quote))
+
+test('key points show under the gist', async () => {
+  await mount({ points: ['Point one', 'Point two'], textSource: 'article', text: 'Body.' }, root => {
+    inOrder(root, ['The gist.', 'Point one', 'Point two', 'Body.'])
+  })
+})
+
+test("a PDF's text shows with page markers", async () => {
+  const pdf = { type: 'pdf', url: null, textSource: 'file' }
+  await mount({ ...pdf, text: 'Alpha.\n\nBeta.\fGamma.' }, root => {
+    inOrder(root, ['Page 1', 'Alpha.', 'Beta.', 'Page 2', 'Gamma.'])
+    assert.equal(root.textContent?.split('Page 1').length, 2, 'once a page, not once a paragraph')
+  })
+  // Read before pages were kept: no page is known, so none is claimed.
+  await mount({ ...pdf, text: 'Alpha.\n\nBeta.' }, root => {
+    inOrder(root, ['Alpha.', 'Beta.'])
+    assert.doesNotMatch(root.textContent ?? '', /Page \d/)
+  })
+})
+
+test('highlighted words are drawn with the highlight colour', async () => {
+  const highlights = ['paragraph', 'bold', 'some code', 'link', 'list'].map(range)
+  for (const [mode, colour] of [
+    ['dark', 'rgba(255,255,255,0.16)'],
+    ['light', 'rgba(17,17,17,0.10)'],
+  ] as const) {
+    scheme = mode
+    await mount({ textSource: 'article', text: article, highlights }, root => {
+      assert.deepEqual(marked(root, colour), ['paragraph', 'bold', 'some code', 'link', 'list'])
+      assert.match(root.textContent ?? '', /Some bold words and some code in a link\./)
+    })
+  }
+  scheme = 'dark'
+  await mount(
+    { type: 'pdf', url: null, textSource: 'file', text: 'One.\fTwo words.', highlights: [hl('h', 'words', 9)] },
+    root => assert.deepEqual(marked(root, 'rgba(255,255,255,0.16)'), ['words']),
+  )
+})
+
+test("the note section is followed by the item's highlights", async () => {
+  const highlights = [hl('1', 'kept words', 0), hl('2', 'gone words', null)]
+  const text = { textSource: 'article', text: 'kept words stay.' }
+  await mount({ ...text, note: 'My own note', highlights }, root => {
+    inOrder(root, ['Your note', 'My own note', 'Highlights', 'kept words', 'gone words', 'No longer', 'The gist.'])
+  })
+  // With no note the section sits under the words, and the highlights with it.
+  await mount({ ...text, highlights }, root => {
+    inOrder(root, ['The gist.', 'kept words stay.', 'Add a note', 'Highlights', 'gone words'])
+  })
+  await mount(text, root => assert.doesNotMatch(root.textContent ?? '', /Highlights/))
+})
+
+test('a listed quote scrolls to its paragraph', async () => {
+  // In a list under a quote, where a paragraph's own layout y is its parent's.
+  const text = 'Top.\n\n> - deep words here\n\nAfter.'
+  const highlights = [hl('1', 'words', text.indexOf('words')), hl('2', 'gone', null)]
+  await mount({ textSource: 'article', text, highlights }, async root => {
+    const all = hosts(root)
+    const paragraph = all.filter(h => h.localName === 'span' && h.textContent === 'deep words here')[0]
+    paragraph.y = 2000
+    const column = all.find(h => h.props.onLayout)
+    assert.ok(column, 'the column the words are measured in')
+    await act(async () => (column.props.onLayout as (e: object) => void)({ nativeEvent: { layout: { y: 300 } } }))
+    const quotes = all.filter(h => h.localName === 'button' && h.textContent === 'words')
+    await act(async () => (quotes[0].props.onPress as () => void)())
+    // A third of the screen above it, so it is not glued under the bar.
+    assert.deepEqual(scrolled, [{ y: 2000 }])
+    assert.ok(!all.some(h => h.localName === 'button' && h.textContent?.startsWith('gone')), 'nowhere to go')
+  })
+})

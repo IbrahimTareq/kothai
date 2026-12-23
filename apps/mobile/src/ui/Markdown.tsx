@@ -1,20 +1,29 @@
+import { cut, type Mark } from '@kothai/api/highlights'
 import { parseMarkdown, type Block, type Inline, type List } from '@kothai/api/markdown'
-import { Fragment, useMemo, type ReactNode } from 'react'
-import { Linking, ScrollView, View } from 'react-native'
+import { Fragment, useMemo, type ComponentRef, type ReactNode } from 'react'
+import { Linking, Text as RNText, ScrollView, View } from 'react-native'
 import { splitCites } from '../lib/sources'
 import { fonts, radius, useColors } from '../theme'
 import { Picture } from './Picture'
 import { Text } from './Text'
 
-// A saved article, a note or an answer. `cites` turns an answer's [n] into
-// something to tap.
-export function Markdown({ text, cites }: { text: string; cites?: { count: number; open: (n: number) => void } }) {
-  const blocks = useMemo(() => parseMarkdown(text), [text])
-  return <Blocks blocks={blocks} cites={cites} />
+type Cites = { count: number; open: (n: number) => void }
+type Drawing = {
+  cites?: Cites
+  marks?: Mark[]
+  // Each block hands over its native view by where its words start, so a
+  // highlight in the list above can be scrolled to (app/item/[id].tsx).
+  place?: (at: number) => (node: Pick<ComponentRef<typeof View>, 'measureLayout'> | null) => void
 }
-type Cites = Parameters<typeof Markdown>[0]['cites']
 
-function Blocks({ blocks, cites }: { blocks: Block[]; cites?: Cites }) {
+// A saved article, a note or an answer. `cites` turns an answer's [n] into
+// something to tap, `marks` are the reader's highlights.
+export function Markdown({ text, ...drawing }: Drawing & { text: string }) {
+  const blocks = useMemo(() => parseMarkdown(text), [text])
+  return <Blocks blocks={blocks} {...drawing} />
+}
+
+function Blocks({ blocks, ...drawing }: Drawing & { blocks: Block[] }) {
   const c = useColors()
   return (
     <View style={{ gap: 14 }}>
@@ -23,8 +32,8 @@ function Blocks({ blocks, cites }: { blocks: Block[]; cites?: Cites }) {
         switch (b.kind) {
           case 'p':
             return (
-              <Text key={i} variant="reading" tone="dim" selectable>
-                <Spans spans={b.spans} cites={cites} />
+              <Text key={i} variant="reading" tone="dim" selectable ref={anchor(b.spans, drawing)}>
+                <Spans spans={b.spans} {...drawing} />
               </Text>
             )
           case 'h':
@@ -35,13 +44,14 @@ function Blocks({ blocks, cites }: { blocks: Block[]; cites?: Cites }) {
                 accessibilityRole="header"
                 selectable
                 style={{ marginTop: 8 }}
+                ref={anchor(b.spans, drawing)}
               >
-                <Spans spans={b.spans} cites={cites} />
+                <Spans spans={b.spans} {...drawing} />
               </Text>
             )
           case 'ul':
           case 'ol':
-            return <ListBlock key={i} list={b} cites={cites} />
+            return <ListBlock key={i} list={b} {...drawing} />
           case 'pre':
             return (
               <ScrollView
@@ -50,8 +60,13 @@ function Blocks({ blocks, cites }: { blocks: Block[]; cites?: Cites }) {
                 style={{ backgroundColor: c.panel, borderRadius: radius.tile }}
                 contentContainerStyle={{ padding: 14 }}
               >
-                <Text variant="meta" selectable style={{ fontFamily: fonts.mono }}>
-                  {b.text}
+                <Text
+                  variant="meta"
+                  selectable
+                  style={{ fontFamily: fonts.mono }}
+                  ref={b.at === undefined ? undefined : drawing.place?.(b.at)}
+                >
+                  {b.at === undefined ? b.text : <Marked text={b.text} at={b.at} marks={drawing.marks} />}
                 </Text>
               </ScrollView>
             )
@@ -60,7 +75,7 @@ function Blocks({ blocks, cites }: { blocks: Block[]; cites?: Cites }) {
           case 'quote':
             return (
               <View key={i} style={{ borderLeftWidth: 2, borderLeftColor: c.line, paddingLeft: 14 }}>
-                <Blocks blocks={b.blocks} cites={cites} />
+                <Blocks blocks={b.blocks} {...drawing} />
               </View>
             )
         }
@@ -69,7 +84,7 @@ function Blocks({ blocks, cites }: { blocks: Block[]; cites?: Cites }) {
   )
 }
 
-function ListBlock({ list, cites }: { list: List; cites?: Cites }) {
+function ListBlock({ list, ...drawing }: Drawing & { list: List }) {
   return (
     <View style={{ gap: 8 }}>
       {list.items.map((item, i) => (
@@ -78,10 +93,10 @@ function ListBlock({ list, cites }: { list: List; cites?: Cites }) {
             {list.kind === 'ol' ? `${list.start + i}.` : '•'}
           </Text>
           <View style={{ flex: 1, gap: 8 }}>
-            <Text variant="reading" tone="dim" selectable>
-              <Spans spans={item.spans} cites={cites} />
+            <Text variant="reading" tone="dim" selectable ref={anchor(item.spans, drawing)}>
+              <Spans spans={item.spans} {...drawing} />
             </Text>
-            {item.sub ? <ListBlock list={item.sub} cites={cites} /> : null}
+            {item.sub ? <ListBlock list={item.sub} {...drawing} /> : null}
           </View>
         </View>
       ))}
@@ -89,29 +104,62 @@ function ListBlock({ list, cites }: { list: List; cites?: Cites }) {
   )
 }
 
-function Spans({ spans, cites }: { spans: Inline[]; cites?: Cites }): ReactNode {
+function anchor(spans: Inline[], { place }: Drawing) {
+  const at = firstAt(spans)
+  return at === undefined ? undefined : place?.(at)
+}
+
+// Where a block's words start in the source: its first span that knows.
+function firstAt(spans: Inline[]): number | undefined {
+  for (const s of spans) {
+    const at = 'spans' in s ? firstAt(s.spans) : 'at' in s ? s.at : undefined
+    if (at !== undefined) return at
+  }
+}
+
+// The words at `at`, tinted where a highlight covers them. React Native's own
+// Text, nested: ours would set its own size and ink over the paragraph's.
+export function Marked({ text, at, marks = [] }: { text: string; at: number; marks?: Mark[] }): ReactNode {
+  const c = useColors()
+  return cut(text, at, marks).map(p =>
+    p.mark ? (
+      <RNText key={p.at} style={{ backgroundColor: c.highlight }}>
+        {p.text}
+      </RNText>
+    ) : (
+      p.text
+    ),
+  )
+}
+
+function Spans({ spans, ...drawing }: Drawing & { spans: Inline[] }): ReactNode {
+  const { cites, marks } = drawing
   const c = useColors()
   // biome-ignore lint/suspicious/useIterableCallbackReturn: as in Blocks
   return spans.map((s, i) => {
     switch (s.kind) {
       case 'text':
-        return cites ? <Cited key={i} text={s.text} cites={cites} /> : <Fragment key={i}>{s.text}</Fragment>
+        return cites ? (
+          <Cited key={i} text={s.text} cites={cites} />
+        ) : (
+          <Marked key={i} text={s.text} at={s.at} marks={marks} />
+        )
       case 'strong':
         return (
           <Text key={i} variant="reading" style={{ fontFamily: fonts.medium }}>
-            <Spans spans={s.spans} cites={cites} />
+            <Spans spans={s.spans} {...drawing} />
           </Text>
         )
       case 'em':
         return (
           <Text key={i} variant="reading" tone="dim" style={{ fontStyle: 'italic' }}>
-            <Spans spans={s.spans} cites={cites} />
+            <Spans spans={s.spans} {...drawing} />
           </Text>
         )
       case 'code':
         return (
           <Text key={i} variant="copy" style={{ fontFamily: fonts.mono, backgroundColor: c.panel }}>
-            {s.text}
+            <Marked text={s.text} at={s.at} marks={marks} />
           </Text>
         )
       case 'link':
@@ -123,7 +171,8 @@ function Spans({ spans, cites }: { spans: Inline[]; cites?: Cites }): ReactNode 
             onPress={() => Linking.openURL(s.href)}
             style={{ textDecorationLine: 'underline' }}
           >
-            {s.text}
+            {/* No `at`: the words are not the source as written, so none can be marked. */}
+            {s.at === undefined ? s.text : <Marked text={s.text} at={s.at} marks={marks} />}
           </Text>
         )
       case 'br':
@@ -132,7 +181,7 @@ function Spans({ spans, cites }: { spans: Inline[]; cites?: Cites }): ReactNode 
   })
 }
 
-function Cited({ text, cites }: { text: string; cites: NonNullable<Cites> }) {
+function Cited({ text, cites }: { text: string; cites: Cites }) {
   const c = useColors()
   return splitCites(text, cites.count).map((part, i) =>
     typeof part === 'string' ? (

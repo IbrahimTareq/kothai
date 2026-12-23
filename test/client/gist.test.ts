@@ -117,6 +117,6 @@ test('an Ask source tile with a picture still shows the gist', () => {
 // Words was skipped for a note, so a saved note had no gist on the phone.
 test('the phone shows the gist for every type, under the note', () => {
   const screen = src('mobile/src/app/item/[id].tsx')
-  assert.match(screen, /const lede = item\.summary \|\| item\.siteText/)
-  assert.match(screen, /\{item\.note \? yourNote : null\}\s*<Words [^>]*\/>\s*\{item\.note \? null : yourNote\}/)
+  assert.match(src('mobile/src/ui/Reading.tsx'), /const lede = item\.summary \|\| item\.siteText/)
+  assert.match(screen, /\{item\.note \? yours : null\}\s*<Words [^>]*\/>\s*\{item\.note \? null : yours\}/)
 })

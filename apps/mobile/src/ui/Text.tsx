@@ -1,4 +1,4 @@
-import { Children } from 'react'
+import { Children, type ComponentRef, type Ref } from 'react'
 import { Text as RNText, type TextProps as RNTextProps, type TextStyle } from 'react-native'
 import { fonts, useColors } from '../theme'
 
@@ -20,6 +20,7 @@ export type Variant = keyof typeof SCALE
 export interface TextProps extends RNTextProps {
   variant?: Variant
   tone?: 'ink' | 'dim' | 'mute' | 'onAccent' | 'danger'
+  ref?: Ref<ComponentRef<typeof RNText>>
 }
 
 export function textStyle(variant: Variant): TextStyle {

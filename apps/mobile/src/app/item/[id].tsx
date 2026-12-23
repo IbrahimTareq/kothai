@@ -20,6 +20,7 @@ import { Bar } from '../../ui/Header'
 import { Markdown } from '../../ui/Markdown'
 import { useNotice } from '../../ui/Notice'
 import { Picture } from '../../ui/Picture'
+import { Highlights, Section, useJump, Words } from '../../ui/Reading'
 import { Skeleton } from '../../ui/Skeleton'
 import { SpacePicker } from '../../ui/Spaces'
 import { Text } from '../../ui/Text'
@@ -36,6 +37,7 @@ export default function ItemScreen() {
   const { update, slides, remove } = useItemActions(id)
   const spaces = useSpaces().data ?? []
   const [sheet, setSheet] = useState<Sheet>(null)
+  const jump = useJump()
 
   // Only its own: a slow save can finish after another sheet was opened.
   const closed = (which: Sheet) => setSheet(up => (up === which ? null : up))
@@ -81,6 +83,13 @@ export default function ItemScreen() {
       </Pressable>
     </Section>
   )
+  // Your highlights are yours too: they go wherever your note goes.
+  const yours = (
+    <>
+      {yourNote}
+      <Highlights highlights={item.highlights ?? []} onJump={jump.to} />
+    </>
+  )
   return (
     <>
       <Bar title={sourceLabel(item)}>
@@ -98,9 +107,13 @@ export default function ItemScreen() {
           }
         />
       </Bar>
-      <ScrollView contentContainerStyle={{ paddingBottom: insets.bottom + 32 }} showsVerticalScrollIndicator={false}>
+      <ScrollView
+        ref={jump.scroll}
+        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        showsVerticalScrollIndicator={false}
+      >
         <Pictures item={item} />
-        <View style={{ padding: PAGE, gap: 20 }}>
+        <View ref={jump.column} onLayout={jump.onLayout} style={{ padding: PAGE, gap: 20 }}>
           <View style={{ gap: 8 }}>
             {item.type === 'image' || (item.type === 'note' && !item.title) ? null : (
               <Text variant={isMediaFirst(item) ? 'title' : 'display'} accessibilityRole="header" selectable>
@@ -114,9 +127,9 @@ export default function ItemScreen() {
 
           <Open item={item} />
           {/* Your note leads and the gist sits under it; with none, the gist leads. */}
-          {item.note ? yourNote : null}
-          <Words item={item} loading={isPlaceholderData} failed={!!error} />
-          {item.note ? null : yourNote}
+          {item.note ? yours : null}
+          <Words item={item} loading={isPlaceholderData} failed={!!error} place={jump.place} />
+          {item.note ? null : yours}
 
           <Section title="Tags">
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -181,19 +194,6 @@ export default function ItemScreen() {
         onSave={note => update.mutateAsync({ note })}
       />
     </>
-  )
-}
-
-function Section({ title, children }: { title?: string; children: React.ReactNode }) {
-  return (
-    <View style={{ gap: 10 }}>
-      {title ? (
-        <Text variant="meta" tone="mute" accessibilityRole="header">
-          {title}
-        </Text>
-      ) : null}
-      {children}
-    </View>
   )
 }
 
@@ -271,33 +271,6 @@ function Open({ item }: { item: Shown }) {
     setBusy(false)
   }
   return <Button icon="pdf" label="Open PDF" busy={busy} onPress={read} />
-}
-
-function Words({ item, loading, failed }: { item: Shown; loading: boolean; failed: boolean }) {
-  const lede = item.summary || item.siteText
-  return (
-    <>
-      {lede ? (
-        <Text variant="reading" tone="dim" selectable>
-          {lede}
-        </Text>
-      ) : null}
-      {item.problem ? <Text tone="mute">{item.problem}</Text> : null}
-      {item.textSource === 'article' && item.text ? <Markdown text={item.text} /> : null}
-      {item.textSource === 'page' && item.text
-        ? item.text
-            .split(/\n+/)
-            .filter(p => p.trim())
-            .map((p, i) => (
-              <Text key={i} variant="reading" tone="dim" selectable>
-                {p}
-              </Text>
-            ))
-        : null}
-      {/* A failed read is not the same as nothing saved. */}
-      {loading && failed && item.type !== 'note' ? <Text tone="mute">Couldn't load the saved copy.</Text> : null}
-    </>
-  )
 }
 
 function Edit({

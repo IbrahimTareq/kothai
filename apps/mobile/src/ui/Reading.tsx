@@ -1,0 +1,162 @@
+// What a saved page or PDF reads as on the phone: the gist, its key points, its
+// text with your highlights drawn in it, and the list of them. Highlights are
+// made and removed on the web; here they are only shown.
+import type { Item, ItemDetail } from '@kothai/api'
+import { pdfParagraphs } from '@kothai/api/highlights'
+import { Fragment, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react'
+import { Pressable, type ScrollView, useWindowDimensions, View } from 'react-native'
+import { useColors } from '../theme'
+import { Markdown, Marked } from './Markdown'
+import { Text } from './Text'
+
+type Place = NonNullable<ComponentProps<typeof Markdown>['place']>
+type Measured = NonNullable<Parameters<ReturnType<Place>>[0]>
+
+// Takes the screen to a highlight's words. Measured against the column when
+// tapped, not summed from each paragraph's own layout: a paragraph in a list or
+// a quote only knows where it is inside that.
+export function useJump() {
+  const { height } = useWindowDimensions()
+  const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
+  const column = useRef<ComponentRef<typeof View>>(null)
+  const top = useRef(0) // of the column, under the pictures
+  const blocks = useRef(new Map<number, Measured>())
+  const place: Place = at => node => {
+    if (!node) return
+    blocks.current.set(at, node)
+    return () => {
+      blocks.current.delete(at)
+    }
+  }
+  // The block holding offset `start` is the last one starting at or before it.
+  const to = (start: number) => {
+    const at = Math.max(...[...blocks.current.keys()].filter(k => k <= start))
+    const block = blocks.current.get(at)
+    if (!block || !column.current) return
+    block.measureLayout(column.current, (_x, y) =>
+      scroll.current?.scrollTo({ y: Math.max(0, top.current + y - height / 3) }),
+    )
+  }
+  const onLayout = (e: { nativeEvent: { layout: { y: number } } }) => {
+    top.current = e.nativeEvent.layout.y
+  }
+  return { scroll, column, onLayout, place, to }
+}
+
+export function Section({ title, children }: { title?: string; children: ReactNode }) {
+  return (
+    <View style={{ gap: 10 }}>
+      {title ? (
+        <Text variant="meta" tone="mute" accessibilityRole="header">
+          {title}
+        </Text>
+      ) : null}
+      {children}
+    </View>
+  )
+}
+
+// In the server's order: text order, then those whose words are gone.
+export function Highlights({
+  highlights,
+  onJump,
+}: {
+  highlights: ItemDetail['highlights']
+  onJump: (start: number) => void
+}) {
+  const c = useColors()
+  if (!highlights.length) return null
+  const rule = { borderLeftWidth: 2, borderLeftColor: c.line, paddingLeft: 14 }
+  return (
+    <Section title={`Highlights ${highlights.length}`}>
+      {highlights.map(({ id, quote, start }) => {
+        const words = (
+          <Text key="quote" tone="dim" numberOfLines={2}>
+            {quote}
+          </Text>
+        )
+        // The page was fetched again and the words went: listed, going nowhere.
+        return start === null ? (
+          <View key={id} style={rule}>
+            {words}
+            <Text variant="meta" tone="mute">
+              No longer in the saved copy
+            </Text>
+          </View>
+        ) : (
+          <Pressable key={id} accessibilityRole="button" onPress={() => onJump(start)} style={rule}>
+            {words}
+          </Pressable>
+        )
+      })}
+    </Section>
+  )
+}
+
+export function Words({
+  item,
+  loading,
+  failed,
+  place,
+}: {
+  item: Item & Partial<ItemDetail>
+  loading: boolean
+  failed: boolean
+  place: Place
+}) {
+  const lede = item.summary || item.siteText
+  const marks = (item.highlights ?? []).flatMap(({ id, start, end }) =>
+    start === null || end === null ? [] : [{ id, start, end }],
+  )
+  return (
+    <>
+      {lede ? (
+        <Text variant="reading" tone="dim" selectable>
+          {lede}
+        </Text>
+      ) : null}
+      {item.points?.length ? (
+        <View style={{ gap: 8 }}>
+          {item.points.map((point, i) => (
+            <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
+              <Text variant="reading" tone="mute" style={{ minWidth: 14 }}>
+                •
+              </Text>
+              <Text variant="reading" tone="dim" selectable style={{ flex: 1 }}>
+                {point}
+              </Text>
+            </View>
+          ))}
+        </View>
+      ) : null}
+      {item.problem ? <Text tone="mute">{item.problem}</Text> : null}
+      {item.textSource === 'article' && item.text ? <Markdown text={item.text} marks={marks} place={place} /> : null}
+      {item.textSource === 'file' && item.text
+        ? pdfParagraphs(item.text).map((p, i, all) => (
+            <Fragment key={p.at}>
+              {/* No page on a PDF read before pages were kept: no marker at all,
+                  rather than a "Page 1" that would be wrong for most of it. */}
+              {p.page !== null && p.page !== all[i - 1]?.page ? (
+                <Text variant="meta" tone="mute">{`Page ${p.page}`}</Text>
+              ) : null}
+              <Text variant="reading" tone="dim" selectable ref={place(p.at)}>
+                <Marked text={p.text} at={p.at} marks={marks} />
+              </Text>
+            </Fragment>
+          ))
+        : null}
+      {item.textSource === 'page' && item.text
+        ? item.text
+            .split(/\n+/)
+            .filter(p => p.trim())
+            .map((p, i) => (
+              <Text key={i} variant="reading" tone="dim" selectable>
+                {p}
+              </Text>
+            ))
+        : null}
+      {/* A failed read is not the same as nothing saved. */}
+      {loading && failed && item.type !== 'note' ? <Text tone="mute">Couldn't load the saved copy.</Text> : null}
+    </>
+  )
+}
