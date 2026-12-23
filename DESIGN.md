@@ -317,7 +317,7 @@ A 40px strip in the accent fill across the whole window, above the rail and the 
 Settings, chats and sources are rows divided by `line-2`, never a stack of boxes.
 
 ### Ask
-One 680px column at every size, which is about 85 characters a line; a wide window leaves the rest empty. The landing is a headline, the composer and the five latest chats, one line each. An open chat has a one-row bar over it: history, its name, its menu, new chat. Send is an up arrow. Cited saves are tiles, three across, and a strip to swipe on phones. The time of a message shows on hover or tap.
+One 680px column at every size, which is about 85 characters a line; a wide window leaves the rest empty. The landing is a headline, the composer and the five latest chats, one line each. An open chat has a one-row bar over it: history, its name in `ink-mute`, its menu, new chat, all ghost. Send is an up arrow, with no outline until there is something to send, and becomes Stop until the answer's last word. Citations are raised numbers in `ink-mute`. Once the answer is finished its cited saves follow as tiles, three across, and a strip to swipe on phones, then one line for the rest: also considered, copy. The time of a message shows on hover or tap.
 
 ### Empty states
 One line of text where the first row would be, and a button that is the way out. No picture.

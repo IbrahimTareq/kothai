@@ -33,9 +33,10 @@ interface CoreViewProps {
   loadMoreChats: () => void
   llmOff: boolean
   keywordOnly: boolean
-  busy: boolean
-  stop: () => void
+  asking: boolean
+  stopAsk: () => void
   warming: string
+  connectAi: () => void
 }
 
 export function CoreView({
@@ -61,9 +62,10 @@ export function CoreView({
   loadMoreChats,
   llmOff,
   keywordOnly,
-  busy,
-  stop,
+  asking,
+  stopAsk,
   warming,
+  connectAi,
 }: CoreViewProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
@@ -189,7 +191,6 @@ export function CoreView({
       {!hasThread && (
         <div className="core-prompt">
           <h1>What do you want to find?</h1>
-          <p>Ask a question. Answers are pulled from what you've saved.</p>
         </div>
       )}
 
@@ -239,11 +240,11 @@ export function CoreView({
                           <span></span>
                           {warming && <span className="warming">{warming}</span>}
                         </div>
-                      ) : m.stopped && !m.lead ? (
-                        // Stopped before it said anything: a state, not a reply,
-                        // so none of the answer furniture applies.
-                        <div className="msg-stopped">
-                          <span>Stopped.</span>
+                      ) : m.failed || (m.stopped && !m.lead) ? (
+                        // Failed, or stopped before it said anything: a state,
+                        // not a reply, so none of the answer furniture applies.
+                        <div className={`msg-state${m.failed ? ' failed' : ''}`}>
+                          <span>{m.failed ? m.lead : 'Stopped.'}</span>
                           {m.ts ? <span className="msg-time meta">{clockTime(m.ts)}</span> : null}
                         </div>
                       ) : (
@@ -255,17 +256,24 @@ export function CoreView({
               )}
             </div>
             {!pinned && (
-              <Button size="xs" className="jump-latest" onClick={jumpToLatest} aria-label="Jump to the latest message">
-                <Icon name="chevron" size={14} /> Latest
-              </Button>
+              <Tooltip label="Latest">
+                <Button
+                  size="icon"
+                  className="jump-latest"
+                  onClick={jumpToLatest}
+                  aria-label="Jump to the latest message"
+                >
+                  <Icon name="chevron" size={16} />
+                </Button>
+              </Tooltip>
             )}
           </div>
         )}
 
         {llmOff ? (
           <div className="ask-off">
-            <b>Ask is off</b>
-            <span>No AI model is connected, so questions can't be answered. Connect one in Settings.</span>
+            <span>Ask is off. No AI model is connected.</span>
+            <Button onClick={connectAi}>Connect one</Button>
           </div>
         ) : (
           <div className="input-shell">
@@ -273,9 +281,9 @@ export function CoreView({
               <span className="attach-preview">
                 <img src={pendingImg} alt="attachment" />
                 <Tooltip label="Remove attached image">
-                  <button className="attach-x" aria-label="Remove attached image" onClick={clearImg}>
+                  <Button size="icon" className="attach-x" aria-label="Remove attached image" onClick={clearImg}>
                     <Icon name="close" size={10} stroke={2.4} />
-                  </button>
+                  </Button>
                 </Tooltip>
               </span>
             )}
@@ -285,7 +293,7 @@ export function CoreView({
               value={text}
               disabled={llmOff}
               aria-label="Ask a question about your vault"
-              placeholder={`${hasThread ? 'Ask a follow-up…' : 'Ask anything…'}${keywordOnly ? ' Keyword search only' : ''}`}
+              placeholder={hasThread ? 'Ask a follow-up…' : 'Ask about your saves…'}
               onChange={e => setText(e.target.value)}
               onKeyDown={onKeyDown}
               onPaste={e => {
@@ -320,9 +328,9 @@ export function CoreView({
             {/* One control in one place: while an answer is in flight the send
               button becomes the way to abandon it, rather than a second button
               appearing next to a dead one. */}
-            {busy ? (
+            {asking ? (
               <Tooltip label="Stop generating">
-                <Button size="icon" tone="solid" className="send-btn" aria-label="Stop generating" onClick={stop}>
+                <Button size="icon" tone="solid" className="send-btn" aria-label="Stop generating" onClick={stopAsk}>
                   <Icon name="stop" size={18} />
                 </Button>
               </Tooltip>
@@ -342,6 +350,8 @@ export function CoreView({
             )}
           </div>
         )}
+        {/* It was the tail of the placeholder, which a phone cut off and typing hid. */}
+        {keywordOnly && !llmOff && <p className="ask-note eyebrow">Keyword search only</p>}
       </div>
 
       {!hasThread && chatList.length > 0 && (
@@ -360,8 +370,8 @@ export function CoreView({
             ))}
           </div>
           {chatList.length < chatTotal && (
-            <Button className="chat-more" onClick={loadMoreChats}>
-              Show all <span className="meta dim">{chatTotal}</span>
+            <Button size="xs" tone="ghost" className="chat-more" onClick={loadMoreChats}>
+              Show all <span className="meta">{chatTotal}</span>
             </Button>
           )}
         </div>

@@ -67,6 +67,7 @@ export interface ThreadMsg {
   q?: string
   ts?: number // when the message was sent, for the thread's clock stamps
   stopped?: boolean // the user pressed stop before this answer finished
+  failed?: boolean // `lead` is what went wrong, not an answer
   streaming?: boolean // tokens are still arriving into `lead`
 }
 

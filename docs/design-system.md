@@ -80,13 +80,13 @@ focused. `lint:tokens` fails a bare `outline:none`.
 
 **Reduced motion keeps the state change and drops the movement.** Under
 `prefers-reduced-motion: reduce` a fade stays and a slide, scale or sweep does
-not: the capture modal fades instead of rising, a loading card holds still,
-the thinking dots pulse without bouncing. `lint:tokens` fails any rule that
+not: the capture modal fades instead of rising, a loading card holds still.
+`lint:tokens` fails any rule that
 animates `transform` or `background-position` without a rule for the same
 selector in a reduced-motion block.
 
 **Motion at or above .5s is choreography, not feedback** — the thinking dots,
-caret blink, skeleton pulse, the phone tabs' dot. Those stay bespoke in their `@keyframes`
+skeleton pulse, the phone tabs' dot. Those stay bespoke in their `@keyframes`
 and are deliberately off the duration scale.
 
 ## Components
@@ -149,6 +149,16 @@ three titled boxes read as a form to fill in. One rhythm separates them: 36px
 between sections, 12px from a label to its content, 8px between tags. Its foot
 holds one labelled way out, only where the stage has none, and a "…" menu for
 the rest.
+
+**An answer is read before it is checked.** On Ask the prose is the only thing at
+full strength. A citation is a raised number in `--ink-mute`, not a filled chip:
+several to a paragraph, the chips were the strongest marks on the page. The
+sources wait for the last word, then sit under the text as tiles in citation
+order, and one line below holds everything else (also considered, copy, the
+time). While it writes, the only sign is one pulsing dot and Stop in the
+composer. An open chat's bar is all ghost buttons round a quiet title, since the
+title repeats the question under it. A failure or a stop is one line of text
+with none of an answer's furniture.
 
 **A modal is `<Dialog>`** (`apps/web/ui/`, on Radix): the item view and quick
 capture. It traps focus, hides the page behind it from a screen reader, names

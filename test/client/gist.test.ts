@@ -114,6 +114,19 @@ test('an Ask source tile with a picture still shows the gist', () => {
   assert.match(src('web/styles/views/core.css'), /\.tile-gist\{[^}]*-webkit-line-clamp:1/)
 })
 
+// Drawn as they were cited, tiles pushed in under the sentence being read.
+test("an answer's sources wait for its last word, and come in citation order", async () => {
+  const cited = ['a', 'b', 'c'].map(id => save({ id, title: `Title ${id}` }))
+  const answer = (streaming: boolean) =>
+    render('components/Answer.tsx', 'AiAnswer', { m: { lead: 'Two [2]. One [1].', streaming, cited }, jumpTo() {} })
+  assert.doesNotMatch(await answer(true), /preview-list|Also considered|msg-copy/)
+  const done = await answer(false)
+  assert.match(done, /tile-title">Title a<[\s\S]*tile-title">Title b</)
+  assert.match(done, /class="msg-foot"[\s\S]*Also considered[\s\S]*msg-copy/)
+  // Against the word it follows, with no space for a line to break at.
+  assert.match(done, /Two<span class="cite">/)
+})
+
 // Words was skipped for a note, so a saved note had no gist on the phone.
 test('the phone shows the gist for every type, under the note', () => {
   const screen = src('mobile/src/app/item/[id].tsx')

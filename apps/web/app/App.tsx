@@ -403,8 +403,7 @@ export default function App() {
                 keywordOnly,
                 warming: llmWarming,
                 submit: chat.sendQuestion,
-                busy: chat.asking,
-                stop: chat.stopAsk,
+                connectAi: () => navigate('settings:ai'),
               }}
             />
           ) : navTab === 'settings' ? (

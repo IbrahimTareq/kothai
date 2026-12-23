@@ -28,3 +28,9 @@ test("a chat's rename opens once its menu has closed", () => {
   assert.match(src('ui/Menu.tsx'), /onCloseAutoFocus=\{onClosed/)
   assert.match(src('components/Chats.tsx'), /onClosed=\{\(\) => \{\s*setMode\(next\.current\)/)
 })
+
+// Stop was gated on the wait for the first word, so an answer being written
+// could not be stopped and a second question could start beside it.
+test('Stop stays until the last word of an answer', () => {
+  assert.match(src('data/useChat.ts'), /const asking = thread\.some\(m => m\.pending \|\| m\.streaming\)/)
+})

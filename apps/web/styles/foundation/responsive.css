@@ -125,6 +125,8 @@
   /* A phone draws its scrollbar over the page, so there is no room to keep. */
   .core.has-thread .thread{scrollbar-gutter:auto;scrollbar-width:none;padding-inline:var(--gutter)}
   .tile-meta{white-space:normal}
+  /* a long host left a source's title a dozen characters */
+  .cited-meta{max-width:35%}
   .spaces-grid{grid-template-columns:repeat(2,1fr)}
 }
 
@@ -169,6 +171,10 @@
     inset:calc(var(--space-4) * -1 - 1px) 0}  /* token-lint-ignore: 1px more for the pill's border, which inset starts inside */
 
   /* ── hit pads: box unchanged, target extended ── */
+  /* iOS zooms the page into any field under 16px */
+  .chat-rename{font-size:var(--text-md)}
+  /* a citation in a sentence: as far as it goes without covering the lines around it */
+  .cite-ref::after{content:"";position:absolute;inset:calc(var(--space-12) * -1) calc(var(--space-8) * -1)}
   /* the 18px cross on an attached picture */
   .attach-x::after{content:"";position:absolute;top:50%;left:50%;
     transform:translate(-50%,-50%);width:44px;height:44px}

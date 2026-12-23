@@ -10,6 +10,7 @@ import { writeClipboard } from '../util/clipboard'
 import { sourceLabel } from '../domain/source'
 import { routeToPath } from '../app/router'
 import { Button } from '../ui/Button'
+import { Tooltip } from '../ui/Tooltip'
 import type { ThreadMsg, UIItem } from '../types'
 
 // A source, wherever the answer names it: a link to the save's own address, as
@@ -29,8 +30,10 @@ function SourceLink({ item, onJump, ...rest }: { item: UIItem; onJump: (item: UI
 }
 
 // AI answer body: the lead text (with [n] citations turned into jump buttons),
-// then rich previews of the notes the answer cites, then the rest as "also
-// considered".
+// then rich previews of the notes the answer cites, then one line under it: the
+// rest as "also considered", copy, and when. The sources wait for the last word.
+// Drawn as they were cited, tiles pushed in under the sentence being read and
+// "Sources searched" changed its name halfway through.
 export function AiAnswer({ m, jumpTo }: { m: ThreadMsg; jumpTo: (item: UIItem) => void }) {
   const [showOthers, setShowOthers] = useState(false)
   const cited = m.cited || []
@@ -43,42 +46,41 @@ export function AiAnswer({ m, jumpTo }: { m: ThreadMsg; jumpTo: (item: UIItem) =
       nums.push(n)
     }
   }
+  nums.sort((a, b) => a - b)
   const featured = nums.map(n => ({ n, item: cited[n - 1] }))
   const featIds = new Set(featured.map(f => f.item.id))
   const others = cited.filter(c => !featIds.has(c.id))
   return (
     <>
       <div className={`ai-lead${m.streaming ? ' streaming' : ''}`}>{renderLead(m, jumpTo)}</div>
-      {featured.length > 0 && (
+      {!m.streaming && featured.length > 0 && (
         <div className="preview-list">
           {featured.map(f => (
             <PreviewCard key={f.item.id} n={f.n} item={f.item} onJump={jumpTo} />
           ))}
         </div>
       )}
-      {others.length > 0 && (
-        <div className="also">
-          <Button size="xs" tone="ghost" onClick={() => setShowOthers(v => !v)} aria-expanded={showOthers}>
-            <span className="also-caret">
-              <Icon name="chevron" size={14} />
-            </span>
-            {featured.length > 0 ? 'Also considered' : 'Sources searched'} <span className="meta">{others.length}</span>
-          </Button>
-          {showOthers && (
-            <div className="cited-list">
-              {others.map(c => (
-                <CitedCard key={c.id} item={c} onJump={jumpTo} />
-              ))}
-            </div>
-          )}
-        </div>
-      )}
-      {/* Nothing to stamp or copy until the answer has stopped moving. */}
       {!m.streaming && (
         <div className="msg-foot">
           {m.stopped && <span className="msg-stopped-tag">Stopped</span>}
+          {others.length > 0 && (
+            <Button size="xs" tone="ghost" onClick={() => setShowOthers(v => !v)} aria-expanded={showOthers}>
+              <span className="also-caret">
+                <Icon name="chevron" size={14} />
+              </span>
+              {featured.length > 0 ? 'Also considered' : 'Sources searched'}{' '}
+              <span className="meta">{others.length}</span>
+            </Button>
+          )}
           <CopyAnswer text={m.lead || ''} />
           {m.ts ? <span className="msg-time meta">{clockTime(m.ts)}</span> : null}
+        </div>
+      )}
+      {!m.streaming && showOthers && (
+        <div className="cited-list">
+          {others.map(c => (
+            <CitedCard key={c.id} item={c} onJump={jumpTo} />
+          ))}
         </div>
       )}
     </>
@@ -105,7 +107,6 @@ function CopyAnswer({ text }: { text: string }) {
       className={`msg-copy${state === 'idle' ? '' : ` ${state}`}`}
       onClick={copy}
       aria-label={state === 'idle' ? 'Copy answer' : label}
-      title={label}
     >
       <Icon name={state === 'done' ? 'check' : 'copy'} size={13} />
       <span>{label}</span>
@@ -128,21 +129,23 @@ function linkifyCites(text: string, m: ThreadMsg, jumpTo: (item: UIItem) => void
       last = end
       continue
     }
-    // Held to the word before it and the stop after it: a line could break on
-    // either side of the chip, and on a phone left a lone "." on its own line.
+    // Raised like a footnote, against the word it follows, and held to the stop
+    // after it: a line could break on either side, and on a phone left a lone
+    // "." on its own line.
     const stop = /^[.,;:!?)]*/.exec(text.slice(end))![0]
     out.push(
-      before.replace(/ $/, '\u00a0'),
+      before.replace(/ $/, ''),
       <span key={keyBase + match.index} className="cite">
-        <SourceLink
-          className="cite-ref meta"
-          title={item.title || 'Show note'}
-          aria-label={`Source ${n}: ${item.title || item.host || 'note'}`}
-          item={item}
-          onJump={jumpTo}
-        >
-          {n}
-        </SourceLink>
+        <Tooltip label={tileTitle(item)}>
+          <SourceLink
+            className="cite-ref meta"
+            aria-label={`Source ${n}: ${tileTitle(item)}`}
+            item={item}
+            onJump={jumpTo}
+          >
+            {n}
+          </SourceLink>
+        </Tooltip>
         {stop}
       </span>,
     )
@@ -212,16 +215,15 @@ function decorate(text: string, m: ThreadMsg, jumpTo: (item: UIItem) => void, ke
 // content. Here every type renders one shape — fixed media box, title, one meta
 // line — so a grid lines up along the same edges however unlike the items are.
 
-// The one line of small print under a tile: what it is, where it came from,
-// when it was saved. Replaces the badge/number/timestamp header row.
+// The one line of small print under a tile: where it came from, or what it is
+// when it came from nowhere, and when it was saved. It named both, and "Video ·
+// YouTube" says one thing twice.
 //
 // Only a real origin is named. sourceLabel falls back to "Web", which on an
-// item with no host is a fact about nothing — and at this width a word of
-// filler is what pushes the date off the end of the line.
+// item with no host is a fact about nothing.
 function tileMeta(it: UIItem): string {
   const kind = CAT[it.type].label.replace(/s$/, '')
-  const from = it.siteName || (it.host ? sourceLabel(it) : null)
-  return [kind, from, relTime(it.ts)].filter(Boolean).join(' · ')
+  return `${it.siteName || (it.url && it.host ? sourceLabel(it) : kind)} · ${relTime(it.ts)}`
 }
 
 function tileTitle(it: UIItem): string {
@@ -295,13 +297,8 @@ function CitedCard({ item, onJump }: { item: UIItem; onJump: (item: UIItem) => v
       <span className="cited-icon" data-type={it.type}>
         <Icon name={CAT[it.type].glyph} size={14} />
       </span>
-      <span className="cited-main">
-        <span className="cited-summary">{it.title}</span>
-        <span className="cited-meta">{tileMeta(it)}</span>
-      </span>
-      <span className="cited-go">
-        <Icon name="external" size={13} />
-      </span>
+      <span className="cited-title">{tileTitle(it)}</span>
+      <span className="cited-meta">{tileMeta(it)}</span>
     </SourceLink>
   )
 }

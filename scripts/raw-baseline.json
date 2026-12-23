@@ -45,7 +45,7 @@
     "sizes": 4
   },
   "apps/web/styles/views/core.css": {
-    "sizes": 12
+    "sizes": 11
   },
   "apps/web/styles/views/expanded.css": {
     "sizes": 20
@@ -60,7 +60,6 @@
     "sizes": 1
   },
   "apps/web/views/Core.tsx": {
-    "buttons": 1,
     "fields": 2
   },
   "apps/web/views/Expanded.tsx": {

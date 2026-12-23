@@ -30,6 +30,9 @@ const FLUSH_MS = 60
 // Long enough that the caret lands after the view has settled.
 const FOCUS_DELAY_MS = 60
 const MAX_COMPOSER_H = 200
+// A picture sent with no words, where only words can stand for it. What the
+// server titles such a chat (core/db/chats.ts).
+const IMAGE_ONLY = 'Image question'
 
 export function useChat(nav: string) {
   const [thread, setThread] = useState<ThreadMsg[]>([])
@@ -65,7 +68,9 @@ export function useChat(nav: string) {
 
   // One question at a time: the composer's send button and Enter are both gated
   // on this, so a second ask can't be started while one is still in flight.
-  const asking = thread.some(m => m.pending)
+  // Until the last word, not the first: gated on `pending` alone, Stop turned
+  // back into Send as soon as an answer began, and nothing could stop it.
+  const asking = thread.some(m => m.pending || m.streaming)
 
   // Refreshes reload however much is already on screen, so answering a question
   // doesn't collapse a list the reader had expanded.
@@ -106,7 +111,7 @@ export function useChat(nav: string) {
     const at = Date.now()
     setThread(prev => [
       ...prev,
-      { role: 'user', text: raw || '▣ image', img, ts: at },
+      { role: 'user', text: raw, img, ts: at },
       { role: 'ai', pending: true, id: slot, ts: at },
     ])
     setText('')
@@ -158,7 +163,7 @@ export function useChat(nav: string) {
       stopFlushing()
       if (ctl.signal.aborted)
         patch({ pending: false, streaming: false, lead: acc, q: raw, ts: Date.now(), stopped: true })
-      else settle({ role: 'ai', id: slot, lead: `⚠ ${(e as Error).message}`, cited: [], q: raw, ts: Date.now() })
+      else settle({ role: 'ai', id: slot, lead: (e as Error).message, failed: true, ts: Date.now() })
     } finally {
       if (askAbort.current === ctl) askAbort.current = null
     }
@@ -189,7 +194,7 @@ export function useChat(nav: string) {
           const ts = m.createdAt ? Date.parse(m.createdAt) : undefined
           if (m.role === 'user') {
             lastQ = m.text || ''
-            return { role: 'user', text: m.text || '▣ image', img: m.image, ts }
+            return { role: 'user', text: m.text || (m.image ? '' : IMAGE_ONLY), img: m.image, ts }
           }
           return { role: 'ai', lead: m.text, cited: m.sources.map(mapItem), q: lastQ, ts }
         }),
@@ -242,7 +247,8 @@ export function useChat(nav: string) {
 
   // The list holds a rename the moment it is typed; an older chat opened by its
   // link is not in the list, and a question just asked has no chat yet.
-  const chatTitle = chatList.find(c => c.id === chatId)?.title || savedTitle || thread[0]?.text || ''
+  const chatTitle =
+    chatList.find(c => c.id === chatId)?.title || savedTitle || (thread[0] && (thread[0].text || IMAGE_ONLY)) || ''
 
   return {
     askFresh,

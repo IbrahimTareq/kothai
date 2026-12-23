@@ -100,6 +100,7 @@ function ChatMenu({ title, setMode }: { title: string; setMode: (m: Mode) => voi
         </Tooltip>
       }
       empty=""
+      align="end"
       items={[
         { key: 'rename', label: 'Rename', onSelect: () => (next.current = 'rename') },
         { key: 'delete', label: 'Delete', onSelect: () => (next.current = 'confirm') },
@@ -181,7 +182,7 @@ export function ChatBar({
         trigger={
           <Tooltip label="Chat history" side="bottom">
             <Button size="icon" tone="ghost" aria-label="Chat history">
-              <Icon name="history" size={18} />
+              <Icon name="history" size={16} />
             </Button>
           </Tooltip>
         }
@@ -204,7 +205,7 @@ export function ChatBar({
           <h1 className="chat-name">{title}</h1>
           {id && <ChatMenu title={title} setMode={setMode} />}
           <Tooltip label="New chat" side="bottom">
-            <Button size="icon" aria-label="New chat" onClick={newChat}>
+            <Button size="icon" tone="ghost" aria-label="New chat" onClick={newChat}>
               <Icon name="compose" size={16} />
             </Button>
           </Tooltip>

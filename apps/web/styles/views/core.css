@@ -15,8 +15,10 @@
 /* The bar over an open chat (Chats.tsx): history, its name, new chat. */
 .chat-bar{display:flex;align-items:center;gap:var(--space-4);flex-shrink:0;min-height:var(--control-xl)}
 /* the first glyph, not its box, sits on the column's edge */
-.chat-bar>:first-child{margin-left:calc(var(--space-8) * -1)}
-.chat-name{flex:1;min-width:0;font-size:var(--text-md);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-bar>:first-child{margin-left:calc(var(--space-10) * -1)}
+.chat-bar>.btn:last-child{margin-right:calc(var(--space-10) * -1)}
+/* It repeats the question under it, so it is the quiet one of the two. */
+.chat-name{flex:1;min-width:0;font-size:var(--text-sm);color:var(--ink-mute);letter-spacing:var(--tracking-normal);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-bar .confirm{flex:1}
 /* Each turn is centred in the column rather than the thread padded to it, with
    the scrollbar's room kept on both sides: kept on one, the text stopped 9px
@@ -27,10 +29,8 @@
   mask-image:linear-gradient(transparent,#000 var(--space-20),#000 calc(100% - var(--space-20)),transparent)} /* token-lint-ignore: a mask reads alpha, not colour */
 .core.has-thread .thread>*{width:min(680px,100%);margin-inline:auto}
 .core.has-thread :is(.input-shell,.ask-off){flex-shrink:0;margin-top:var(--space-14)}
-.core-prompt{width:min(680px,100%);flex-shrink:0;margin-bottom:var(--space-20)}
+.core-prompt{width:min(680px,100%);flex-shrink:0;margin-bottom:var(--space-24)}
 .core-prompt h1{font-size:var(--text-display-fluid)}
-.core-prompt p{margin:var(--space-10) 0 0;color:var(--ink-mute);font-size:var(--text-md);
-  line-height:var(--leading-normal)}
 
 /* console / the one chat box */
 .console{width:min(680px,100%);margin-top:var(--space-8);flex-shrink:0}
@@ -47,6 +47,9 @@
   line-height:var(--leading-normal);field-sizing:content;
   max-height:200px;padding:var(--space-8) 0}
 .input-shell textarea::placeholder{color:var(--ink-mute)}
+/* Under the composer, in line with what is typed in it. */
+.ask-note{margin:var(--space-8) 0 0;padding-left:var(--space-20)}
+.core.has-thread .ask-note{width:min(680px,100% - 2 * var(--gutter));margin-inline:auto}
 .detect-chip{display:flex;align-items:center;gap:var(--space-6);
   font-size:var(--text-xs);color:var(--ink-mute);
   padding:0 var(--space-10);white-space:nowrap;align-self:center;animation:exp-fade var(--dur-mid) ease}
@@ -55,12 +58,15 @@
    a phone. */
 .attach-btn,.send-btn{width:max(var(--control-lg),var(--control-md));height:max(var(--control-lg),var(--control-md))}
 
+/* Nothing to send yet: the button was a second outline inside the composer's. */
+.send-btn:disabled{border-color:transparent}
+
 /* A section's heading with its list under it: Settings' groups. */
 .recent-h{margin:0;padding-bottom:var(--space-12);border-bottom:1px solid var(--line-2);font-size:var(--text-xl)}
 /* Ask's chats under the composer. The headline above is the page's one voice,
    so this heading is a label. */
 .recent{width:min(680px,100%);margin-top:var(--space-40)}
-.recent .recent-h{font-size:var(--text-xs);color:var(--ink-mute)}
+.recent .recent-h{padding-bottom:var(--space-4);border:0;font-size:var(--text-xs);color:var(--ink-mute)}
 
 /* saved chat history (ask mode, empty thread) */
 /* One list, not a stack of tiles: a bordered card per row read as seven
@@ -71,22 +77,26 @@
 /* One line and one height for every row, renaming and delete-confirm included:
    without it those states collapsed the row and jumped everything below. */
 .chat-row{position:relative;display:flex;align-items:center;gap:var(--space-8);width:100%;
-  min-height:calc(var(--control-xl) + var(--space-6));text-align:left;cursor:pointer;
+  min-height:var(--control-xl);text-align:left;cursor:pointer;
   border-bottom:1px solid var(--line-2);color:var(--ink)}
 /* The row's open action (Chats.tsx), over the whole row and under its buttons. */
 .chat-open{position:absolute;inset:0;z-index:var(--z-raised);border-radius:inherit}
+.chat-row:last-child{border-bottom:0}
 .chat-row:hover .chat-title{text-decoration:underline;text-decoration-color:var(--ink-faint);text-underline-offset:.2em}
-.chat-title{flex:1;min-width:0;font-size:var(--text-md);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.chat-title{flex:1;min-width:0;font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-when{flex-shrink:0;color:var(--ink-mute)}
 
 /* ask thread */
 .thread{width:min(720px,100%);margin-top:var(--space-24);display:flex;flex-direction:column;
   gap:var(--space-24);padding-bottom:var(--space-10)}
 /* Your turn is a quiet bubble on the right; the answer is the page's own text. */
-.msg-user{align-self:flex-end;width:fit-content;max-width:min(80%,56ch);background:var(--panel-2);color:var(--ink);
+.msg-user{display:flex;flex-direction:column;gap:var(--space-8);white-space:pre-wrap;align-self:flex-end;width:fit-content;max-width:min(80%,56ch);background:var(--panel-2);color:var(--ink);
   padding:var(--space-10) var(--space-16);border-radius:var(--radius-lg);
   font-size:var(--text-md);line-height:var(--leading-normal)}
+/* A question and its answer are one thing; the next question starts another. */
+.msg-user-row:not(:first-child){margin-top:var(--space-20)}
 .msg-ai{display:flex}
+.msg-ai .ai-h:not(:first-child){margin-top:var(--space-24)}
 .msg-ai .ai-body{flex:1;min-width:0}
 .ai-lead{font-size:var(--text-md);line-height:var(--leading-read);
   color:var(--ink-dim)}
@@ -117,15 +127,16 @@
 .ai-lead .ai-quote>*:first-child{margin-top:0}
 .ai-lead .ai-quote>*:last-child{margin-bottom:0}
 .ai-lead .ai-img{display:block;max-width:100%;height:auto;margin-inline:auto;border-radius:var(--radius-sm)}
-.cited-list{display:flex;flex-direction:column;margin-top:var(--space-14)}
+.cited-list{display:flex;flex-direction:column;margin-top:var(--space-4)}
 
-/* inline [n] citation chip, and the punctuation it holds on to (Answer.tsx) */
+/* inline [n] citation, and the punctuation it holds on to (Answer.tsx). A
+   footnote's raised number: as filled chips they were the strongest marks in the
+   answer, several to a paragraph. Inline, or the line could break before it. */
 .cite{white-space:nowrap}
-.cite-ref{display:inline-grid;place-items:center;min-width:20px;height:18px;padding:0 var(--space-6);
-  margin-left:var(--space-2);border:0;border-radius:var(--radius-full);cursor:pointer;
-  vertical-align:text-bottom;background:var(--panel-3);
-  color:var(--ink);text-decoration:none;transition:var(--dur-fast)}
-.cite-ref:hover{background:var(--accent);color:var(--on-accent)}
+.cite-ref{position:relative;padding:0 var(--space-2);border-radius:var(--radius-sm);cursor:pointer;
+  vertical-align:super;line-height:0;  /* token-lint-ignore: raised text must not push its line apart */
+  color:var(--ink-mute);text-decoration:none;transition:color var(--dur-fast)}
+.cite-ref:hover{color:var(--ink);text-decoration:underline}
 
 /* ── citation tiles ────────────────────────────────────────────────────────
    The shape is the shared .tile primitive in primitives.css — the Spaces
@@ -139,42 +150,32 @@
 .tile-gist{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:1;overflow:hidden;
   font-size:var(--text-xs);color:var(--ink-dim)}
 /* collapsible "also considered" evidence */
-/* pulled out by its own padding, so the label starts at the text's edge */
-.also{margin-top:var(--space-12)}
-.also>.btn{margin-left:calc(var(--space-12) * -1)}
 .also-caret{display:grid;transform:rotate(-90deg);transition:transform var(--dur-fast) ease}
 [aria-expanded="true"]>.also-caret{transform:none}
-.also .cited-list{margin-top:var(--space-12)}
 .thinking{display:flex;gap:var(--space-6);align-items:center;height:20px}
-.thinking span:not(.warming){width:6px;height:6px;border-radius:var(--radius-circle);background:var(--ink-mute);
-  animation:think 1.1s ease-in-out infinite}
+.thinking span:not(.warming),
+.core .ai-lead.streaming>:not(ul,ol,pre):last-child::after,
+.core .ai-lead.streaming>:is(ul,ol):last-child>li:last-child::after{width:6px;height:6px;border-radius:var(--radius-circle);background:var(--ink-mute);
+  animation:slides-dot 1.1s ease-in-out infinite}
 .thinking span:nth-child(2){animation-delay:.18s}
 .thinking span:nth-child(3){animation-delay:.36s}
-@keyframes think{0%,100%{opacity:.25;transform:translateY(0)}50%{opacity:1;transform:translateY(-4px)}}
-/* Reduced motion: the dots still pulse — the pulse is what says "working" — but
-   no longer bounce; slides-dot is the same pulse without the lift. */
-@media (prefers-reduced-motion:reduce){.thinking span:not(.warming){animation-name:slides-dot}}
 
-/* cited card */
+/* cited row: one line, like a chat's */
 .cited{display:flex;align-items:center;gap:var(--space-12);width:100%;text-align:left;cursor:pointer;
-  border-bottom:1px solid var(--line-2);
-  padding:var(--space-10) 0;color:var(--ink);text-decoration:none}
+  border-bottom:1px solid var(--line-2);min-height:max(var(--control-lg),var(--control-md));color:var(--ink);text-decoration:none}
+.cited:last-child{border-bottom:0}
 .cited-icon{display:grid;place-items:center;flex-shrink:0;color:var(--ink-mute)}
-.cited:hover .cited-icon{color:var(--ink)}
-.cited-main{flex:1;min-width:0;display:flex;flex-direction:column;gap:var(--space-4)}
-.cited-summary{font-size:var(--text-sm);line-height:var(--leading-snug);overflow:hidden;
-  text-overflow:ellipsis;white-space:nowrap}
-.cited-meta{font-size:var(--text-xs);
+.cited-title{flex:1;min-width:0;font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.cited:hover .cited-title{text-decoration:underline;text-decoration-color:var(--ink-faint);text-underline-offset:.2em}
+.cited-meta{flex-shrink:0;max-width:50%;font-size:var(--text-xs);
   color:var(--ink-mute);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
-.cited-go{color:var(--ink-faint);flex-shrink:0}
-.cited:hover .cited-go{color:var(--ink)}
 
-.thinking .warming { margin-left: var(--space-10); font-size:var(--text-xs); color: var(--ink-dim); }
+.thinking .warming{margin-left:var(--space-4);font-size:var(--text-xs);color:var(--ink-mute)}
 
-/* Ask disabled (language model off) */
-.ask-off{display:flex;flex-direction:column;gap:var(--space-4);padding:var(--space-14) var(--space-16);
-  border:1px solid var(--line);border-radius:var(--radius-lg);color:var(--ink-dim);font-size:var(--text-sm)}
-.ask-off b{color:var(--ink)}
+/* Ask disabled (language model off): one line and the way out, where the
+   composer would be. */
+.ask-off{display:flex;flex-wrap:wrap;align-items:center;justify-content:space-between;gap:var(--space-12);
+  color:var(--ink-mute);font-size:var(--text-sm)}
 
 /* ── thread furniture: clock stamps, copy, stop, jump-to-latest ───────────── */
 /* The thread needs a positioning context for the floating pill, and the pill
@@ -192,30 +193,28 @@
 
 /* Footer under a settled answer. It keeps its height whether or not the copy
    button is showing, so revealing it on hover never nudges the thread. */
-.core .msg-foot{display:flex;align-items:center;gap:var(--space-12);margin-top:var(--space-12);min-height:20px}
-/* pulled out like .also's button, so the glyph starts at the text's edge */
-.core .msg-copy:first-child{margin-left:calc(var(--space-12) * -1)}
+.core .msg-foot{display:flex;align-items:center;gap:var(--space-4);margin-top:var(--space-12);min-height:20px}
+/* pulled out by its own padding, so the glyph starts at the text's edge */
+.core .msg-foot>.btn:first-child{margin-left:calc(var(--space-12) * -1)}
 .core .msg-copy{opacity:0;transition:opacity var(--dur-fast), color var(--dur-fast)}
 .core .msg-ai:hover .msg-copy,.core .msg-copy:focus-visible{opacity:1}
 .core .msg-copy.done{opacity:1;color:var(--ok)}
 .core .msg-copy.failed{opacity:1;color:var(--danger)}
-.core .msg-stopped{display:flex;align-items:center;gap:var(--space-12);color:var(--ink-mute);
-  font-size:var(--text-xs)}
-.core .msg-stopped-tag{font-weight:var(--fw-medium);color:var(--ink-mute)}
+.core .msg-state{display:flex;align-items:center;gap:var(--space-12);color:var(--ink-mute);
+  font-size:var(--text-sm)}
+.core .msg-state.failed{color:var(--danger)}
+.core .msg-stopped-tag{font-size:var(--text-xs);font-weight:var(--fw-medium);color:var(--ink-mute)}
 
-/* Streaming caret — a block that sits at the end of the answer while tokens
-   are still arriving, so a pause reads as "still writing" rather than "done". */
-.core .ai-lead.streaming>*:last-child::after{content:"";display:inline-block;
-  width:.5em;height:1em;margin-left:var(--space-2);vertical-align:text-bottom;
-  background:var(--ink-mute);animation:caret 1s steps(2,start) infinite}
-@keyframes caret{0%,50%{opacity:1}50.01%,100%{opacity:0}}
-@media (prefers-reduced-motion:reduce){
-  .core .ai-lead.streaming>*:last-child::after{animation:none;opacity:.6}
-}
+/* While tokens are still arriving, one of the thinking dots stays at the end of
+   the text, so a pause reads as "still writing" rather than "done". It was a
+   blinking block, a terminal's cursor. A list ends inside its last item. */
+.core .ai-lead.streaming>:not(ul,ol,pre):last-child::after,
+.core .ai-lead.streaming>:is(ul,ol):last-child>li:last-child::after{content:"";display:inline-block;
+  margin-left:var(--space-6);vertical-align:middle}
 /* Nothing hovers on a touch screen — the button would otherwise be unreachable. */
 @media (hover:none){.core .msg-copy{opacity:1}}
 
-/* raised, since the answer scrolls under it */
+/* opaque, since the answer scrolls under it */
 .core .jump-latest{position:absolute;left:50%;bottom:var(--space-10);transform:translateX(-50%);z-index:var(--z-content);
   background:var(--bg-raise)}
 
@@ -232,20 +231,15 @@
 /* ── saved-conversation rows ──────────────────────────────────────────────── */
 /* renaming / delete-confirm states share the row's box so nothing jumps */
 .chat-row.renaming,.chat-row.confirming{cursor:default}
-.chat-rename{flex:1;min-width:0;background:transparent;border:0;outline:none;  /* token-lint-ignore: exists only while renaming, opened focused and committed on blur */
-  color:var(--ink);font-family:inherit;font-size:var(--text-md)}
+.chat-rename{flex:1;min-width:0;padding:0;background:transparent;border:0;outline:none;  /* token-lint-ignore: exists only while renaming, opened focused and committed on blur */
+  color:var(--ink);font-family:inherit;font-size:var(--text-sm)}
 /* Show all sits under the list, with how many that is. */
-.core .chat-more{margin-top:var(--space-16)}
+.core .chat-more{margin:var(--space-8) 0 0 calc(var(--space-12) * -1)}
 
 /* ── mode transition ──────────────────────────────────────────────────────── */
 /* Asking the first question swaps the whole screen. Easing the two halves
    across makes it read as one view rearranging rather than two views cutting. */
-.core .core-prompt{animation:mode-in var(--dur-slow) var(--ease-out)}
-.core.has-thread .thread-wrap{animation:mode-in var(--dur-slow) var(--ease-out)}
-@keyframes mode-in{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:none}}
-@media (prefers-reduced-motion:reduce){
-  .core .core-prompt,.core.has-thread .thread-wrap{animation:none}
-}
+.core .core-prompt,.core.has-thread .thread-wrap{animation:exp-fade var(--dur-slow) var(--ease-out)}
 
 /* the delete confirm takes the row the title had */
 .chat-row .confirm{flex:1}
