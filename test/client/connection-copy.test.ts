@@ -36,3 +36,12 @@ test('Settings shows the model env pins, read-only and naming the variable', () 
   )
   assert.match(src('components/settings/AdvancedAi.tsx'), /envSet=\{cfg\.envModels\[role\]\}/)
 })
+
+// With Claude connected and no search by meaning, Change and Add search by
+// meaning both warned that everything would be indexed "again" and that Ask
+// would lose meaning "until that is done": there was no index to lose.
+test('the Connection panel warns of indexing again only when a search service is being replaced', () => {
+  const panel = src('components/settings/ConnectionPanel.tsx')
+  assert.match(panel, /open === 'shared' && configured && !noSearch && cfg\.endpoints\.embed\.inherited && \(/)
+  assert.match(panel, /open === 'embed' && \(\s*<p className="conn-warn">\s*Kothai will index everything you’ve saved/)
+})

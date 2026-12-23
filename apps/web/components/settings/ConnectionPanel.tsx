@@ -75,13 +75,13 @@ export function ConnectionPanel({
             {env
               ? `Set by KOTHAI_AI_* environment variables.${cfg.endpoints.embed.inherited ? ' To use a separate embeddings endpoint, set KOTHAI_AI_EMBED_BASE_URL.' : ''}`
               : configured
-                ? 'Your key is stored on this machine only, and never appears in a backup or an export.'
+                ? 'Your key stays on this machine, and is never in a backup or an export.'
                 : 'AI is off. Connect a service, or an Ollama on your own hardware, to have what you save read and filed.'}
           </span>
           {noSearch && !env && (
             <span className="conn-sub">
-              Ask finds things by their words only: {service.label} cannot search by meaning. Another service can do
-              just that part.
+              Ask only matches words right now. {service.label} can’t search by meaning, so add a second service for
+              that. {service.label} still does everything else.
             </span>
           )}
           {configured && !env && !cfg.endpoints.embed.inherited && (
@@ -124,9 +124,16 @@ export function ConnectionPanel({
       )}
       {(open === 'shared' || open === 'embed') && (
         <div className="conn-edit">
+          {open === 'embed' && (
+            <p className="conn-warn">
+              Kothai will index everything you’ve saved, in the background. Ask keeps matching words until it’s done.
+            </p>
+          )}
           {/* Only when search would move: the whole library is indexed again in
-              the background, and saying so on every change would be noise. */}
-          {(open === 'embed' || (configured && cfg.endpoints.embed.inherited)) && (
+              the background, and saying so on every change would be noise.
+              Claude alone counts as inherited, so it was warned of losing a
+              search by meaning it never had. */}
+          {open === 'shared' && configured && !noSearch && cfg.endpoints.embed.inherited && (
             <p className="conn-warn">
               A different service indexes everything you have saved again, in the background. Ask finds things by their
               words until that is done.
