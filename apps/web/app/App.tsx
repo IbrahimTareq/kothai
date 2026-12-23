@@ -127,7 +127,7 @@ export default function App() {
     return () => clearInterval(id)
   }, [expanded, notes.slots])
   // Carousel slides are fetched the first time an Instagram post is actually
-  // opened — never swept in bulk (see fetchSlides on the server). The single
+  // opened — never swept in bulk (see handleItemSlides on the server). The single
   // thumbnail keeps showing until they land, so the view never blanks; a post
   // that turns out to be one image comes back unchanged and is never asked
   // about again this session.

@@ -162,9 +162,11 @@ function decoded(name: string): string {
 export const handleItem = (userId: string, res: ServerResponse, id: string) => answer(res, getItem(userId, id))
 
 // Fetch (once) an Instagram post whose slides were never checked, when the
-// expanded view opens it, and never in bulk: a library of a few thousand posts
-// would be hours of requests and thousands of pictures for decks nobody has
-// looked at. 'boot', because work Kothai starts by itself on a saved item goes
+// expanded view opens it. Only this path is lazy: a new save's fetch, an
+// import's included, downloads every slide by design (the phase 3 extraction
+// spec), so what is still unchecked is mostly posts saved before that. Those are
+// never fetched in bulk: a library of a few thousand would be hours of requests
+// and thousands of pictures for decks nobody has looked at. 'boot', because work Kothai starts by itself on a saved item goes
 // straight to the index (queueNext): opening a card must not start paid work.
 // The open waits behind the 15 s Instagram gap at most once, since a waitedFor
 // job goes first in its lane.
