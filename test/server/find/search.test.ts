@@ -293,7 +293,7 @@ test('a question with no telling words finds nothing', () => {
   for (const q of ['の は が', 'what is it']) assert.deepEqual(byWords(q), [], q)
 })
 
-test('hits carry each passage’s at, page and kind', () => {
+test('hits carry each passage’s at, page, kind and place in its item', () => {
   const content = `${Array.from({ length: 400 }, (_, i) => `Sentence ${i} is here.`).join(' ')} It ends with a zebra.`
   const { id } = near(0.9, { id: 'doc', title: 'A long read', content })
   db().prepare("UPDATE passages SET page = 2 WHERE item_id = ? AND kind = 'body'").run(id)
@@ -306,7 +306,7 @@ test('hits carry each passage’s at, page and kind', () => {
   assert.equal(body.foundId, null)
   assert.equal(content.indexOf(body.text.slice(0, 60)), body.at)
   const [similar] = search({ userId: u, text: 'nothing like it', use: 'board', meaning: meaning() })
-  assert.deepEqual(Object.keys(similar.passages[0]).sort(), ['at', 'foundId', 'id', 'kind', 'page', 'text'])
+  assert.deepEqual(Object.keys(similar.passages[0]).sort(), ['at', 'foundId', 'id', 'kind', 'page', 'pos', 'text'])
 })
 
 // MCP asks for a kind of find (a place, a recipe); finds are extraction's, and

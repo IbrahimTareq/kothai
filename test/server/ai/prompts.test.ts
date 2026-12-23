@@ -57,28 +57,26 @@ const REEL = {
   url: 'https://www.instagram.com/reel/ABC/',
   passages: [
     {
+      n: 1,
       kind: 'card' as const,
       text: 'Brown butter pasta\nA 10-minute recipe.\nhttps://www.instagram.com/reel/ABC/\npasta butter',
     },
-    { kind: 'note' as const, text: 'make this\nfor mum' },
-    { kind: 'image' as const, text: 'Overlay text reads BEST PASTA EVER.' },
-    { kind: 'body' as const, text: 'Three ingredients and ten minutes.' },
+    { n: 2, kind: 'note' as const, text: 'make this\nfor mum' },
+    { n: 3, kind: 'image' as const, text: 'Overlay text reads BEST PASTA EVER.' },
+    { n: 4, kind: 'body' as const, text: 'Three ingredients and ten minutes.' },
   ],
 }
 
 // The model has to be shown what an item was found by, and to know whose words
 // they are: a person's own note answers "what did I think of it", and a machine's
 // description of a picture does not.
-test('answerUserPrompt numbers the items and says what each passage is', () => {
+test('answerUserPrompt says what each item is and whose words each passage is', () => {
   const p = answerUserPrompt({
     question: 'what?',
     contextNotes: [REEL, { ...REEL, title: 'B', type: 'link', url: null, passages: [] }],
   })
-  assert.match(
-    p,
-    /\[1\] \(video, Food, saved .*\) Brown butter pasta\nURL: https:\/\/www\.instagram\.com\/reel\/ABC\/\n/,
-  )
-  assert.match(p, /\[2\] \(link, Food, saved .*\) B\n/)
+  assert.match(p, /\(video, Food, saved .*\) Brown butter pasta\nURL: https:\/\/www\.instagram\.com\/reel\/ABC\/\n/)
+  assert.match(p, /\n\(link, Food, saved .*\) B(\n|$)/)
   assert.ok(p.includes('About it: A 10-minute recipe. pasta butter'))
   assert.ok(p.includes("The person's own note: make this for mum"))
   assert.ok(p.includes('What its picture shows: Overlay text reads BEST PASTA EVER.'))
@@ -86,10 +84,44 @@ test('answerUserPrompt numbers the items and says what each passage is', () => {
   assert.ok(p.includes('QUESTION: what?'))
 })
 
+// A citation opens the passage it names, so the model is shown passage numbers
+// and the item headers carry none: an item number would be a second thing to
+// cite, which opens nothing in particular.
+test('each passage in the answer prompt has its own number, running across items', () => {
+  const p = answerUserPrompt({
+    question: 'what?',
+    contextNotes: [
+      {
+        ...REEL,
+        passages: [
+          { n: 1, kind: 'note', text: 'make this' },
+          { n: 2, kind: 'image', text: 'A pan of pasta.' },
+        ],
+      },
+      { ...REEL, title: 'Soup', passages: [{ n: 3, kind: 'body', text: 'Leeks and potatoes.' }] },
+    ],
+  })
+  const lines = p.split('\n')
+  assert.deepEqual(
+    lines.filter(l => /^\[\d+\]/.test(l)),
+    [
+      "[1] The person's own note: make this",
+      '[2] What its picture shows: A pan of pasta.',
+      '[3] From its text: Leeks and potatoes.',
+    ],
+  )
+  assert.ok(
+    lines.filter(l => /saved/.test(l)).every(l => !l.includes('[')),
+    'item headers are not numbered',
+  )
+})
+
 test('answerUserPrompt says the title and the address once, however they are written', () => {
   const p = answerUserPrompt({
     question: 'q',
-    contextNotes: [{ ...REEL, title: 'cafe\u0301', passages: [{ kind: 'card', text: `caf\u00e9\n${REEL.url}` }] }],
+    contextNotes: [
+      { ...REEL, title: 'cafe\u0301', passages: [{ n: 1, kind: 'card', text: `caf\u00e9\n${REEL.url}` }] },
+    ],
   })
   assert.equal(p.match(/instagram/g)?.length, 1)
   assert.ok(!p.includes('About it'), 'and a card with nothing more to say is left out')
@@ -100,8 +132,9 @@ test('answerUserPrompt handles an empty note set', () => {
   assert.ok(p.includes('(no saved notes yet)'))
 })
 
-test('answerSystemPrompt demands bracket citations', () => {
+test('answerSystemPrompt demands bracket citations of passages', () => {
   assert.ok(answerSystemPrompt().includes('[2]'))
+  assert.match(answerSystemPrompt(), /passage/)
 })
 
 test('DESCRIBE_IMAGE_PROMPT is a non-empty instruction', () => {

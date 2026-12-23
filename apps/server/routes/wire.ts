@@ -29,6 +29,7 @@ const quoted = (i: Source): WireItem => ({
   pending: false,
   fetched: true,
   ...(i.score === undefined ? {} : { score: i.score }),
+  ...(i.passages ? { passages: i.passages } : {}),
 })
 
 export const toItem = (i: ItemCard): WireItem => ({

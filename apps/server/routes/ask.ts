@@ -1,4 +1,4 @@
-import type { Answer, Item } from '@kothai/api'
+import type { Answer, Item, SourcePassage } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -6,9 +6,10 @@ import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import * as chats from '../core/db/chats.ts'
 import { countItems } from '../core/db/items.ts'
-import { searchAsk } from '../find/ask.ts'
+import { answerContext } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
 import { queryMeaning } from '../find/query.ts'
+import { search } from '../find/search.ts'
 import { fail, json, readBodyAs, saveImage } from '../lib/http.ts'
 import { toItem } from './wire.ts'
 
@@ -44,7 +45,11 @@ function openStream(res: ServerResponse) {
   }
 }
 
-const cards = (found: Found[]): Item[] => found.map(f => ({ ...toItem(f.item), score: f.score }))
+// What an answer was given of each item, under the numbers it cites them by:
+// what a citation opens, now and from the chat later.
+const cited = (f: Found): SourcePassage[] =>
+  f.passages.map(({ n, id, kind, text, at, page, foundId }) => ({ n, id, kind, text, at, page, foundId }))
+const cards = (found: Found[]): Item[] => found.map(f => ({ ...toItem(f.item), score: f.score, passages: cited(f) }))
 
 export async function handleAsk(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const u = userId
@@ -97,7 +102,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
       { text: question, image },
       {
         text: answer,
-        sources: sources.map(f => ({ ...f.item, score: f.score })),
+        sources: sources.map(f => ({ ...f.item, score: f.score, passages: cited(f) })),
       },
     )
     if (out) {
@@ -145,7 +150,8 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     // answer a different question than the model is then asked.
     const queryText = prompts.retrievalQuery(question, history)
 
-    const sources = searchAsk(u, queryText, await queryMeaning(u, queryText), question)
+    const meaning = await queryMeaning(u, queryText)
+    const sources = answerContext(u, search({ userId: u, text: queryText, question, use: 'ask', meaning }))
     // The cards can render while the prose is still arriving, so the sources
     // go out as soon as retrieval has them rather than with the answer.
     if (wantsStream) {

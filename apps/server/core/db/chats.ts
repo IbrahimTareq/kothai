@@ -1,6 +1,7 @@
-// Ask conversations. Each answer keeps the items it cited as they were when it
-// was given, so an old chat still reads properly after one is deleted.
-import type { ChatSummary } from '@kothai/api'
+// Ask conversations. Each answer keeps the items it cited, and the passages it
+// was given of them, as they were when it was given, so an old chat still reads
+// properly, and opens what it cites, after one is edited or deleted.
+import type { ChatSummary, SourcePassage } from '@kothai/api'
 import { randomUUID } from 'node:crypto'
 import type { SQLOutputValue } from 'node:sqlite'
 import { fileFor } from './files.ts'
@@ -24,7 +25,10 @@ const SNAPSHOT = [
   'tags',
   'createdAt',
 ] as const
-export type Source = Pick<ItemCard, (typeof SNAPSHOT)[number] | 'thumb' | 'slides'> & { score?: number }
+export type Source = Pick<ItemCard, (typeof SNAPSHOT)[number] | 'thumb' | 'slides'> & {
+  score?: number
+  passages?: SourcePassage[]
+}
 
 export interface ChatMessage {
   role: 'user' | 'ai'
@@ -56,6 +60,7 @@ function snapshot(item: Source | Item): StoredSource {
   return {
     ...picked,
     ...('score' in item && item.score !== undefined ? { score: item.score } : {}),
+    ...('passages' in item && item.passages ? { passages: item.passages } : {}),
     thumb: item.thumb?.id ?? null,
     slides: item.slides.map(s => s.id),
   }

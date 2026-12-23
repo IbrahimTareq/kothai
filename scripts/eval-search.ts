@@ -52,7 +52,8 @@ const { withoutVector } = await import('../apps/server/core/db/passages.ts')
 const settings = await import('../apps/server/core/db/settings.ts')
 const ai = await import('../apps/server/ai/index.ts')
 const { embedKey } = await import('../apps/server/understand/embed-key.ts')
-const { searchAsk } = await import('../apps/server/find/ask.ts')
+const { answerContext } = await import('../apps/server/find/ask.ts')
+const { search } = await import('../apps/server/find/search.ts')
 const { measureFloor } = await import('../apps/server/find/floor.ts')
 const { embed } = await import('../apps/server/understand/index-item.ts')
 
@@ -77,14 +78,15 @@ const verdicts = []
 for (const q of questions) verdicts.push(judge(q, await rank(q.q, key, floor)))
 console.log(report(verdicts, questions))
 
-// The one part later tasks change. Ask's passages have no id yet, so their place
-// stands in. A failed question vector ends the run: the app falls back on words
-// there, which would be measured as if it were the whole search.
+// The one part later tasks change. What Ask gives the answer model, so
+// passages[0] is the first passage of an item it is shown. A failed question vector ends the run: the app falls back on
+// words there, which would be measured as if it were the whole search.
 async function rank(question: string, model: string, floor: number): Promise<Ranked[]> {
   const vector = await ai.embedText(question, { mode: 'query' })
-  return searchAsk(userId, question, { model, vector, floor }).map(f => ({
+  const hits = search({ userId, text: question, use: 'ask', meaning: { model, vector, floor } })
+  return answerContext(userId, hits).map(f => ({
     itemId: f.item.id,
-    passages: f.passages.map((p, id) => ({ id, text: p.text })),
+    passages: f.passages.map(({ id, text }) => ({ id, text })),
   }))
 }
 

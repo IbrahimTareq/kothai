@@ -47,6 +47,32 @@ export interface Item {
   // this is what separates "a picture is on its way" from "there is none".
   fetched: boolean
   score?: number // how well it matched, on the sources of an answer
+  passages?: SourcePassage[] // what an answer was given of it; absent in chats from before passages were cited
+}
+
+// A passage an answer was given, under the number the answer cites it by. Kept
+// in the chat as it was, so the answer still opens what it was written from
+// after the item is edited.
+export interface SourcePassage {
+  n: number
+  id: number
+  kind: string
+  text: string
+  at: number | null // where it starts in the item's stored text; body passages only
+  page: number | null // a PDF's, from 1
+  foundId: number | null
+}
+
+// What each bracket number in an answer opens. An answer cites passages by the
+// numbers they carry. One from before passages were cited numbered its items,
+// [n] for the nth source, and has no passage to open.
+export function citeTable(sources: Item[]): Map<number, { item: Item; passage: SourcePassage | null }> {
+  const table = new Map<number, { item: Item; passage: SourcePassage | null }>()
+  for (const [i, item] of sources.entries()) {
+    if (!item.passages) table.set(i + 1, { item, passage: null })
+    else for (const passage of item.passages) table.set(passage.n, { item, passage })
+  }
+  return table
 }
 
 // One item in full: what its own page shows, and what an export holds.

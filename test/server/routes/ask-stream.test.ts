@@ -63,6 +63,8 @@ const { queue } = await import('../../../apps/server/core/db/jobs.ts')
 const { embedKey } = await import('../../../apps/server/understand/embed-key.ts')
 const settings = await import('../../../apps/server/core/db/settings.ts')
 const library = await import('../../helpers/library.ts')
+const { patchItem } = await import('../../../apps/server/core/db/items.ts')
+const { toChat } = await import('../../../apps/server/routes/wire.ts')
 const put = library.save
 // Gives each of an item's passages this vector, as the index job would, and the
 // library a floor for the key, as find/floor.ts would once it was indexed.
@@ -181,6 +183,46 @@ test('done carries a chat id that the exchange was recorded under', async () => 
   assert.equal(chat.messages.length, 2)
   assert.equal(chat.messages[0].text, 'what about coffee?')
   assert.equal(chat.messages[1].text, ANSWER)
+})
+
+// A citation opens the passage it names (Tasks 10 and 11), so the cards carry
+// the passages under the numbers the model was given them by.
+test('answer sources carry the passages the model was shown, with the same numbers', async () => {
+  put({
+    id: 'n2',
+    title: 'Another note',
+    summary: 'More about coffee.',
+    note: 'coffee with cardamom',
+    url: 'https://x/5',
+  })
+  const { frames } = await askStream({ question: 'what about coffee?' })
+  const shown = context.flatMap(note => note.passages.map(({ n, text }) => ({ n, text })))
+  const sent = records(frames[0].data.sources).flatMap(s => records(s.passages).map(({ n, text }) => ({ n, text })))
+  assert.ok(shown.length > 2, 'more than one passage, from more than one item')
+  assert.deepEqual(sent, shown)
+  assert.deepEqual(
+    sent.map(p => p.n),
+    sent.map((_, i) => i + 1),
+  )
+  for (const p of records(records(frames[0].data.sources)[0].passages))
+    assert.deepEqual(Object.keys(p).sort(), ['at', 'foundId', 'id', 'kind', 'n', 'page', 'text'])
+})
+
+// The passage is what the answer was written from. Edited afterwards, the item
+// would say something the answer never saw.
+test('a chat keeps its sources’ passages after the item is edited', async () => {
+  const { frames } = await askStream({ question: 'what about coffee?' })
+  const sent = records(frames[0].data.sources)[0].passages
+  assert.ok(records(sent).length, 'the answer was given a passage')
+  const id = frames[frames.length - 1].data.chatId
+  assert.ok(typeof id === 'string')
+  patchItem(library.u, 'n1', { title: 'Tea now', summary: 'All about tea.' })
+  const chat = chats.get(library.u, id)
+  assert.ok(chat)
+  assert.deepEqual(chat.messages[1].sources[0].passages, sent)
+  const wire = toChat(chat).messages[1]
+  assert.ok(wire.role === 'ai')
+  assert.deepEqual(wire.sources[0].passages, sent)
 })
 
 test('a follow-up appends to the same chat rather than starting a new one', async () => {
@@ -324,9 +366,15 @@ test('the end of a long article, a person’s own note and the picture’s text 
     const { frames } = await askStream({ question })
     assert.deepEqual(ids(frames[0].data.sources), [id], question)
   }
-  assert.deepEqual(context[0].passages, [{ kind: 'image', text: 'a lighthouse at dusk' }])
+  assert.deepEqual(
+    context[0].passages.map(({ kind, text }) => ({ kind, text })),
+    [{ kind: 'image', text: 'a lighthouse at dusk' }],
+  )
   await askStream({ question: 'a birthday present?' })
-  assert.deepEqual(context[0].passages, [{ kind: 'note', text: 'birthday present for mum' }])
+  assert.deepEqual(
+    context[0].passages.map(({ kind, text }) => ({ kind, text })),
+    [{ kind: 'note', text: 'birthday present for mum' }],
+  )
   await askStream({ question: 'where does it end, Ouagadougou?' })
   assert.match(context[0].passages[0].text, /It ends in Ouagadougou\.$/)
 })

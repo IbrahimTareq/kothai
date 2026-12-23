@@ -8,14 +8,15 @@ import type { Passage } from '../core/db/passages.ts'
 import { normalizeTags } from '../data/tags.ts'
 import { tidy } from '../find/words.ts'
 
-// An item as answerUserPrompt numbers it, with the passages it was found by.
+// An item as answerUserPrompt shows it, with the passages it was found by. The
+// passages carry the numbers an answer cites (find/ask.ts); the item has none.
 interface AnswerNote {
   title: string
   type: string
   category: string
   createdAt: string
   url: string | null
-  passages: Passage[]
+  passages: (Pick<Passage, 'kind' | 'text'> & { n: number })[]
 }
 
 // One turn of a persisted chat (see apps/server/core/db/chats.ts). `text` is optional
@@ -175,7 +176,7 @@ export function answerSystemPrompt(): string {
     'You are the assistant for a personal notes app.',
     "Answer the user's question using ONLY the saved notes provided as context.",
     'Describe the actual content of the relevant note(s) — for an image, say what it depicts; for a link, what it is; for code, the gist. Do NOT just say "see note [2]"; the note is shown to the user as a card, so summarise what they will find there.',
-    'Cite each note you use with its bracket number, e.g. [2], so the matching card is highlighted.',
+    'Cite each passage you use with its bracket number, e.g. [2], so the passage it came from can be opened.',
     "If the notes don't contain the answer, say so plainly and suggest what to save.",
     'Be concise and direct.',
   ].join('\n')
@@ -214,9 +215,9 @@ export function clip(text: string | null | undefined, max: number): string {
   return text.slice(0, end)
 }
 
-// One passage, labelled, on one line. Not the title and the address again: the
-// item's header has just said them.
-function passageLine({ kind, text }: Passage, { title, url }: AnswerNote): string[] {
+// One passage, numbered and labelled, on one line. Not the title and the address
+// again: the item's header has just said them.
+function passageLine({ n, kind, text }: AnswerNote['passages'][number], { title, url }: AnswerNote): string[] {
   const said = [title, url].map(s => s && tidy(s))
   const body = text
     .split('\n')
@@ -224,7 +225,7 @@ function passageLine({ kind, text }: Passage, { title, url }: AnswerNote): strin
     .join(' ')
     .replace(/\s+/g, ' ')
     .trim()
-  return body ? [`${LABEL[kind]}: ${body}`] : []
+  return body ? [`[${n}] ${LABEL[kind]}: ${body}`] : []
 }
 
 // Pure: the tail of a chat, as the answer prompt sees it. Exported for tests.
@@ -254,10 +255,10 @@ export function answerUserPrompt({
   history?: HistoryMessage[]
 }): string {
   const context = contextNotes
-    .map((n, i) => {
+    .map(n => {
       const date = new Date(n.createdAt).toLocaleDateString()
       return [
-        `[${i + 1}] (${n.type}, ${n.category}, saved ${date}) ${n.title}`,
+        `(${n.type}, ${n.category}, saved ${date}) ${n.title}`,
         // Tells the model whether it is looking at a reel, a repo or an article.
         ...(n.url ? [`URL: ${n.url}`] : []),
         ...n.passages.flatMap(p => passageLine(p, n)),

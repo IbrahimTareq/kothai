@@ -26,6 +26,7 @@ export interface HitPassage {
   id: number
   kind: Passage['kind']
   text: string
+  pos: number // its place in the item, the order it is read in
   at: number | null
   page: number | null
   foundId: number | null
@@ -163,10 +164,11 @@ function asked(userId: string, text: string, question: string, near: Map<string,
   })
 }
 
-const hitPassage = ({ id, kind, text, at, page, foundId }: HitPassage): HitPassage => ({
+const hitPassage = ({ id, kind, text, pos, at, page, foundId }: HitPassage): HitPassage => ({
   id,
   kind,
   text,
+  pos,
   at,
   page,
   foundId,

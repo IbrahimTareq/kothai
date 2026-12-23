@@ -2,14 +2,15 @@
 // the search finds is test/server/find/search.test.ts.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { searchAsk } from '../../../apps/server/find/ask.ts'
+import { answerContext } from '../../../apps/server/find/ask.ts'
+import { search } from '../../../apps/server/find/search.ts'
 import { patchItem } from '../../../apps/server/core/db/items.ts'
 import { writeWords } from '../../../apps/server/understand/words.ts'
 import { fresh, save, u } from '../../helpers/library.ts'
 
 beforeEach(fresh)
 
-const byWords = (q: string) => searchAsk(u, q, null)
+const byWords = (q: string) => answerContext(u, search({ userId: u, text: q, use: 'ask', meaning: null }))
 const texts = (found: { passages: { text: string }[] }[]) => found.flatMap(f => f.passages.map(p => p.text))
 
 // ---- what the model is given ----------------------------------------------------
@@ -62,4 +63,16 @@ test('long items do not crowd out the rest: each further passage waits its turn'
     found.map(f => f.passages.length),
     [3, 2, 2, 2, 1, 1],
   )
+})
+
+// The numbers the answer cites: one per passage, the way the prompt lists them.
+test('every passage the model is shown has its own number, in the order it is shown', () => {
+  for (let i = 0; i < 3; i++) save({ title: `Article ${i}`, content: ARTICLE.replaceAll('dull', 'zebra') })
+  const found = byWords('zebra')
+  const shown = found.flatMap(f => f.passages.map(p => p.n))
+  assert.deepEqual(
+    shown,
+    shown.map((_, i) => i + 1),
+  )
+  assert.ok(found.every(f => f.passages.every(p => typeof p.id === 'number')))
 })
