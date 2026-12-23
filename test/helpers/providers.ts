@@ -46,6 +46,7 @@ export function provider(partial: Partial<Provider> = {}): Provider {
     classify: async () => ({ type: 'link', category: '', title: '', summary: '', tags: [] }),
     embedText: async () => [],
     describeImage: async () => '',
+    keyPoints: async () => [],
     answer: async () => '',
 
     // The optional member (answerStream) is deliberately left

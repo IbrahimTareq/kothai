@@ -30,6 +30,7 @@ mock.module('../../../../apps/server/ai/providers/remote-http.ts', {
 })
 
 const { createRemoteProvider } = await import('../../../../apps/server/ai/providers/remote.ts')
+const { KEY_POINTS_PROMPT } = await import('../../../../apps/server/ai/points.ts')
 
 type Route = (req: IncomingMessage, res: ServerResponse, body: unknown) => void
 let routes: Record<string, Route> = {}
@@ -668,5 +669,26 @@ test('an embed endpoint with no key sends no Authorization header', async t => {
   assert.ok(
     e.seen.every(r => r.authorization === undefined),
     'the llm key must not reach the embed endpoint',
+  )
+})
+
+test('keyPoints asks the language model with as little reasoning as it allows, and reads lines', async () => {
+  let seen: Record<string, unknown> = {}
+  routes['/chat/completions'] = (_req, res, body) => {
+    seen = record(body)
+    okJson(res, chatReply('- One.\n- Two.\n- Three.'))
+  }
+  const p = make()
+  assert.deepEqual(await p.keyPoints('the text'), ['One.', 'Two.', 'Three.'])
+  assert.deepEqual(
+    [seen.model, seen.reasoning_effort, seen.messages],
+    [
+      'llama3.2:3b',
+      'none',
+      [
+        { role: 'system', content: KEY_POINTS_PROMPT },
+        { role: 'user', content: 'the text' },
+      ],
+    ],
   )
 })

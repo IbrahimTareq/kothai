@@ -23,9 +23,11 @@ import {
   web,
   work,
 } from '../../helpers/work.ts'
+import { nextSteps } from '../../../apps/server/understand/next-step.ts'
 import { relabel } from '../../../apps/server/understand/requests.ts'
 import { writeMissingWords, writeWords } from '../../../apps/server/understand/words.ts'
 import { deleteItem, getItem, patchItem, setContent, setTags } from '../../../apps/server/core/db/items.ts'
+import type { NewItem } from '../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../apps/server/core/db/files.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { claim, fail, reclaimExpired } from '../../../apps/server/core/db/jobs.ts'
@@ -823,4 +825,83 @@ test('a page that lands while the item is being labelled from its address gets i
   assert.equal(calls.classify.length, 2)
   assert.match(calls.classify[1].text, /Real page/)
   assert.ok(get(id).labelledAt)
+})
+
+// ---- key points -----------------------------------------------------------------
+
+// An item whose text is already got and labelled, taken through what is left.
+const reading = async (source: 'article' | 'file' | 'captions', text: string, more: Partial<NewItem> = {}) => {
+  const { id } = add({ fetchedAt: 'x', labelledAt: 'x', ...more })
+  setContent(u, id, source, text)
+  queue(id, 'points')
+  await work()
+  return id
+}
+const owed = (id: string) => nextSteps(get(id), model.on)
+
+test('a 3,000-character article is owed points after its label', async () => {
+  const { id } = add({ fetchedAt: 'x' })
+  setContent(u, id, 'article', 'a'.repeat(3_000))
+  assert.deepEqual(owed(id), ['label', 'points', 'index'])
+  queue(id, 'label')
+  await work()
+  assert.deepEqual([get(id).points, calls.classify.length, calls.points.length], ['One.\nTwo.\nThree.', 1, 1])
+  assert.ok(get(id).pointedAt)
+  assert.deepEqual(owed(id), ['index'])
+  assert.deepEqual(words('Three'), [id])
+})
+
+test('a 2,999-character article and a reel are not', async () => {
+  // Counted on its words: the Markdown is well over, the text one short.
+  const short = await reading('article', `**${'a'.repeat(2_999)}**`)
+  const reel = await reading('captions', 'a'.repeat(5_000), { url: 'https://www.instagram.com/reel/abc/' })
+  assert.deepEqual([owed(short), owed(reel), calls.points.length], [['index'], ['index'], 0])
+})
+
+test('a long PDF is owed points, and none with no language model', async () => {
+  const id = await reading('file', 'a'.repeat(3_000), { type: 'pdf', url: null })
+  assert.equal(calls.points.length, 1)
+  setContent(u, id, 'file', 'b'.repeat(3_000))
+  assert.deepEqual(owed(id), ['points', 'index'])
+  model.on.llm = false
+  assert.deepEqual(owed(id), ['index'])
+})
+
+test('the call reads at most 12,000 characters', async () => {
+  await reading('article', `**${'a'.repeat(20_000)}**`)
+  assert.deepEqual(calls.points, ['a'.repeat(12_000)])
+})
+
+// Left unmarked, a model that answered too little was asked again for ever.
+test('an answer with too few points is not asked for again', async () => {
+  model.points = async () => []
+  const id = await reading('article', 'a'.repeat(3_000))
+  assert.deepEqual([get(id).points, calls.points.length], ['', 1])
+  assert.ok(get(id).pointedAt)
+})
+
+test('points written from text that changed meanwhile are not marked done', async () => {
+  const { id } = add({ fetchedAt: 'x', labelledAt: 'x' })
+  setContent(u, id, 'article', 'a'.repeat(3_000))
+  let marked: string | null | undefined
+  model.points = async text => {
+    if (text.startsWith('a')) setContent(u, id, 'article', 'b'.repeat(3_000))
+    else marked = get(id).pointedAt
+    return [`${text[0]} one.`, 'Two.', 'Three.']
+  }
+  queue(id, 'points')
+  await work()
+  assert.equal(marked, null, 'the first answer marked nothing')
+  assert.deepEqual([calls.points.length, get(id).points], [2, 'b one.\nTwo.\nThree.'])
+})
+
+// Nothing would ever write over them: a short text is owed no points.
+test('an article re-fetched to a short text ends with no points', async () => {
+  const id = await reading('article', 'a'.repeat(3_500))
+  assert.ok(get(id).points)
+  web.page = async () => ({ ...NOTHING, article: article('b'.repeat(2_000)) })
+  queue(id, 'fetch')
+  await work()
+  assert.deepEqual([get(id).content?.text, get(id).points, get(id).pointedAt], ['b'.repeat(2_000), '', null])
+  assert.deepEqual([calls.points.length, words('Three')], [1, []])
 })

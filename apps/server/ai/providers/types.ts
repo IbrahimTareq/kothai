@@ -88,6 +88,7 @@ export interface Provider {
   embedText(text: string, opts?: EmbedOptions): Promise<number[]>
   describeImage(args: DescribeImageArgs): Promise<string>
   answer(args: AnswerArgs): Promise<string>
+  keyPoints(text: string): Promise<string[]> // [] when the model gave fewer than 3
 
   // Optional. The endpoint is a plain request/response JSON API with no token
   // channel to forward, so apps/server/ai/index.ts falls back to emitting the

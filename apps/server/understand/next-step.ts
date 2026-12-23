@@ -1,14 +1,15 @@
 // What an item needs next: one answer, from what it already carries and which
 // AI roles are on. A save runs fetch (or read, for a PDF), describe, label,
-// index, each queued when the one before it ends.
+// points (a long read's), index, each queued when the one before it ends.
 import * as ai from '../ai/index.ts'
 import type { Role } from '../ai/roles.ts'
-import { getItem, setTags } from '../core/db/items.ts'
+import { getItem, patchItem, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { jobKinds } from '../core/db/job-progress.ts'
 import { finish, queue } from '../core/db/jobs.ts'
 import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
+import { plainText } from '../links/article.ts'
 import { isInstagramPost } from '../lib/ytdlp.ts'
 import { writeWords } from './words.ts'
 
@@ -53,6 +54,19 @@ const hasEvidence = (item: Item): boolean =>
     ? Boolean(item.siteTitle || item.siteText || item.imageText || item.content)
     : readable(item) !== ''
 
+// A text this long is worth saying what is in it; a shorter one is quicker
+// read than summed up.
+const LONG_CHARS = 3_000
+
+// The words key points are written from, or null for an item that gets none.
+export function longText({ content }: Item): string | null {
+  if (content?.source !== 'article' && content?.source !== 'file') return null
+  const text = content.source === 'article' ? plainText(content.text) : content.text
+  return text.length >= LONG_CHARS ? text : null
+}
+
+const needsPoints = (item: Item): boolean => !item.pointedAt && longText(item) !== null
+
 // Every step still owed, in order. A fetch that has been tried and failed is
 // not owed: its own job is trying again, and the rest goes on without it. A
 // PDF's read is its fetch: `fetchedAt` says its text has been got.
@@ -63,6 +77,7 @@ export function nextSteps(item: Item, on: Record<Role, boolean>): Kind[] {
   if (item.type === 'pdf' && !item.fetchedAt && !item.fetchTries) steps.push('read')
   if (on.vision && needsThumbVision(item)) steps.push('describe')
   if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
+  if (on.llm && needsPoints(item)) steps.push('points')
   steps.push('index')
   return steps
 }
@@ -85,6 +100,9 @@ export function queueNext(job: Job): void {
   if (job.kind === 'index') return
   const item = getItem(job.userId, job.itemId)
   if (!item) return
+  // A text re-fetched short is owed no points, so nothing would ever write over
+  // the ones it had: they would stay on the card, about words no longer there.
+  if (item.points && longText(item) === null) patchItem(job.userId, job.itemId, { points: '' })
   const { priority, reason } = job
   const has = jobKinds(job.itemId)
   const on = rolesOn()

@@ -6,6 +6,7 @@ import { fetchImage, fetchPage } from './fetch.ts'
 import { indexItem } from './index-item.ts'
 import { label } from './label.ts'
 import { queueNext } from './next-step.ts'
+import { pointsJob } from './points.ts'
 import { readPdfJob } from './read.ts'
 
 const handlers: Handlers = {
@@ -15,11 +16,7 @@ const handlers: Handlers = {
   label,
   index: indexItem,
   read: readPdfJob,
-  // Nothing queues this kind until the key points step is built. A job that
-  // turned up anyway is kept as failed, not finished as though it had run.
-  points: async () => {
-    throw new Error('this version of Kothai cannot write key points')
-  },
+  points: pointsJob,
 }
 
 // A step that fails still lets the item go on: a link whose page is gone is

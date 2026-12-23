@@ -25,6 +25,7 @@ import {
   embedInput,
   clipToTokens,
 } from '../prompts.ts'
+import { KEY_POINTS_PROMPT, parsePoints } from '../points.ts'
 import { normaliseClassification, stripThinking } from '../normalise.ts'
 import { postJson, TIMEOUTS, RemoteError } from './remote-http.ts'
 import type {
@@ -275,6 +276,17 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
         ),
       )
       return textOf(res)
+    },
+
+    async keyPoints(text: string): Promise<string[]> {
+      const ep = guard('llm')
+      const messages = [
+        { role: 'system', content: KEY_POINTS_PROMPT },
+        { role: 'user', content: text },
+      ]
+      // As little reasoning as the model allows, as classify asks.
+      const req = { model: modelFor('llm'), messages, reasoning_effort: 'none' }
+      return parsePoints(textOf(await call('llm', ep, () => chat(ep, req, TIMEOUTS.classify))))
     },
 
     // The remote endpoint is a plain request/response JSON API — there is no

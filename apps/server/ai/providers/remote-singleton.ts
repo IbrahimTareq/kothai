@@ -27,6 +27,7 @@ export const remoteProvider = {
   embedText: (...a: Parameters<Provider['embedText']>) => current().embedText(...a),
   describeImage: (...a: Parameters<Provider['describeImage']>) => current().describeImage(...a),
   answer: (...a: Parameters<Provider['answer']>) => current().answer(...a),
+  keyPoints: (...a: Parameters<Provider['keyPoints']>) => current().keyPoints(...a),
   shutdown: async () => {
     if (singleton) await singleton.shutdown()
   },
