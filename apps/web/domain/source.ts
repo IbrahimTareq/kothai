@@ -24,7 +24,7 @@ export function sourceGlyph(item: UIItem): Brand | null {
 // watched, and its "title" is a caption. Those keep the media-first card and
 // the media stage; everything else linked (article, Reddit post, repo) leads
 // with its headline. The one routing rule, shared by the gallery tile
-// (Cards.tsx) and the expanded stage (Expanded.tsx) so they cannot drift.
+// (Cards.tsx) and the expanded stage (MainPanel.tsx) so they cannot drift.
 const MEDIA_BRANDS: Brand[] = ['instagram', 'tiktok', 'youtube']
 
 export function isMediaFirst(item: UIItem): boolean {
