@@ -29,6 +29,7 @@ export interface ItemSource {
   ensure: (firstIndex: number, lastIndex: number) => void
   insertLocal: (item: UIItem) => void
   removeLocal: (id: string) => void
+  deleteLanded: (id: string) => void
   restoreLocal: (item: UIItem) => void
   patchLocal: (id: string, patch: Partial<UIItem>) => void
   refreshCounts: () => void
@@ -169,12 +170,13 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
         if (pager.current.replacing) {
           if (!pager.current.loading) fetchPage()
         } else {
+          const req = pager.current.requestCounts()
           const d = await API.changes(pager.current.since)
           if (d.resync) libraryReplaced()
           // Asked for one query and answered after another began: its first page
           // carries all of this and starts from later.
           else if (gen === pager.current.generation) {
-            pager.current.applyDelta({ ...d, items: d.items.map(mapItem) }, JSON.parse(key))
+            pager.current.applyDelta({ ...d, items: d.items.map(mapItem) }, JSON.parse(key), Date.now(), req)
             pager.current.since = d.cursor
             // Enrichment can turn a fresh link into a video, and another device
             // can add or delete, so any change can move a chip's count.
@@ -247,6 +249,7 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
         pager.current.removeLocal(id)
         rerender()
       },
+      deleteLanded: (id: string) => pager.current.deleteLanded(id),
       restoreLocal: (item: UIItem) => {
         pager.current.restoreLocal(item, JSON.parse(key))
         rerender()

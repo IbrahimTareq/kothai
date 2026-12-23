@@ -60,7 +60,7 @@ export class ItemPager {
   private end = 0
   // Changes to items past the end, heard of while a page was on its way. That
   // page may have been read before them, and the next one starts after it.
-  private missed = new Map<string, { item: UIItem; oldestFirst: boolean }>()
+  private missed = new Map<string, { item: UIItem; oldestFirst: boolean; req: number }>()
   private serverTotal = 0
   private latestTotal = 0 // the newest count, which a query switch has yet to show
   // The current drain, for pendingEta: start time, items to get through (a
@@ -80,10 +80,13 @@ export class ItemPager {
   // Ids removed here, or said by the server to be deleted. A delete waits out
   // App's undo window before it reaches the server, so a change in that window
   // still carries the item — and a fresh capture's enrichment lands in exactly
-  // that window, which put the card straight back. Only restoreLocal (the Undo)
-  // brings one back. `held` are those the server may not know of yet, each with
-  // the id that came after it, or null if it was not loaded.
-  private gone = new Set<string>()
+  // that window, which put the card straight back. What brings one back is the
+  // Undo, its link saved again, or an answer sent for since the server was known
+  // to have deleted it: it was restored. So each has the last ticket given out
+  // by then (requestCounts), or Infinity while in `held`: those the server may
+  // not know of yet, each with the id that came after it, or null if it was not
+  // loaded.
+  private gone = new Map<string, number>()
   private held = new Map<string, { next?: string } | null>()
   // Which query's pages are current. A query switch used to reset() on the
   // spot, which emptied facets as well as slots: Everything's chip strip is
@@ -186,7 +189,7 @@ export class ItemPager {
     // Already held: a change placed it while this page was on its way. Gone:
     // it was deleted meanwhile.
     for (const item of p.items)
-      if (!this.known.has(item.id) && !this.gone.has(item.id)) {
+      if (!this.known.has(item.id) && req > (this.gone.get(item.id) ?? -1)) {
         this.items.push(item)
         this.known.add(item.id)
       }
@@ -195,7 +198,7 @@ export class ItemPager {
     this.slotCache = null
     const missed = [...this.missed.values()]
     this.missed.clear()
-    for (const { item, oldestFirst } of missed) this.put(item, oldestFirst)
+    for (const { item, oldestFirst, req } of missed) this.put(item, oldestFirst, req)
     return true
   }
 
@@ -213,16 +216,27 @@ export class ItemPager {
   }
 
   insertLocal(item: UIItem, oldestFirst = false): void {
+    // Deleted here, then its link saved again: the server took the same item out
+    // of the trash, so its delete is over. It was counted and never shown.
+    this.gone.delete(item.id)
+    this.held.delete(item.id)
     // Already here: a poll can bring a save before the save's own answer does.
     if (!this.known.has(item.id)) this.serverTotal++
     this.put(item, oldestFirst)
   }
 
   removeLocal(id: string): void {
-    this.gone.add(id)
+    this.gone.set(id, Infinity)
     const idx = this.indexOf(id)
     this.held.set(id, idx < 0 ? null : { next: this.items[idx + 1]?.id })
     this.drop(id)
+  }
+
+  // The server has done a delete made here. Not left to the next poll to say: a
+  // board left for Settings does not poll, and went on asking for its pages
+  // without an item that had been restored there.
+  deleteLanded(id: string): void {
+    if (this.held.delete(id)) this.gone.set(id, this.countReq)
   }
 
   // For page requests: the server still has an item deleted here until its
@@ -262,22 +276,22 @@ export class ItemPager {
     this.slotCache = null
   }
 
-  applyDelta(d: ItemsDelta, query: PagerQuery, now = Date.now()): void {
+  applyDelta(d: ItemsDelta, query: PagerQuery, now = Date.now(), req = this.requestCounts()): void {
     this.setPending(d.pending, now)
     for (const id of d.deleted) {
-      this.gone.add(id)
+      this.gone.set(id, this.countReq)
       this.held.delete(id)
       this.drop(id)
     }
     for (const item of d.items)
-      if (this.known.has(item.id) || matchesLocal(item, query)) this.put(item, query.sort === 'oldest')
+      if (this.known.has(item.id) || matchesLocal(item, query)) this.put(item, query.sort === 'oldest', req)
   }
 
-  private put(item: UIItem, oldestFirst: boolean): void {
-    if (this.gone.has(item.id)) return
+  private put(item: UIItem, oldestFirst: boolean, req = this.countReq): void {
+    if (req <= (this.gone.get(item.id) ?? -1)) return
     const idx = this.indexOf(item.id)
     if (idx < 0) {
-      this.place(item, oldestFirst)
+      this.place(item, oldestFirst, req)
       return
     }
     // Keep the held object when nothing changed, so the card never re-renders.
@@ -290,12 +304,14 @@ export class ItemPager {
   // date, so it can land anywhere. One that belongs past the end of the run is
   // left for its own page, unless there are no more pages. Of two with the same
   // date the one added later is the newer, as on the server.
-  private place(item: UIItem, oldestFirst: boolean): void {
+  private place(item: UIItem, oldestFirst: boolean, req: number): void {
     const ts = item.ts ?? 0
     const at = this.items.findIndex(i => (oldestFirst ? (i.ts ?? 0) > ts : (i.ts ?? 0) <= ts))
-    const beyond = oldestFirst ? ts >= this.end : ts < this.end
+    // One dated as the end is has no page to come: a page ended on it, it was
+    // deleted and restored, and oldest first it was never seen again.
+    const beyond = oldestFirst ? ts > this.end : ts < this.end
     if (at < 0 && beyond && this.next !== null) {
-      if (this.loading) this.missed.set(item.id, { item, oldestFirst })
+      if (this.loading) this.missed.set(item.id, { item, oldestFirst, req })
       this.slotCache = null // the count may have grown
       return
     }

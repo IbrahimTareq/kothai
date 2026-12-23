@@ -115,7 +115,11 @@ export function useItemWrites(
     // still counts the note.
     if (h)
       API.deleteItem(h.item.id)
-        .then(notes.refreshCounts)
+        .then(() => {
+          notes.deleteLanded(h.item.id)
+          spaceNotes.current?.deleteLanded(h.item.id)
+          notes.refreshCounts()
+        })
         .catch(() => {
           // The server still has it, so the board does too.
           notes.restoreLocal(h.item)

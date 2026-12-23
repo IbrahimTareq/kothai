@@ -2,6 +2,7 @@
 // The pager's own tests cannot see a request that fails and is never sent again.
 import { mock, test, afterEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { registerHooks } from 'node:module'
 import { parseHTML } from 'linkedom'
 
@@ -45,6 +46,7 @@ let have: typeof all = all
 let failNext = 0 // how many item pages to fail
 let onlyPages = false // fail only pages after the first
 let resync = false
+let changes: (() => unknown) | null = null // what /changes answers, when not "nothing"
 const asked: string[] = []
 globalThis.fetch = (async (input: string) => {
   const url = new URL(input, 'http://h')
@@ -52,6 +54,7 @@ globalThis.fetch = (async (input: string) => {
   const answer = (status: number, body: unknown) => new Response(JSON.stringify(body), { status })
   if (url.pathname.endsWith('/changes')) {
     if (!url.searchParams.get('since')) return answer(400, { error: 'bad cursor', code: 'bad_cursor' })
+    if (changes) return answer(200, await changes())
     return answer(
       200,
       resync
@@ -106,6 +109,7 @@ afterEach(() => {
   have = all
   failNext = 0
   onlyPages = resync = false
+  changes = null
   reloads = 0
   asked.length = 0
 })
@@ -198,4 +202,62 @@ test('a later page that fails leaves the loaded cards up', async () => {
   await act(async () => board.now().ensure(0, 300))
   await settle()
   assert.equal(board.now().failed, false)
+})
+
+const delta = (items: unknown[], deleted: string[]) => ({
+  cursor: 's',
+  items,
+  deleted,
+  pending: 0,
+  spacesChanged: false,
+})
+const shown = (s: Source) => s.slots.map(i => i.id)
+
+// The board does not poll while Settings is open, and the first page it loads
+// on the way back is already past the restore: no change would ever carry it.
+for (const heard of [false, true])
+  test(`deleted, then restored on the Trash page, a card is back on the board (a poll ${heard ? 'told' : 'did not tell'} of the delete)`, async () => {
+    have = all.slice(0, 3)
+    const board = await mount((p: { on: boolean }) => useItems({}, p.on), { on: true })
+    await act(async () => board.now().removeLocal('i1'))
+    have = [all[0], all[2]]
+    await act(async () => board.now().deleteLanded('i1'))
+    if (heard) {
+      changes = () => delta([], ['i1'])
+      await wait(5000)
+      changes = null
+    }
+    assert.deepEqual([shown(board.now()), board.now().total], [['i0', 'i2'], 2])
+    await board.render({ on: false })
+    have = all.slice(0, 3)
+    await board.render({ on: true })
+    assert.deepEqual([shown(board.now()), board.now().total], [['i0', 'i1', 'i2'], 3])
+  })
+
+// A save starts a fast poll without waiting for a slow one still out.
+test('a poll answered late does not bring back what a newer one said was deleted', async () => {
+  have = all.slice(0, 3)
+  const polls: ((v: unknown) => void)[] = []
+  changes = () => new Promise(done => polls.push(done))
+  const board = await mount(() => useItems({}), {})
+  await wait(4000)
+  await act(async () => board.now().insertLocal({ id: 'new', ts: 2e12, type: 'link', tags: [], pending: true }))
+  await wait(1200)
+  assert.equal(polls.length, 2)
+  have = [all[0], all[2]]
+  polls[1](delta([], ['i1']))
+  await settle()
+  polls[0](delta([all[1]], []))
+  await settle()
+  assert.deepEqual(shown(board.now()), ['new', 'i0', 'i2'])
+})
+
+// Read from the source: nothing here can mount a .tsx hook.
+test('a delete that lands is told to the board and to the open space, before the counts are asked for', () => {
+  const src = readFileSync(new URL('../../apps/web/app/useItemWrites.tsx', import.meta.url), 'utf8')
+  const landed = src.slice(src.indexOf('API.deleteItem('), src.indexOf('.catch(', src.indexOf('API.deleteItem(')))
+  assert.match(
+    landed,
+    /notes\.deleteLanded\(h\.item\.id\)[\s\S]*spaceNotes\.current\?\.deleteLanded\(h\.item\.id\)[\s\S]*notes\.refreshCounts\(\)/,
+  )
 })

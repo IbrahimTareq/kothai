@@ -157,6 +157,37 @@ test('an item also deleted elsewhere meanwhile stays deleted after an Undo', () 
   assert.deepEqual(ids(p), ['n0', 'n2'])
 })
 
+// Deleted, restored from the Trash page, and still missing on the board: its
+// pages were asked for without it, and what they gave of it was refused.
+test('once a delete has landed, only what is asked for after that brings the item back', () => {
+  const n1 = run(3)[1]
+  const answers = {
+    page: (p: ItemPager, req: number) => p.applyPage({ items: [n1], next: 'c' }, undefined, req),
+    change: (p: ItemPager, req: number) => p.applyDelta({ items: [n1], deleted: [], pending: 0 }, {}, 0, req),
+  }
+  for (const [which, land] of Object.entries(answers)) {
+    const p = loaded(run(3), 5)
+    p.removeLocal('n1')
+    const older = p.requestCounts()
+    assert.deepEqual([p.total, p.excluded()], [4, ['n1']])
+    p.deleteLanded('n1')
+    assert.deepEqual([p.total, p.excluded()], [4, []])
+    land(p, older)
+    assert.deepEqual([ids(p), p.total], [['n0', 'n2'], 4], `an older ${which}`)
+    land(p, p.requestCounts())
+    assert.ok(ids(p).includes('n1'), `a later ${which}`)
+  }
+})
+
+test('an answer older than a delete made elsewhere does not bring the item back', () => {
+  const p = loaded(run(3), 5)
+  const older = p.requestCounts()
+  p.applyDelta({ items: [], deleted: ['n1'], pending: 0 }, {})
+  p.applyDelta({ items: [run(3)[1]], deleted: [], pending: 0 }, {}, 0, older)
+  p.applyPage({ items: [run(3)[1]], next: 'c' }, undefined, older)
+  assert.deepEqual([ids(p), p.total], [['n0', 'n2'], 4])
+})
+
 // Every id ever deleted used to go along with every page asked for.
 test('only deletes still held for Undo are sent to be left out', () => {
   const p = loaded(run(3))
@@ -165,7 +196,53 @@ test('only deletes still held for Undo are sent to be left out', () => {
   assert.deepEqual([ids(p), p.excluded()], [['n0'], []])
 })
 
+// A link deleted, its Undo lapsed, then saved again: the server takes the same
+// card out of the trash. It was counted and never shown.
+test('a deleted link saved again is back once, whether a poll brings it before, after or not at all', () => {
+  const again = item('n2', { ts: 2e6 }) // dated by its second save
+  const poll = (p: ItemPager) => p.applyDelta({ items: [again], deleted: [], pending: 0 }, {})
+  for (const heard of [false, true])
+    for (const order of ['alone', 'before', 'after']) {
+      const p = loaded(run(3), 5)
+      p.removeLocal('n2')
+      if (heard) p.applyDelta({ items: [], deleted: ['n2'], pending: 0 }, {})
+      if (order === 'before') {
+        poll(p)
+        p.applyCounts(counts(heard ? 5 : 4), p.requestCounts()) // as it follows every change
+      }
+      p.insertLocal(again)
+      if (order === 'after') poll(p)
+      const which = `${order}, delete ${heard ? 'heard' : 'not heard'}`
+      assert.deepEqual([ids(p), p.total, p.excluded()], [['n2', 'n0', 'n1'], 5, []], which)
+    }
+})
+
 // ---- changes made elsewhere -------------------------------------------------
+
+test('an item deleted elsewhere and restored comes back in its place', () => {
+  const b = item('b', { ts: 200 })
+  const p = loaded([item('a', { ts: 300 }), b, item('c', { ts: 100 })])
+  p.applyDelta({ items: [], deleted: ['b'], pending: 0 }, {})
+  assert.deepEqual([ids(p), p.total], [['a', 'c'], 2])
+  p.applyDelta({ items: [b], deleted: [], pending: 0 }, {})
+  assert.deepEqual([ids(p), p.total], [['a', 'b', 'c'], 3])
+})
+
+test('oldest first, the last card of a page comes back too: the next page starts after it', () => {
+  const b = item('b', { ts: 2 })
+  const p = loaded([item('a', { ts: 1 }), b], 5)
+  p.applyDelta({ items: [], deleted: ['b'], pending: 0 }, { sort: 'oldest' })
+  p.applyDelta({ items: [b], deleted: [], pending: 0 }, { sort: 'oldest' })
+  assert.deepEqual(ids(p), ['a', 'b'])
+})
+
+test('one held for Undo here stays hidden', () => {
+  const b = item('b', { ts: 200 })
+  const p = loaded([item('a', { ts: 300 }), b, item('c', { ts: 100 })])
+  p.removeLocal('b')
+  p.applyDelta({ items: [b], deleted: [], pending: 0 }, {})
+  assert.deepEqual([ids(p), p.total], [['a', 'c'], 2])
+})
 
 test('a change updates a known card, places a new one by its date, and drops a deleted one', () => {
   const p = loaded([item('a', { ts: 300 }), item('b', { ts: 200 }), item('c', { ts: 100 })], 9)
@@ -248,7 +325,8 @@ test('whatever happens meanwhile, the board ends up as the library is', () => {
   let seed = 7
   const rnd = (n: number) => {
     seed = (seed * 1103515245 + 12345) % 2147483648
-    return seed % n
+    // Its low bits repeat every few draws: by them, no delete here ever landed.
+    return (seed >> 16) % n
   }
   for (let round = 0; round < 200; round++) {
     const oldest = round % 2 === 1
@@ -277,7 +355,7 @@ test('whatever happens meanwhile, the board ends up as the library is', () => {
     const p = new ItemPager()
     p.applyPage(page(null, 3, []))
     const held: UIItem[] = []
-    let undone = false
+    let undone = false // or restored
     let late: (() => void) | null = null // a page on its way while other things happen
     const poll = () => {
       const since = Number(p.since)
@@ -292,7 +370,8 @@ test('whatever happens meanwhile, the board ends up as the library is', () => {
       if (!ask) return
       p.loading = true
       const answer = page(ask.cursor ? JSON.parse(ask.cursor) : null, 3, p.excluded())
-      late = () => p.applyPage(answer)
+      const req = p.requestCounts()
+      late = () => p.applyPage(answer, undefined, req)
     }
     const land = () => {
       late?.()
@@ -304,10 +383,14 @@ test('whatever happens meanwhile, the board ends up as the library is', () => {
       if (rnd(2)) {
         p.restoreLocal(h, query)
         undone = true
-      } else Object.assign(rows.find(r => r.id === h.id) ?? {}, { gone: true, rev: ++rev })
+      } else {
+        Object.assign(rows.find(r => r.id === h.id) ?? {}, { gone: true, rev: ++rev })
+        p.deleteLanded(h.id)
+      }
     }
     for (let step = 0; step < 25; step++) {
-      const what = rnd(7)
+      const what = rnd(8)
+      const trash = rows.filter(r => r.gone)
       if (what === 0) add(rnd(8))
       else if (what === 1 && list().length) Object.assign(list()[rnd(list().length)], { gone: true, rev: ++rev })
       else if (what === 2 && !held.length && ids(p).length) {
@@ -316,7 +399,10 @@ test('whatever happens meanwhile, the board ends up as the library is', () => {
         p.removeLocal(held[0].id)
       } else if (what === 3) settle()
       else if (what === 4) poll()
-      else if (late) land()
+      else if (what === 5 && trash.length) {
+        Object.assign(trash[rnd(trash.length)], { gone: false, rev: ++rev })
+        undone = true
+      } else if (late) land()
       else scroll()
     }
     settle()
@@ -327,7 +413,7 @@ test('whatever happens meanwhile, the board ends up as the library is', () => {
       land()
     }
     const want = list()
-    // After an Undo, two items of the same moment may have changed places.
+    // After an Undo or a restore, two items of the same moment may have changed places.
     if (undone) {
       assert.deepEqual(ids(p).sort(), want.map(r => r.id).sort(), `round ${round}`)
       assert.deepEqual(
