@@ -49,7 +49,9 @@ function titleTag(html: string): string | null {
 // dependency earns its keep in an otherwise dependency-free server. The
 // hand-rolled table this replaces covered exactly two providers (YouTube and
 // Vimeo); the registry brings Reddit, Bluesky, Spotify, SoundCloud, Flickr
-// and the rest.
+// and the rest. TikTok is in it too, but its oEmbed has returned no title,
+// author or thumbnail since 2026-11-19, so a /photo/ link, the one kind yt-dlp
+// does not read, is titled by the page's shell: "TikTok - Make Your Day".
 //
 // Only PROVIDER DISCOVERY is delegated. The package's own extract() does its
 // own fetching, which would route around safeFetch and the SSRF guard, so

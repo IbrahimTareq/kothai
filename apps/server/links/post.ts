@@ -58,8 +58,9 @@ interface Clock {
 
 // Module-level state: when each was last asked. Instagram fetches run on the job
 // list's Instagram lane, one job at a time (core/jobs.ts), so they never race
-// for it. TikTok runs in the web lane, four at a time, so its turns are taken
-// through a promise chain.
+// for it. TikTok runs in the web lane, four at a time, so each whole read takes
+// its turn in a promise chain: chaining only the wait left four yt-dlp
+// processes on TikTok at once.
 const last = { Instagram: 0, TikTok: 0 }
 let tiktokTurn: Promise<unknown> = Promise.resolve()
 
@@ -75,12 +76,11 @@ async function throttle(
 // YtDlpFailed is the caller's: it says whether the job is tried again.
 export async function fetchPost(url: string, itemId: string, opts: Clock = {}): Promise<LinkMeta> {
   const site = isTikTokPost(url) ? 'TikTok' : 'Instagram'
-  if (site === 'Instagram') await throttle(site, opts)
-  else {
-    tiktokTurn = tiktokTurn.then(() => throttle(site, opts))
-    await tiktokTurn
-  }
-  const { caption, author, cover, slides } = readPost(await runYtDlp(url))
+  const ask = () => throttle(site, opts).then(() => runYtDlp(url))
+  const answer = site === 'TikTok' ? tiktokTurn.then(ask) : ask()
+  // Caught: one post that fails must not fail every TikTok after it.
+  if (site === 'TikTok') tiktokTurn = answer.catch(() => {})
+  const { caption, author, cover, slides } = readPost(await answer)
   // Instagram's siteTitle stays null. The caption's FIRST LINE is, for a real
   // Instagram caption, almost always the poster's username, not a title, and the
   // client prefers `note.siteTitle` over the LLM's generated `note.title` for

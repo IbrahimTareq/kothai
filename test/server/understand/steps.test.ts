@@ -353,6 +353,23 @@ test('something that is not a picture is let go', async () => {
   assert.deepEqual(jobsLeft(), [])
 })
 
+// Nothing records them until the slides are kept with the item, and unrecorded
+// files stayed in uploads for good.
+test("a fetched post's slides are not left in uploads", async () => {
+  web.page = async (_u, id) => ({
+    ...NOTHING,
+    ...picture(`meta-${id}.jpg`),
+    slides: [0, 1].map(n => picture(`meta-${id}-${n}.jpg`).thumb),
+  })
+  const item = await process1({ url: IG })
+  assert.deepEqual(
+    [`meta-${item.id}.jpg`, `meta-${item.id}-0.jpg`, `meta-${item.id}-1.jpg`].map(n =>
+      existsSync(path.join(UPLOADS, n)),
+    ),
+    [true, false, false],
+  )
+})
+
 test('slides are kept for a carousel, and a single picture is only marked as checked', async () => {
   web.slides = async () => ['meta-a-0.jpg', 'meta-a-1.jpg']
   const deck = await process1({ url: IG, fetchedAt: 'x' }, 'slides')

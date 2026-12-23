@@ -35,7 +35,9 @@ export async function fetchPage(job: Job): Promise<void> {
   // The files this may replace, read before anything replaces them, and the
   // new ones as they come; removeUnused keeps whichever are still in use. So a
   // new picture is removed too when its item was deleted meanwhile.
-  const names: (string | null | undefined)[] = [meta.thumb]
+  // A post's slides are recorded nowhere yet, so they are removed here too:
+  // left out, they stayed in uploads for good.
+  const names: (string | null | undefined)[] = [meta.thumb, ...(meta.slides ?? [])]
   try {
     names.push(...fileNames(job.userId, before.id))
     // The card first: its title and picture must not wait the up to a minute

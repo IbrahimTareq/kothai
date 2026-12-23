@@ -16,6 +16,7 @@ const fixture = (name: string): unknown =>
   JSON.parse(readFileSync(new URL(`../../fixtures/yt-dlp/${name}.json`, import.meta.url), 'utf8'))
 
 let answer: unknown
+let ytdlp = async () => answer
 let asked: string[] = []
 let saved: [string, string][] = []
 let refused: string[] = []
@@ -26,7 +27,7 @@ mock.module('../../../apps/server/lib/ytdlp.ts', {
     ...realYtdlp,
     runYtDlp: async (url: string) => {
       asked.push(url)
-      return answer
+      return ytdlp()
     },
   },
 })
@@ -183,6 +184,36 @@ test('TikTok posts asked for at once start 4 s apart', async () => {
   }
   await Promise.all([1, 2, 3].map(() => fetchPost(VIDEO, 'a', { now: clock.now, sleep })))
   assert.deepEqual([started[1] - started[0], started[2] - started[1]], [4_000, 4_000])
+})
+
+test('TikTok posts are read one at a time, however long one takes', async () => {
+  time += 60_000
+  answer = {}
+  let running = 0
+  let most = 0
+  ytdlp = async () => {
+    most = Math.max(most, ++running)
+    await new Promise(r => setTimeout(r, 20))
+    running--
+    return answer
+  }
+  await Promise.all([1, 2, 3].map(() => fetchPost(VIDEO, 'a', clock)))
+  ytdlp = async () => answer
+  assert.equal(most, 1)
+})
+
+test('a TikTok post that cannot be read does not hold up the next', async () => {
+  time += 60_000
+  answer = { extractor_key: 'TikTok', description: 'next' }
+  let calls = 0
+  ytdlp = async () => {
+    if (!calls++) throw new realYtdlp.YtDlpFailed('gone')
+    return answer
+  }
+  const [first, second] = await Promise.allSettled([1, 2].map(() => fetchPost(VIDEO, 'a', clock)))
+  ytdlp = async () => answer
+  assert.equal(first.status, 'rejected')
+  assert.equal(second.status === 'fulfilled' && second.value.siteText, 'next')
 })
 
 test('fetchLinkMeta hands a post to yt-dlp, not to the page', async () => {
