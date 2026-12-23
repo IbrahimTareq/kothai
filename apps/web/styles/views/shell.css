@@ -42,7 +42,7 @@
 .body{display:grid;grid-template-columns:var(--rail) 1fr;height:100%;min-height:0}
 
 /* ─────────────────────────── rail ────────────────────────────────────────── */
-/* Icons alone, gathered at the foot (RailButton.tsx names each in a tooltip).
+/* Icons alone, gathered at the foot (Rail.tsx names each in a tooltip).
    The redesign of 2026-12-22 tried a wide sidebar of words here; this one was
    asked back. No line divides it from the page: the space does. */
 .rail{display:flex;flex-direction:column;align-items:center;
@@ -53,6 +53,12 @@
 .rail-btn:hover,.rail-btn.active{color:var(--ink);background:var(--panel-2)}
 .rail-label{display:none}
 .rail-spacer{flex:1}
+/* The name (components/Rail.tsx), over the same hairline that sets off the
+   theme switch. */
+.rail-word{flex:none;color:var(--ink)}
+.rail-rule{width:var(--control-xl);border-top:1px solid var(--line);margin:var(--space-8) 0 var(--space-4)}
+/* A phone on its side: too short for the name as well, which ran into Capture. */
+@media (max-height:30em){.rail-word,.rail-rule{display:none}}
 /* two stacked clusters — destinations on top, theme below — with a
    hairline between them */
 .rail-group{display:flex;flex-direction:column;align-items:center;gap:var(--space-4)}

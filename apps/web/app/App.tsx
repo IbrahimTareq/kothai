@@ -22,7 +22,7 @@ import { GalleryView } from '../views/Gallery'
 import { SpacesView } from '../views/Spaces'
 import { SpaceView } from '../views/Space'
 import type { UIItem, ViewMode } from '../types'
-import { RailButton } from '../components/RailButton'
+import { Rail } from '../components/Rail'
 import { BackupBanner, UpgradeBanner } from '../components/UpgradeBanner'
 
 // The type ids the board understands, taken from the icon catalogue so the two
@@ -308,21 +308,10 @@ export default function App() {
     chat.focusComposer()
   }
 
-  // Which destination the phone tab bar's sliding marker sits under. -1 on
-  // Settings and on the filtered boards (/type/<t>, /space/<id>), where none
-  // of the three is current — there the marker fades out rather than parking
-  // under a tab that isn't the one you're on. Order matches the buttons below.
-  const TAB_NAV = ['all', 'core', 'spaces', 'settings']
   // Inside a space `nav` is `space:<id>`, which is in none of these — so the
   // bar marked no tab at all and the one screen you can get lost on was the
   // one that never said where you were. A space IS the Spaces destination.
   const navTab = nav.startsWith('space:') ? 'spaces' : nav.split(':')[0]
-  const tabIndex = TAB_NAV.indexOf(navTab)
-  // Held so the marker fades out WHERE IT IS. Feeding the bar a 0 whenever no
-  // tab is current made it slide back to the first tab on its way out, which
-  // is a second piece of motion saying nothing.
-  const lastTab = useRef(0)
-  if (tabIndex >= 0) lastTab.current = tabIndex
 
   // Hold the app behind the first-run gate: a brief splash until we know the
   // configured state, then first run on a fresh install.
@@ -342,55 +331,7 @@ export default function App() {
       </header>
 
       <div className="body">
-        <nav className="rail">
-          <div className="rail-spacer"></div>
-          {/* destinations sit above the utility pair, split off by the group rule.
-              On phones the active marker is a single dot that slides between
-              them (see foundation/responsive.css), driven by --tab. */}
-          <div
-            className={`rail-group rail-tabs${tabIndex >= 0 ? ' has-active' : ''}`}
-            style={{ '--tab': lastTab.current } as React.CSSProperties}
-          >
-            <RailButton
-              label="Everything"
-              icon="all"
-              active={nav === 'all'}
-              onClick={() => {
-                navigate('all')
-                setSearch('')
-              }}
-            />
-            <RailButton label="Ask" icon="ask" active={nav === 'core'} onClick={goAsk} />
-            <RailButton
-              label="Spaces"
-              icon="spaces"
-              active={navTab === 'spaces'}
-              onClick={() => {
-                navigate('spaces')
-                setSearch('')
-              }}
-            />
-            {/* Settings is a page like the three above it, so it rides the same
-                marker. On phones it is the bar's fourth tab; on the desktop
-                rail it is the last of the destinations, above the divider. */}
-            <RailButton
-              label="Settings"
-              icon="settings"
-              size={21}
-              active={navTab === 'settings'}
-              onClick={toggleSettings}
-            />
-          </div>
-          {/* Appearance, not a destination. Hidden on phones, where the theme
-              switch lives at the bottom of Settings instead. */}
-          <div className="rail-group">
-            <RailButton
-              label={theme === 'dark' ? 'Light mode' : 'Dark mode'}
-              icon="theme"
-              onClick={() => setTheme(v => (v === 'dark' ? 'light' : 'dark'))}
-            />
-          </div>
-        </nav>
+        <Rail {...{ nav, navTab, theme, setTheme, navigate, setSearch, goAsk, toggleSettings }} />
 
         <main className="main" key={nav}>
           {nav === 'core' ? (

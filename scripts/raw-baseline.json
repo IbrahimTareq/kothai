@@ -26,7 +26,7 @@
   "apps/web/components/settings/ModelPicker.tsx": {
     "buttons": 2
   },
-  "apps/web/components/RailButton.tsx": {
+  "apps/web/components/Rail.tsx": {
     "buttons": 1
   },
   "apps/web/styles/components/capture.css": {

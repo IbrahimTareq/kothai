@@ -31,7 +31,7 @@
   .rail{position:fixed;left:0;right:0;bottom:0;z-index:calc(var(--z-topbar) + 1);
     height:var(--navbar-h);padding:0 var(--space-8) env(safe-area-inset-bottom, 0px);  /* token-lint-ignore: env() needs a length literal as its fallback — 0px cannot be a --space-* token */
     align-items:stretch;border-top:1px solid var(--line-2);background:var(--bg)}
-  .rail-spacer{display:none}
+  .rail-spacer,.rail-word,.rail-rule{display:none}
 
   /* Five equal slots, the middle one Capture's: a tab is a fifth of the bar and
      the second leaves the gap. --slot is the marker's place in them, which is
