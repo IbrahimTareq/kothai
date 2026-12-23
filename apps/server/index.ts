@@ -24,6 +24,7 @@ const { endExpired, isClaimed } = await import('./core/db/accounts.ts')
 const ai = await import('./ai/index.ts')
 const { modelsForEnv } = await import('./ai/connect.ts')
 const { startUsageLog } = await import('./ai/usage.ts')
+const { wipeExpired } = await import('./bringback/trash.ts')
 const { purgeDeleted } = await import('./core/db/changes.ts')
 const { ownerId } = await import('./core/db/open.ts')
 const settings = await import('./core/db/settings.ts')
@@ -38,19 +39,24 @@ const server = createServer()
 // Housekeeping that can wait for another day. On a full disk it throws, and
 // ending the server over it would leave nobody able to open Kothai and free
 // some space.
-const tryTo = (what: string, fn: () => void) => {
+//
+// A synchronous `fn` has run by the time this returns, so only one that waits
+// has to be waited for.
+const tryTo = async (what: string, fn: () => unknown) => {
   try {
-    fn()
+    await fn()
   } catch (e) {
     console.error(`[library] could not ${what}:`, e instanceof Error ? e.message : e)
   }
 }
-const purge = () => {
-  tryTo('clear out old deletions', purgeDeleted)
-  tryTo('clear out expired sign-ins', () => endExpired(new Date().toISOString()))
+const purge = async () => {
+  // Before the markers, so one wiped now is a marker with its 90 days ahead.
+  await tryTo('clear out the trash', wipeExpired)
+  await tryTo('clear out old deletions', purgeDeleted)
+  await tryTo('clear out expired sign-ins', () => endExpired(new Date().toISOString()))
 }
 
-purge()
+await purge()
 tryTo('clear out unfinished uploads', sweepUploads)
 // Before the first request, so a Shortcut holding the old capture token never
 // meets a gate that does not know it yet.
@@ -91,8 +97,8 @@ shrinkStoredThumbs().catch(e => console.error('[thumb] stored-thumbnail sweep fa
 const { backupIfDue } = await import('./backups.ts')
 setTimeout(backupIfDue, 60_000).unref()
 setInterval(
-  () => {
-    purge()
+  async () => {
+    await purge()
     return backupIfDue()
   },
   60 * 60 * 1000,

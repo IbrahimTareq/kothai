@@ -5,10 +5,17 @@ import { normalizeTag } from '../../data/tags.ts'
 import { db } from './open.ts'
 
 // The most used, for the model to reuse. Counted as normalised, so "ML" and
-// "ml" are one tag; by count, then by name, so the list does not shuffle.
+// "ml" are one tag; by count, then by name, so the list does not shuffle. An
+// item in the trash keeps its tags, and they do not count.
 export function topTags(userId: string, limit = 60): string[] {
   const counts = new Map<string, number>()
-  for (const r of db().prepare('SELECT tag, count(*) AS n FROM item_tags WHERE user_id = ? GROUP BY tag').all(userId)) {
+  const used = db()
+    .prepare(
+      `SELECT tag, count(*) AS n FROM item_tags t JOIN items i ON i.id = t.item_id
+         WHERE t.user_id = ? AND i.deleted_at IS NULL GROUP BY tag`,
+    )
+    .all(userId)
+  for (const r of used) {
     const tag = normalizeTag(r.tag)
     if (tag) counts.set(tag, (counts.get(tag) ?? 0) + Number(r.n))
   }

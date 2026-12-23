@@ -116,6 +116,7 @@ const maybe = (v: SQLOutputValue): string | null => (typeof v === 'string' ? v :
 // Built by json_group_array/json_object in CARD below, so the shape is ours.
 const list = <T>(v: SQLOutputValue): T[] => (typeof v === 'string' ? JSON.parse(v) : [])
 
+// Deleted items too: whoever adds to its WHERE says which it wants.
 const CARD = `SELECT i.*, c.source AS content_source, c.text AS content_text, t.id AS thumb_id, t.name AS thumb_name, t.ratio AS thumb_ratio,
   o.id AS original_id, o.name AS original_name,
   (SELECT json_group_array(tag) FROM (SELECT tag FROM item_tags WHERE item_id = i.id ORDER BY pos)) AS tags,
@@ -134,7 +135,7 @@ const CARD = `SELECT i.*, c.source AS content_source, c.text AS content_text, t.
   FROM items i LEFT JOIN files t ON t.item_id = i.id AND t.role = 'thumb'
     LEFT JOIN files o ON o.item_id = i.id AND o.role = 'original'
     LEFT JOIN contents c ON c.item_id = i.id AND (c.source = 'typed' OR :whole)
-  WHERE i.user_id = :user AND i.deleted_at IS NULL`
+  WHERE i.user_id = :user`
 
 function toCard(r: Record<string, SQLOutputValue>): ItemCard {
   return {
@@ -199,9 +200,12 @@ const query = (userId: string, whole: boolean, rest: string, args: SQLInputValue
 // The queries behind every list. `rest` continues the WHERE clause. Cards
 // leave out the text of articles, which is most of a library's size.
 export const selectCards = (userId: string, rest: string, ...args: SQLInputValue[]): ItemCard[] =>
-  query(userId, false, rest, args).map(toCard)
+  query(userId, false, `AND i.deleted_at IS NULL ${rest}`, args).map(toCard)
 export const selectItems = (userId: string, rest: string, ...args: SQLInputValue[]): Item[] =>
-  query(userId, true, rest, args).map(toItem)
+  query(userId, true, `AND i.deleted_at IS NULL ${rest}`, args).map(toItem)
+// For the trash alone (trash.ts).
+export const selectTrashed = (userId: string, rest: string): (ItemCard & { deletedAt: string })[] =>
+  query(userId, false, `AND i.trashed = 1 ${rest}`, []).map(r => ({ ...toCard(r), deletedAt: text(r.deleted_at) }))
 
 // Newest first by the date the item carries. Items saved or imported in the
 // same moment keep the order they were added in, newest first: without a tie
@@ -212,19 +216,6 @@ export const countItems = (userId: string): number =>
   Number(db().prepare('SELECT count(*) AS n FROM items WHERE user_id = ? AND deleted_at IS NULL').get(userId)?.n)
 
 export const getItem = (userId: string, id: string): Item | null => selectItems(userId, 'AND i.id = ?', id)[0] ?? null
-
-// The item already saved for a link, whatever form the link arrives in.
-export function findByCanonicalUrl(userId: string, url: string): string | null {
-  const key = canonicalUrl(url)
-  const row = key
-    ? db()
-        .prepare(
-          'SELECT id FROM items WHERE user_id = ? AND canonical_url = ? AND deleted_at IS NULL ORDER BY seq LIMIT 1',
-        )
-        .get(userId, key)
-    : undefined
-  return row ? text(row.id) : null
-}
 
 export function addItem(userId: string, { id = randomUUID(), tags = [], ...columns }: NewItem): Item {
   return transaction(() => {
@@ -332,6 +323,10 @@ export function setContent(userId: string, id: string, source: ContentSource, bo
   })
 }
 
+// Deletes for good, a live item or one in the trash (trash.ts, where a person's
+// own delete puts it). deleted_at is now even for one trashed long ago: a
+// device that was away has 90 days from here to learn of it.
+//
 // Leaves a marker, so a client that was away learns to drop the item, and
 // nothing else: the marker is kept for 90 days and goes into backups, where a
 // deleted item's words have no business being. Files on disk are the caller's
@@ -341,9 +336,10 @@ export function deleteItem(userId: string, id: string): boolean {
   return transaction(() => {
     const gone = db()
       .prepare(
-        `UPDATE items SET deleted_at = ?, rev = ?, url = NULL, canonical_url = NULL, client_id = NULL, title = '', summary = '',
+        `UPDATE items SET deleted_at = ?, trashed = 0, rev = ?, url = NULL, canonical_url = NULL, client_id = NULL, title = '', summary = '',
            note = '', account = NULL, site_title = NULL, site_text = NULL, site_name = NULL, image_text = NULL,
-           image_source = NULL, points = '' WHERE id = ? AND user_id = ? AND deleted_at IS NULL`,
+           image_source = NULL, points = '', opened_at = NULL, kept_at = NULL
+           WHERE id = ? AND user_id = ? AND (deleted_at IS NULL OR trashed = 1)`,
       )
       .run(new Date().toISOString(), nextRev(), id, userId).changes
     if (!gone) return false

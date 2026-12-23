@@ -21,9 +21,13 @@ export type SpaceWithCovers = Space & { covers: ItemCard[] }
 // Tile previews for the Spaces list: the newest few members.
 const COVER_COUNT = 3
 
+// Live ones only: an item in the trash keeps its place, to have it back.
 const members = (spaceId: string, state: 'in' | 'removed'): string[] =>
   db()
-    .prepare('SELECT item_id FROM space_items WHERE space_id = ? AND state = ? ORDER BY pos DESC')
+    .prepare(
+      `SELECT item_id FROM space_items s JOIN items i ON i.id = s.item_id
+         WHERE space_id = ? AND state = ? AND i.deleted_at IS NULL ORDER BY pos DESC`,
+    )
     .all(spaceId, state)
     .map(r => String(r.item_id))
 
@@ -232,12 +236,17 @@ export function autoAdd(userId: string, itemId: string, tags: string[]): void {
 }
 
 // A deleted item leaves every space it was in, was removed from, or was drawn
-// on the canvas of.
-export function forgetItem(userId: string, itemId: string): void {
+// on the canvas of. `keepPlace` is for one moved to the trash: its entries stay,
+// left out by members(), to be there when it is restored. Its card on a canvas
+// goes either way.
+export function forgetItem(userId: string, itemId: string, { keepPlace = false } = {}): void {
   transaction(() => {
     for (const s of rows(userId)) {
-      if (db().prepare('DELETE FROM space_items WHERE space_id = ? AND item_id = ?').run(s.id, itemId).changes)
-        touch(s.id)
+      const entry = 'FROM space_items WHERE space_id = ? AND item_id = ?'
+      const held = keepPlace
+        ? db().prepare(`SELECT 1 ${entry}`).get(s.id, itemId)
+        : db().prepare(`DELETE ${entry}`).run(s.id, itemId).changes
+      if (held) touch(s.id)
       pruneCanvas(s, itemId)
     }
   })

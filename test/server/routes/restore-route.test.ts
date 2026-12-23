@@ -353,6 +353,8 @@ test('a backup from before passages knew their place restores', async () => {
   d.exec(`ALTER TABLE passages DROP COLUMN page; ALTER TABLE passages DROP COLUMN at;
     ALTER TABLE settings DROP COLUMN floor; ALTER TABLE settings DROP COLUMN floor_key;
     ALTER TABLE settings DROP COLUMN floor_items; DROP TABLE annotations;
+    DROP INDEX items_trash; ALTER TABLE items DROP COLUMN trashed;
+    ALTER TABLE items DROP COLUMN opened_at; ALTER TABLE items DROP COLUMN kept_at;
     ALTER TABLE items DROP COLUMN points; ALTER TABLE items DROP COLUMN pointed_at; UPDATE meta SET value = '6' WHERE key = 'schema'`)
   d.close()
   empty()

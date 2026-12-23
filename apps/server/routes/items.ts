@@ -12,8 +12,8 @@ import type { Item } from '../core/db/items.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
 import { libraryId, transaction } from '../core/db/open.ts'
 import * as spaces from '../core/db/spaces.ts'
+import { trashItem } from '../core/db/trash.ts'
 import { settled } from '../core/jobs.ts'
-import { removeItem } from '../core/remove-item.ts'
 import * as query from '../data/query.ts'
 import { normalizeTags } from '../data/tags.ts'
 import { search } from '../find/search.ts'
@@ -216,7 +216,7 @@ export async function handleUpdateItem(userId: string, req: IncomingMessage, res
 // the item's detail view.
 export const handleRelabelItem = (userId: string, res: ServerResponse, id: string) => answer(res, relabel(userId, id))
 
-export async function handleDeleteItem(userId: string, res: ServerResponse, id: string) {
-  const ok = await removeItem(userId, id)
+export function handleDeleteItem(userId: string, res: ServerResponse, id: string) {
+  const ok = trashItem(userId, id)
   return ok ? json(res, 200, { ok }) : fail(res, 404, 'not_found', 'item not found')
 }

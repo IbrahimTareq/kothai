@@ -17,10 +17,15 @@ export const deletedSince = (userId: string, rev: number): string[] =>
 export const canAnswerFrom = (rev: number): boolean =>
   rev <= currentRev() && rev >= Number(db().prepare("SELECT value FROM meta WHERE key = 'purged'").get()?.value ?? 0)
 
+// Not the trash, however old: its files are still on disk, and only the row
+// says which they are. It is wiped first (bringback/trash.ts), and is a marker
+// like any other from then on.
 export function purgeDeleted(olderThanDays = 90): void {
   const before = new Date(Date.now() - olderThanDays * 86_400_000).toISOString()
   transaction(() => {
-    const newest = db().prepare('SELECT max(rev) AS rev FROM items WHERE deleted_at < ?').get(before)?.rev
+    const newest = db()
+      .prepare('SELECT max(rev) AS rev FROM items WHERE deleted_at < ? AND trashed = 0')
+      .get(before)?.rev
     if (newest !== null && newest !== undefined)
       db()
         .prepare(
@@ -28,7 +33,7 @@ export function purgeDeleted(olderThanDays = 90): void {
              SET value = max(CAST(value AS INTEGER), CAST(excluded.value AS INTEGER))`,
         )
         .run(String(newest))
-    db().prepare('DELETE FROM items WHERE deleted_at < ?').run(before)
+    db().prepare('DELETE FROM items WHERE deleted_at < ? AND trashed = 0').run(before)
     // A space's own children were lifted when it was removed, so nothing points at it.
     db().prepare('DELETE FROM spaces WHERE deleted_at < ?').run(before)
   })

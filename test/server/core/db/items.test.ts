@@ -3,6 +3,7 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { _useMemoryDb, currentRev, db, nextRev, ownerId, transaction } from '../../../../apps/server/core/db/open.ts'
 import * as items from '../../../../apps/server/core/db/items.ts'
+import { findByCanonicalUrl } from '../../../../apps/server/core/db/links.ts'
 import * as files from '../../../../apps/server/core/db/files.ts'
 import * as changes from '../../../../apps/server/core/db/changes.ts'
 
@@ -39,8 +40,8 @@ test('a new item reads back as it was saved', () => {
   assert.equal(got.category, 'General')
   assert.equal(got.fetchedAt, null)
   assert.equal(got.thumb, null)
-  assert.equal(items.findByCanonicalUrl(u, 'http://example.com/a'), item.id, 'found by the link it really is')
-  assert.equal(items.findByCanonicalUrl(u, 'https://example.com/b'), null)
+  assert.equal(findByCanonicalUrl(u, 'http://example.com/a'), item.id, 'found by the link it really is')
+  assert.equal(findByCanonicalUrl(u, 'https://example.com/b'), null)
 })
 
 test('two items saved at the same moment list newest-added first', () => {
@@ -132,7 +133,7 @@ test('deleting an item leaves only a marker', () => {
   assert.equal(items.patchItem(u, item.id, { title: 'ghost' }), null)
   assert.deepEqual(items.listItems(u), [])
   assert.equal(items.countItems(u), 0)
-  assert.equal(items.findByCanonicalUrl(u, 'https://x/1'), null)
+  assert.equal(findByCanonicalUrl(u, 'https://x/1'), null)
   for (const t of ['item_tags', 'contents', 'files'])
     assert.equal(db().prepare(`SELECT count(*) AS n FROM ${t}`).get()?.n, 0, t)
   assert.deepEqual(changes.deletedSince(u, since), [item.id])
@@ -177,7 +178,7 @@ test('another user sees and changes nothing', () => {
   assert.equal(items.deleteItem(other, item.id), false)
   assert.equal(items.setTags(other, item.id, ['x'], { edited: true }), null)
   assert.equal(items.setContent(other, item.id, 'page', 'x'), null)
-  assert.equal(items.findByCanonicalUrl(other, 'https://x/1'), null)
+  assert.equal(findByCanonicalUrl(other, 'https://x/1'), null)
   assert.deepEqual(items.listItems(other), [])
   assert.deepEqual(changes.itemsChangedSince(other, 0), [])
   files.setThumb(other, item.id, { name: 'x.jpg', ratio: 1 })
