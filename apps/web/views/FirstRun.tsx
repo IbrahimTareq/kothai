@@ -25,7 +25,7 @@ const Screen = ({ title, lede, children }: { title: string; lede: ReactNode; chi
 
 const Alert = ({ children }: { children: ReactNode }) =>
   children && (
-    <p className="conn-err" role="alert">
+    <p className="conn-err" id="first-run-error" role="alert">
       {children}
     </p>
   )
@@ -155,6 +155,8 @@ function FirstSave({ onSave, onDone }: { onSave: (url: string) => Promise<string
           inputMode="url"
           aria-label="Link"
           placeholder="https://"
+          aria-invalid={!!err}
+          aria-describedby={err ? 'first-run-error' : undefined}
           value={url}
           onChange={e => {
             setUrl(e.target.value)
@@ -168,7 +170,7 @@ function FirstSave({ onSave, onDone }: { onSave: (url: string) => Promise<string
       <Alert>{err}</Alert>
       <footer className="onboarding-foot">
         <Button tone="ghost" size="lg" onClick={onDone}>
-          Go to your library
+          Go to your saves
         </Button>
       </footer>
     </Screen>

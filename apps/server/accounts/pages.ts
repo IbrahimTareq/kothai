@@ -16,8 +16,8 @@ const HEAD = `<!doctype html>
 <style>
 @font-face{font-family:"Geist";font-style:normal;font-weight:300 700;font-display:swap;src:url("/vendor/fonts/Geist-latin.woff2") format("woff2")}
 @font-face{font-family:"Geist Mono";font-style:normal;font-weight:300 700;font-display:swap;src:url("/vendor/fonts/GeistMono-latin.woff2") format("woff2")}
-:root{color-scheme:dark;--bg:#000;--ink:#fff;--ink-mute:rgba(255,255,255,.60);--line:rgba(255,255,255,.14);--accent:#fff;--on-accent:#000;--danger:#f87171}
-:root[data-theme="light"]{color-scheme:light;--bg:#f6f5f1;--ink:#111;--ink-mute:rgba(17,17,17,.66);--line:rgba(17,17,17,.14);--accent:#111;--on-accent:#fff;--danger:#b42318}
+:root{color-scheme:dark;--bg:#000;--ink:#fff;--ink-mute:rgba(255,255,255,.60);--line-field:rgba(255,255,255,.38);--accent:#fff;--on-accent:#000;--danger:#f87171}
+:root[data-theme="light"]{color-scheme:light;--bg:#f6f5f1;--ink:#111;--ink-mute:rgba(17,17,17,.66);--line-field:rgba(17,17,17,.48);--accent:#111;--on-accent:#fff;--danger:#b42318}
 *{box-sizing:border-box}
 html,body{height:100%;margin:0}
 body{display:grid;place-items:center;padding:24px;background:var(--bg);color:var(--ink);
@@ -27,7 +27,7 @@ form,main{width:100%;max-width:360px}
 h1{margin:0 0 8px;font-size:32px;font-weight:400;letter-spacing:-.02em;line-height:1.2}
 p{margin:0 0 28px;color:var(--ink-mute);font-size:16px}
 label{display:block;margin-bottom:6px;font-size:13px;color:var(--ink-mute)}
-input{width:100%;height:48px;padding:0 20px;border:1px solid var(--line);border-radius:999px;background:none;
+input{width:100%;height:48px;padding:0 20px;border:1px solid var(--line-field);border-radius:999px;background:none;
   color:var(--ink);font:inherit;font-size:16px}
 input:focus{outline:none;border-color:var(--ink)}
 button,.go{width:100%;height:48px;margin-top:12px;padding:0 24px;border:0;border-radius:999px;background:var(--accent);
@@ -50,7 +50,7 @@ try { if (localStorage.getItem('kothai-theme') === 'light') document.documentEle
 
 const field = (name: string, label: string, attrs: string) =>
   `<div id="${name}-field"><label for="${name}">${label}</label>
-  <input id="${name}" name="${name}" ${attrs} required></div>`
+  <input id="${name}" name="${name}" ${attrs} aria-describedby="err" required></div>`
 const email = field('email', 'Email', 'type="email" autocomplete="username" autofocus')
 const newPassword = (label: string, more = '') =>
   field('password', label, `type="password" autocomplete="new-password" minlength="8"${more}`)
@@ -113,7 +113,7 @@ const phone = `<main>
   <div id="scan">
     <p>To connect a phone, open Settings → Phone &amp; keys on your computer and scan the code there.</p>
   </div>
-  <p class="get">Don't have the app? <a href="https://getkothai.com/docs/running-it/phone" rel="noreferrer">Get it</a></p>
+  <p class="get">Don’t have the app? <a href="https://getkothai.com/docs/running-it/phone" rel="noreferrer">Get it</a></p>
 </main>
 <script>
 addEventListener('hashchange', () => location.reload())

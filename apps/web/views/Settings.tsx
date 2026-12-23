@@ -251,7 +251,7 @@ function EraseRow() {
       setWipeResult(result)
       setWipeArmed(false)
     } catch (e) {
-      setWipeError(apiError(e, 'Could not erase your data — check the server and try again.'))
+      setWipeError(apiError(e, 'Could not erase your data. Check the server and try again.'))
       setWipeResult(null)
     }
     setWiping(false)
@@ -292,7 +292,7 @@ function EraseRow() {
             guard={WIPE_TOKEN}
             question={
               <>
-                This cannot be undone. Your models and settings stay. Download a backup first if there's any doubt. Type{' '}
+                This cannot be undone. Your models and settings stay. Download a backup first if there’s any doubt. Type{' '}
                 <b>{WIPE_TOKEN}</b> to confirm.
               </>
             }

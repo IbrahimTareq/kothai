@@ -71,6 +71,15 @@ for (const [themeName, theme] of THEMES) {
     )
   })
 
+  // An empty field is its outline and nothing else, so the outline is a control's
+  // edge: --line drew it at 1.35:1 (Hallmark audit, 2026-12-24).
+  test(`${themeName}: a field's outline is visible on both surfaces`, () => {
+    for (const bg of ['--bg', '--bg-raise']) {
+      const r = pairContrast('--line-field', bg, theme)!
+      assert.ok(r >= AA_LARGE, `--line-field on ${bg} is ${r.toFixed(2)}:1 in ${themeName}, below ${AA_LARGE}:1`)
+    }
+  })
+
   // A field's only focus cue is its border turning --line-focus (a click must
   // not draw the ring), and so is the search underline's. At .28 / .26 it was
   // ~2.4:1, under the 3:1 a focus indicator needs (technical audit, 2026-10-11).

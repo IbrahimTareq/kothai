@@ -74,6 +74,8 @@ export function KeyField({
           autoComplete="off"
           value={key}
           placeholder="Paste it here"
+          aria-invalid={!!error}
+          aria-describedby={error ? `${id}-error` : undefined}
           onChange={e => setKey(e.target.value)}
         />
         <Button type="submit" tone="solid" disabled={busy || !key.trim()}>
@@ -98,7 +100,7 @@ export function KeyField({
         </p>
       )}
       {error && (
-        <p className="conn-err" role="alert">
+        <p className="conn-err" id={`${id}-error`} role="alert">
           {error}
         </p>
       )}

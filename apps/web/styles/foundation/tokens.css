@@ -2,6 +2,9 @@
    Part of the Kothai design system. Loaded via index.css. */
 /* ─────────────────────────── design tokens ────────────────────────────────── */
 :root{
+  /* What the browser draws itself, scrollbars and autofill, follows the theme too:
+     unset, it drew them light on the black page. */
+  color-scheme:dark;
   /* Type families */
   --font-sans:"Geist",ui-sans-serif,system-ui,-apple-system,sans-serif;
   --font-mono:"Geist Mono",ui-monospace,SFMono-Regular,Menlo,Monaco,monospace;
@@ -128,6 +131,9 @@
      --line-focus is a field's whole focus cue, so it clears 3:1 against the
      page and inside a field; at .28 it was 2.4:1 (test/client/design-tokens). */
   --line:rgba(255,255,255,.14);
+  /* The edge of a box you type into, which is all that says where to type: 3:1
+     on both surfaces. --line is 1.35:1, enough for a button that has its words. */
+  --line-field:rgba(255,255,255,.38);
   --line-2:rgba(255,255,255,.09);
   --line-hover:rgba(255,255,255,.28);
   --line-focus:var(--ink);
@@ -248,6 +254,7 @@
    built on them flips by itself. --accent becomes near-black so a filled
    control stays legible. */
 :root[data-theme="light"]{
+  color-scheme:light;
   --bg:#f6f5f1;
   --bg-raise:#ffffff;
   --backdrop:rgba(246,245,241,.8);
@@ -262,6 +269,7 @@
   --highlight:rgba(17,17,17,.10);
 
   --line:rgba(17,17,17,.14);
+  --line-field:rgba(17,17,17,.48);
   --line-2:rgba(17,17,17,.09);
   --line-hover:rgba(17,17,17,.28);
 

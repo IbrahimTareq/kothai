@@ -83,6 +83,10 @@
   .core.has-thread{padding-bottom:calc(var(--navbar-h) + var(--space-16))}
   .page-head{gap:var(--space-12)}
   .page-toolbar{gap:var(--space-10);padding-bottom:var(--space-12)}
+  /* The chips take the row and the sort goes under them: sharing it, they had
+     192px of a 375px screen, which showed two of eleven. */
+  .gallery-view .page-toolbar{flex-wrap:wrap}
+  .gallery-view .page-filters:not(:empty){flex-basis:100%}
   /* The search field needs the row more than the total or the title does:
      every chip under it already carries its own count, and the tab bar
      already says this is Everything. The search takes the row. */

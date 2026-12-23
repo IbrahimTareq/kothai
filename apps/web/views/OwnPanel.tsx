@@ -49,7 +49,7 @@ function PdfPanel({ item, title, passage }: { item: UIItem; title: string; passa
       <div className="exp-article-src">
         <Icon name="article" size={15} /> PDF
       </div>
-      <h1 className="exp-article-title">{title}</h1>
+      <h2 className="exp-article-title">{title}</h2>
       <Lede note={item.note || ''} gist={item.summary || ''} />
       <KeyPoints points={full?.points ?? []} />
       {item.file && (
@@ -60,7 +60,7 @@ function PdfPanel({ item, title, passage }: { item: UIItem; title: string; passa
         </Button>
       )}
       {problem && <p className="exp-article-problem">{problem}</p>}
-      {fresh && !full && <p className="exp-article-problem">Couldn't load the saved copy.</p>}
+      {fresh && !full && <p className="exp-article-problem">Couldn’t load the saved copy.</p>}
       {full?.textSource === 'file' && full.text && (
         <div className="exp-article-body" ref={hl.body} onClick={hl.onClick}>
           <PdfText text={full.text} marks={marks} />

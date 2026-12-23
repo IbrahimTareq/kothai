@@ -22,7 +22,7 @@ export function BackupsRow() {
   useEffect(() => {
     API.backups()
       .then(setData)
-      .catch(e => setError(apiError(e, 'Could not load your backups — is the server reachable?')))
+      .catch(e => setError(apiError(e, 'Could not load your backups. Is the server reachable?')))
   }, [])
 
   const toggle = async (enabled: boolean) => {
@@ -31,7 +31,7 @@ export function BackupsRow() {
     try {
       setData(await API.setBackups(enabled))
     } catch (e) {
-      setError(apiError(e, 'Could not change that — check the server and try again.'))
+      setError(apiError(e, 'Could not change that. Check the server and try again.'))
     }
     setSaving(false)
   }

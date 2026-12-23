@@ -27,15 +27,15 @@ const INSTRUCTIONS: Record<string, ReactNode> = {
   instagram: (
     <>
       Accounts Center → Your information and permissions → Export your information → format <b>JSON</b>. Drop{' '}
-      <code>saved_posts.json</code> and <code>saved_collections.json</code> together — your collections become spaces —
-      or the whole ZIP. Posts and collections can also be imported separately, in either order.
+      <code>saved_posts.json</code> and <code>saved_collections.json</code> together, or the whole ZIP. Your collections
+      become spaces. Posts and collections can also be imported separately, in either order.
     </>
   ),
   tiktok: (
     <>
       Profile → Settings and privacy → Account → Download your data, with file format <b>JSON</b>. Drop{' '}
-      <code>user_data_tiktok.json</code> or the ZIP. Only your <b>favourites</b> come across — the videos you bookmarked
-      — not likes or watch history. TikTok's export names your collections but doesn't say which videos are in them, so
+      <code>user_data_tiktok.json</code> or the ZIP. Only your <b>favourites</b> come across: the videos you bookmarked,
+      not likes or watch history. TikTok’s export names your collections but doesn’t say which videos are in them, so
       favourites arrive as one list.
     </>
   ),
@@ -48,15 +48,15 @@ const INSTRUCTIONS: Record<string, ReactNode> = {
   raindrop: <>Settings → Backups → Export as CSV, then drop the file. Your folders become spaces, and tags are kept.</>,
   omnivore: (
     <>
-      Drop the export ZIP, or — for a large library — unzip it and choose all the <code>metadata_*.json</code> files,
-      plus the <code>highlights/*.md</code> files if you want your highlights. Up to 1000 files at a time. Labels become
+      Drop the export ZIP. If it is a large one, unzip it and choose all the <code>metadata_*.json</code> files, plus
+      the <code>highlights/*.md</code> files if you want your highlights. Up to 1000 files at a time. Labels become
       tags.
     </>
   ),
   mymind: (
     <>
-      Account → Export my mind, then drop <code>cards.csv</code>. Only cards with a link come across for now — notes and
-      images without one are skipped, and you'll be told how many.
+      Account → Export my mind, then drop <code>cards.csv</code>. Only cards with a link come across for now. Notes and
+      images without one are skipped, and you’ll be told how many.
     </>
   ),
 }
@@ -108,8 +108,8 @@ function ImportSourceRow({ source }: { source: ImportSource }) {
       setResult(await API.importFiles({ source: source.id, files: payload }))
     } catch (e) {
       setError(
-        apiError(e, 'Import failed — check the server and try again.', {
-          import_rolled_back: 'Nothing was saved — the disk write failed. Try again.',
+        apiError(e, 'Import failed. Check the server and try again.', {
+          import_rolled_back: 'Nothing was saved: the disk write failed. Try again.',
         }),
       )
       setResult(null)

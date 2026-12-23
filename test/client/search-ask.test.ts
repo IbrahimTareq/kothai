@@ -24,11 +24,11 @@ test('asking from search starts a new conversation rather than adding to the las
   assert.match(src('app/App.tsx'), /onAsk: \(q: string\) => \{[\s\S]{0,80}chat\.askFresh\(q\)/)
 })
 
-test('the search query is read from and kept in the URL', () => {
+test('the search, chips and order are read from and kept in the URL', () => {
   const app = src('app/App.tsx')
-  assert.match(app, /new URLSearchParams\(location\.search\)\.get\('q'\)/)
-  assert.match(app, /\?q=\$\{encodeURIComponent\(search\)\}/)
+  for (const part of ['q', 'filter', 'sort']) assert.match(app, new RegExp(`\\(\\) => boardAt\\(\\)\\.${part}\\)`))
+  assert.match(app, /location\.pathname \+ boardSearch\(/)
   // Back and Forward restore it as well as the board.
   const onPop = app.slice(app.indexOf('const onPop'), app.indexOf("window.addEventListener('popstate'"))
-  assert.match(onPop, /setSearch\(new URLSearchParams\(location\.search\)\.get\('q'\)/)
+  assert.match(onPop, /setSearch\(board\.q\)\s+setGalFilter\(board\.filter\)\s+setGalSort\(board\.sort\)/)
 })

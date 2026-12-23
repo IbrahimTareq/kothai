@@ -292,7 +292,7 @@ export function CoreView({
               rows={1}
               value={text}
               disabled={llmOff}
-              aria-label="Ask a question about your vault"
+              aria-label="Ask a question about your saves"
               placeholder={hasThread ? 'Ask a follow-up…' : 'Ask about your saves…'}
               onChange={e => setText(e.target.value)}
               onKeyDown={onKeyDown}

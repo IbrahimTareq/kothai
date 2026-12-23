@@ -44,7 +44,7 @@ export const IMPORT_SOURCES: ImportSource[] = [
     accept: '.zip,.json',
     extensions: /\.(zip|json)$/i,
     extensionsLabel: '.zip or .json',
-    tooBig: 'That export is too big — unzip it and import just saved_posts.json instead.',
+    tooBig: 'That export is too big. Unzip it and import just saved_posts.json instead.',
   },
   {
     id: 'tiktok',
@@ -52,7 +52,7 @@ export const IMPORT_SOURCES: ImportSource[] = [
     accept: '.zip,.json',
     extensions: /\.(zip|json)$/i,
     extensionsLabel: '.zip or .json',
-    tooBig: 'That export is too big — unzip it and import just user_data_tiktok.json instead.',
+    tooBig: 'That export is too big. Unzip it and import just user_data_tiktok.json instead.',
   },
   {
     id: 'pocket',
@@ -60,7 +60,7 @@ export const IMPORT_SOURCES: ImportSource[] = [
     accept: '.zip,.csv',
     extensions: /\.(zip|csv)$/i,
     extensionsLabel: '.zip or .csv',
-    tooBig: 'That export is too big — unzip it and import just the part_*.csv files instead.',
+    tooBig: 'That export is too big. Unzip it and import just the part_*.csv files instead.',
   },
   {
     id: 'raindrop',
@@ -68,7 +68,7 @@ export const IMPORT_SOURCES: ImportSource[] = [
     accept: '.csv',
     extensions: /\.csv$/i,
     extensionsLabel: '.csv',
-    tooBig: 'That export is too big — export one collection at a time instead.',
+    tooBig: 'That export is too big. Export one collection at a time instead.',
   },
   {
     id: 'omnivore',
@@ -76,7 +76,7 @@ export const IMPORT_SOURCES: ImportSource[] = [
     accept: '.zip,.json,.md',
     extensions: /\.(zip|json|md)$/i,
     extensionsLabel: '.zip, .json or .md',
-    tooBig: 'That ZIP is too big — unzip it and choose the metadata_*.json files (and highlights/*.md) instead.',
+    tooBig: 'That ZIP is too big. Unzip it and choose the metadata_*.json files (and highlights/*.md) instead.',
   },
   {
     id: 'mymind',
@@ -84,7 +84,7 @@ export const IMPORT_SOURCES: ImportSource[] = [
     accept: '.csv',
     extensions: /\.csv$/i,
     extensionsLabel: '.csv',
-    tooBig: 'That file is too big — cards.csv is the only file Kothai reads, so check you chose that one.',
+    tooBig: 'That file is too big. cards.csv is the only file Kothai reads, so check you chose that one.',
   },
 ]
 
@@ -95,7 +95,7 @@ export function validateImportFile(name: string, size: number, source: ImportSou
   // Type is checked before size: a 4GB .png is the wrong file, and telling
   // someone it's "too big" would send them off to shrink something that was
   // never going to import.
-  if (!source.extensions.test(name)) return `That is not an export file — drop a ${source.extensionsLabel}.`
+  if (!source.extensions.test(name)) return `That is not an export file. Drop a ${source.extensionsLabel}.`
   if (size <= 0) return 'That file is empty.'
   if (size > MAX_IMPORT_BYTES) return source.tooBig
   return null
@@ -110,17 +110,17 @@ export function validateImportFiles(
   source: ImportSource = DEFAULT_SOURCE,
 ): string | null {
   if (!files.length) return 'No files to import.'
-  if (files.length > MAX_IMPORT_FILES) return `Too many files — import up to ${MAX_IMPORT_FILES} at a time.`
+  if (files.length > MAX_IMPORT_FILES) return `Too many files. Import up to ${MAX_IMPORT_FILES} at a time.`
   let total = 0
   for (const f of files) {
     // Per-file type and empty checks first, so "that's the wrong file" always
     // beats "that's too big" — same reasoning as validateImportFile above.
-    if (!source.extensions.test(f.name)) return `${f.name} is not an export file — drop a ${source.extensionsLabel}.`
+    if (!source.extensions.test(f.name)) return `${f.name} is not an export file. Drop a ${source.extensionsLabel}.`
     if (f.size <= 0) return `${f.name} is empty.`
     total += f.size
   }
   if (total > MAX_IMPORT_BYTES) {
-    return files.length === 1 ? source.tooBig : 'Those files are too big to import together — try them one at a time.'
+    return files.length === 1 ? source.tooBig : 'Those files are too big to import together. Try them one at a time.'
   }
   return null
 }

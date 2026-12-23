@@ -26,7 +26,7 @@ export function RestoreRow() {
       // the one way to drop all of it at once.
       window.location.reload()
     } catch (e) {
-      setError(apiError(e, 'Could not restore that backup — is the server reachable?'))
+      setError(apiError(e, 'Could not restore that backup. Is the server reachable?'))
       setRestoring(false)
     }
   }
@@ -34,7 +34,7 @@ export function RestoreRow() {
   return (
     <SettingsRow
       title="Restore"
-      desc="Replace this library with a backup."
+      desc="Replace all your saves with a backup."
       action={
         !file && (
           <Button asChild className="import-pick">

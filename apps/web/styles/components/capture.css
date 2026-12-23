@@ -33,7 +33,7 @@
 @keyframes cap-fade-out{from{opacity:1}to{opacity:0}}
 @keyframes cap-out{from{opacity:1;transform:none}to{opacity:0;transform:translateY(10px) scale(.985)}}
 /* Opaque, so it reads clearly against the backdrop in both themes. */
-.cap-modal .input-shell{width:100%;border-color:var(--line-hover)}
+.cap-modal .input-shell{width:100%}
 .cap-modal .input-shell:has(textarea:focus){border-color:var(--line-focus)}
 /* Save failure, shown under the (still filled) input rather than as a toast —
    the modal stays open on failure, so the message belongs next to the retry. */

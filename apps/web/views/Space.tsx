@@ -124,6 +124,13 @@ export function SpaceView({
     navigate(space.parentId ? `space:${space.parentId}` : 'spaces')
   }
   const children = spaces.filter(c => c.parentId === space.id)
+  // Before the empty message, which said "Nothing here yet" of a full space.
+  const loadFailed = notes.failed && (
+    <div className="empty" role="alert">
+      <p>Couldn’t load this space</p>
+      <Button onClick={notes.retry}>Try again</Button>
+    </div>
+  )
   // Into the new space, as from the landing: it is empty, and filling it is next.
   const createSub = async (name: string) => {
     const c = await createSpace(name, [], space.id)
@@ -276,7 +283,7 @@ export function SpaceView({
                     </button>
                   )}
                   {!suggestions.length && !canAddNew && (
-                    <p className="menu-empty">{poolSize ? 'No matching tags' : 'No tags in your vault yet'}</p>
+                    <p className="menu-empty">{poolSize ? 'No matching tags' : 'No tags on your saves yet'}</p>
                   )}
                 </div>
               </Popover>
@@ -329,7 +336,7 @@ export function SpaceView({
           // Membership isn't fully loaded yet — mounting Canvas now would have
           // it treat not-yet-loaded members as departed and delete their cards
           // (see membersReady above). Wait rather than risk that.
-          <CanvasLoading />
+          loadFailed || <CanvasLoading />
         )
       ) : (
         <div className="gal-scroll" ref={scrollRef}>
@@ -365,14 +372,14 @@ export function SpaceView({
           ) : (
             // A space holding only sub-spaces is not empty, so it shows them
             // without the prompt to fill it.
-            children.length === 0 &&
-            !creating && (
+            loadFailed ||
+            (children.length === 0 && !creating && (
               // The button is the way to fill it, which the message only named.
               <div className="empty">
                 <p>{space.tags.length > 0 ? 'Nothing matches its tags yet' : 'Nothing here yet'}</p>
                 <Button onClick={() => navigate('all')}>Browse Everything</Button>
               </div>
-            )
+            ))
           )}
         </div>
       )}

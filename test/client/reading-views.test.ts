@@ -128,7 +128,7 @@ test('a PDF whose text could not be fetched says so', async () => {
   globalThis.fetch = async () => Promise.reject(new Error('offline'))
   try {
     await mount(OwnPanel, pdf, {}, root => {
-      assert.deepEqual(words(root, '.exp-article-problem'), ["Couldn't load the saved copy."])
+      assert.deepEqual(words(root, '.exp-article-problem'), ['Couldn’t load the saved copy.'])
     })
   } finally {
     globalThis.fetch = fetch

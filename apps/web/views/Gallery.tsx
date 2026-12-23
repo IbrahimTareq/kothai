@@ -56,6 +56,9 @@ interface GalleryViewProps {
   slots: Slot[]
   total: number
   ready: boolean
+  /** The board could not be loaded, and the way to ask for it again. */
+  failed: boolean
+  retry: () => void
   /** Notes still waiting for their labelling pass, and how long the rate so
    *  far says that will take (null until there is a rate). */
   pendingTotal: number
@@ -97,6 +100,8 @@ export function GalleryView({
   slots,
   total,
   ready,
+  failed,
+  retry,
   pendingTotal,
   pendingEta,
   onWindow,
@@ -251,7 +256,12 @@ export function GalleryView({
       {pendingTotal > 0 && <TaggingBar count={pendingTotal} eta={pendingEta} />}
 
       <div className="gal-scroll" ref={scrollRef}>
-        {total === 0 && ready ? (
+        {failed ? (
+          <div className="empty" role="alert">
+            <p>Couldn’t load your saves</p>
+            <Button onClick={retry}>Try again</Button>
+          </div>
+        ) : total === 0 && ready ? (
           <div className="empty">
             {/* Each empty names its cause and its way out. One message covered
                 all three, and on Everything it read "No everything match this

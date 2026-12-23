@@ -16,6 +16,10 @@ export interface ItemSource {
   total: number
   facets: { types: Record<string, number>; sources: Record<string, number> }
   ready: boolean
+  /** The current query's first page could not be loaded. The poll keeps trying;
+   *  `retry` asks now. */
+  failed: boolean
+  retry: () => void
   /** Every item the query matches is loaded. */
   complete: boolean
   /** Notes still waiting for their labelling pass, and how long the rate so
@@ -56,6 +60,7 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
   }, [])
   const [, bump] = useState(0)
   const [ready, setReady] = useState(false)
+  const [failed, setFailed] = useState(false)
   const rerender = () => bump(v => v + 1)
   // Serialize the query so effect deps compare by value, and debounce q.
   const [live, setLive] = useState(query)
@@ -84,6 +89,7 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
         // How far down the old list was scrolled says nothing about this one.
         if (p.first) wanted.current = 0
         setReady(true)
+        setFailed(false)
         rerender()
         fetchMore()
       })
@@ -91,7 +97,10 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
         // A superseded query's failure says nothing about the current one's page.
         if (gen !== pager.current.generation) return
         pager.current.loading = false // the next poll retries, or a scroll before it
-        if (e instanceof ApiRequestError && e.code === 'bad_cursor') libraryReplaced()
+        if (e instanceof ApiRequestError && e.code === 'bad_cursor') return libraryReplaced()
+        // Only a first page: nothing on screen answers the query without it, and a
+        // blank board read as an empty library. A later page has cards above it.
+        if (pager.current.replacing) setFailed(true)
       })
   }
   // Restored or wiped from another tab or device. Every open view holds the
@@ -195,6 +204,13 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
       total: pager.current.total,
       facets: pager.current.facets,
       ready,
+      failed,
+      // The message goes while it asks, so a second failure is seen to be one.
+      retry: () => {
+        if (pager.current.loading) return
+        setFailed(false)
+        fetchPage()
+      },
       complete: pager.current.complete,
       pendingTotal: pager.current.pendingTotal,
       pendingEta: pager.current.pendingEta(Date.now()),
@@ -247,6 +263,6 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
     // poll can change the count and no slot, and the bar would keep the old
     // one. tickCount too: during a stall no count moves, so the ETA froze
     // instead of stretching with each poll.
-    [pager.current.slots(), pager.current.facets, pager.current.pendingTotal, ready, key, tickCount],
+    [pager.current.slots(), pager.current.facets, pager.current.pendingTotal, ready, failed, key, tickCount],
   )
 }

@@ -108,7 +108,7 @@ function CopyAnswer({ text }: { text: string }) {
     clearTimeout(timer.current)
     timer.current = window.setTimeout(() => setState('idle'), ok ? 1600 : 2400)
   }
-  const label = state === 'done' ? 'Copied' : state === 'failed' ? "Couldn't copy" : 'Copy'
+  const label = state === 'done' ? 'Copied' : state === 'failed' ? 'Couldn’t copy' : 'Copy'
   return (
     <Button
       size="xs"

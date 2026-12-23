@@ -69,7 +69,7 @@ test('the banner shows while backupFailure is set', async () => {
   const banner = file.slice(file.indexOf('export function BackupBanner'))
   assert.match(banner, /if \(!failure\) return null/)
   assert.match(banner, /className="upgrade-banner"/)
-  assert.match(banner.replace(/\s+/g, ' '), /Kothai couldn't make today's backup\. \{failure\.error\}/)
+  assert.match(banner.replace(/\s+/g, ' '), /Kothai couldn’t make today’s backup\. \{failure\.error\}/)
   assert.match(banner, /href="\/settings\/backups"/)
   // Not dismissible: it stays until a backup succeeds.
   assert.doesNotMatch(banner, /Dismiss|localStorage/)

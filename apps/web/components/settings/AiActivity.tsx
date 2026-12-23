@@ -55,7 +55,7 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
           // Polling stops here, so a kept "Working: 3 left" would sit frozen
           // under the error as if the run were still being watched.
           setP(null)
-          setError(apiError(e, 'Could not read the background work — is the server reachable?'))
+          setError(apiError(e, 'Could not read the background work. Is the server reachable?'))
         })
     read()
     return () => {
@@ -71,7 +71,7 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
       await what()
       setTick(t => t + 1)
     } catch (e) {
-      setError(apiError(e, "Couldn't start that — check the server and try again."))
+      setError(apiError(e, 'Couldn’t start that. Check the server and try again.'))
     }
     setStarting(false)
   }
@@ -171,7 +171,7 @@ function RetagRow({ onQueued }: { onQueued: () => void }) {
                     all <b>{noteCount}</b> note{noteCount === 1 ? '' : 's'}
                   </>
                 )}
-                ? Tags you edited by hand are kept. It runs in the background and can't be stopped once it starts.
+                ? Tags you edited by hand are kept. It runs in the background and can’t be stopped once it starts.
               </>
             }
             confirmLabel="Yes, re-tag everything"
@@ -184,7 +184,7 @@ function RetagRow({ onQueued }: { onQueued: () => void }) {
       )}
       {retagQueued !== null && (
         <RowStatus>
-          Queued {retagQueued} note{retagQueued === 1 ? '' : 's'}. They'll re-tag in the background — you can keep using
+          Queued {retagQueued} note{retagQueued === 1 ? '' : 's'}. They’ll re-tag in the background. You can keep using
           the app.
         </RowStatus>
       )}

@@ -39,7 +39,7 @@
    line and grows with what is typed (field-sizing; useChat.ts also sizes Ask's
    for browsers without it). Its buttons sit on the last line, inside the pill's curve. */
 .input-shell{position:relative;display:flex;align-items:flex-end;gap:var(--space-4);
-  background:var(--bg-raise);border:1px solid var(--line);border-radius:var(--radius-field);
+  background:var(--bg-raise);border:1px solid var(--line-field);border-radius:var(--radius-field);
   padding:var(--space-6) var(--space-6) var(--space-6) var(--space-20);transition:border-color var(--dur-mid)}
 .input-shell:has(textarea:focus){border-color:var(--line-focus)}
 .input-shell textarea{flex:1;min-width:0;background:transparent;border:0;outline:none;resize:none;  /* token-lint-ignore: .input-shell:has(textarea:focus) shows focus on the whole composer */

@@ -33,7 +33,8 @@ value is not a token, it is either a documented exception or a bug —
 7. **Nothing is filled just to group it.** The page is `--bg`. What floats, or
    has to hold an edge of its own, is `--bg-raise`. `--panel-2` and `--panel-3`
    are states: a hover, a bubble, an empty picture. Rows are divided by
-   `--line-2`, controls are outlined by `--line`, and there are no shadows.
+   `--line-2`, controls are outlined by `--line`, a box you type into by `--line-field`
+   (3:1, since its outline is all there is to see), and there are no shadows.
 8. **Three shapes.** Pictures are nearly square (`--radius-sm`), layers are soft
    (`--radius-lg`), and what you press or type in is a pill (`--radius-full`).
 9. **One filled control on a page.** That is Capture. A dialog or form may fill
@@ -144,7 +145,8 @@ and settled "add one" on the quiet pill: "+ Add tag" had been a filled accent
 in the same sidebar as an outlined "Add to space".
 
 **The item view's sidebar is read before it is edited.** Title, source and
-gist, then tags, a note and spaces, each under an `.eyebrow` label: no titles,
+gist (an article or a PDF prints its title and gist on the stage, so not
+there), then tags, a note and spaces, each under an `.eyebrow` label: no titles,
 rules, counts or boxes at rest, since hardly an item has a note or a space and
 three titled boxes read as a form to fill in. One rhythm separates them: 36px
 between sections, 12px from a label to its content, 8px between tags. Its foot

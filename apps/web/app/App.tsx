@@ -14,7 +14,7 @@ import { ExpandedView } from '../views/Expanded'
 import { SettingsView } from '../views/Settings'
 import { FirstRun } from '../views/FirstRun'
 import { CaptureModal } from '../components/Capture'
-import { pathToRoute, routeToPath, chatPath, passageOf } from './router'
+import { pathToRoute, routeToPath, chatPath, passageOf, boardOf, boardSearch } from './router'
 import { applyTheme } from './theme'
 import { SOURCE_BY_KEY, sourceGlyph } from '../domain/source'
 import { CoreView } from '../views/Core'
@@ -29,9 +29,11 @@ import { BackupBanner, UpgradeBanner } from '../components/UpgradeBanner'
 // cannot drift. boardQuery takes it as an argument rather than importing
 // icons.tsx, which carries JSX and would make that module untestable.
 const KNOWN_TYPES = new Set(Object.keys(CAT))
+const boardAt = () => boardOf(location.search, k => KNOWN_TYPES.has(k) || Boolean(SOURCE_BY_KEY[k]))
 
 export default function App() {
-  const { llmOff, llmWarming, upgradeNeeded, keywordOnly, backupFailure, needsSetup, setNeedsSetup } = useStatusPoll()
+  const { llmOff, llmWarming, upgradeNeeded, keywordOnly, backupFailure, unreachable, needsSetup, setNeedsSetup } =
+    useStatusPoll()
   const {
     spaces,
     createSpace,
@@ -62,14 +64,14 @@ export default function App() {
   const chat = useChat(nav)
   const [captureOpen, setCaptureOpen] = useState(false)
   const [view, setView] = useState<ViewMode>('grid4')
-  // The search query is part of where you are, so it lives in the URL too.
-  const [search, setSearch] = useState(() => new URLSearchParams(location.search).get('q') ?? '')
+  // Search, chips and order are part of where you are, so they live in the URL too.
+  const [search, setSearch] = useState(() => boardAt().q)
   const [searchFocus, setSearchFocus] = useState(false)
   // Everything-page filters, multi-select. Chip keys are mixed (types and
   // sources) and split apart below; an empty set is "All".
-  const [galFilter, setGalFilter] = useState<string[]>([])
+  const [galFilter, setGalFilter] = useState<string[]>(() => boardAt().filter)
   // Board order: by the date on the tile, newest or oldest first.
-  const [galSort, setGalSort] = useState<'newest' | 'oldest'>('newest')
+  const [galSort, setGalSort] = useState<'newest' | 'oldest'>(() => boardAt().sort)
   // Drives the capture button's "Added" state after a successful save.
   const [captured, setCaptured] = useState(false)
   const [theme, setTheme] = useState<'dark' | 'light'>(() =>
@@ -94,9 +96,6 @@ export default function App() {
       /* ignore */
     }
   }, [theme])
-  useEffect(() => {
-    setGalFilter([])
-  }, [nav]) // clear filters when switching pages
 
   // nav + chips → the server query for the Everything board. The rules (OR
   // within a facet, AND across them; the note→text rename) live in domain/boardQuery.ts, where they are
@@ -109,10 +108,10 @@ export default function App() {
   useEffect(() => {
     // Rewritten from state, so `?passage=` is too: the jump that set it also
     // changed the board, and the rewrite dropped it from the address.
-    const query = search && galleryActive ? `?q=${encodeURIComponent(search)}` : ''
-    const url = location.pathname + (query || (openPassage === null ? '' : `?passage=${openPassage}`))
+    const board = galleryActive ? { q: search, filter: galFilter, sort: galSort } : { q: '', filter: [], sort: '' }
+    const url = location.pathname + boardSearch({ ...board, passage: openPassage })
     if (url !== location.pathname + location.search) history.replaceState(null, '', url)
-  }, [search, galleryActive, nav, openPassage])
+  }, [search, galFilter, galSort, galleryActive, nav, openPassage, expanded?.id])
   const writes = useItemWrites(notes, spaceNotesRef, nav + JSON.stringify(boardQ), expanded, setExpanded)
   const { remove: deleteItem, update: updateItem, retag: retagItem, patch: patchItem } = writes
   // Keep the open detail modal in sync with background completions (e.g.
@@ -198,6 +197,8 @@ export default function App() {
   // buttons and shareable links work.
   const navigate = (next: string) => {
     if (!next.startsWith('settings')) beforeSettings.current = next
+    // The chips belong to the page they were set on.
+    if (next !== nav) setGalFilter([])
     setNav(next)
     setExpanded(null)
     const path = routeToPath(next)
@@ -278,7 +279,10 @@ export default function App() {
       const r = pathToRoute(location.pathname)
       pushedItem.current = false
       setNav(r.nav)
-      setSearch(new URLSearchParams(location.search).get('q') ?? '')
+      const board = boardAt()
+      setSearch(board.q)
+      setGalFilter(board.filter)
+      setGalSort(board.sort)
       if (r.item) showItemById(r.item, r.nav)
       else setExpanded(null)
       const at = passageOf(location.search)
@@ -304,6 +308,7 @@ export default function App() {
   const jumpTo = (item: UIItem, passage: number | null) => {
     beforeSettings.current = item.type
     setNav(item.type)
+    setGalFilter([])
     setExpanded(item)
     setCited(passage === null ? null : { item: item.id, passage })
     const path = routeToPath(item.type, item.id) + (passage === null ? '' : `?passage=${passage}`)
@@ -333,8 +338,8 @@ export default function App() {
   // configured state, then first run on a fresh install.
   if (needsSetup === null)
     return (
-      <div className="app app-splash">
-        <span>Starting…</span>
+      <div className="app app-splash" role="status">
+        <span>{unreachable ? 'Can’t reach the server. Trying again…' : 'Starting…'}</span>
       </div>
     )
   if (needsSetup) return <FirstRun onSave={saveCapture} onDone={() => setNeedsSetup(false)} />
@@ -405,6 +410,8 @@ export default function App() {
                 slots: notes.slots,
                 total: notes.total,
                 ready: notes.ready,
+                failed: notes.failed,
+                retry: notes.retry,
                 pendingTotal: notes.pendingTotal,
                 pendingEta: notes.pendingEta,
                 onWindow: notes.ensure,

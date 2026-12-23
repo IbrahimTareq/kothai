@@ -17,6 +17,12 @@
    looks like. */
 .gal-filters{display:flex;align-items:center;gap:var(--space-8);flex:1;min-width:0;overflow-x:auto;scrollbar-width:none}
 .gal-filters::-webkit-scrollbar{display:none}
+/* A mouse wheel does not scroll sideways, so with one the chips wrap instead:
+   on a 1440px window 263px of them were past the edge. */
+@media (hover:hover) and (min-width:51.3125em){
+  .gal-filters{flex-wrap:wrap;overflow:visible}
+  .gallery-view .page-toolbar{align-items:flex-start}
+}
 /* Mask stops are alpha, not colour — the black end is "keep", the transparent
    end is "fade out" — so these follow no theme and need no token. */
 .gal-filters.fade-r{
@@ -37,8 +43,8 @@
 /* the search field: a .field in shape, with its glyph inside the pill */
 .search-box{display:flex;align-items:center;gap:var(--space-10);width:100%;box-sizing:border-box;
   height:max(var(--control-lg),var(--control-md));padding:0 var(--space-16);
-  border:1px solid var(--line);border-radius:var(--radius-full);
-  color:var(--ink-mute);transition:var(--dur-fast)}
+  border:1px solid var(--line-field);border-radius:var(--radius-full);
+  color:var(--ink-mute);transition:color var(--dur-fast),border-color var(--dur-fast)}
 .search-box.focus{border-color:var(--line-focus);color:var(--ink)}
 .search-box input{flex:1;width:100%;min-width:0;background:transparent;border:0;outline:none;color:var(--ink);  /* token-lint-ignore: .search-box.focus brightens the border */
   font-size:var(--text-sm)}

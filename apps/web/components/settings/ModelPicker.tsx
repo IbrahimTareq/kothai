@@ -162,7 +162,7 @@ export function RemoteModelField({
               </button>
             </li>
           ))}
-          {!shown.length && <li className="menu-empty">No match — type the name and press Enter.</li>}
+          {!shown.length && <li className="menu-empty">No match. Type the name and press Enter.</li>}
           {Boolean(rest.length) && !showAll && (
             <li>
               <button

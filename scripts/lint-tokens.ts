@@ -109,6 +109,14 @@ const RULES = [
     re: /(?:transition|animation):[^;}]*(?<![\w.])0?\.[0-4][0-9]?s/g,
     msg: 'raw duration <.5s — use a --dur-* token',
   },
+  // A transition with no property named is `all`. Eight rules wrote only the
+  // duration, so the focus ring faded and slid in on every button and chip
+  // instead of being there the moment a Tab landed.
+  {
+    id: 'transition-all',
+    re: /transition:\s*(?:all\b|var\(--dur|[0-9.]+m?s)/g,
+    msg: 'transition names no property, so it animates all of them, the focus ring too — name what changes',
+  },
 ]
 
 let failures = 0

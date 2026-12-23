@@ -23,6 +23,9 @@ export interface StatusPoll {
   upgradeNeeded: boolean
   keywordOnly: boolean
   backupFailure: Status['backupFailure']
+  // The last poll got no answer. Said only on the splash, which has nothing
+  // else to show: it stayed on "Starting…" for as long as the server was away.
+  unreachable: boolean
   // First-run gate: null until the first poll resolves; true shows first
   // run (fresh install), false enters the normal app.
   needsSetup: boolean | null
@@ -35,6 +38,7 @@ export function useStatusPoll(): StatusPoll {
   const [llmOff, setLlmOff] = useState(false)
   const [llmWarming, setLlmWarming] = useState('')
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null)
+  const [unreachable, setUnreachable] = useState(false)
   const [ai, setAi] = useState({ upgradeNeeded: false, keywordOnly: false })
   const [backupFailure, setBackupFailure] = useState<Status['backupFailure']>(null)
 
@@ -43,6 +47,7 @@ export function useStatusPoll(): StatusPoll {
     const tick = async () => {
       try {
         const s = await API.status()
+        setUnreachable(false)
         // Decided once, from the first successful poll — afterwards FirstRun
         // owns the gate.
         setNeedsSetup(v => (v === null ? !s.configured : v))
@@ -57,6 +62,7 @@ export function useStatusPoll(): StatusPoll {
         setLlmWarming(s.roles.llm.state === 'loading' ? s.roles.llm.message || 'Warming up the language model…' : '')
         if (!stop) window.setTimeout(tick, s.aggregate.state === 'loading' ? TICK_LOADING_MS : TICK_READY_MS)
       } catch {
+        setUnreachable(true)
         if (!stop) window.setTimeout(tick, TICK_ERROR_MS)
       }
     }
@@ -66,5 +72,5 @@ export function useStatusPoll(): StatusPoll {
     }
   }, [])
 
-  return { llmOff, llmWarming, ...ai, backupFailure, needsSetup, setNeedsSetup }
+  return { llmOff, llmWarming, ...ai, backupFailure, unreachable, needsSetup, setNeedsSetup }
 }

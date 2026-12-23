@@ -21,7 +21,7 @@
   background:none;color:var(--ink);
   font-family:inherit;font-size:var(--text-sm);font-weight:var(--fw-medium);
   text-decoration:none;white-space:nowrap;cursor:pointer;
-  transition:var(--dur-fast);
+  transition:color var(--dur-fast),border-color var(--dur-fast),background-color var(--dur-fast),opacity var(--dur-fast);
 }
 .btn:hover:not(:disabled):not([aria-disabled="true"]){border-color:var(--ink)}
 .btn:active:not(:disabled){opacity:.6}
@@ -88,7 +88,8 @@
   height:var(--control-md);box-sizing:border-box;padding:0 var(--space-14);
   background:none;border:1px solid var(--line);border-radius:var(--radius-full);
   color:var(--ink-dim);font:inherit;font-size:var(--text-sm);
-  white-space:nowrap;cursor:pointer;transition:var(--dur-fast)}
+  white-space:nowrap;cursor:pointer;
+  transition:color var(--dur-fast),border-color var(--dur-fast),background-color var(--dur-fast),padding var(--dur-fast)}
 .chip:hover{color:var(--ink);border-color:var(--ink)}
 .chip.on{background:var(--accent);color:var(--on-accent);border-color:var(--accent)}
 /* The states <Chip> composes. "Add one" is the quiet pill everywhere,
@@ -118,7 +119,8 @@
 .chip--compact.chip--removable{border-color:transparent;background:var(--panel-2)}
 .chip--compact.chip--removable:hover{color:var(--ink);background:var(--panel-3)}
 .chip--compact .chip-x{position:absolute;inset:0 0 0 auto;place-items:center end;min-width:0;width:var(--space-24);
-  margin:0;padding-right:var(--space-8);opacity:0;transition:var(--dur-fast)}
+  margin:0;padding-right:var(--space-8);opacity:0;
+  transition:color var(--dur-fast),opacity var(--dur-fast)}
 .chip--compact:has(.chip-x:focus-visible){outline:var(--focus-ring);outline-offset:2px}
 .chip--compact .chip-x:focus-visible{outline:none}  /* token-lint-ignore: the pill draws the ring, above; the target runs back over the word, so its own ring cut through the last letters */
 @media (hover:hover){
@@ -148,7 +150,8 @@
 .seg-btn{display:grid;place-items:center;height:var(--control-md);padding:0 var(--space-12);
   border:1px solid transparent;
   background:none;color:var(--ink-mute);font:inherit;font-size:var(--text-xs);line-height:var(--leading-none);
-  border-radius:var(--radius-full);cursor:pointer;transition:var(--dur-fast)}
+  border-radius:var(--radius-full);cursor:pointer;
+  transition:color var(--dur-fast),border-color var(--dur-fast)}
 .seg-btn:has(> svg:only-child){width:var(--control-md);padding:0}
 .seg-btn[data-state="off"]:not(:disabled):hover{color:var(--ink)}
 .seg-btn[data-state="on"]{color:var(--ink);border-color:var(--ink)}
@@ -296,7 +299,7 @@ color:var(--ink-dim);white-space:pre-wrap;
 .field{box-sizing:border-box;min-width:0;
   min-height:max(var(--control-lg),var(--control-md));
   padding:0 var(--space-16);background:none;
-  border:1px solid var(--line);border-radius:var(--radius-full);
+  border:1px solid var(--line-field);border-radius:var(--radius-full);
   outline:none;  /* token-lint-ignore: focus is the border brightening to --line-focus below. A field matches :focus-visible on a click too, since it is typed into, so the ring would draw on every click */
   color:var(--ink);font-size:var(--text-sm);transition:border-color var(--dur-fast)}
 .field::placeholder{color:var(--ink-mute)}

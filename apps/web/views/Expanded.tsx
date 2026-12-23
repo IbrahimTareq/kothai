@@ -62,7 +62,7 @@ export function ExpandedView({
   const [note, setNote] = useState<string>(item.note || '')
   const [adding, setAdding] = useState(false)
   const [copied, setCopied] = useState<boolean | null>(null) // test/client/clipboard
-  const copyLabel = copied ? 'Copied' : copied === false ? "Couldn't copy" : 'Copy link'
+  const copyLabel = copied ? 'Copied' : copied === false ? 'Couldn’t copy' : 'Copy link'
   const copyLink = async () => item.url && setCopied(await writeClipboard(item.url))
   const [draft, setDraft] = useState('')
   const brand = sourceGlyph(item)
@@ -92,6 +92,13 @@ export function ExpandedView({
   // position would carry over onto content it was never scrolled against — the
   // new item could open already "scrolled" partway down.
   const { ref: mainRef, className: mainFade } = useScrollEdges('y', [item.id], { resetScroll: true })
+
+  // On a phone a reading stage scrolls the panel, which outlives a swipe as
+  // .exp-main does.
+  useEffect(() => {
+    const panel = mainRef.current?.parentElement
+    if (panel) panel.scrollTop = 0
+  }, [item.id, mainRef])
 
   const inSpaces = spaces.filter(c => c.itemIds.includes(item.id))
   const leave = (c: Space) => onRemoveFrom(c.id, item.id)
@@ -126,7 +133,9 @@ export function ExpandedView({
   // spare, so gestures are live almost everywhere that matters.
   const onGestureStart = (e: React.PointerEvent<HTMLDivElement>) => {
     if (e.pointerType !== 'touch') return
-    if (e.currentTarget.scrollHeight > e.currentTarget.clientHeight + 1) return
+    // A reading stage on a phone scrolls the whole panel instead (expanded.css).
+    const scrolls = (el: HTMLElement | null) => !!el && el.scrollHeight > el.clientHeight + 1
+    if (scrolls(e.currentTarget) || scrolls(e.currentTarget.parentElement)) return
     // Let the carousel deck own its own horizontal drag entirely — both it
     // and this handler claim the horizontal axis, and both are listening on
     // overlapping DOM, so only one of them may pick up a given gesture.
@@ -199,7 +208,7 @@ export function ExpandedView({
   )
 
   const title = item.title || 'Untitled'
-  // The article and PDF stages print the gist themselves (Lede); no other stage does.
+  // The article and PDF stages print the title and the gist themselves; no other stage does.
   const staged =
     item.type === 'pdf' || (item.type === 'link' && !['github', 'reddit'].includes(brand ?? '') && !isMediaFirst(item))
 
@@ -219,10 +228,10 @@ export function ExpandedView({
       title={title}
       onClose={onClose}
       overlayClassName="exp-overlay"
-      className={`exp-shell${dragging ? ' dragging' : ''}`}
+      className={`exp-shell${staged ? ' reading' : ''}${dragging ? ' dragging' : ''}`}
       style={shellStyle}
     >
-      <Button size="icon" className="exp-close-m" aria-label="Close" onClick={onClose}>
+      <Button size="icon" className="exp-close" aria-label="Close" onClick={onClose}>
         <Icon name="close" size={16} />
       </Button>
       {/* The gesture area. Pointer handlers live here (not on .exp-shell or
@@ -241,7 +250,7 @@ export function ExpandedView({
 
       <aside className="exp-side">
         <div className="exp-side-scroll">
-          <h2 className="exp-title">{title}</h2>
+          {!staged && <h2 className="exp-title">{title}</h2>}
           <div className="exp-meta">
             {item.url ? (
               <a className="exp-src" href={item.url} target="_blank" rel="noreferrer">

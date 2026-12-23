@@ -44,7 +44,7 @@ export function ArticlePanel({ item, passage }: { item: UIItem; passage?: number
         <Icon name={brand || 'article'} size={15} />
         {item.siteName || item.host || sourceLabel(item)}
       </div>
-      <h1 className="exp-article-title">{item.title || item.host || 'Untitled'}</h1>
+      <h2 className="exp-article-title">{item.title || item.host || 'Untitled'}</h2>
       <Lede note={item.note || ''} gist={item.summary || ''} />
       <KeyPoints points={full?.item?.points ?? []} />
       {item.url && (
@@ -94,7 +94,7 @@ function useSavedText(fresh: { item?: UIItem } | null, marks: Mark[]): ReactElem
   )
   if (!fresh) return null
   // Quiet, but said: a failed fetch is not the same as no saved copy.
-  if (!fresh.item) return <p className="exp-article-problem">Couldn't load the saved copy.</p>
+  if (!fresh.item) return <p className="exp-article-problem">Couldn’t load the saved copy.</p>
   if (fresh.item.textSource === 'article' && fresh.item.text) return <Markdown text={fresh.item.text} marks={marks} />
   // Saved before articles were kept as Markdown: plain text, a paragraph a line,
   // with no offsets to keep a highlight by.

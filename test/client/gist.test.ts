@@ -89,6 +89,16 @@ for (const [kind, more] of [
     assert.equal(count(html, 'A slow ragu.'), 1)
   })
 
+// On a phone the two stacked, and the headline filled most of the screen twice.
+test('an article and a PDF print their title once, and every other save in the sidebar', async () => {
+  const side = async (more: object) => (await expanded(more)).split('<aside')[1].includes('Ragu')
+  assert.equal(await side({ url: 'https://example.com/ragu' }), false)
+  assert.equal(await side({ type: 'pdf' }), false)
+  assert.equal(await side({ type: 'image' }), true)
+  // Under the dialog's own h2, so an h1 here jumped back up a level.
+  assert.match(await expanded({ type: 'pdf' }), /<h2 class="exp-article-title">/)
+})
+
 test('a GitHub save with a note keeps the note in its field and the gist in the sidebar', async () => {
   const html = await expanded({ url: 'https://github.com/a/b', note: 'Try on Sunday', summary: 'A slow ragu.' })
   assert.match(html, /exp-field-val">Try on Sunday<\/div>/)

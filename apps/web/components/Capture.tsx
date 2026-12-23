@@ -82,6 +82,8 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
           value={text}
           aria-label="Link or note to save"
           placeholder="Paste a link or write a note…"
+          aria-invalid={!!error}
+          aria-describedby={error ? 'cap-error' : undefined}
           onChange={e => {
             setText(e.target.value)
             if (error) setError(null)
@@ -109,7 +111,7 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
         </Tooltip>
       </div>
       {error && (
-        <div className="cap-error" role="alert">
+        <div className="cap-error" id="cap-error" role="alert">
           {error}
         </div>
       )}

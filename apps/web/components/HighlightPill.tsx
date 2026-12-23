@@ -20,8 +20,8 @@ type Box = Pick<CSSProperties, 'left' | 'top' | 'width' | 'height'>
 type Pill = { at: Box; problem?: string } & ({ range: { start: number; end: number } } | { id: string })
 
 const SAYS = {
-  bad_range: "Those words can't be highlighted.",
-  not_readable: "This copy can't be highlighted.",
+  bad_range: 'Those words can’t be highlighted.',
+  not_readable: 'This copy can’t be highlighted.',
   too_many_highlights: 'That is as many highlights as one save can hold.',
 }
 
@@ -118,7 +118,7 @@ export function useHighlighting(
       document.getSelection()?.removeAllRanges()
     } catch (e) {
       if (!isShown(id)) return
-      setPill({ ...p, problem: apiError(e, "Couldn't save that. Try again.", SAYS) })
+      setPill({ ...p, problem: apiError(e, 'Couldn’t save that. Try again.', SAYS) })
     }
   }
 

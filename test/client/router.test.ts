@@ -1,6 +1,6 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { pathToRoute, routeToPath, chatPath, passageOf } from '../../apps/web/app/router.ts'
+import { pathToRoute, routeToPath, chatPath, passageOf, boardOf, boardSearch } from '../../apps/web/app/router.ts'
 
 // A citation opens /item/<id>?passage=<passage id> (spec decision 2); anything
 // else in that place is no passage, and the item opens at the top.
@@ -109,4 +109,26 @@ test('a trailing slash on /ask/<id> does not change the chat', () => {
 test('chat ids do not leak into the other navs', () => {
   assert.equal(pathToRoute('/spaces/whatever').chat, undefined)
   assert.equal(pathToRoute('/settings/whatever').chat, undefined)
+})
+
+// Chips and order were lost on a reload; only the search was in the address.
+test('the search, chips and order round-trip through the query string', () => {
+  const chip = (k: string) => ['note', 'github'].includes(k)
+  const at = { q: 'tide & moon', filter: ['note', 'github'], sort: 'oldest' as const }
+  assert.deepEqual(boardOf(boardSearch({ ...at, passage: null }), chip), at)
+  assert.equal(boardSearch({ q: '', filter: [], sort: 'newest', passage: null }), '')
+  // beside a cited passage, neither drops the other
+  assert.equal(passageOf(boardSearch({ ...at, passage: 7 })), 7)
+})
+
+test('a chip or order the board does not have is not one', () => {
+  assert.deepEqual(
+    boardOf('?filter=note,gone&sort=sideways', k => k === 'note'),
+    {
+      q: '',
+      filter: ['note'],
+      sort: 'newest',
+    },
+  )
+  assert.deepEqual(boardOf('', () => true).q, '')
 })

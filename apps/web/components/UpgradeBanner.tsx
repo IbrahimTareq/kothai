@@ -59,8 +59,8 @@ export function BackupBanner({ failure, onOpen }: { failure: Status['backupFailu
     <p className="upgrade-banner">
       {/* As above: on a phone the whole sentence pushes its first line off the
           top of the bar, so there it is cut to the fact. */}
-      <span className="upgrade-long">Kothai couldn't make today's backup. {failure.error}</span>
-      <span className="upgrade-short">Today's backup failed.</span>
+      <span className="upgrade-long">Kothai couldn’t make today’s backup. {failure.error}</span>
+      <span className="upgrade-short">Today’s backup failed.</span>
       <a
         href="/settings/backups"
         onClick={e => {

@@ -117,7 +117,7 @@ test('an Omnivore library of 1000 files is accepted and 1001 is refused', () => 
 
 test("an oversized file gets its own source's advice", () => {
   const big = { name: 'export.zip', size: MAX_IMPORT_BYTES + 1 }
-  const omnivore = 'That ZIP is too big — unzip it and choose the metadata_*.json files (and highlights/*.md) instead.'
+  const omnivore = 'That ZIP is too big. Unzip it and choose the metadata_*.json files (and highlights/*.md) instead.'
   assert.equal(validateImportFile(big.name, big.size, source('omnivore')), omnivore)
   assert.equal(validateImportFiles([big], source('omnivore')), omnivore)
   assert.match(validateImportFile(big.name, big.size, source('instagram')) as string, /import just saved_posts\.json/)

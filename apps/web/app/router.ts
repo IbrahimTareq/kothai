@@ -84,6 +84,33 @@ function baseOf(nav: string): string {
   }
 }
 
+// What is on the board is part of where you are: the search, the chips and the
+// order. Only the search was in the address, so a reload or a shared link
+// dropped the rest. `isChip` turns away a key no chip has: it would filter the
+// board to nothing with nothing lit to say why.
+export function boardOf(
+  search: string,
+  isChip: (key: string) => boolean,
+): { q: string; filter: string[]; sort: 'newest' | 'oldest' } {
+  const p = new URLSearchParams(search)
+  return {
+    q: p.get('q') ?? '',
+    filter: (p.get('filter') ?? '').split(',').filter(isChip),
+    sort: p.get('sort') === 'oldest' ? 'oldest' : 'newest',
+  }
+}
+
+// The whole query string, '' when everything is as it opens.
+export function boardSearch(at: { q: string; filter: string[]; sort: string; passage: number | null }): string {
+  const parts = [
+    at.q && `q=${encodeURIComponent(at.q)}`,
+    at.filter.length > 0 && `filter=${at.filter.map(encodeURIComponent).join(',')}`,
+    at.sort === 'oldest' && 'sort=oldest',
+    at.passage !== null && `passage=${at.passage}`,
+  ].filter(Boolean)
+  return parts.length ? `?${parts.join('&')}` : ''
+}
+
 // The passage a citation opens: `?passage=<id>` after an item's path (spec
 // decision 2). Anything but a whole number names none, and the item opens at
 // the top.

@@ -177,3 +177,25 @@ test('an item taken out of a space and put back is there again', async () => {
   await view.render({ space: space(['i1', 'i0', 'i2']) as unknown as Members[0] })
   assert.deepEqual(ids(), ['i1', 'i0', 'i2'])
 })
+
+// Everything drew only its title on a blank page while the server was away.
+test('a board that cannot load says so until it does, and can be told to try now', async () => {
+  failNext = 2
+  const board = await mount(() => useItems({}), {})
+  assert.equal(board.now().failed, true)
+  await act(async () => board.now().retry())
+  await settle()
+  assert.equal(board.now().failed, true)
+  await act(async () => board.now().retry())
+  await settle()
+  assert.deepEqual([board.now().failed, loaded(board.now())], [false, 120])
+})
+
+test('a later page that fails leaves the loaded cards up', async () => {
+  const board = await mount(() => useItems({}), {})
+  onlyPages = true
+  failNext = 1
+  await act(async () => board.now().ensure(0, 300))
+  await settle()
+  assert.equal(board.now().failed, false)
+})

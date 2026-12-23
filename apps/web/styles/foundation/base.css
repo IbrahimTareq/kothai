@@ -41,7 +41,7 @@ body{
 
 /* Headings: the reading weight, larger and lightly tightened. Size and the space
    round them do the work a heavier weight used to. */
-h1,h2,h3,h4{font-weight:var(--fw-heading);letter-spacing:var(--tracking-heading);
+h1,h2,h3,h4{text-wrap:balance;font-weight:var(--fw-heading);letter-spacing:var(--tracking-heading);
   line-height:var(--leading-tight);margin:0}
 
 /* Two faces, two jobs. Geist is everything a person reads; Geist Mono is only
