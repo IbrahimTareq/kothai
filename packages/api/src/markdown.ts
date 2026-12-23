@@ -24,6 +24,8 @@
 // source.slice(at, at + text.length) === text. That is why an escape ends the
 // span before it: the backslash is in the source but not in the text.
 
+import { CLOSE, FENCE, QUOTE, fenceStep } from './fence.ts'
+
 export type Inline =
   | { kind: 'text'; text: string; at: number }
   | { kind: 'strong'; spans: Inline[] } // text, code and links: a mark holds no other mark
@@ -49,13 +51,9 @@ export type Block =
   | { kind: 'img'; alt: string; src: string }
   | { kind: 'quote'; blocks: Block[] }
 
-const FENCE = /^\s*(```|~~~)(.*)$/
-// Only a bare run of the opening marker closes a fence: "```js" inside one is code.
-const CLOSE: Record<string, RegExp> = { '`': /^\s*`{3,}\s*$/, '~': /^\s*~{3,}\s*$/ }
 const HEADING = /^(#{1,6})\s+(.*)$/
 const BULLET = /^(\s*)[-*+]\s+(.*)$/
 const NUMBER = /^(\s*)(\d{1,9})[.)]\s+(.*)$/
-const QUOTE = /^ {0,3}> ?/
 // A horizontal rule carries no information in an answer, and rendering it
 // literally ("---") reads as a bug. Recognised only so it can be dropped.
 const RULE = /^\s*([-*_])\1{2,}\s*$/
@@ -328,27 +326,16 @@ function blocks(lines: Line[], depth: number): Block[] {
 // pass once reread the rest of a line for each unclosed `[a](` (13 s for one
 // stored page); test/server/links/article.test.ts still times that page.
 export function plainText(markdown: string): string {
-  // The quote prefix an open fence sits under and its closing rule, or null
-  // outside a fence. Inside one, a line is code: only that prefix comes off,
-  // never a `>` of its own.
-  let fence: { prefix: string; close: RegExp } | null = null
+  let fence: ReturnType<typeof fenceStep>['fence'] = null
   const lines: string[] = []
   for (const line of markdown.split('\n')) {
-    // A quote ends at its first line without a ">", and code opened in it too.
-    if (fence?.prefix && !QUOTE.test(line)) fence = null
-    if (fence !== null) {
-      const { prefix, close } = fence
-      const code = line.startsWith(prefix) ? line.slice(prefix.length) : line === prefix.trimEnd() ? '' : line
-      if (close.test(code)) fence = null
-      else lines.push(code)
-      continue
-    }
-    const bare = line.replace(/^(?:>\s?)*/, '')
-    const open = FENCE.exec(bare)
+    const step = fenceStep(fence, line)
+    fence = step.fence
+    if (step.kind === 'code') lines.push(step.text)
+    if (step.kind !== 'prose') continue
+    const bare = step.text
     const picture = pictureOf(bare.trim())
-    if (open && !open[2].includes(open[1][0]))
-      fence = { prefix: line.slice(0, line.length - bare.length), close: CLOSE[open[1][0]] }
-    else if (RULE.test(bare)) lines.push('')
+    if (RULE.test(bare)) lines.push('')
     // Only a picture the reader draws keeps its words, and one toArticle has yet
     // to fetch: its text decides whether the page is an article at all.
     else if (picture) lines.push(STORED.test(picture.src) || PENDING.test(picture.src) ? picture.alt : '')

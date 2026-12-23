@@ -223,6 +223,35 @@ test('a fenced block with a blank line in it is read as code to its end', () => 
   assert.doesNotMatch(text, /```/)
 })
 
+test('a ~~~ fence with a blank line inside stays one block, its code whole', () => {
+  const { id } = add()
+  setContent(u, id, 'article', '~~~\na = 1\n\n**b** = `c`\n~~~')
+  assert.deepEqual(
+    pieces(id).map(p => p.text),
+    ['a = 1\n\n**b** = `c`'],
+  )
+})
+
+// Each block is read on its own. Cut anywhere but where plainText, reading the
+// whole, is outside a fence, code loses its opening line or prose is taken for
+// code.
+test('an article read block by block says what it says read whole', () => {
+  const said = (text: string) => text.split('\n').filter(line => line.trim())
+  for (const markdown of [
+    '```\n```js\n\n**a**\n```',
+    '````\n~~~\n\n**a**\n````',
+    '~~~ scene break ~~~\n\n```\nb = 1\n\n**c**\n```',
+    '  ~~~py\n**a**\n\n`b`\n  ~~~~',
+    '> ~~~\n> **a**\n>\n> `b`\n> ~~~',
+    '> ```\nout of the quote\n```\n**a**\n\n`b`\n```',
+  ]) {
+    const { id } = add()
+    setContent(u, id, 'article', markdown)
+    const read = pieces(id).map(p => p.text)
+    assert.deepEqual(said(read.join('\n')), said(plainText(markdown)), markdown)
+  }
+})
+
 test('a passage whose text is unchanged keeps its id when its offset moves', () => {
   const { id } = add()
   const kept = lines(100, 122)

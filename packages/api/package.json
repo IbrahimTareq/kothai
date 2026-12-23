@@ -8,6 +8,7 @@
     "./requests": "./src/requests.ts",
     "./models": "./src/models.ts",
     "./markdown": "./src/markdown.ts",
+    "./fence": "./src/fence.ts",
     "./highlights": "./src/highlights.ts"
   },
   "dependencies": {

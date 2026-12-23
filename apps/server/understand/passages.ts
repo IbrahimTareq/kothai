@@ -3,6 +3,7 @@
 // gained a field the others were forgotten.
 import type { Item } from '../core/db/items.ts'
 import type { Passage } from '../core/db/passages.ts'
+import { fenceStep } from '@kothai/api/fence'
 import { plainText } from '@kothai/api/markdown'
 import { tidy } from '../find/words.ts'
 
@@ -95,28 +96,27 @@ function article(markdown: string): Piece[] {
 }
 
 // The Markdown's blocks, parted by blank lines, each as plain text. A blank line
-// inside a fence parts nothing, and a fence is told as plainText tells it: code
-// cut from its opening line would be read as Markdown and lose characters.
+// inside a fence parts nothing: code cut from its opening line would be read as
+// Markdown and lose characters, so the fences are the ones plainText sees. The
+// parse's blocks would do, but do not say where each one starts.
 function blocks(markdown: string): Piece[] {
   const out: Piece[] = []
   let lines: string[] = []
   let start = 0
   let at = 0
-  let fence: string | null = null
+  let fence: ReturnType<typeof fenceStep>['fence'] = null
   const flush = () => {
     const text = plainText(lines.join('\n')).trim()
     if (text) out.push({ text, at: start })
     lines = []
   }
   for (const line of markdown.split('\n')) {
-    if (fence === null && !line.trim()) flush()
+    const step = fenceStep(fence, line)
+    fence = step.fence
+    if (step.kind === 'prose' && !line.trim()) flush()
     else {
       if (!lines.length) start = at
       lines.push(line)
-      if (fence === null) {
-        const bare = line.replace(/^(?:>\s?)*/, '')
-        if (bare.startsWith('```')) fence = line.slice(0, line.length - bare.length)
-      } else if ((line.startsWith(fence) ? line.slice(fence.length) : line).startsWith('```')) fence = null
     }
     at += line.length + 1
   }
