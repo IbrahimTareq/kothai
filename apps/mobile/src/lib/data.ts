@@ -128,7 +128,9 @@ export function useItemActions(id: string) {
   const say = useNotice()
   const keep = (item: ItemDetail) => {
     client.setQueryData(['item', id], item)
-    editLists(client, d => replaceItem(d, item))
+    // Its passages are where it can be cited; a list item's are what an answer
+    // was given.
+    editLists(client, d => replaceItem(d, { ...item, passages: undefined }))
   }
   const update = useMutation({
     mutationFn: (patch: { tags?: string[]; note?: string }) => api.updateItem(id, patch),
