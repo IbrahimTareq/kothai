@@ -80,7 +80,7 @@ export function classifySystemPrompt({
     // Frame clause: richText ends with the vision description, unlabelled, and top tags became "man", "white", "wooden".
     '"tags" is 6-10 lowercase keywords — never fewer than 6 — naming what the item is ABOUT: its topic, domain and use — products, brands, places, named people, techniques, subjects. Favour specific nouns over vague ones; if you are short of specific nouns, add a second-order concept (occasion, genre, audience) rather than stopping early. The item text may end with a machine description of a video\'s cover frame: use it only as evidence of the topic, and never tag or title what is merely visible in it (colours, materials, furniture, backgrounds, generic people like man or woman) unless that thing is itself the subject.',
     'Never use platform names (instagram, tiktok, youtube, reel), engagement/meta words (fyp, viral, trending, giveaway, packingorders, ad), or filler (info, article, content, misc, general).',
-    'If the item is not in English, translate the meaning and tag the concepts in English.',
+    "If the item is not in English, tag its concepts in English; the summary stays in the item's own language.",
     ...(vocab.length
       ? [`Prefer reusing these existing tags when they fit; invent a new tag only if none apply: ${vocab.join(', ')}.`]
       : []),

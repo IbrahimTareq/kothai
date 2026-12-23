@@ -186,3 +186,9 @@ test('the summary is a gist for a person, not a description of the platform', ()
   assert.match(p, /item's own language/)
   assert.doesNotMatch(p, /for later search/)
 })
+
+test("the translation rule covers tags only; the summary stays in the item's own language", () => {
+  const p = classifySystemPrompt({ now: 'x' })
+  assert.doesNotMatch(p, /translate the meaning/)
+  assert.match(p, /tag its concepts in English; the summary stays in the item's own language/)
+})
