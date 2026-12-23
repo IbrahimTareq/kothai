@@ -228,6 +228,12 @@ async function withRetry(
   }
 }
 
+// Anthropic's /chat/completions speaks OpenAI's format, but its /models is its
+// own API and answers 400 without this header. The probe at start got that 400,
+// which opened the endpoint's breaker, so Ask failed before a question was sent.
+const versionFor = (baseUrl: string) =>
+  new URL(baseUrl).hostname === 'api.anthropic.com' ? { 'anthropic-version': '2026-10-21' } : {}
+
 interface Attempt {
   method: 'GET' | 'POST'
   body?: string
@@ -245,6 +251,7 @@ async function request(baseUrl: string, path: string, { method, body, apiKey, ti
       headers: {
         ...(body ? { 'content-type': 'application/json' } : {}),
         ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
+        ...versionFor(baseUrl),
       },
       body,
       signal: ac.signal,

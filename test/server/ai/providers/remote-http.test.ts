@@ -1,11 +1,17 @@
 // Unit tests for the remote provider's HTTP layer, run against a real
-// throwaway http server on localhost — no network, no fetch mocking, so the
-// assertions cover genuine request/response handling.
-import { test, before, after } from 'node:test'
+// throwaway http server on localhost — no network, so the assertions cover
+// genuine request/response handling. Only the test about Claude's own address
+// mocks fetch, since localhost cannot stand in for it.
+import { test, before, after, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { IncomingMessage, RequestListener, Server, ServerResponse } from 'node:http'
-import { postJson, RemoteError, type RequestOptions } from '../../../../apps/server/ai/providers/remote-http.ts'
+import {
+  getJson,
+  postJson,
+  RemoteError,
+  type RequestOptions,
+} from '../../../../apps/server/ai/providers/remote-http.ts'
 
 let server: Server
 let base: string
@@ -72,6 +78,21 @@ test('omits the authorization header when no key is configured (Ollama needs non
   }
   await post('/x', {})
   assert.equal(auth, undefined)
+})
+
+test('Claude is told the API version, and nobody else is', async () => {
+  const sent: (string | null)[] = []
+  const fetched = mock.method(globalThis, 'fetch', async (_url: string, init: RequestInit) => {
+    sent.push(new Headers(init.headers).get('anthropic-version'))
+    return new Response('{"data":[]}')
+  })
+  try {
+    await getJson('https://api.anthropic.com/v1', '/models', { apiKey: 'sk-ant-test' })
+    await getJson('https://api.openai.com/v1', '/models', { apiKey: 'sk-test' })
+  } finally {
+    fetched.mock.restore()
+  }
+  assert.deepEqual(sent, ['2026-10-21', null])
 })
 
 test('401 maps to a non-transient auth_failed error', async () => {
