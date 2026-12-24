@@ -49,7 +49,9 @@ jobs:
               exit 1 ;;
           esac
 
-      - uses: googleapis/release-please-action@v4
+      # v5 for `make-latest`, which v4 does not know and skips without a word: an
+      # app release would become the repository's "latest" in the server's place.
+      - uses: googleapis/release-please-action@v5
         with:
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json

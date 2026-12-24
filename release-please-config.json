@@ -2,11 +2,22 @@
   "$schema": "https://raw.githubusercontent.com/googleapis/release-please/main/schemas/config.json",
   "include-v-in-tag": true,
   "include-component-in-tag": false,
+  "separate-pull-requests": true,
   "packages": {
     ".": {
       "release-type": "node",
       "package-name": "kothai",
-      "changelog-path": "CHANGELOG.md"
+      "changelog-path": "CHANGELOG.md",
+      "exclude-paths": ["apps/mobile", "test/mobile"]
+    },
+    "apps/mobile": {
+      "release-type": "node",
+      "package-name": "app",
+      "include-component-in-tag": true,
+      "changelog-path": "CHANGELOG.md",
+      "prerelease": true,
+      "make-latest": false,
+      "bump-minor-pre-major": true
     }
   }
 }
