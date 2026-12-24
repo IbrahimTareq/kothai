@@ -92,8 +92,8 @@ export default function PrivacyPage() {
           <h2>Deleting your data</h2>
           <p>
             Items you delete go to the Trash for 30 days, then are gone for good. You can empty the Trash sooner. Chats
-            and spaces you delete are gone at once. On a server older than Kothai 3, a picture you attached to a question
-            stays until you erase all data. To erase the whole library, open Kothai on the web and go to Settings → Backups
+            and spaces you delete are gone at once. A picture you attached to a question on a server older
+            than Kothai 3 stays until you erase all data, even after an update. To erase the whole library, open Kothai on the web and go to Settings → Backups
             &amp; data → Erase all data. Your account and settings stay.
           </p>
           <p>Neither one erases backups or other copies already made of your server.</p>
