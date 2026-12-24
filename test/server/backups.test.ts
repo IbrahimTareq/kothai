@@ -8,7 +8,16 @@
 import { test, after, beforeEach, mock } from 'node:test'
 import assert from 'node:assert/strict'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, utimesSync, writeFileSync } from 'node:fs'
+import {
+  createWriteStream,
+  existsSync,
+  mkdirSync,
+  mkdtempSync,
+  readdirSync,
+  rmSync,
+  utimesSync,
+  writeFileSync,
+} from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -23,11 +32,18 @@ after(() => {
 
 // Free space as statfs reports it. Plenty unless a test says otherwise.
 let freeBytes = 100 * 1024 ** 3
+// Runs once a folder has been listed, for what a deletion does meanwhile.
+let listed: (dir: string) => void = () => {}
 const realFs = await import('node:fs/promises')
 mock.module('node:fs/promises', {
   namedExports: {
     ...realFs,
     statfs: async () => ({ bavail: freeBytes / 4096, bsize: 4096 }),
+    readdir: async (...args: Parameters<typeof realFs.readdir>) => {
+      const names = await realFs.readdir(...args)
+      listed(String(args[0]))
+      return names
+    },
   },
 })
 
@@ -171,4 +187,37 @@ test('the listing is newest first, with each file’s kind, time and size', asyn
   )
   assert.ok(files[0].size > 0)
   assert.ok(Date.parse(files[0].at) > Date.parse(files[1].at))
+})
+
+// A chat, an emptied Trash or a failed picture question deletes files at any
+// moment, and one gone between the listing and its turn failed the whole backup.
+test('a file deleted while a backup is being made is left out, and the rest is kept', async () => {
+  const uploads = path.join(DATA_DIR, 'uploads')
+  mkdirSync(uploads, { recursive: true })
+  for (const name of ['a.png', 'b.png', 'c.png']) writeFileSync(path.join(uploads, name), name)
+  const archive = path.join(SCRATCH, 'meanwhile.tar.gz')
+  listed = dir => dir === uploads && rmSync(path.join(uploads, 'b.png'))
+  try {
+    await backups.writeBackup(createWriteStream(archive))
+  } finally {
+    listed = () => {}
+    rmSync(uploads, { recursive: true })
+  }
+  const names = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n').sort()
+  assert.deepEqual(names, ['library.db', 'uploads/a.png', 'uploads/c.png'])
+  assert.equal(execFileSync('tar', ['-xzOf', archive, 'uploads/c.png'], { encoding: 'utf8' }), 'c.png')
+})
+
+test('a backup without its database fails, rather than passing for one', async () => {
+  const uploads = path.join(DATA_DIR, 'uploads')
+  mkdirSync(uploads, { recursive: true })
+  listed = dir => {
+    if (dir !== uploads) return
+    for (const f of readdirSync(DATA_DIR)) if (/^backup-.*\.db$/.test(f)) rmSync(path.join(DATA_DIR, f))
+  }
+  try {
+    await assert.rejects(backups.writeBackup(createWriteStream(path.join(SCRATCH, 'no-db.tar.gz'))), { code: 'ENOENT' })
+  } finally {
+    listed = () => {}
+  }
 })

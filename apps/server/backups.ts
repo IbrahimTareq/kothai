@@ -19,8 +19,8 @@
 // whose owner never set anything up, and on a PaaS it is the only copy there
 // is until someone downloads one from Settings. A copy on this disk is no
 // defence against losing the disk — that is what Download backup is for.
-import { createReadStream, createWriteStream } from 'node:fs'
-import { mkdir, readdir, rename, rm, stat, statfs, unlink } from 'node:fs/promises'
+import { createWriteStream } from 'node:fs'
+import { mkdir, open, readdir, rename, rm, stat, statfs, unlink } from 'node:fs/promises'
 import { once } from 'node:events'
 import { pipeline } from 'node:stream/promises'
 import type { Writable } from 'node:stream'
@@ -64,20 +64,32 @@ function tarHeader(name: string, size: number, mtimeMs: number): Buffer {
 
 async function* tarEntries(files: { name: string; abs: string }[]): AsyncGenerator<Buffer> {
   for (const { name, abs } of files) {
-    const { size, mtimeMs } = await stat(abs)
-    yield tarHeader(name, size, mtimeMs)
-    // The header has already promised `size` bytes, so exactly that many are
-    // read; a file that shrank meanwhile would otherwise shift every entry
-    // after it and leave an archive that unpacks as garbage.
-    let sent = 0
-    if (size) {
-      for await (const chunk of createReadStream(abs, { end: size - 1 })) {
-        sent += chunk.length
-        yield chunk
+    // Opened before its header is written: a file deleted since it was listed is
+    // left out, where it used to fail the whole backup, and one deleted from here
+    // on can still be read. Never the database: without it this is no backup.
+    const file = await open(abs).catch(err => {
+      if (err.code === 'ENOENT' && name.startsWith('uploads/')) return null
+      throw err
+    })
+    if (!file) continue
+    try {
+      const { size, mtimeMs } = await file.stat()
+      yield tarHeader(name, size, mtimeMs)
+      // The header has already promised `size` bytes, so exactly that many are
+      // read; a file that shrank meanwhile would otherwise shift every entry
+      // after it and leave an archive that unpacks as garbage.
+      let sent = 0
+      if (size) {
+        for await (const chunk of file.createReadStream({ end: size - 1, autoClose: false })) {
+          sent += chunk.length
+          yield chunk
+        }
       }
+      if (sent !== size) throw new Error(`${name} changed while it was being backed up.`)
+      yield Buffer.alloc((512 - (size % 512)) % 512)
+    } finally {
+      await file.close()
     }
-    if (sent !== size) throw new Error(`${name} changed while it was being backed up.`)
-    yield Buffer.alloc((512 - (size % 512)) % 512)
   }
   yield Buffer.alloc(1024)
 }
