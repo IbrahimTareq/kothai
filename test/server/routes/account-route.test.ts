@@ -256,6 +256,16 @@ test('a wrong password with keyName makes no key', async () => {
   assert.equal(accounts.keys(ownerId()).length, 0)
 })
 
+// An mcp key is made in Settings, where it is named for the assistant and its
+// secret address shown with its warning. Sign-in took one too once it shared
+// createKey's scope list (found in Task 14's review).
+test('signing in for an mcp key is refused, and makes no key', async () => {
+  const res = await send('POST', '/api/v1/sessions', { email: EMAIL, password: PASSWORD, keyName: 'x', scope: 'mcp' })
+  assert.equal(res.status, 401)
+  assert.equal((await jsonBody(res)).code, 'bad_credentials')
+  assert.equal(accounts.keys(ownerId()).length, 0)
+})
+
 // A body the schema refuses is answered like a wrong password, keyName included.
 test('an over-long keyName is refused as a failed attempt, and makes no key', async () => {
   const res = await signInForKey('x'.repeat(101))

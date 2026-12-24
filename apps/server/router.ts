@@ -39,6 +39,7 @@ import { handleBackup, handleRestore } from './routes/backup.ts'
 import { handleListBackups, handleSetBackups, handleDownloadBackup } from './routes/backups.ts'
 import { handleWipe } from './routes/wipe.ts'
 import { handleAsk } from './routes/ask.ts'
+import { handleMcp } from './routes/mcp.ts'
 import { withTrigger } from './ai/usage.ts'
 import { handleChats, handleChat, handleRenameChat, handleDeleteChat } from './routes/chats.ts'
 import {
@@ -123,6 +124,10 @@ export const routes: Route[] = [
   // Labelled for the Settings usage panel (ai/usage.ts). Background work
   // carries its own label, on its job.
   ['POST', '/api/v1/ask', c => withTrigger('ask', () => handleAsk(c.userId, c.req, c.res))],
+  // The connector, for an mcp key (the gate above). The token in the path is
+  // read by the gate alone; the user is the one it signed in, never the segment.
+  ['POST', '/mcp', c => handleMcp(c.userId, c.req, c.res)],
+  ['POST', '/mcp/:token', c => handleMcp(c.userId, c.req, c.res)],
   ['GET', '/api/v1/chats', c => handleChats(c.userId, c.res, c.url.searchParams)],
   ['GET', '/api/v1/chats/:id', c => handleChat(c.userId, c.res, c.params.id)],
   ['PATCH', '/api/v1/chats/:id', c => handleRenameChat(c.userId, c.req, c.res, c.params.id)],

@@ -69,18 +69,23 @@ export const newestFirst = (userId: string, itemIds: string[]): string[] =>
 // the same words differently, and compared across them it is noise that looks
 // like an answer.
 //
-// `byItem`: only the closest passage of each item, none of `except`'s, and with
-// `within` only of those. A long article is dozens of paragraphs about as close
-// as each other, so taken passage by passage five of them fill the whole limit,
-// and the board's "Similar in meaning" shows five items where 24 qualify; the
-// items already shown for their words use up the rest. `within` for the same
-// reason: filtered after the limit, a small space in a big library showed none
-// of its own.
+// `byItem`: only the closest passage of each item, and none of `except`'s. A
+// long article is dozens of paragraphs about as close as each other, so taken
+// passage by passage five of them fill the whole limit, and the board's
+// "Similar in meaning" shows five items where 24 qualify; the items already
+// shown for their words use up the rest. `within`: only passages of those
+// items, for the same reason: filtered after the limit, a small space in a big
+// library showed none of its own.
 export function similarPassages(
   userId: string,
   model: string,
   vector: number[],
-  { floor, limit, byItem }: { floor: number; limit: number; byItem?: { except: Set<string>; within?: Set<string> } },
+  {
+    floor,
+    limit,
+    within,
+    byItem,
+  }: { floor: number; limit: number; within?: Set<string>; byItem?: { except: Set<string> } },
 ): (Stored & { id: number; score: number })[] {
   const packed = packVector(vector)
   if (!packed) return []
@@ -99,7 +104,7 @@ export function similarPassages(
     const score = r.v instanceof Uint8Array ? cosine(unpackVector(r.v), question) : 0
     const id = Number(r.passage_id)
     const itemId = String(r.item_id)
-    if (score < floor || byItem?.except.has(itemId) || (byItem?.within && !byItem.within.has(itemId))) continue
+    if (score < floor || byItem?.except.has(itemId) || (within && !within.has(itemId))) continue
     const key = byItem ? itemId : id
     if (score > (near.get(key)?.score ?? -1)) near.set(key, { id, score })
   }

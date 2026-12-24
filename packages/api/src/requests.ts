@@ -21,8 +21,10 @@ export const bodies = {
     password: z.string().max(1024),
     // Asks for a key of this name instead of a session cookie.
     keyName: z.string().trim().min(1).max(100).optional(),
-    // That key's scope: `save` unless asked otherwise.
-    scope: keyScope.optional(),
+    // That key's scope: `save` unless asked otherwise. Never `mcp`: that key is
+    // made in Settings, named for its assistant and shown with its secret
+    // address's warning. Sharing createKey's list let sign-in mint one (Task 14).
+    scope: z.enum(['save', 'full']).optional(),
   }),
   // Creates the account, with the code from the server's log.
   setup: z.object({ code: z.string().max(1024), email: z.string().max(320), password: z.string().max(1024) }),

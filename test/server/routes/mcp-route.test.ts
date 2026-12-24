@@ -1,0 +1,137 @@
+// The connector over HTTP, as an assistant reaches it: JSON-RPC to POST /mcp
+// with an mcp key. Words only here: no embedding model is set up, so
+// queryMeaning answers null and search finds by words.
+import { test, beforeEach } from 'node:test'
+import assert from 'node:assert/strict'
+import { createKey } from '../../../apps/server/accounts/index.ts'
+import { initProvider } from '../../../apps/server/ai/index.ts'
+import { addItem } from '../../../apps/server/core/db/items.ts'
+import { db } from '../../../apps/server/core/db/open.ts'
+import { passagesOf } from '../../../apps/server/core/db/passages.ts'
+import { writeWords } from '../../../apps/server/understand/words.ts'
+import { call } from '../../helpers/call.ts'
+import { record } from '../../helpers/http.ts'
+import * as library from '../../helpers/library.ts'
+import { provider } from '../../helpers/providers.ts'
+
+await initProvider({}, { load: () => provider() })
+
+let key = ''
+beforeEach(() => {
+  library.fresh()
+  key = createKey(library.u, 'Claude', 'mcp').token
+})
+
+// Streamable HTTP asks the client to accept both; the answer comes back as JSON.
+const rpc = async (method: string, params: Record<string, unknown> = {}) => {
+  const r = await call(
+    'POST',
+    '/mcp',
+    { jsonrpc: '2.0', id: 1, method, params },
+    { authorization: `Bearer ${key}`, accept: 'application/json, text/event-stream' },
+  )
+  assert.equal(r.status, 200, r.text)
+  return record(r.body.result)
+}
+const tool = async (name: string, args: Record<string, unknown>) => {
+  const result = await rpc('tools/call', { name, arguments: args })
+  const [content] = result.content as { type: string; text: string }[]
+  return { isError: result.isError === true, text: content.text }
+}
+type Result = { id: string; title: string; url: string; text: string }
+const searched = async (args: Record<string, unknown>): Promise<Result[]> =>
+  JSON.parse((await tool('search', args)).text).results
+
+test('tools/list names search and fetch', async () => {
+  const { tools } = await rpc('tools/list')
+  assert.deepEqual((tools as { name: string }[]).map(t => t.name).sort(), ['fetch', 'search'])
+})
+
+test('search returns the item with a link that opens its best passage', async () => {
+  const { id } = library.save({
+    url: 'https://example.com/lisbon',
+    title: 'Cheap flights to Lisbon',
+    summary: 'Fares from Sydney.',
+    note: 'go to Lisbon in spring',
+    createdAt: '2026-03-04T10:00:00.000Z',
+  })
+  library.save({ title: 'Trains in Porto' })
+  const [hit, ...rest] = await searched({ query: 'lisbon' })
+  assert.equal(rest.length, 0)
+  assert.equal(hit.id, id)
+  assert.equal(hit.title, 'Cheap flights to Lisbon')
+  const passage = Number(new RegExp(`^http://127\\.0\\.0\\.1:\\d+/item/${id}\\?passage=(\\d+)$`).exec(hit.url)?.[1])
+  assert.match(passagesOf(library.u, id).find(p => p.id === passage)?.text ?? '', /Lisbon/)
+  assert.match(hit.text, /^Fares from Sydney\.$/m)
+  assert.match(hit.text, /^their note: go to Lisbon in spring$/m)
+  assert.match(hit.text, /^Original: https:\/\/example\.com\/lisbon$/m)
+  assert.match(hit.text, /^Saved 2026-03-04$/m)
+})
+
+// Finds are extraction's (passages.found_id); until it lands no passage tells
+// of one, so there is nothing for this to list yet.
+test('search by kind place lists only found places', { skip: 'extraction’s found passages are not on main' }, () => {})
+
+test('search by an item kind lists only items of that kind, and `since` only the newer', async () => {
+  const video = library.save({ type: 'video', title: 'Lisbon by night', createdAt: '2026-05-01T00:00:00.000Z' })
+  library.save({ title: 'Lisbon flights', createdAt: '2026-05-01T00:00:00.000Z' })
+  const pdf = library.save({ type: 'pdf', title: 'Lisbon map', createdAt: '2025-01-01T00:00:00.000Z' })
+  assert.deepEqual(
+    (await searched({ query: 'lisbon', kind: 'video' })).map(r => r.id),
+    [video.id],
+  )
+  assert.deepEqual(
+    (await searched({ query: 'lisbon', kind: 'file' })).map(r => r.id),
+    [pdf.id],
+  )
+  assert.equal((await searched({ query: 'lisbon', since: '2026-01-01' })).length, 2)
+})
+
+// Ask stops at ten; an assistant may ask for up to twenty.
+test('search answers as many as `limit` asks, eight unless asked', async () => {
+  for (let i = 0; i < 25; i++) library.save({ title: `Lisbon note ${i}` })
+  assert.equal((await searched({ query: 'lisbon' })).length, 8)
+  assert.equal((await searched({ query: 'lisbon', limit: 20 })).length, 20)
+})
+
+test("search never returns another user's items", async () => {
+  db().exec("INSERT INTO users (id, created_at) VALUES ('other', '9999')")
+  const theirs = addItem('other', { type: 'link', url: 'https://example.com/theirs', title: 'Lisbon secrets' })
+  writeWords('other', theirs.id)
+  const mine = library.save({ title: 'Lisbon flights' })
+  assert.deepEqual(
+    (await searched({ query: 'lisbon' })).map(r => r.id),
+    [mine.id],
+  )
+  assert.equal((await tool('fetch', { id: theirs.id })).isError, true)
+})
+
+test('fetch returns the full text clipped to 50,000 characters', async () => {
+  const { id } = library.save({
+    url: 'https://example.com/long',
+    title: 'A long read',
+    note: 'read on the train',
+    siteText: 'a caption under the post',
+    tags: ['travel'],
+    content: `${'x'.repeat(50_000)}TAIL`,
+  })
+  const { isError, text } = await tool('fetch', { id })
+  assert.equal(isError, false)
+  const doc = JSON.parse(text)
+  assert.equal(doc.id, id)
+  assert.equal(doc.title, 'A long read')
+  assert.match(doc.url, new RegExp(`^http://127\\.0\\.0\\.1:\\d+/item/${id}$`))
+  assert.match(doc.text, /read on the train/)
+  assert.match(doc.text, /a caption under the post/)
+  assert.ok(doc.text.includes('x'.repeat(50_000)))
+  assert.ok(!doc.text.includes('xTAIL'))
+  assert.equal(doc.metadata.original, 'https://example.com/long')
+  assert.deepEqual(doc.metadata.tags, ['travel'])
+  assert.deepEqual(doc.metadata.found, [])
+})
+
+test('an unknown id is a tool error, not a crash', async () => {
+  const { isError, text } = await tool('fetch', { id: 'nobody' })
+  assert.equal(isError, true)
+  assert.match(text, /no item/i)
+})

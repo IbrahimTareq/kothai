@@ -10,6 +10,7 @@ const { createKey } = await import('../../apps/server/accounts/index.ts')
 const lib = await import('../helpers/library.ts')
 const { initProvider } = await import('../../apps/server/ai/index.ts')
 const { provider } = await import('../helpers/providers.ts')
+const { StreamableHTTPServerTransport } = await import('@modelcontextprotocol/sdk/server/streamableHttp.js')
 
 // A save asks which models are on, as the server does before it listens. None is.
 await initProvider({}, { load: () => provider() })
@@ -59,8 +60,8 @@ test('a save-only key gets back an id and nothing it could read', async () => {
   }
 })
 
-// The connector (Task 15) is not built yet, so passing the gate is anything but
-// the gate's own refusal: today an unrouted POST's 405.
+// Passing the gate is anything but the gate's own refusal: the connector's
+// answer to an empty body is its own.
 const passesGate = (r: { status: number; body: Record<string, unknown> }) =>
   r.status !== 401 && r.body.code !== 'auth_required'
 const nobody = { cookie: '' }
@@ -84,7 +85,7 @@ test('an mcp key opens /mcp by header and by path', async () => {
 test('an mcp key is refused everywhere else', async () => {
   fresh()
   const { token } = createKey(lib.u || u, 'Claude', 'mcp')
-  await tryEach(bearer(token), () => false)
+  await tryEach(bearer(token), (m, p) => m === 'POST' && p.startsWith('/mcp'))
   for (const [method, path] of [
     ['GET', '/'],
     ['GET', '/mcp'],
@@ -124,8 +125,9 @@ test('a save key cannot reach /mcp', async () => {
   }
 })
 
-// The secret address is the key. Nothing logs req.url today; this keeps it so
-// once the connector exists and can fail.
+// The secret address is the key. Nothing logs req.url; this keeps it so, on the
+// one path that prints, the router's 500. Thrown from inside the connector's
+// transport: before, the failing requests here never reached it, nor any logging.
 test('a failing /mcp request does not log its token', async t => {
   fresh()
   const { token } = createKey(lib.u || u, 'Claude', 'mcp')
@@ -133,10 +135,16 @@ test('a failing /mcp request does not log its token', async t => {
   const printed: string[] = []
   for (const name of ['log', 'info', 'warn', 'error', 'debug'] as const)
     t.mock.method(console, name, (...args: unknown[]) => printed.push(args.map(a => String(a)).join(' ')))
+  t.mock.method(StreamableHTTPServerTransport.prototype, 'handleRequest', () => {
+    throw new Error('the transport broke')
+  })
+  const broken = await call('POST', `/mcp/${token}`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, nobody)
   await call('POST', `/mcp/${token}`, 'not json', nobody)
   await call('GET', `/mcp/${token}`, undefined, nobody)
   await call('POST', `/mcp/${full}`, {}, nobody)
   t.mock.restoreAll()
+  assert.equal(broken.status, 500)
+  assert.ok(printed.some(line => line.includes('the transport broke')))
   assert.deepEqual(
     printed.filter(line => line.includes(token) || line.includes(full)),
     [],

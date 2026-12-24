@@ -1,0 +1,144 @@
+// The connector: Claude, ChatGPT and other assistants search a library and read
+// an item from it, over MCP (spec §6 of
+// docs/superpowers/specs/2026-12-23-phase-3-search-design.md). Read-only: the
+// key that reaches this route reaches no other (router.ts).
+import type { IncomingMessage, ServerResponse } from 'node:http'
+import { API_VERSION } from '@kothai/api'
+import type { ItemType } from '@kothai/api'
+import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
+import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { z } from 'zod'
+import { clip, passageBody } from '../ai/prompts.ts'
+import { boardRows } from '../core/db/board.ts'
+import { getItem } from '../core/db/items.ts'
+import type { Item } from '../core/db/items.ts'
+import { applyFilters } from '../data/query.ts'
+import { queryMeaning } from '../find/query.ts'
+import { search } from '../find/search.ts'
+import type { HitPassage } from '../find/search.ts'
+import { isSecureRequest } from '../lib/auth.ts'
+
+// What an item is, as an assistant asks: a PDF is a file to anyone outside.
+const ITEM_KINDS: Record<string, ItemType> = { link: 'link', video: 'video', image: 'image', file: 'pdf', note: 'note' }
+const FIND_KINDS = ['place', 'recipe', 'film', 'book', 'product']
+// A book saved whole is millions of characters, and an assistant's context
+// holds a fraction of that.
+const FULL_TEXT = 50_000
+
+const ok = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
+
+// Stateless: a server and a transport for each request, no session ids. The
+// key is the session, and an assistant's next call may come to another process.
+export async function handleMcp(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const origin = `${isSecureRequest(req) ? 'https' : 'http'}://${req.headers.host}`
+  // A cold link: the web opens the passage by id alone, as no cited text comes
+  // with it, and SQLite can give a removed passage's id to a new one. Accepted.
+  const link = (id: string, passage?: number) =>
+    `${origin}/item/${id}${passage === undefined ? '' : `?passage=${passage}`}`
+
+  const server = new McpServer({ name: 'kothai', version: String(API_VERSION) })
+  server.registerTool(
+    'search',
+    {
+      description:
+        "Search the person's Kothai library (links, videos, pictures, files and notes they saved) by words and by meaning. Each result has the passages that matched and a link that opens the best one.",
+      inputSchema: {
+        query: z.string().min(1),
+        kind: z.enum([...Object.keys(ITEM_KINDS), ...FIND_KINDS]).optional(),
+        since: z
+          .string()
+          .refine(s => !Number.isNaN(Date.parse(s)), 'an ISO date')
+          .optional()
+          .describe('Only what was saved on or after this ISO date'),
+        limit: z.number().int().min(1).max(20).optional(),
+      },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ query, kind, since, limit = 8 }) => {
+      const type = kind && ITEM_KINDS[kind]
+      // Narrowed before the search ranks, as the board narrows by its chips:
+      // after it, a kind with few items would lose them to newer matches.
+      const within =
+        type || since
+          ? new Set(
+              applyFilters(boardRows(userId), { type })
+                .filter(r => !since || Date.parse(r.createdAt) >= Date.parse(since))
+                .map(r => r.id),
+            )
+          : undefined
+      const hits = search({
+        userId,
+        text: query,
+        use: 'mcp',
+        meaning: await queryMeaning(userId, query),
+        kinds: kind && !type ? [kind] : undefined,
+        within,
+        top: limit,
+      })
+      const results = hits.flatMap(({ itemId, passages }) => {
+        const item = getItem(userId, itemId)
+        if (!item) return []
+        const said = passages.map(p => ({ p, body: passageBody(p.text, item) })).filter(s => s.body)
+        const text = [
+          item.summary,
+          ...said.map(({ p, body }) => `${where(p, item)}: ${body}`),
+          item.url && `Original: ${item.url}`,
+          `Saved ${item.createdAt.slice(0, 10)}`,
+        ].filter(Boolean)
+        // Best first, from search: the first is what the link opens.
+        return [{ id: item.id, title: titleOf(item), url: link(item.id, passages[0].id), text: text.join('\n') }]
+      })
+      return ok({ results })
+    },
+  )
+  server.registerTool(
+    'fetch',
+    {
+      description: 'Read one item of the library in full, by the id search gave it.',
+      inputSchema: { id: z.string() },
+      annotations: { readOnlyHint: true },
+    },
+    async ({ id }) => {
+      const item = getItem(userId, id)
+      if (!item)
+        return { isError: true, content: [{ type: 'text' as const, text: `There is no item ${id} in this library.` }] }
+      // A reel's caption is its site text, and a picture's words are what the
+      // vision model read: for most saves, there is no other text to give.
+      const text = [
+        item.summary,
+        item.note && `Note: ${item.note}`,
+        item.siteText && `From the page: ${item.siteText}`,
+        item.imageText && `In the picture: ${item.imageText}`,
+        item.content && clip(item.content.text, FULL_TEXT),
+      ].filter(Boolean)
+      return ok({
+        id: item.id,
+        title: titleOf(item),
+        url: link(item.id),
+        text: text.join('\n\n'),
+        // Finds are extraction's, and not on main yet: none to list.
+        metadata: { original: item.url, saved: item.createdAt, tags: item.tags, found: [] },
+      })
+    },
+  )
+
+  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
+  res.on('close', () => {
+    transport.close()
+    server.close()
+  })
+  await server.connect(transport)
+  await transport.handleRequest(req, res)
+}
+
+const titleOf = (item: Item): string => item.title || item.siteTitle || 'Untitled'
+
+// Where in the item a passage is, as a person would say it.
+function where(p: HitPassage, item: Item): string {
+  if (p.page !== null) return `page ${p.page}`
+  if (p.kind === 'note') return 'their note'
+  if (p.kind === 'highlight') return 'their highlight'
+  if (p.kind === 'image') return 'in the picture'
+  if (p.kind === 'card') return 'card'
+  return item.content?.source === 'captions' ? 'caption' : 'text'
+}

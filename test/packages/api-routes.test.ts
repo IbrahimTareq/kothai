@@ -83,11 +83,12 @@ test('every method of the client reaches a route of its own', async () => {
   // info answers before the gate, so it is not in the table.
   const lost = sent.filter(s => s.path !== '/api/v1/info' && !found(s.method, s.path))
   assert.deepEqual(lost, [])
-  // And the other way round. Pictures are read by their own address.
+  // And the other way round. Pictures are read by their own address, and the
+  // connector by assistants, not by the app.
   const used = new Set(sent.map(s => match(routes, s.method, s.path)).map(m => m && m !== 'method' && m.run))
   for (const link of linked()) used.add(link)
   const unused = routes.filter(([, , run]) => !used.has(run)).map(([method, path]) => `${method} ${path}`)
-  assert.deepEqual(unused, ['GET /api/v1/files/:id'])
+  assert.deepEqual(unused, ['GET /api/v1/files/:id', 'POST /mcp', 'POST /mcp/:token'])
 })
 
 const found = (method: string, path: string) =>

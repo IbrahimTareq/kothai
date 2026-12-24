@@ -355,6 +355,24 @@ test('asking for a kind of find finds nothing until there are finds', () => {
   assert.deepEqual(search({ userId: u, text: 'coffee', use: 'mcp', meaning: meaning(), kinds: ['place'] }), [])
 })
 
+// MCP's item kinds (a video, a file) and `since` narrow what is searched, not
+// what is left after the top is cut: filtered after it, one video among
+// thirty newer links with the same words was never seen.
+test('mcp searches only `within`, by words and by meaning, before the top is cut', () => {
+  const video = near(0.5, { title: 'Lisbon by night', createdAt: '2020-01-01T00:00:00.000Z' })
+  for (let i = 0; i < 30; i++) near(0.9, { title: `Lisbon flights ${i}` })
+  const within = new Set([video.id])
+  for (const m of [meaning(), null])
+    assert.deepEqual(ids(search({ userId: u, text: 'lisbon', use: 'mcp', meaning: m, within })), [video.id])
+})
+
+test('mcp answers as many items as `top` asks, past the ten Ask takes', () => {
+  for (let i = 0; i < 25; i++) near(0.9, { title: `Lisbon note ${i}` })
+  assert.equal(byBoth('lisbon').length, 10)
+  for (const m of [meaning(), null])
+    assert.equal(search({ userId: u, text: 'lisbon', use: 'mcp', meaning: m, top: 20 }).length, 20)
+})
+
 // ---- words ------------------------------------------------------------------
 
 test('finds by any of the words, whatever case or script they are in', () => {
