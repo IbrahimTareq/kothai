@@ -6,7 +6,7 @@ import { clockTime } from '../util/format'
 import { ChatBar, ChatRow } from '../components/Chats'
 import { AiAnswer } from '../components/Answer'
 import type { ChatSummary } from '@kothai/api'
-import type { ThreadMsg, UIItem } from '../types'
+import type { Citation, ThreadMsg, UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { Tooltip } from '../ui/Tooltip'
 
@@ -18,7 +18,7 @@ interface CoreViewProps {
   taRef: React.RefObject<HTMLTextAreaElement | null>
   coreRef: React.RefObject<HTMLDivElement | null>
   thread: ThreadMsg[]
-  jumpTo: (item: UIItem, passage: number | null) => void
+  jumpTo: (item: UIItem, passage: Citation | null) => void
   pendingImg: string | null
   onImageFile: (file: File | null | undefined) => void
   clearImg: () => void

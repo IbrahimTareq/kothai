@@ -113,7 +113,8 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     info: () => get<Info>('/info'),
 
     items: (query: ItemsQuery = {}) => get<ItemsPage>('/items', { ...query }),
-    item: (id: string) => get<OneItem>(`/items/${at(id)}`),
+    // `passages`: with every passage it has, and where (ItemDetail.passages).
+    item: (id: string, passages = false) => get<OneItem>(`/items/${at(id)}`, passages ? { passages: 1 } : undefined),
     // A link or a note. Sent again with the same `clientId` (a retry after a
     // timeout), it answers with the first item instead of saving a second.
     // `item` comes back only to a caller that may read the library.

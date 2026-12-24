@@ -12,7 +12,7 @@ import { isMediaFirst, sourceGlyph, sourceLabel } from '../domain/source'
 import { byPath, spaceLabel } from '../domain/spaceTree'
 import { lockAxis, shouldDismiss, navDirection, type Axis } from '../layout/swipe'
 import { useScrollEdges } from '../layout/useScrollEdges'
-import type { Space, UIItem } from '../types'
+import type { Citation, Space, UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
 import { Dialog } from '../ui/Dialog'
@@ -42,7 +42,7 @@ interface ExpandedProps {
   // that request). Drives the "Loading slides" affordance on the media panel.
   slidesLoading?: boolean
   // The passage an Ask citation opened this at (`?passage=`), or none.
-  passage?: number | null
+  passage?: Citation | null
 }
 
 export function ExpandedView({

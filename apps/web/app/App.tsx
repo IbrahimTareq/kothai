@@ -23,7 +23,7 @@ import { GalleryView } from '../views/Gallery'
 import { SpacesView } from '../views/Spaces'
 import { SpaceView } from '../views/Space'
 import { DeclutterView } from '../views/Declutter'
-import type { UIItem, ViewMode } from '../types'
+import type { Citation, UIItem, ViewMode } from '../types'
 import { Rail } from '../components/Rail'
 import { BackupBanner, UpgradeBanner } from '../components/UpgradeBanner'
 
@@ -58,9 +58,11 @@ export default function App() {
   // The passage an Ask citation opened, with the item it is in: kept by id, so
   // a swipe to the next item leaves it behind. Opening a tile clears it.
   // Read here, not in the landing effect: the address is rewritten before it.
-  const [cited, setCited] = useState(() => {
+  const [cited, setCited] = useState<{ item: string; passage: Citation } | null>(() => {
     const passage = typeof location === 'undefined' ? null : passageOf(location.search)
-    return initialRoute.item && passage !== null ? { item: initialRoute.item, passage } : null
+    return initialRoute.item && passage !== null
+      ? { item: initialRoute.item, passage: { id: passage, text: null } }
+      : null
   })
   // After nav: useChat reloads the saved-conversation list on entering Ask.
   const chat = useChat(nav)
@@ -112,7 +114,7 @@ export default function App() {
     // Rewritten from state, so `?passage=` is too: the jump that set it also
     // changed the board, and the rewrite dropped it from the address.
     const board = galleryActive ? { q: search, filter: galFilter, sort: galSort } : { q: '', filter: [], sort: '' }
-    const url = location.pathname + boardSearch({ ...board, passage: openPassage })
+    const url = location.pathname + boardSearch({ ...board, passage: openPassage?.id ?? null })
     if (url !== location.pathname + location.search) history.replaceState(null, '', url)
   }, [search, galFilter, galSort, galleryActive, nav, openPassage, expanded?.id])
   // An edit, and a delete undone, have to reach the pile's own cards as well as the board's.
@@ -312,7 +314,7 @@ export default function App() {
       if (r.item) showItemById(r.item, r.nav)
       else setExpanded(null)
       const at = passageOf(location.search)
-      setCited(r.item && at !== null ? { item: r.item, passage: at } : null)
+      setCited(r.item && at !== null ? { item: r.item, passage: { id: at, text: null } } : null)
       // Back and forward move through conversations too: into one loads it,
       // out of one empties the thread.
       if (r.nav === 'core') {
@@ -331,13 +333,13 @@ export default function App() {
   // openExpanded() here — openExpanded reads `nav` from the render closure,
   // which is still the Ask view at this point — so push the combined path.
   // A citation's number opens its passage (`passage`); a source's tile, none.
-  const jumpTo = (item: UIItem, passage: number | null) => {
+  const jumpTo = (item: UIItem, passage: Citation | null) => {
     beforeSettings.current = item.type
     setNav(item.type)
     setGalFilter([])
     setExpanded(item)
     setCited(passage === null ? null : { item: item.id, passage })
-    const path = routeToPath(item.type, item.id) + (passage === null ? '' : `?passage=${passage}`)
+    const path = routeToPath(item.type, item.id) + (passage === null ? '' : `?passage=${passage.id}`)
     if (location.pathname + location.search === path) return
     history.pushState(null, '', path)
     pushedItem.current = true

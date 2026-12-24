@@ -1,5 +1,6 @@
 // Passages: the pieces of an item that search looks at, their word index, and
 // their vectors. What the pieces are is decided in understand/passages.ts.
+import type { Passage as ApiPassage } from '@kothai/api'
 import { packVector } from '../../data/embedding.ts'
 import { toIndex } from '../../find/words.ts'
 import { db, transaction } from './open.ts'
@@ -60,6 +61,22 @@ export function replacePassages(userId: string, itemId: string, passages: Passag
     for (const id of have.values()) drop('id = ?', id)
   })
 }
+
+// An item's passages and where each is: what a citation opens (spec decision 2).
+// foundId is null until extraction adds passages.found_id, as in readPassages
+// (search.ts).
+export const passagesOf = (userId: string, itemId: string): ApiPassage[] =>
+  db()
+    .prepare('SELECT id, kind, text, at, page FROM passages WHERE user_id = ? AND item_id = ? ORDER BY pos')
+    .all(userId, itemId)
+    .map(r => ({
+      id: Number(r.id),
+      kind: String(r.kind),
+      text: String(r.text),
+      at: r.at === null ? null : Number(r.at),
+      page: r.page === null ? null : Number(r.page),
+      foundId: null,
+    }))
 
 export const itemsWithoutPassages = (userId: string): string[] =>
   db()

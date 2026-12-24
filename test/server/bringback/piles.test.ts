@@ -7,6 +7,7 @@ import { decide, nextPile, undo } from '../../../apps/server/bringback/piles.ts'
 import { addHighlight } from '../../../apps/server/core/db/annotations.ts'
 import { oldItems } from '../../../apps/server/core/db/declutter.ts'
 import { getItem, patchItem, setContent } from '../../../apps/server/core/db/items.ts'
+import { passagesOf } from '../../../apps/server/core/db/passages.ts'
 import { currentRev, db } from '../../../apps/server/core/db/open.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { listTrash, trashItem } from '../../../apps/server/core/db/trash.ts'
@@ -258,8 +259,8 @@ test('undo puts back all of it', () => {
     ids.map(id => {
       const item = getItem(u, id)
       assert.ok(item, `item ${id} is gone`)
-      const { rev, indexed, ...rest } = item
-      return { ...rest, passages: indexed.map(({ id: _, ...p }) => p) }
+      const { rev, ...rest } = item
+      return { ...rest, passages: passagesOf(u, id).map(({ id: _, ...p }) => p) }
     })
   const before = look()
   const req = { keep: [keep], letGo: [go, keptOnce] }

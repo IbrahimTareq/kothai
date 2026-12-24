@@ -84,11 +84,13 @@ test('one item by id comes with its text and what only its own page shows', asyn
 })
 
 // A citation opens its passage from the item itself (spec decision 2), and
-// from a cold link too, so the item says where each of its passages is.
-test("an item's detail lists its passages with where they are", async () => {
+// from a cold link too, so the item says where each of its passages is. Only
+// when asked: an article's passages are its text again, and the phone polls
+// the detail every few seconds.
+test("an item's detail lists its passages with where they are, when asked", async () => {
   fresh()
   const { id } = save({ url: 'https://example.com/a', content: 'The whole article.', note: 'read on the train' })
-  const item = record((await call('GET', `/api/v1/items/${id}`)).body.item)
+  const item = record((await call('GET', `/api/v1/items/${id}?passages=1`)).body.item)
   const passages = item.passages as { id: unknown; kind: string }[]
   assert.deepEqual(
     passages.map(p => p.kind),
@@ -99,6 +101,9 @@ test("an item's detail lists its passages with where they are", async () => {
     { ...passages[2], id: 0 },
     { id: 0, kind: 'body', text: 'The whole article.', at: 0, page: null, foundId: null },
   )
+  assert.equal(record((await call('GET', `/api/v1/items/${id}`)).body.item).passages, undefined)
+  const edited = await call('PATCH', `/api/v1/items/${id}`, { note: 'read on the bus' })
+  assert.equal(record(edited.body.item).passages, undefined)
 })
 
 test('an edited note and edited tags are found at once', async () => {

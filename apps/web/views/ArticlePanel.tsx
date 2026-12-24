@@ -20,13 +20,13 @@ import { Lede } from '../components/Lede'
 import { Markdown } from '../components/Markdown'
 import { API } from '../data/api'
 import { sourceGlyph, sourceLabel } from '../domain/source'
-import type { UIItem } from '../types'
+import type { Citation, UIItem } from '../types'
 import { Button } from '../ui/Button'
 
 // `passage`: the one an Ask citation opened (Cited.tsx).
-export function ArticlePanel({ item, passage }: { item: UIItem; passage?: number | null }): ReactElement {
+export function ArticlePanel({ item, passage }: { item: UIItem; passage?: Citation | null }): ReactElement {
   const brand = sourceGlyph(item)
-  const full = useFullItem(item)
+  const full = useFullItem(item, Boolean(passage))
   const hl = useHighlighting(item.id, full?.item)
   const saved = useSavedText(full, useCitedMarks(full?.item, passage, hl))
   return (
@@ -68,18 +68,19 @@ export function ArticlePanel({ item, passage }: { item: UIItem; passage?: number
 // opens, and again once a fetch still under way has finished. The answer is
 // kept with the id it is for: cleared only by the effect, the last article
 // showed under the next one's masthead for a frame after a swipe.
-export function useFullItem(item: UIItem): { item?: UIItem } | null {
+// `passages`: with every passage it has, for a citation to find its own in.
+export function useFullItem(item: UIItem, passages = false): { item?: UIItem } | null {
   const [got, setGot] = useState<{ id: string; item?: UIItem } | null>(null)
   useEffect(() => {
     if (item.pending) return
     let live = true
-    API.item(item.id)
+    API.item(item.id, passages)
       .then(fresh => live && setGot({ id: item.id, item: fresh }))
       .catch(() => live && setGot({ id: item.id }))
     return () => {
       live = false
     }
-  }, [item.id, item.pending])
+  }, [item.id, item.pending, passages])
   return got?.id === item.id ? got : null
 }
 

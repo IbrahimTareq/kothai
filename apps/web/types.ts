@@ -57,6 +57,15 @@ export interface Detection {
   host: string
 }
 
+// The passage an Ask citation opens: its id, and its words as the answer was
+// given them. Ids come back: one of a removed highlight or note goes to the
+// next made (008_reading.sql has no AUTOINCREMENT), so the words are what say
+// it is still the passage cited (Cited.tsx). A cold link has no words.
+export interface Citation {
+  id: number
+  text: string | null
+}
+
 // A single message rendered in the live Ask thread.
 export interface ThreadMsg {
   role: 'user' | 'ai'

@@ -9,13 +9,13 @@ import { KeyPoints } from '../components/KeyPoints'
 import { Lede } from '../components/Lede'
 import { Markdown } from '../components/Markdown'
 import { PdfText } from '../components/PdfText'
-import type { UIItem } from '../types'
+import type { Citation, UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { useFullItem } from './ArticlePanel'
 
 // `passage`: the one an Ask citation opened (Cited.tsx); only a PDF's text
 // draws it.
-export function OwnPanel({ item, passage }: { item: UIItem; passage?: number | null }): ReactElement {
+export function OwnPanel({ item, passage }: { item: UIItem; passage?: Citation | null }): ReactElement {
   const title = item.title || 'Untitled'
   if (item.type === 'image')
     return (
@@ -37,8 +37,8 @@ export function OwnPanel({ item, passage }: { item: UIItem; passage?: number | n
 
 // Its text, key points and why it could not be read are on the item in full,
 // not on its card.
-function PdfPanel({ item, title, passage }: { item: UIItem; title: string; passage?: number | null }): ReactElement {
-  const fresh = useFullItem(item)
+function PdfPanel({ item, title, passage }: { item: UIItem; title: string; passage?: Citation | null }): ReactElement {
+  const fresh = useFullItem(item, Boolean(passage))
   const full = fresh?.item
   const hl = useHighlighting(item.id, full)
   const marks = useCitedMarks(full, passage, hl)

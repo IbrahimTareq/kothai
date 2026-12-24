@@ -9,7 +9,7 @@ import { ArticlePanel } from './ArticlePanel'
 import { OwnPanel } from './OwnPanel'
 import { imgGradient } from '../util/format'
 import { isMediaFirst, sourceGlyph, githubParts } from '../domain/source'
-import type { UIItem } from '../types'
+import type { Citation, UIItem } from '../types'
 import { Button } from '../ui/Button'
 
 function openUrl(url?: string | null) {
@@ -137,7 +137,7 @@ export function MainPanel({
 }: {
   item: UIItem
   slidesLoading?: boolean
-  passage: number | null
+  passage: Citation | null
 }): ReactElement {
   if (item.type === 'image' || item.type === 'pdf' || item.type === 'note')
     return <OwnPanel item={item} passage={passage} />

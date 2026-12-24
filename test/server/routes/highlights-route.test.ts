@@ -119,3 +119,20 @@ test('the item carries its key points as a list', async () => {
   db().prepare('UPDATE items SET points = ? WHERE id = ?').run('Rivers carry silt\nDeltas grow', id)
   assert.deepEqual(await points(), ['Rivers carry silt', 'Deltas grow'])
 })
+
+// Why a citation carries its passage's words, not only its id (Cited.tsx):
+// the id of a removed highlight, the newest passage, goes to the next one made,
+// for other words (008_reading.sql has no AUTOINCREMENT).
+test("a removed highlight's passage id comes back for the next one's words", async () => {
+  const id = read()
+  await add(id, 0, 6)
+  const newest = records(record((await add(id, 30, 36)).body.item).highlights).find(h => h.quote === 'Deltas')
+  const idOf = async (words: string) => {
+    const r = await call('GET', `/api/v1/items/${id}?passages=1`)
+    return records(record(r.body.item).passages).find(p => p.kind === 'highlight' && p.text === words)?.id
+  }
+  const cited = await idOf('Deltas')
+  await call('DELETE', `/api/v1/items/${id}/highlights/${newest?.id}`)
+  await add(id, 13, 17)
+  assert.equal(await idOf('silt'), cited)
+})

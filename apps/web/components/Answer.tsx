@@ -12,10 +12,10 @@ import { sourceLabel } from '../domain/source'
 import { routeToPath } from '../app/router'
 import { Button } from '../ui/Button'
 import { Tooltip } from '../ui/Tooltip'
-import type { ThreadMsg, UIItem } from '../types'
+import type { Citation, ThreadMsg, UIItem } from '../types'
 
 // Opens a source: at the passage a citation's number names, or at the top.
-type Jump = (item: UIItem, passage: number | null) => void
+type Jump = (item: UIItem, passage: Citation | null) => void
 
 // A source, wherever the answer names it: a link to the save's own address, as
 // a board card is (Cards.tsx), so it also opens in a new tab. A citation's
@@ -25,11 +25,11 @@ function SourceLink({
   passage = null,
   onJump,
   ...rest
-}: { item: UIItem; passage?: number | null; onJump: Jump } & ComponentProps<'a'>) {
+}: { item: UIItem; passage?: Citation | null; onJump: Jump } & ComponentProps<'a'>) {
   return (
     <a
       {...rest}
-      href={routeToPath('all', item.id) + (passage === null ? '' : `?passage=${passage}`)}
+      href={routeToPath('all', item.id) + (passage === null ? '' : `?passage=${passage.id}`)}
       onClick={e => {
         if (e.metaKey || e.ctrlKey || e.shiftKey) return
         e.preventDefault()
@@ -151,7 +151,7 @@ function linkifyCites(text: string, m: ThreadMsg, jumpTo: Jump, keyBase: string)
             className="cite-ref meta"
             aria-label={`Source ${n}: ${tileTitle(item)}`}
             item={item}
-            passage={passage?.id ?? null}
+            passage={passage && { id: passage.id, text: passage.text }}
             onJump={jumpTo}
           >
             {n}

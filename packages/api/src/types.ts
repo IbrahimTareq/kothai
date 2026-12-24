@@ -97,10 +97,11 @@ export function citeTable<T extends Pick<Item, 'passages'>>(
 }
 
 // One item in full: what its own page shows, and what an export holds. Its
-// passages are every one it has now, numbered by nothing: a citation names one
-// by id and finds it here (`?passage=` on the web, /item/<id>?passage= from MCP).
+// passages, only when asked for (`GET /items/:id?passages=1`), are every one
+// it has now, numbered by nothing: a citation names one by id and finds it
+// here (`?passage=` on the web, /item/<id>?passage= from MCP).
 export interface ItemDetail extends Omit<Item, 'passages'> {
-  passages: Passage[]
+  passages?: Passage[]
   text: string | null
   // 'typed' is the person's own, from before Kothai saved links only.
   textSource: 'page' | 'captions' | 'typed' | 'article' | 'file' | null

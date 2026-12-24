@@ -15,6 +15,7 @@ import { setInline, setOriginal } from '../../../apps/server/core/db/files.ts'
 import { addItem, countItems, getItem, listItems, setContent } from '../../../apps/server/core/db/items.ts'
 import type { Item } from '../../../apps/server/core/db/items.ts'
 import { queue } from '../../../apps/server/core/db/jobs.ts'
+import { passagesOf } from '../../../apps/server/core/db/passages.ts'
 import { trashedAtLink } from '../../../apps/server/core/db/links.ts'
 import { currentRev, db, openLibrary, ownerId } from '../../../apps/server/core/db/open.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
@@ -58,8 +59,8 @@ function space(id: string) {
 function look(id: string) {
   const item = getItem(u, id)
   assert.ok(item, `item ${id} is gone`)
-  const { rev, pending, indexed: passages, ...rest } = item satisfies Item
-  return { ...rest, passages: passages.map(({ id: _, ...p }) => p) }
+  const { rev, pending, ...rest } = item satisfies Item
+  return { ...rest, passages: passagesOf(u, id).map(({ id: _, ...p }) => p) }
 }
 
 test('a trashed item is in no list, count, search, space or tag suggestion', () => {

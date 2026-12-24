@@ -5,7 +5,7 @@
 //
 // Search vectors and passages are made from the rest, so they're left out to
 // keep the file small and human-readable: an article's passages are its text
-// again.
+// again. An item's detail carries them only when asked (handleItem).
 import * as chats from '../core/db/chats.ts'
 import { selectItems } from '../core/db/items.ts'
 import * as settings from '../core/db/settings.ts'
@@ -18,10 +18,7 @@ export function handleExport(userId: string, res: ServerResponse) {
   const bundle = {
     version: 2,
     exportedAt: new Date().toISOString(),
-    items: selectItems(u, 'ORDER BY i.seq DESC').map(i => {
-      const { passages, ...item } = toDetail(i)
-      return item
-    }),
+    items: selectItems(u, 'ORDER BY i.seq DESC').map(toDetail),
     spaces: spaces.all(u).map(toSpace),
     chats: chats.all(u).map(toChat),
     settings: { current: settings.get(u) },

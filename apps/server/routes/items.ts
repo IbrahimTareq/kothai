@@ -8,6 +8,7 @@ import type { SaveInput } from '../capture.ts'
 import { boardRows, cardsFor, countPending } from '../core/db/board.ts'
 import type { BoardRow } from '../core/db/board.ts'
 import { markOpened } from '../core/db/declutter.ts'
+import { passagesOf } from '../core/db/passages.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
@@ -167,7 +168,15 @@ function decoded(name: string): string {
 
 // The client's deep-linked expanded view (/item/<id>) opens before any page of
 // the board has loaded, so it asks for just that item.
-export const handleItem = (userId: string, res: ServerResponse, id: string) => answer(res, getItem(userId, id))
+// Its passages only when asked (`?passages=1`): an article's are its text
+// again, about half a megabyte on a long one, and the phone polls the detail
+// every 3 s. The web asks when it opens a citation (spec decision 2).
+export function handleItem(userId: string, res: ServerResponse, id: string, url: URL) {
+  const item = getItem(userId, id)
+  if (!item || url.searchParams.get('passages') !== '1') return answer(res, item)
+  const body: { item: ItemDetail } = { item: { ...toDetail(item), passages: passagesOf(userId, id) } }
+  json(res, 200, body)
+}
 
 // Fetch (once) an Instagram post whose slides were never checked, when the
 // expanded view opens it. Only this path is lazy: a new save's fetch, an

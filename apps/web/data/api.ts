@@ -51,6 +51,8 @@ export function mapItem(i: Item): UIItem {
   }
 }
 
+const asking = new Map<string, Promise<UIItem>>()
+
 const mapSpace = (s: SentSpace): Space => ({ ...s, covers: s.covers.map(mapItem) })
 const one = async (answer: Promise<{ item: ItemDetail }>): Promise<UIItem> => {
   const { item } = await answer
@@ -76,7 +78,14 @@ export const API = {
     const page = await api.items(query)
     return { ...page, items: page.items.map(mapItem) }
   },
-  item: (id: string) => one(api.item(id)),
+  // The stage and the sidebar both ask when a citation opens an item (Cited.tsx):
+  // asked again while the first is on its way, it is the same request.
+  item: (id: string, passages = false): Promise<UIItem> => {
+    const key = `${id} ${passages}`
+    const asked = asking.get(key) ?? one(api.item(id, passages)).finally(() => asking.delete(key))
+    asking.set(key, asked)
+    return asked
+  },
   // A lone link saves as a link, any other text as a note, a file as itself.
   // `alreadySaved` when the link was here before: `item` is then its first card.
   async save(input: string | File): Promise<{ item: UIItem; alreadySaved: boolean }> {

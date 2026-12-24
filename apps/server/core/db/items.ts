@@ -3,7 +3,7 @@
 import { randomUUID } from 'node:crypto'
 import type { SQLInputValue, SQLOutputValue } from 'node:sqlite'
 import { canonicalUrl } from '../../links/canonical.ts'
-import type { ItemType, Passage } from '@kothai/api'
+import type { ItemType } from '@kothai/api'
 import { reanchor } from './annotations.ts'
 import type { Highlight } from './annotations.ts'
 import { db, nextRev, transaction } from './open.ts'
@@ -70,12 +70,6 @@ export interface Item extends ItemCard {
   content: { source: ContentSource; text: string } | null
   problem: string | null // why its PDF could not be read
   highlights: Highlight[] // in text order, those no longer in the text last
-  // Every passage search holds of it, and where each is: what a citation
-  // opens. Not `passages`: a chat keeps that name for the numbered ones an
-  // answer was given (chats.ts), and an item handed to it whole would have
-  // stored all of these as cited. foundId is null until extraction adds
-  // passages.found_id, as in readPassages (search.ts).
-  indexed: Passage[]
 }
 
 export type NewItem = Pick<Columns, 'type' | 'url' | 'title'> &
@@ -128,10 +122,7 @@ const CARD = `SELECT i.*, c.source AS content_source, c.text AS content_text, t.
     ORDER BY id DESC LIMIT 1) END AS problem,
   CASE WHEN :whole THEN (SELECT json_group_array(
       json_object('id', id, 'quote', quote, 'start', start, 'end', "end", 'page', page))
-    FROM (SELECT * FROM annotations WHERE item_id = i.id ORDER BY start IS NULL, start, created_at)) END AS highlights,
-  CASE WHEN :whole THEN (SELECT json_group_array(
-      json_object('id', id, 'kind', kind, 'text', text, 'at', at, 'page', page, 'foundId', NULL))
-    FROM (SELECT * FROM passages WHERE item_id = i.id ORDER BY pos)) END AS indexed
+    FROM (SELECT * FROM annotations WHERE item_id = i.id ORDER BY start IS NULL, start, created_at)) END AS highlights
   FROM items i LEFT JOIN files t ON t.item_id = i.id AND t.role = 'thumb'
     LEFT JOIN files o ON o.item_id = i.id AND o.role = 'original'
     LEFT JOIN contents c ON c.item_id = i.id AND (c.source = 'typed' OR :whole)
@@ -188,7 +179,6 @@ function toItem(r: Record<string, SQLOutputValue>): Item {
     content: source && { source, text: text(r.content_text) },
     problem: maybe(r.problem),
     highlights: list<Highlight>(r.highlights),
-    indexed: list<Passage>(r.indexed),
   }
 }
 
