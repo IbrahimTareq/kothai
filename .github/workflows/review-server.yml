@@ -41,6 +41,16 @@ jobs:
           fi
           : "${REVIEW_URL:?is not set}" "${REVIEW_EMAIL:?is not set}" "${REVIEW_PASSWORD:?is not set}"
 
+          host=${REVIEW_URL#*://} host=${host%%/*} host=${host##*@} host=${host%%:*}
+          # Over plain http the password would cross the internet in the clear. A
+          # scratch server on this machine is the exception, to try this by hand.
+          case "${REVIEW_URL%%://*} $host" in
+            'https '?* | 'http localhost' | 'http 127.0.0.1') ;;
+            *) echo "::error::REVIEW_URL must start with https://. Nothing was sent."; exit 1 ;;
+          esac
+          # GitHub hides the whole secret, and curl's errors print only the host.
+          echo "::add-mask::$host"
+
           api="${REVIEW_URL%/}/api/v1"
           tmp=$(mktemp -d)
           key=''
@@ -71,8 +81,14 @@ jobs:
             echo "::error::The reviewers' sign-in does not work: $(why "$tmp/session")"
             exit 1
           fi
+          # A parked domain answers 200 too, and the run then said it had removed a key.
+          made=$(jq -r '.key.id // empty' "$tmp/session" 2>/dev/null || true)
+          if [ -z "$made" ]; then
+            echo "::error::What answers at REVIEW_URL is not Kothai."
+            exit 1
+          fi
           jq -r '"Authorization: Bearer " + .token' "$tmp/session" >"$tmp/auth"
-          key=$(jq -er '.key.id' "$tmp/session")
+          key=$made
 
           if ! call -H 'Content-Type: application/octet-stream' --data-binary "@$LIBRARY" "$api/restore" >"$tmp/restored"; then
             echo "::error::The sample library was not restored: $(why "$tmp/restored")"

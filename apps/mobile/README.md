@@ -148,6 +148,15 @@ Rerun a red **Put the APK on GitHub** at once: until then the download may be
 missing. Never edit the title of the `android` release by hand; the script reads
 from it which version is there.
 
+**Play says "Only releases with status draft may be created on draft app".** The app
+has not had its first release yet. Set `"releaseStatus": "draft"` beside `track` in
+`eas.json` and `release_status: "draft"` in the Android listing of
+`fastlane/Fastfile`, release again, and finish the release in Play Console. Remove
+both once the app has left draft.
+
+**After uploading a bundle by hand,** run `fastlane android listing` from the Mac: the
+workflow cannot send that version's text.
+
 **TestFlight builds expire after 90 days.** Until the app is in the App Store,
 release at least that often. If nothing is waiting, a dependency update committed
 as `fix(mobile): …` opens a release.
@@ -168,7 +177,7 @@ not in git. Needs ffmpeg, an iPhone 17 Pro Max simulator and a Pixel 10 Pro emul
    emulator needs `adb reverse tcp:5199 tcp:5199`.
 3. Build with `eas build --platform all --profile screenshots`, and put the two
    results in `goldie/builds/` as `Kothai.app` and `kothai.apk`.
-4. `GOLDIE_CONFIG=goldie/goldie.config.ts npx -y goldie@0 capture`, then the same
+4. `GOLDIE_CONFIG=goldie/goldie.config.ts npx -y goldie@0.5.0 capture`, then the same
    with `frame` and `verify`. Look at every picture in `goldie/out/`.
 5. `scripts/sync-store-assets.sh`, then `fastlane ios listing` and
    `fastlane android listing`.
@@ -188,6 +197,8 @@ library is broken, and GitHub emails about it.
   Turn it back on under Actions → Review server.
 - A restore leaves the AI settings alone. Set the AI key with environment variables
   on that server, so a reviewer cannot remove it in Settings.
+- A run that is killed can leave its key, "Daily reset", behind. Remove it in
+  Settings → Phone & keys.
 
 ### Keys
 

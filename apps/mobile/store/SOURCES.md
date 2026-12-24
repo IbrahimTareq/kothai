@@ -22,9 +22,9 @@ Made smaller, and some cropped to the edge of the work.
 | Pasture Rose, 1817–24 | Pierre-Joseph Redouté | [Cleveland Museum of Art](https://clevelandart.org/art/1959.15) | CC0 |
 | Study of a Tulip, about 1645 | Pieter Holsteyn II | [Cleveland Museum of Art](https://clevelandart.org/art/2019.5) | CC0 |
 | Strandgade, Sunshine, about 1906 | Vilhelm Hammershøi | [Cleveland Museum of Art](https://clevelandart.org/art/2023.38) | CC0 |
-| Photographie Lunaire, 1896 | Maurice Loewy | [Cleveland Museum of Art](https://clevelandart.org/art/2011.172) | CC0 |
-| "Cosmic Cliffs" in the Carina Nebula | NASA, ESA, CSA, STScI | [NASA, `carina_nebula`](https://images.nasa.gov/details/carina_nebula) | No copyright ([NASA's terms](https://www.nasa.gov/nasa-brand-center/images-and-media/)) |
-| A Splendor Seldom Seen (Saturn) | NASA/JPL-Caltech/Space Science Institute | [NASA, `PIA14934`](https://images.nasa.gov/details/PIA14934) | No copyright, as above |
+| Photographie Lunaire, 1896 | Maurice Loewy and Pierre Henri Puiseux | [Cleveland Museum of Art](https://clevelandart.org/art/2011.172) | CC0 |
+| "Cosmic Cliffs" in the Carina Nebula | NASA, ESA, CSA, STScI | [NASA, `carina_nebula`](https://images.nasa.gov/details/carina_nebula) | NASA's terms, below |
+| A Splendor Seldom Seen (Saturn) | NASA/JPL-Caltech/Space Science Institute | [NASA, `PIA14934`](https://images.nasa.gov/details/PIA14934) | NASA's terms, below |
 
 ## Links
 
@@ -37,13 +37,16 @@ for that text being free to copy.
 | [The Book of Tea, "Flowers"](https://standardebooks.org/ebooks/okakura-kakuzo/the-book-of-tea/text/chapter-6), Okakura Kakuzō, 1906 | Text | As above |
 | [Elizabeth and Her German Garden, "May 7th"](https://standardebooks.org/ebooks/elizabeth-von-arnim/elizabeth-and-her-german-garden/text/chapter-1), Elizabeth von Arnim, 1898 | Text, two lines of music | As above |
 | [Walking Tours](https://en.wikisource.org/wiki/Virginibus_Puerisque_and_Other_Papers/Walking_Tours), Robert Louis Stevenson | Text | Public domain, from Wikisource, whose own additions are CC BY-SA 4.0 |
-| [Of Gardens](https://en.wikisource.org/wiki/The_Essays_of_Francis_Bacon/XLVI_Of_Gardens), Francis Bacon, with an editor's notes | Text | As above |
+| [Of Gardens](https://en.wikisource.org/wiki/The_Essays_of_Francis_Bacon/XLVI_Of_Gardens), Francis Bacon, with the notes of Mary Augusta Scott's edition, 1908 | Text | As above |
 | [Of Dyeing as an Art](https://en.wikisource.org/wiki/Arts_and_Crafts_Essays/Of_Dyeing_as_an_Art), William Morris | Text | As above |
-| [Apollo 8: Earthrise](https://www.nasa.gov/image-article/apollo-8-earthrise/), NASA | Text, picture | No copyright, NASA's terms |
-| [Apollo 17: Blue Marble](https://www.nasa.gov/image-article/apollo-17-blue-marble/), NASA | Text, picture | No copyright, NASA's terms |
+| [Apollo 8: Earthrise](https://www.nasa.gov/image-article/apollo-8-earthrise/), NASA | Text, picture | NASA's terms, below |
+| [Apollo 17: Blue Marble](https://www.nasa.gov/image-article/apollo-17-blue-marble/), NASA | Text, picture | NASA's terms, below |
 
-Not every page on NASA's sites is free: its *Auroras* page has a picture "used with
-permission". Look before adding one.
+[NASA's terms](https://www.nasa.gov/nasa-brand-center/images-and-media/), read on 24
+December 2026: its content is generally not subject to copyright in the United States.
+It asks to be named as the source, and nothing may suggest that it endorses a product.
+Some pictures on its sites belong to others and say so: the *Auroras* page has one "used
+with permission". Look before adding a page.
 
 ## Changing it
 
@@ -54,6 +57,12 @@ Change it on a scratch server or the review server, then download the backup aga
 - **Still to add: a saved Ask answer.** The Ask screenshot needs one, and it has to be
   a real one, so it waits for the review server's AI key. Restore this library there,
   ask "What should I plant by the back wall?", check the answer, and download.
+- **To change in that same remake:**
+  - Name Pierre Henri Puiseux beside Maurice Loewy in the title of the Moon photograph.
+  - In the note "Lines worth keeping", put another line in place of "God Almighty first
+    planted a Garden": the library stays clear of religion.
+  - Keep NASA's name out of every screenshot frame, where it could look like an
+    endorsement. "Apollo 8: Earthrise - NASA" is near the top of Everything.
 - **No AI has read these items.** They have tags and notes written by hand and no
   summaries. On a server with an AI key they stay that way until someone asks for it.
 - **The dates are set by hand,** September to December 2026, as the API cannot: `created_at`
