@@ -5,7 +5,7 @@ import { randomUUID } from 'node:crypto'
 import { db } from './open.ts'
 
 export type Kind = 'browser' | 'key' | 'reset'
-export type Scope = 'save' | 'full'
+export type Scope = 'save' | 'full' | 'mcp'
 
 export interface Session {
   id: string

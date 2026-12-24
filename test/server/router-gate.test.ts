@@ -59,6 +59,90 @@ test('a save-only key gets back an id and nothing it could read', async () => {
   }
 })
 
+// The connector (Task 15) is not built yet, so passing the gate is anything but
+// the gate's own refusal: today an unrouted POST's 405.
+const passesGate = (r: { status: number; body: Record<string, unknown> }) =>
+  r.status !== 401 && r.body.code !== 'auth_required'
+const nobody = { cookie: '' }
+const bearer = (token: string) => ({ authorization: `Bearer ${token}` })
+
+test('an mcp key opens /mcp by header and by path', async () => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Claude', 'mcp')
+  for (const [path, headers] of [
+    ['/mcp', bearer(token)],
+    [`/mcp/${token}`, nobody],
+  ] as const) {
+    const r = await call('POST', path, {}, headers)
+    assert.ok(passesGate(r), `${path}: ${r.status} ${r.body.code}`)
+  }
+})
+
+// An mcp key sits in an assistant's settings, or in an address pasted into
+// claude.ai. A leak should cost what the connector can do (search, fetch),
+// never a write, a wipe, or a full key minted at /api/v1/keys.
+test('an mcp key is refused everywhere else', async () => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Claude', 'mcp')
+  await tryEach(bearer(token), () => false)
+  for (const [method, path] of [
+    ['GET', '/'],
+    ['GET', '/mcp'],
+    ['GET', `/mcp/${token}`],
+  ]) {
+    const r = await call(method, path, undefined, method === 'GET' && path === `/mcp/${token}` ? nobody : bearer(token))
+    assert.deepEqual([r.status, r.body.code], [401, 'auth_required'], `${method} ${path}`)
+  }
+})
+
+test("a full key's token in the path is refused", async () => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Script', 'full')
+  const r = await call('POST', `/mcp/${token}`, {}, nobody)
+  assert.deepEqual([r.status, r.body.code], [401, 'auth_required'])
+})
+
+// Read from one path only, or any route taking an :id would read a token.
+test('a token in any other path is not read', async () => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Claude', 'mcp')
+  for (const path of [`/api/v1/items/${token}`, `/mcp/${token}/x`, `/mcp/x/${token}`]) {
+    const r = await call('POST', path, {}, nobody)
+    assert.deepEqual([r.status, r.body.code], [401, 'auth_required'], path)
+  }
+})
+
+test('a save key cannot reach /mcp', async () => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Shortcut', 'save')
+  for (const [path, headers] of [
+    ['/mcp', bearer(token)],
+    [`/mcp/${token}`, nobody],
+  ] as const) {
+    const r = await call('POST', path, {}, headers)
+    assert.deepEqual([r.status, r.body.code], [401, 'auth_required'], path)
+  }
+})
+
+// The secret address is the key. Nothing logs req.url today; this keeps it so
+// once the connector exists and can fail.
+test('a failing /mcp request does not log its token', async t => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Claude', 'mcp')
+  const full = createKey(lib.u || u, 'Script', 'full').token
+  const printed: string[] = []
+  for (const name of ['log', 'info', 'warn', 'error', 'debug'] as const)
+    t.mock.method(console, name, (...args: unknown[]) => printed.push(args.map(a => String(a)).join(' ')))
+  await call('POST', `/mcp/${token}`, 'not json', nobody)
+  await call('GET', `/mcp/${token}`, undefined, nobody)
+  await call('POST', `/mcp/${full}`, {}, nobody)
+  t.mock.restoreAll()
+  assert.deepEqual(
+    printed.filter(line => line.includes(token) || line.includes(full)),
+    [],
+  )
+})
+
 // The ways in are the only rows answered with nobody signed in. Adding one is a
 // decision about who may reach what, so it has to change this line too.
 test('only the ways in sit in front of the gate', () => {

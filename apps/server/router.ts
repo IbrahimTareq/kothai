@@ -221,7 +221,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
 
     // Guards every route in the table AND the built app below them, which
     // is why it lives here rather than being repeated per handler.
-    const who = whoIs(req)
+    // The secret address: the token is the path's one segment after /mcp, and
+    // read from no other path, or any route taking an :id would accept a key
+    // in its place. whoIs takes it only from an mcp key.
+    const pathToken = /^\/mcp\/([^/]+)$/.exec(p)?.[1]
+    const who = whoIs(req, undefined, pathToken)
     if (!who) return refuse(req, res, p)
     if (who.renew) res.setHeader('Set-Cookie', who.renew)
     // A save-only key opens this one route and no other. A key pasted into a
@@ -237,6 +241,13 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         'auth_required',
         'This key can only save links, notes, images and PDFs, with POST /api/v1/items. It cannot read anything.',
       )
+    // An mcp key opens the connector and no other route. It sits in an
+    // assistant's settings or in an address pasted into claude.ai, so a leak
+    // should cost what the connector can do (search and read), never a write, a
+    // wipe, or a full key minted at /api/v1/keys. A save key cannot reach /mcp:
+    // the rule above already refuses it everything but saving.
+    if (who.scope === 'mcp' && !(method === 'POST' && (p === '/mcp' || pathToken !== undefined)))
+      return fail(res, 401, 'auth_required', 'This key is for an assistant, at POST /mcp. It opens nothing else.')
 
     const route = match(routes, method, p)
     if (route && route !== 'method')

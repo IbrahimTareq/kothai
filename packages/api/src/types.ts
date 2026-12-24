@@ -319,8 +319,9 @@ export interface Settings {
 }
 
 // A named key, for a Shortcut, a script or the phone. `save` keys can only save
-// links; `full` keys can do anything a signed-in browser can.
-export type KeyScope = 'save' | 'full'
+// links; `full` keys can do anything a signed-in browser can; `mcp` keys reach
+// only the assistant connector, POST /mcp.
+export type KeyScope = 'save' | 'full' | 'mcp'
 export interface Key {
   id: string
   name: string

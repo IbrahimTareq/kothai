@@ -41,12 +41,18 @@ export interface Who {
 
 // A bearer token wins over a cookie: a script sends one on purpose, and a
 // browser that happens to hold a cookie never sends a bearer token itself.
-export function whoIs(req: IncomingMessage, now: Date = new Date()): Who | null {
+//
+// pathToken is the secret address's (/mcp/<token>), for claude.ai, which cannot
+// send a header. Last, and only for an mcp key: a path lands in browser
+// history and gets pasted into chats, so a full key read from one would hand
+// over the library to whoever sees the address.
+export function whoIs(req: IncomingMessage, now: Date = new Date(), pathToken?: string): Who | null {
   const fromBearer = bearerToken(req.headers.authorization)
-  const token = fromBearer ?? parseCookies(req.headers.cookie)[COOKIE_NAME]
+  const fromHeader = fromBearer ?? parseCookies(req.headers.cookie)[COOKIE_NAME]
+  const token = fromHeader ?? pathToken
   if (!token) return null
   const s = store.sessionByHash(hashToken(token), now.toISOString())
-  if (!s) return null
+  if (!s || (!fromHeader && s.scope !== 'mcp')) return null
   const who: Who = { userId: s.userId, scope: s.scope, sessionId: s.id, kind: s.kind }
   // At most hourly: GET /changes polls every few seconds, and a write on each
   // would queue behind every job for the one SQLite writer.

@@ -21,6 +21,7 @@ const SCOPES: { value: KeyScope; label: string }[] = [
 const SCOPE_MEANS: Record<KeyScope, string> = {
   save: 'Can add links, notes, images and PDFs. It cannot read, change or delete anything.',
   full: 'Can do everything you can here, deleting included.',
+  mcp: 'Can search and read your library through an assistant. It cannot change anything.',
 }
 const scopeName = (scope: KeyScope) => SCOPES.find(s => s.value === scope)?.label ?? scope
 

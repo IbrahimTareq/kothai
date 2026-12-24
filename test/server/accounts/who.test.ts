@@ -115,3 +115,21 @@ test('a damaged capture token file is dropped without making a key', () => {
     rmSync(dir, { recursive: true, force: true })
   }
 })
+
+// The secret address (/mcp/<token>) is for claude.ai, which can send no header.
+// A token in a path is copied into browser history and pasted into chats, so
+// only a key that can do no more than search may be read from there.
+test('a token in the path is taken only from an mcp key', () => {
+  const browser = startSession(u, T)
+  const [mcp, full, save] = (['mcp', 'full', 'save'] as const).map(s => createKey(u, s, s).token)
+  const who = whoIs(asking({}), T, mcp)
+  assert.deepEqual([who?.userId, who?.scope, who?.kind], [u, 'mcp', 'key'])
+  for (const token of [full, save, browser, newToken()]) assert.equal(whoIs(asking({}), T, token), null)
+})
+
+test('a token in the path is not tried when a header carries one', () => {
+  const browser = startSession(u, T)
+  const { token } = createKey(u, 'Claude', 'mcp')
+  assert.equal(whoIs(asking({ cookie: `${COOKIE_NAME}=${browser}` }), T, token)?.kind, 'browser')
+  assert.equal(whoIs(asking({ authorization: `Bearer ${newToken()}` }), T, token), null)
+})
