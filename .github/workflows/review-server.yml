@@ -41,7 +41,7 @@ jobs:
           fi
           : "${REVIEW_URL:?is not set}" "${REVIEW_EMAIL:?is not set}" "${REVIEW_PASSWORD:?is not set}"
 
-          host=${REVIEW_URL#*://} host=${host%%/*} host=${host##*@} host=${host%%:*}
+          host=${REVIEW_URL#*://} host=${host%%[/?#]*} host=${host##*@} host=${host%%:*}
           # Over plain http the password would cross the internet in the clear. A
           # scratch server on this machine is the exception, to try this by hand.
           case "${REVIEW_URL%%://*} $host" in
