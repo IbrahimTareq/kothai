@@ -1,9 +1,11 @@
 // What of an item is searchable: one function decides, for words and meaning.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { passagesFor } from '../../../apps/server/understand/passages.ts'
+import { foundText, passagesFor } from '../../../apps/server/understand/passages.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
-import { replacePassages } from '../../../apps/server/core/db/passages.ts'
+import { dropFoundPassages, passagesOf, replacePassages } from '../../../apps/server/core/db/passages.ts'
+import { replaceFound } from '../../../apps/server/core/db/found.ts'
+import type { Found, NewFound } from '../../../apps/server/core/db/found.ts'
 import { addHighlight, removeHighlight } from '../../../apps/server/core/db/annotations.ts'
 import { readPassages } from '../../../apps/server/core/db/search.ts'
 import { plainText } from '@kothai/api/markdown'
@@ -450,4 +452,112 @@ test('a keyword search finds an item by the words of its highlight', () => {
     .map(r => r.kind)
   assert.deepEqual(kinds, ['highlight', 'body'])
   assert.ok(indexed('text:quartermaster').includes(id))
+})
+
+// A find as foundText reads it: the rest of its row says nothing of it.
+const find = (f: Pick<NewFound, 'kind' | 'name'> & Partial<NewFound>): Found => ({
+  id: 1,
+  pos: 0,
+  city: null,
+  details: {},
+  seenIn: 'caption',
+  frameAt: null,
+  frameFile: null,
+  ...f,
+})
+const PLACE: NewFound = {
+  kind: 'place',
+  name: 'Pushing Coffee',
+  city: 'Shanghai',
+  details: { what: 'café', area: "Jing'an", country: 'China' },
+  seenIn: 'caption',
+  frameAt: null,
+  frameFile: null,
+}
+const RECIPE: NewFound = {
+  ...PLACE,
+  kind: 'recipe',
+  name: 'Nabidh (date water)',
+  city: null,
+  details: { ingredients: ['7 dates', '1 litre water'], steps: ['Soak the dates overnight.'] },
+}
+
+test('a find is said as a line a person would search for', () => {
+  assert.equal(foundText(find(PLACE)), "Place: Pushing Coffee — café, Jing'an, Shanghai, China")
+  assert.equal(
+    foundText(find(RECIPE)),
+    'Recipe: Nabidh (date water)\nIngredients: 7 dates; 1 litre water\nSteps: Soak the dates overnight.',
+  )
+  assert.equal(
+    foundText(find({ ...RECIPE, details: { ingredients: ['7 dates', '1 litre water'] } })),
+    'Recipe: Nabidh (date water)\nIngredients: 7 dates; 1 litre water',
+  )
+  assert.equal(
+    foundText(find({ kind: 'book', name: 'Grumpy Monkey', details: { author: 'Suzanne Lang' } })),
+    'Book: Grumpy Monkey by Suzanne Lang',
+  )
+  assert.equal(
+    foundText(find({ kind: 'film', name: 'Arrival', details: { year: '2016', director: 'Denis Villeneuve' } })),
+    'Film: Arrival (2016), Denis Villeneuve',
+  )
+  assert.equal(
+    foundText(find({ kind: 'product', name: 'Moon litter box', details: { brand: 'Petkit', what: 'litter box' } })),
+    'Product: Moon litter box — Petkit, litter box',
+  )
+  assert.equal(foundText(find({ kind: 'place', name: 'Al Baik' })), 'Place: Al Baik')
+})
+
+const foundPassages = (id: string) =>
+  db()
+    .prepare("SELECT found_id FROM passages WHERE item_id = ? AND kind = 'found' ORDER BY pos")
+    .all(id)
+    .map(r => Number(r.found_id))
+
+test('each live find is one found passage, with its found_id', () => {
+  const { id } = add({ title: 'Shanghai coffee' })
+  const finds = replaceFound(u, id, [PLACE, RECIPE])
+  writeWords(u, id)
+  assert.deepEqual(
+    foundPassages(id),
+    finds.map(f => f.id),
+  )
+  assert.ok(indexed('text:pushing').includes(id))
+})
+
+test('a removed find has no passage, and no words in the index', () => {
+  const { id } = add({ title: 'Shanghai coffee' })
+  const [place, recipe] = replaceFound(u, id, [PLACE, RECIPE])
+  writeWords(u, id)
+  db().prepare('UPDATE found SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), place.id)
+  writeWords(u, id)
+  assert.deepEqual(foundPassages(id), [recipe.id])
+  assert.equal(indexed('text:pushing').includes(id), false)
+})
+
+test('finds read again are passages of the new rows, and leave no words behind', () => {
+  const { id } = add({ title: 'Shanghai coffee' })
+  replaceFound(u, id, [PLACE])
+  writeWords(u, id)
+  // replaceFound's delete cascades to the passages in SQL, past drop().
+  dropFoundPassages(id)
+  const [again] = replaceFound(u, id, [{ ...PLACE, name: 'Seesaw Coffee' }])
+  writeWords(u, id)
+  assert.deepEqual(foundPassages(id), [again.id])
+  assert.equal(indexed('text:pushing').includes(id), false)
+  const rows = Number(db().prepare('SELECT count(*) AS n FROM passage_words').get()?.n)
+  const passages = Number(db().prepare('SELECT count(*) AS n FROM passages').get()?.n)
+  assert.equal(rows, passages, 'every word-index row has its passage')
+})
+
+test('getItem lists the live finds, and a passage read back says which one it tells of', () => {
+  const { id } = add({ title: 'Shanghai coffee' })
+  const [place] = replaceFound(u, id, [PLACE])
+  writeWords(u, id)
+  assert.deepEqual(
+    get(id).found.map(f => f.name),
+    ['Pushing Coffee'],
+  )
+  const pid = Number(db().prepare("SELECT id FROM passages WHERE item_id = ? AND kind = 'found'").get(id)?.id)
+  assert.equal(readPassages(u, [pid]).get(pid)?.foundId, place.id)
+  assert.equal(passagesOf(u, id).find(p => p.id === pid)?.foundId, place.id, 'what a citation opens')
 })

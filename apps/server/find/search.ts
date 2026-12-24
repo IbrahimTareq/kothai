@@ -63,10 +63,12 @@ const SIMILAR = 24
 // depth meant for ten.
 const DEPTH_PER_TOP = 3
 
-// How far each side looks, and with `within`, at which items only.
+// How far each side looks, and with `within`, at which items only; with
+// `kinds`, at the found passages of those kinds only.
 interface Reach {
   depth: number
   within?: Set<string>
+  kinds?: string[]
 }
 
 // A term present in more than this share of the library carries no information
@@ -108,12 +110,10 @@ export function search({
   top?: number
 }): Hit[] {
   if (use === 'board') return onBoard(userId, text, meaning, within)
-  // A kind of find searches only `found` passages of that kind (spec §7), and
-  // no passage is one until extraction adds passages.found_id: so nothing, for
-  // now. When it lands, those passages are the candidates here, before ranking
-  // as with `within`; filtered after the top ten, finds outside it were lost.
-  if (kinds?.length) return []
-  const reach = { depth: top * DEPTH_PER_TOP, within }
+  // A kind of find searches only `found` passages of that kind (spec §7). They
+  // are the candidates on both sides, before ranking as with `within`: filtered
+  // after the top ten, finds outside it were lost.
+  const reach = { depth: top * DEPTH_PER_TOP, within, kinds }
   return asked(userId, text, question, meaning && byMeaning(userId, meaning, reach), reach, top)
 }
 
@@ -216,8 +216,8 @@ const hitPassage = ({ id, kind, text, pos, at, page, foundId }: HitPassage): Hit
 type Found = { term: Term; items: Set<string> }
 
 // The words of a question worth going by, each with the items that hold it.
-function tellingTerms(userId: string, text: string): Found[] {
-  const all = askTerms(text).map(term => ({ term, items: itemsWith(userId, term) }))
+function tellingTerms(userId: string, text: string, kinds?: string[]): Found[] {
+  const all = askTerms(text).map(term => ({ term, items: itemsWith(userId, term, undefined, kinds) }))
   const total = countItems(userId)
   const telling = all.filter(t => total < MIN_LIBRARY_FOR_SHARE || t.items.size <= total * MAX_TERM_SHARE)
   // Falls back to all of them: unlike a word of the language, one that is merely
@@ -231,7 +231,7 @@ const enoughOf = (terms: Found[]): number => Math.min(2, Math.ceil(terms.length 
 // By the share of the words an item holds, in any of its passages. With
 // `required`, only the items that also hold every telling word of it.
 function byWords(userId: string, text: string, required: string | null, reach: Reach): Side {
-  const terms = tellingTerms(userId, text)
+  const terms = tellingTerms(userId, text, reach.kinds)
   const held = new Map<string, number>()
   for (const { items } of terms) for (const id of items) held.set(id, (held.get(id) ?? 0) + 1)
 
@@ -262,7 +262,7 @@ function byWords(userId: string, text: string, required: string | null, reach: R
 // in the item's title or tags. Counted alike, "makkah" was 59 items on a tie.
 // Only here: beside meaning it has not been measured.
 function byWordsAlone(userId: string, text: string, question: string, reach: Reach): Side {
-  const all = tellingTerms(userId, text)
+  const all = tellingTerms(userId, text, reach.kinds)
   const topics = all.filter(t => !KIND_WORDS.has(t.term.text))
   const terms = topics.length ? topics : all
   // A follow-up is enough on its own words, as in byWords.
@@ -284,7 +284,7 @@ function byWordsAlone(userId: string, text: string, question: string, reach: Rea
 
 // Items by what each is worth, newest first on a tie, with their passages that
 // hold the terms.
-function ranked(userId: string, worth: Map<string, number>, terms: Found[], { depth, within }: Reach): Side {
+function ranked(userId: string, worth: Map<string, number>, terms: Found[], { depth, within, kinds }: Reach): Side {
   const best = newestFirst(
     userId,
     [...worth.keys()].filter(id => !within || within.has(id)),
@@ -296,7 +296,8 @@ function ranked(userId: string, worth: Map<string, number>, terms: Found[], { de
   // a common one took 100 MB.
   const hits = new Map<number, { itemId: string; pos: number; n: number }>()
   for (const { term } of terms)
-    for (const { id, ...p } of passagesWith(userId, term, best)) hits.set(id, { ...p, n: (hits.get(id)?.n ?? 0) + 1 })
+    for (const { id, ...p } of passagesWith(userId, term, best, kinds))
+      hits.set(id, { ...p, n: (hits.get(id)?.n ?? 0) + 1 })
   const side: Side = new Map(best.map(id => [id, []]))
   // On a tie, as an item is read: the card and the person's own note come first.
   for (const [id, { itemId }] of [...hits].sort(([, a], [, b]) => b.n - a.n || a.pos - b.pos))
@@ -308,10 +309,10 @@ function ranked(userId: string, worth: Map<string, number>, terms: Found[], { de
 function byMeaning(
   userId: string,
   { model, vector, floor }: QueryMeaning,
-  { depth, within }: Reach,
+  { depth, within, kinds }: Reach,
 ): Map<string, Near> {
   const found = new Map<string, Near>()
-  for (const p of similarPassages(userId, model, vector, { floor, limit: depth * PER_ITEM, within }))
+  for (const p of similarPassages(userId, model, vector, { floor, limit: depth * PER_ITEM, within, kinds }))
     found.set(p.itemId, [...(found.get(p.itemId) ?? []), p])
   return found
 }

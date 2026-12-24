@@ -1,6 +1,7 @@
 // What of an item is searchable. One function decides it, for words and for
 // meaning alike: there used to be three lists of fields, and each time one
 // gained a field the others were forgotten.
+import type { Found } from '../core/db/found.ts'
 import type { Item } from '../core/db/items.ts'
 import type { Passage } from '../core/db/passages.ts'
 import { fenceStep } from '@kothai/api/fence'
@@ -43,6 +44,7 @@ export function passagesFor(item: Item): Passage[] {
       page: h.page ?? undefined,
     })),
     { kind: 'image' as const, text: item.imageText ?? '' },
+    ...item.found.map(f => ({ kind: 'found' as const, text: foundText(f), foundId: f.id })),
     ...body.map(piece => ({ kind: 'body' as const, ...piece })),
   ].filter(p => p.text.trim())
   // Each once: a page that repeats itself says nothing new the second time.
@@ -54,6 +56,26 @@ export function passagesFor(item: Item): Passage[] {
     seen.set(p.kind + p.text, p)
   }
   return [...seen.values()]
+}
+
+// A find as one line, its kind first, so "café Shanghai" finds the save by its
+// words and "coffee in China" by its meaning. A recipe's lines are its own.
+export function foundText({ kind, name, city, details: d }: Found): string {
+  const tail = (...parts: (string | null | undefined)[]) => {
+    const said = parts.filter(Boolean).join(', ')
+    return said && ` — ${said}`
+  }
+  if (kind === 'place') return `Place: ${name}${tail(d.what, d.area, city, d.country)}`
+  if (kind === 'product') return `Product: ${name}${tail(d.brand, d.what)}`
+  if (kind === 'book') return `Book: ${name}${d.author ? ` by ${d.author}` : ''}`
+  if (kind === 'film') return [`Film: ${name}${d.year ? ` (${d.year})` : ''}`, d.director].filter(Boolean).join(', ')
+  return [
+    `Recipe: ${name}`,
+    d.ingredients?.length && `Ingredients: ${d.ingredients.join('; ')}`,
+    d.steps?.length && `Steps: ${d.steps.join(' ')}`,
+  ]
+    .filter(Boolean)
+    .join('\n')
 }
 
 // A piece of the body, and where its first character is in the stored text,

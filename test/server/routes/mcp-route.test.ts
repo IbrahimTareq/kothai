@@ -8,6 +8,7 @@ import { initProvider } from '../../../apps/server/ai/index.ts'
 import { addItem } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { passagesOf } from '../../../apps/server/core/db/passages.ts'
+import { replaceFound } from '../../../apps/server/core/db/found.ts'
 import { writeWords } from '../../../apps/server/understand/words.ts'
 import { call } from '../../helpers/call.ts'
 import { record } from '../../helpers/http.ts'
@@ -68,9 +69,18 @@ test('search returns the item with a link that opens its best passage', async ()
   assert.match(hit.text, /^Saved 2026-03-04$/m)
 })
 
-// Finds are extraction's (passages.found_id); until it lands no passage tells
-// of one, so there is nothing for this to list yet.
-test('search by kind place lists only found places', { skip: 'extraction’s found passages are not on main' }, () => {})
+const PLACE = { kind: 'place', city: 'Shanghai', seenIn: 'caption', frameAt: null, frameFile: null } as const
+
+test('search by kind place lists only found places, each said where it was seen', async () => {
+  const { id } = library.save({ title: 'Shanghai trip' })
+  replaceFound(library.u, id, [{ ...PLACE, name: 'Pushing Coffee', details: { what: 'café' } }])
+  writeWords(library.u, id)
+  library.save({ title: 'Coffee in Shanghai' })
+  const [hit, ...rest] = await searched({ query: 'coffee', kind: 'place' })
+  assert.equal(rest.length, 0)
+  assert.equal(hit.id, id)
+  assert.match(hit.text, /^caption: Place: Pushing Coffee — café, Shanghai$/m)
+})
 
 test('search by an item kind lists only items of that kind, and `since` only the newer', async () => {
   const video = library.save({ type: 'video', title: 'Lisbon by night', createdAt: '2026-05-01T00:00:00.000Z' })
@@ -129,6 +139,19 @@ test('fetch returns the full text clipped to 50,000 characters', async () => {
   assert.equal(doc.metadata.original, 'https://example.com/long')
   assert.deepEqual(doc.metadata.tags, ['travel'])
   assert.deepEqual(doc.metadata.found, [])
+})
+
+test('fetch lists the live finds with their details, and not a removed one', async () => {
+  const { id } = library.save({ title: 'Shanghai trip' })
+  const [, removed] = replaceFound(library.u, id, [
+    { ...PLACE, name: 'Pushing Coffee', details: { what: 'café', area: "Jing'an" } },
+    { ...PLACE, name: 'Seesaw Coffee', details: {} },
+  ])
+  db().prepare('UPDATE found SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), removed.id)
+  const doc = JSON.parse((await tool('fetch', { id })).text)
+  assert.deepEqual(doc.metadata.found, [
+    { kind: 'place', name: 'Pushing Coffee', city: 'Shanghai', details: { what: 'café', area: "Jing'an" } },
+  ])
 })
 
 test('a text under 50,000 characters is not said to be clipped', async () => {

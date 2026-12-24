@@ -6,8 +6,9 @@ import { toIndex } from '../../find/words.ts'
 import { db, transaction } from './open.ts'
 
 export interface Passage {
-  kind: 'card' | 'note' | 'image' | 'body' | 'highlight'
+  kind: 'card' | 'note' | 'image' | 'body' | 'highlight' | 'found'
   text: string
+  foundId?: number // found passages only: the find it tells of
   at?: number // where it starts in contents.text as stored; only body pieces
   page?: number
 }
@@ -31,31 +32,39 @@ export const indexWords = (passageId: number, userId: string, text: string): voi
 
 export const dropPassages = (itemId: string): void => drop('item_id = ?', itemId)
 
+// Before replaceFound: its delete takes these passages with it by the cascade on
+// found_id, in SQL, past drop(), and their rows in the word index were left
+// answering for passages that no longer exist.
+export const dropFoundPassages = (itemId: string): void => drop("item_id = ? AND kind = 'found'", itemId)
+
 // Makes an item's passages these. One whose text has not changed is left
 // alone and keeps its vector, so a new note on a long article does not pay for
-// the article again; only where it is may have moved. Nothing is written for an
-// item that has been deleted.
+// the article again; only where it is may have moved. A found passage is kept
+// only for the same find: its found row may have been replaced by one that
+// says the same, and the old id would then point at nothing. Nothing is
+// written for an item that has been deleted.
 export function replacePassages(userId: string, itemId: string, passages: Passage[]): void {
   transaction(() => {
     const live = db().prepare('SELECT 1 FROM items WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
     if (!live.get(itemId, userId)) return
-    const key = (kind: unknown, text: unknown) => `${kind}\n${text}`
+    const key = (kind: unknown, foundId: unknown, text: unknown) => `${kind}\n${foundId ?? ''}\n${text}`
     const have = new Map(
       db()
-        .prepare('SELECT id, kind, text FROM passages WHERE item_id = ?')
+        .prepare('SELECT id, kind, found_id, text FROM passages WHERE item_id = ?')
         .all(itemId)
-        .map(r => [key(r.kind, r.text), Number(r.id)]),
+        .map(r => [key(r.kind, r.found_id, r.text), Number(r.id)]),
     )
-    const move = db().prepare('UPDATE passages SET pos = ?, page = ?, at = ? WHERE id = ?')
+    const move = db().prepare('UPDATE passages SET pos = ?, page = ?, at = ?, found_id = ? WHERE id = ?')
     const add = db().prepare(
-      'INSERT INTO passages (user_id, item_id, kind, pos, text, page, at) VALUES (?, ?, ?, ?, ?, ?, ?)',
+      'INSERT INTO passages (user_id, item_id, kind, pos, text, page, at, found_id) VALUES (?, ?, ?, ?, ?, ?, ?, ?)',
     )
     for (const [pos, p] of passages.entries()) {
-      const place = [p.page ?? null, p.at ?? null]
-      const kept = have.get(key(p.kind, p.text))
+      const place = [p.page ?? null, p.at ?? null, p.foundId ?? null]
+      const k = key(p.kind, p.foundId, p.text)
+      const kept = have.get(k)
       if (kept !== undefined) {
         move.run(pos, ...place, kept)
-        have.delete(key(p.kind, p.text))
+        have.delete(k)
       } else indexWords(Number(add.run(userId, itemId, p.kind, pos, p.text, ...place).lastInsertRowid), userId, p.text)
     }
     for (const id of have.values()) drop('id = ?', id)
@@ -63,11 +72,9 @@ export function replacePassages(userId: string, itemId: string, passages: Passag
 }
 
 // An item's passages and where each is: what a citation opens (spec decision 2).
-// foundId is null until extraction adds passages.found_id, as in readPassages
-// (search.ts).
 export const passagesOf = (userId: string, itemId: string): ApiPassage[] =>
   db()
-    .prepare('SELECT id, kind, text, at, page FROM passages WHERE user_id = ? AND item_id = ? ORDER BY pos')
+    .prepare('SELECT id, kind, text, at, page, found_id FROM passages WHERE user_id = ? AND item_id = ? ORDER BY pos')
     .all(userId, itemId)
     .map(r => ({
       id: Number(r.id),
@@ -75,7 +82,7 @@ export const passagesOf = (userId: string, itemId: string): ApiPassage[] =>
       text: String(r.text),
       at: r.at === null ? null : Number(r.at),
       page: r.page === null ? null : Number(r.page),
-      foundId: null,
+      foundId: r.found_id === null ? null : Number(r.found_id),
     }))
 
 export const itemsWithoutPassages = (userId: string): string[] =>

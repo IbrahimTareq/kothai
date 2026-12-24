@@ -11,6 +11,8 @@ import type { QueryMeaning } from '../../../apps/server/find/search.ts'
 import { addItem, deleteItem } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { saveVector, withoutVector } from '../../../apps/server/core/db/passages.ts'
+import { replaceFound } from '../../../apps/server/core/db/found.ts'
+import type { NewFound } from '../../../apps/server/core/db/found.ts'
 import { writeWords } from '../../../apps/server/understand/words.ts'
 import { fresh, save, u } from '../../helpers/library.ts'
 import type { Saved } from '../../helpers/library.ts'
@@ -347,12 +349,37 @@ test('hits carry each passage’s at, page, kind and place in its item', () => {
   assert.deepEqual(Object.keys(similar.passages[0]).sort(), ['at', 'foundId', 'id', 'kind', 'page', 'pos', 'text'])
 })
 
-// MCP asks for a kind of find (a place, a recipe); finds are extraction's, and
-// until it lands there are none.
-test('asking for a kind of find finds nothing until there are finds', () => {
-  aside()
-  save({ title: 'Place: Pushing Coffee, a café in Shanghai' })
-  assert.deepEqual(search({ userId: u, text: 'coffee', use: 'mcp', meaning: meaning(), kinds: ['place'] }), [])
+// MCP asks for a kind of find (a place, a recipe). Only the found passages of
+// that kind are searched, before ranking: an item that merely says "coffee"
+// is not a place, nor is a recipe for it.
+function withFinds(similarity: number, item: Saved, finds: Pick<NewFound, 'kind' | 'name'>[]) {
+  const saved = save(item)
+  const rows = replaceFound(
+    u,
+    saved.id,
+    finds.map(f => ({ city: null, details: {}, seenIn: 'caption', frameAt: null, frameFile: null, ...f })),
+  )
+  writeWords(u, saved.id)
+  for (const p of withoutVector(saved.id, MODEL)) saveVector(p, MODEL, at(similarity))
+  return rows
+}
+
+test('a kind of find searches only live finds of that kind, by words and by meaning', () => {
+  const [place] = withFinds(0.9, { id: 'trip', title: 'Shanghai trip' }, [{ kind: 'place', name: 'Pushing Coffee' }])
+  near(0.95, { id: 'says', title: 'Coffee in Shanghai' })
+  withFinds(0.95, { id: 'jelly', title: 'Dessert' }, [{ kind: 'recipe', name: 'Coffee jelly' }])
+  const [gone] = withFinds(0.95, { id: 'gone', title: 'Old haunt' }, [{ kind: 'place', name: 'Seesaw Coffee' }])
+  db().prepare('UPDATE found SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), gone.id)
+  writeWords(u, 'gone')
+  for (const m of [meaning(), null]) {
+    const hits = search({ userId: u, text: 'coffee', use: 'mcp', meaning: m, kinds: ['place'] })
+    assert.deepEqual(ids(hits), ['trip'])
+    assert.deepEqual(
+      hits[0].passages.map(p => [p.kind, p.foundId]),
+      [['found', place.id]],
+    )
+  }
+  assert.deepEqual(ids(search({ userId: u, text: 'coffee', use: 'mcp', meaning: null, kinds: ['recipe'] })), ['jelly'])
 })
 
 // MCP's item kinds (a video, a file) and `since` narrow what is searched, not

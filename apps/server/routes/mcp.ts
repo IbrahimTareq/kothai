@@ -12,6 +12,7 @@ import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/
 import { z } from 'zod'
 import { clip, passageBody } from '../ai/prompts.ts'
 import { boardRows } from '../core/db/board.ts'
+import type { SeenIn } from '../core/db/found.ts'
 import { getItem } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { applyFilters } from '../data/query.ts'
@@ -136,8 +137,12 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
         title: titleOf(item),
         url: link(item.id),
         text: text.join('\n\n'),
-        // Finds are extraction's, and not on main yet: none to list.
-        metadata: { original: item.url, saved: item.createdAt, tags: item.tags, found: [] },
+        metadata: {
+          original: item.url,
+          saved: item.createdAt,
+          tags: item.tags,
+          found: item.found.map(({ kind, name, city, details }) => ({ kind, name, city, details })),
+        },
       })
     }),
   )
@@ -175,6 +180,8 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
   }
 }
 
+const SEEN: Record<SeenIn, string> = { caption: 'caption', pictures: 'in the pictures', video: 'in the video' }
+
 const titleOf = (item: Item): string => item.title || item.siteTitle || 'Untitled'
 
 // Where in the item a passage is, as a person would say it.
@@ -184,5 +191,7 @@ function where(p: HitPassage, item: Item): string {
   if (p.kind === 'highlight') return 'their highlight'
   if (p.kind === 'image') return 'in the picture'
   if (p.kind === 'card') return 'card'
+  // The find's own line says what it is; where it was seen is what it lacks.
+  if (p.kind === 'found') return SEEN[item.found.find(f => f.id === p.foundId)?.seenIn ?? 'caption']
   return item.content?.source === 'captions' ? 'caption' : 'text'
 }

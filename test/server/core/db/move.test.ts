@@ -133,6 +133,7 @@ test('every field of a note arrives', () => {
     points: '',
     pointedAt: null,
     highlights: [],
+    found: [],
     fetchTries: 2,
     content: { source: 'page', text: 'The whole article.' },
     typed: null,

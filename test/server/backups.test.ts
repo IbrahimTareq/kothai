@@ -48,7 +48,12 @@ mock.module('node:fs/promises', {
 })
 
 const settings = await import('../../apps/server/core/db/settings.ts')
-const { newLibraryId } = await import('../../apps/server/core/db/open.ts')
+const { db, newLibraryId } = await import('../../apps/server/core/db/open.ts')
+const backup = await import('../../apps/server/core/db/backup.ts')
+const found = await import('../../apps/server/core/db/found.ts')
+const items = await import('../../apps/server/core/db/items.ts')
+const passages = await import('../../apps/server/core/db/passages.ts')
+const { writeWords } = await import('../../apps/server/understand/words.ts')
 const lib = await import('../helpers/library.ts')
 const { initProvider } = await import('../../apps/server/ai/index.ts')
 const { handleStatus } = await import('../../apps/server/routes/status.ts')
@@ -244,4 +249,52 @@ test('a backup without its database fails, rather than passing for one', async (
   } finally {
     listed = () => {}
   }
+})
+
+test('a backup brings finds back, and their passages point at them', () => {
+  const { copyLibraryTo, replaceLibrary } = backup
+  const item = lib.save({ title: 'Shanghai coffee' })
+  const place = {
+    kind: 'place',
+    city: 'Shanghai',
+    details: {},
+    seenIn: 'caption',
+    frameAt: null,
+    frameFile: null,
+  } as const
+  const [removed] = found.replaceFound(lib.u, item.id, [
+    { ...place, name: 'Al Baik' },
+    { ...place, name: 'Pushing Coffee' },
+  ])
+  db().prepare('UPDATE found SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), removed.id)
+  // Read again: the live rows start at pos 0, where the removed one still is.
+  passages.dropFoundPassages(item.id)
+  found.replaceFound(lib.u, item.id, [
+    { ...place, name: 'Al Baik' },
+    { ...place, name: 'Pushing Coffee' },
+    { ...place, name: 'Seesaw Coffee' },
+  ])
+  writeWords(lib.u, item.id)
+  const file = path.join(mkdtempSync(path.join(SCRATCH, 'finds-')), 'copy.db')
+  copyLibraryTo(file)
+  replaceLibrary(lib.u, file)
+
+  const back = items.getItem(lib.u, item.id)
+  assert.deepEqual(
+    back?.found.map(f => f.name),
+    ['Pushing Coffee', 'Seesaw Coffee'],
+  )
+  const pointed = db()
+    .prepare(
+      `SELECT f.name FROM passages p LEFT JOIN found f ON f.id = p.found_id AND f.item_id = p.item_id
+         AND f.removed_at IS NULL WHERE p.item_id = ? AND p.kind = 'found' ORDER BY p.pos`,
+    )
+    .all(item.id)
+    .map(r => r.name)
+  assert.deepEqual(pointed, ['Pushing Coffee', 'Seesaw Coffee'])
+  assert.equal(
+    db().prepare('SELECT count(*) AS n FROM found WHERE item_id = ? AND removed_at IS NOT NULL').get(item.id)?.n,
+    1,
+    'the removed find stays removed',
+  )
 })

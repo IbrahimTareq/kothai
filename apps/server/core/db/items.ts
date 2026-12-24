@@ -6,6 +6,8 @@ import { canonicalUrl } from '../../links/canonical.ts'
 import type { ItemType } from '@kothai/api'
 import { reanchor } from './annotations.ts'
 import type { Highlight } from './annotations.ts'
+import { liveFound } from './found.ts'
+import type { Found } from './found.ts'
 import { db, nextRev, transaction } from './open.ts'
 import { dropPassages } from './passages.ts'
 
@@ -70,6 +72,7 @@ export interface Item extends ItemCard {
   content: { source: ContentSource; text: string } | null
   problem: string | null // why its PDF could not be read
   highlights: Highlight[] // in text order, those no longer in the text last
+  found: Found[] // the live ones, in the order the post gives them
 }
 
 export type NewItem = Pick<Columns, 'type' | 'url' | 'title'> &
@@ -179,6 +182,7 @@ function toItem(r: Record<string, SQLOutputValue>): Item {
     content: source && { source, text: text(r.content_text) },
     problem: maybe(r.problem),
     highlights: list<Highlight>(r.highlights),
+    found: liveFound(text(r.id)),
   }
 }
 

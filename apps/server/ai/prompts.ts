@@ -195,6 +195,7 @@ const LABEL: Record<Passage['kind'], string> = {
   image: 'What its picture shows',
   body: 'From its text',
   highlight: "The person's own highlight",
+  found: 'A thing found in it',
 }
 
 // Truncate without ever splitting a surrogate pair.

@@ -116,6 +116,16 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
       const chats = copy('chats', 'id, title, created_at, updated_at, pos', '', user)
       copy('chat_messages', 'id, chat_id, pos, role, text, sources, created_at', '')
       copy('files', 'id, item_id, message_id, role, pos, name, ratio', '', user)
+      // Removed finds too: they are what keeps a find the person removed from
+      // coming back when the save is read again. Numbered afresh: found.id is one
+      // sequence for every user of the install, and a restore into one account
+      // must not collide with another's rows. So passages find theirs by place.
+      copy(
+        'found',
+        'item_id, kind, pos, name, city, details, seen_in, frame_at, frame_file, removed_at',
+        'ORDER BY item_id, pos',
+        user,
+      )
       copyIndex(userId)
       queueMissing(userId)
       return { items: countItems(userId), spaces, chats }
@@ -131,8 +141,10 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
 function copyIndex(userId: string): void {
   db()
     .prepare(
-      `INSERT INTO main.passages (user_id, item_id, kind, pos, text, page, at)
-         SELECT ?, item_id, kind, pos, text, page, at FROM backup.passages`,
+      `INSERT INTO main.passages (user_id, item_id, kind, pos, text, page, at, found_id)
+         SELECT ?, p.item_id, p.kind, p.pos, p.text, p.page, p.at, m.id FROM backup.passages p
+           LEFT JOIN backup.found b ON b.id = p.found_id
+           LEFT JOIN main.found m ON m.item_id = b.item_id AND m.pos = b.pos AND m.removed_at IS NULL`,
     )
     .run(userId)
   for (const p of db().prepare('SELECT id, text FROM main.passages WHERE user_id = ?').all(userId))
