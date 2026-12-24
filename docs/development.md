@@ -50,6 +50,19 @@ There is **no build step on the server**. `node apps/server/index.ts` runs the s
 | `tsconfig.json` | `apps/web/` with DOM libs, JSX, `moduleResolution: bundler`. Vite owns the bundle. |
 | `tsconfig.server.json` | `apps/server/`, `test/server/`, `scripts/`, `docker/` with node libs, `moduleResolution: nodenext`. Nothing here is ever compiled. |
 
+## App and server versions
+
+The stores update the app by itself and a self-hosted server waits for its owner, so each has to work with an older or newer other.
+
+- Within an API number, changes only add. A feature the server lacks is hidden or says
+  "Update Kothai on your server".
+- The server release goes out before the app release that needs it.
+- The server keeps accepting a save from any app version ever released, even after
+  `minClientVersion` goes up. Saves are sent by native code that does not check versions,
+  and one that Kothai refuses is removed from the waiting list.
+- `minClientVersion` goes up only when old apps would break, and only once the app that
+  copes has been live in both stores for 30 days.
+
 ## The test suite
 
 Plain `node:test`, about five seconds, no browser and no running server.

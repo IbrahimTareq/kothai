@@ -8,6 +8,30 @@ export type ServerStatus =
   | { kind: 'not-kothai' }
   | { kind: 'needs-https' }
 
+// The oldest server API this app works with: the server's minClientVersion the
+// other way round. Raised only when the app cannot do without the newer one.
+// Comparing with API_VERSION instead would lock out every self-hoster a release
+// behind on the day a store updates the app by itself.
+const OLDEST_SERVER = 1
+
+export function versionGap(
+  info: { apiVersion: number; minClientVersion: number },
+  app = { speaks: API_VERSION, oldestServer: OLDEST_SERVER },
+): 'update-app' | 'update-server' | null {
+  if (info.minClientVersion > app.speaks) return 'update-app'
+  return info.apiVersion < app.oldestServer ? 'update-server' : null
+}
+
+// What goes over the library, and where a tap leads. Only a version mismatch:
+// a server that is away is normal for a self-hosted one, and saves wait for it.
+export function updateLine(status: ServerStatus): { text: string; url: string } | null {
+  if (status.kind === 'update-app')
+    return { text: 'Update this app', url: 'https://getkothai.com/docs/running-it/phone/' }
+  if (status.kind === 'update-server')
+    return { text: 'Update Kothai on your server', url: 'https://getkothai.com/docs/running-it/backups/#upgrading' }
+  return null
+}
+
 // Neither phone's fetch gives up by itself, so an address that never answers
 // left the connect screen waiting for good. Not less: a hosted server that
 // sleeps needs time to wake. Only for asking what a server is: a swap that is
@@ -43,13 +67,11 @@ export async function checkServer(baseUrl: string, fetch: typeof globalThis.fetc
       !info.signIn.every(m => typeof m === 'string')
     )
       return { kind: 'not-kothai' }
-    if (info.minClientVersion > API_VERSION)
-      return {
-        kind: 'update-app',
-        detail: `server needs app API ${info.minClientVersion}, this app speaks ${API_VERSION}`,
-      }
-    if (info.apiVersion < API_VERSION)
-      return { kind: 'update-server', detail: `server speaks API ${info.apiVersion}, this app needs ${API_VERSION}` }
+    const gap = versionGap(info)
+    if (gap === 'update-app')
+      return { kind: gap, detail: `server needs app API ${info.minClientVersion}, this app speaks ${API_VERSION}` }
+    if (gap === 'update-server')
+      return { kind: gap, detail: `server speaks API ${info.apiVersion}, this app needs ${OLDEST_SERVER}` }
     return { kind: 'ok', apiVersion: info.apiVersion, signIn: info.signIn }
   } catch (e) {
     if (!(e instanceof ApiRequestError)) return { kind: 'unreachable', detail: String(e) }

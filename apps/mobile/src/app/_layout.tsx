@@ -15,6 +15,7 @@ import { libraryClient } from '../lib/queries'
 import { useColors } from '../theme'
 import { ConfirmProvider } from '../ui/Confirm'
 import { NoticeProvider } from '../ui/Notice'
+import { UpdateLine } from '../ui/UpdateLine'
 
 SplashScreen.preventAutoHideAsync()
 
@@ -66,6 +67,7 @@ function Screens() {
   return (
     <>
       <StatusBar style="auto" />
+      {at ? <UpdateLine /> : null}
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
         {/* Each names the other: left to itself the router falls back to `phone`,
             the one screen always open, and the app started on it. */}
