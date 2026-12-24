@@ -206,12 +206,14 @@ export function usePile() {
       if (what === DELETE && mutation?.state.status === 'success') pile.drop(String(id))
     })
     return () => {
-      stop()
       const left = pile.leave()
       leaving.set(client, left)
-      // Not left to the changes feed: applyChanges takes a save that comes back
-      // from the trash for one further down, and leaves it out.
+      // Not left to the changes feed: applyChanges does not ask a filtered list
+      // about a save that comes back from the trash.
       void left.then(() => {
+        // Not before: a save deleted from Everything meanwhile was restored by
+        // the last take-back.
+        stop()
         client.invalidateQueries({ queryKey: ['items'] })
         client.invalidateQueries({ queryKey: ['spaces'] })
       })

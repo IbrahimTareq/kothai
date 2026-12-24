@@ -21,6 +21,12 @@ const list = (...pages: Item[][]) => ({
   ),
   pageParams: pages.map(() => undefined),
 })
+// As `list`, with a page still to come.
+const partOf = (...pages: Item[][]) => {
+  const all = list(...pages)
+  all.pages[all.pages.length - 1].next = 'more'
+  return all
+}
 const delta = (more: object) => ({ cursor: 'b', items: [], deleted: [], pending: 0, spacesChanged: false, ...more })
 const ids = (d: { pages: ItemsPage[] }) => d.pages.map(p => p.items.map(i => i.id).join())
 
@@ -37,7 +43,39 @@ test('a new save goes on top, a changed one stays where it is, a deleted one goe
 })
 
 test('an older item that is not loaded yet waits for its page', () => {
-  assert.deepEqual(ids(applyChanges(list([item('c', 20)]), delta({ items: [item('x', 10)] }), true).data), ['c'])
+  const { data, ask } = applyChanges(partOf([item('c', 20)]), delta({ items: [item('x', 10)] }), true)
+  assert.deepEqual(ids(data), ['c'])
+  assert.equal(ask, false)
+})
+
+// Restored on the web, it was taken for one further down: the open list stayed
+// one short, and its count one low, until it was pulled.
+for (const [where, before] of [
+  ['on a loaded page', partOf([item('c', 20), item('b', 19)], [item('a', 18)])],
+  ['above the last card, with the whole list loaded', list([item('c', 20), item('b', 19), item('a', 18)])],
+  ['the last card, with the whole list loaded', list([item('c', 20), item('b', 19)])],
+] as const)
+  test(`a save that comes back is asked for once: ${where}`, () => {
+    const back = item('b', 19)
+    const without = applyChanges(before, delta({ deleted: ['b'] }), true)
+    assert.equal(without.ask, false)
+    const returned = applyChanges(without.data, delta({ items: [back], cursor: 'c' }), true)
+    assert.equal(returned.ask, true)
+    // The next poll asks from after it, and once refetched it is known.
+    assert.equal(returned.data.pages[0].first?.since, 'c')
+    assert.equal(applyChanges(returned.data, delta({}), true).ask, false)
+    assert.equal(applyChanges(before, delta({ items: [back] }), true).ask, false)
+  })
+
+test('one dated the same as the last card loaded is asked for, and one deleted again is not', () => {
+  const loaded = partOf([item('c', 20), item('a', 18)])
+  assert.equal(applyChanges(loaded, delta({ items: [item('x', 18)] }), true).ask, true)
+  assert.equal(applyChanges(loaded, delta({ items: [item('x', 19)], deleted: ['x'] }), true).ask, false)
+})
+
+// Labelling a backlog in the background changes old saves every few seconds.
+test('under a search an older save that changed is not asked about', () => {
+  assert.equal(applyChanges(list([item('c', 20), item('a', 18)]), delta({ items: [item('b', 19)] }), false).ask, false)
 })
 
 test('under a search a new save is asked about, not guessed', () => {

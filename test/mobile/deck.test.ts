@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
 import { ApiRequestError, type Item, type Pile } from '@kothai/api'
 import {
@@ -247,7 +248,7 @@ test('after an undo and a new swipe both fail, the card is not shown as if it we
   await p.fail()
   await p.fail()
   assert.equal(p.top(), 'bc')
-  assert.deepEqual(p.said, ['Not saved. No connection'])
+  assert.deepEqual(p.said, ['The last one may still be let go. Press Undo to bring it back.'])
   p.s.undo()
   await p.settle()
   assert.equal(p.sent.at(-1), 'undo {"keep":[],"letGo":["a"]}')
@@ -562,6 +563,27 @@ test('a save deleted from its own screen is not brought back on leaving', async 
   assert.deepEqual(w.sent, [])
 })
 
+// The same, while the sitting is still finishing: deleted from Everything, it
+// was restored by the last take-back, for the screen had stopped listening.
+test('nor is one deleted after the screen was left, while a swipe was on its way', async t => {
+  const w = await opened()
+  w.fates('lost', 'down')
+  w.swipe('letGo')
+  await w.settle()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  w.fates('silent')
+  w.swipe('letGo')
+  const left = w.s.leave()
+  w.s.drop('a')
+  w.sent.length = 0
+  t.mock.timers.tick(15_000)
+  await left
+  assert.deepEqual(w.sent, [])
+  // Asked of the source, as data.ts needs a phone to run.
+  const data = readFileSync(new URL('../../apps/mobile/src/lib/data.ts', import.meta.url), 'utf8')
+  assert.match(data, /return \(\) => \{\s*const left = pile\.leave\(\)[^}]*left\.then\(\(\) => \{[^}]*\bstop\(\)/)
+})
+
 test('a request given up is stopped, and those behind it come back at once with one message', async t => {
   const w = await opened('abcd')
   t.mock.timers.enable({ apis: ['setTimeout'] })
@@ -655,8 +677,8 @@ test('a swipe whose earlier answer cannot be taken back asks once, not twice', a
 })
 
 for (const [first, then, state, words] of [
-  ['letGo', 'keep', 'trash', 'This one may still be let go. Press Undo to bring it back'],
-  ['keep', 'letGo', 'kept', 'This one may still be kept. Press Undo to bring it back'],
+  ['letGo', 'keep', 'trash', 'The last one may still be let go. Press Undo to bring it back.'],
+  ['keep', 'letGo', 'kept', 'The last one may still be kept. Press Undo to bring it back.'],
 ] as const) {
   test(`${first}, Undo, ${then} with no server says where the save may be, and Undo brings it back`, async () => {
     const w = await opened()
@@ -703,13 +725,61 @@ test('the Undo it speaks of brings back that card, though others were swiped aft
   w.swipe('keep')
   w.swipe('keep')
   await w.settle()
-  assert.deepEqual(w.said, ['This one may still be let go. Press Undo to bring it back'])
+  assert.deepEqual(w.said, ['The last one may still be let go. Press Undo to bring it back.'])
   w.s.undo()
   await w.settle()
   assert.equal(w.top(), 'ac')
   assert.equal(w.at.get('a'), 'library')
   assert.equal(w.at.get('b'), 'kept')
   assert.equal(`${place(w.now().deck)} of ${w.now().deck.size}`, '2 of 3')
+})
+
+// a and b are swiped as `first`, both undone, then both swiped as `then`, with
+// no server from the Undos on.
+async function twoLost(first: Side, then: Side) {
+  const w = await opened('abcd')
+  w.swipe(first)
+  w.swipe(first)
+  await w.settle()
+  w.fates('down', 'down', 'down', 'down')
+  w.s.undo()
+  w.s.undo()
+  w.swipe(then)
+  w.swipe(then)
+  await w.settle()
+  return w
+}
+for (const [first, then, words] of [
+  ['letGo', 'keep', 'The last 2 may still be let go. Press Undo to bring them back.'],
+  ['keep', 'letGo', 'The last 2 may still be kept. Press Undo to bring them back.'],
+] as const)
+  test(`two saves that are not where their cards say are both spoken of: ${first}, then ${then}`, async () => {
+    const w = await twoLost(first, then)
+    assert.equal(w.said.at(-1), words)
+    w.s.undo()
+    w.s.undo()
+    await w.settle()
+    assert.equal(w.top(), 'abcd')
+    assert.deepEqual([w.at.get('a'), w.at.get('b')], ['library', 'library'])
+  })
+
+test('"the last 2" is not said when a card between them was saved', async () => {
+  const w = await opened('abcd')
+  const lose = async () => {
+    w.fates('down', 'down')
+    w.s.undo()
+    w.swipe('keep')
+    await w.settle()
+  }
+  w.swipe('letGo')
+  await w.settle()
+  await lose()
+  w.swipe('keep')
+  w.swipe('letGo')
+  await w.settle()
+  await lose()
+  assert.deepEqual([w.at.get('a'), w.at.get('b'), w.at.get('c')], ['trash', 'kept', 'trash'])
+  assert.equal(w.said.at(-1), 'The last one may still be let go. Press Undo to bring it back.')
 })
 
 test('where a save may be is said before that another card came back', async t => {
@@ -726,7 +796,7 @@ test('where a save may be is said before that another card came back', async t =
   t.mock.timers.tick(15_000)
   await w.settle()
   assert.equal(w.at.get('a'), 'trash')
-  assert.deepEqual(w.said, ['This one may still be let go. Press Undo to bring it back'])
+  assert.deepEqual(w.said, ['The last one may still be let go. Press Undo to bring it back.'])
 })
 
 test('an Undo whose answer is lost is not said to have failed, and leaving does not retry it', async () => {

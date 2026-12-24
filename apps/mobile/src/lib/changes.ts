@@ -29,18 +29,26 @@ export function replaceItem(data: Pages, item: Item): Pages {
 }
 
 // `plain`: nothing is searched or filtered, so a newer item belongs on top.
-// Under a search only the server can say, and `ask` is true when it should be.
+// Under a search only the server can say, and `ask` is true when it should be:
+// not for an older one, or work in the background would ask every few seconds.
 export function applyChanges(data: Pages, d: Delta, plain: boolean): { data: Pages; ask: boolean } {
   let next = data
   for (const id of d.deleted) next = dropItem(next, id)
   const gone = new Set(d.deleted)
   const known = new Set(next.pages.flatMap(p => p.items.map(i => i.id)))
   const top = next.pages[0]?.items[0]?.createdAt ?? ''
+  // The date the loaded pages reach back to: all the way, once there are no more.
+  const end = next.pages.at(-1)?.next ? (next.pages.flatMap(p => p.items).at(-1)?.createdAt ?? '') : ''
   const fresh: Item[] = []
+  let back = false
   for (const item of d.items) {
     if (known.has(item.id)) next = replaceItem(next, item)
     // An older one that is not loaded is on a page still to come.
-    else if (!gone.has(item.id) && item.createdAt >= top) fresh.push(item)
+    else if (gone.has(item.id)) continue
+    else if (item.createdAt >= top) fresh.push(item)
+    // Unless that page is loaded. Then it came back from the trash, and left
+    // out, the list stayed one short until it was pulled.
+    else if (item.createdAt >= end) back = true
   }
   if (plain && fresh.length) {
     fresh.sort((a, b) => b.createdAt.localeCompare(a.createdAt))
@@ -50,7 +58,7 @@ export function applyChanges(data: Pages, d: Delta, plain: boolean): { data: Pag
   const [first, ...rest] = next.pages
   if (first?.first)
     next = { ...next, pages: [{ ...first, first: { ...first.first, since: d.cursor, pending: d.pending } }, ...rest] }
-  return { data: next, ask: !plain && fresh.length > 0 }
+  return { data: next, ask: plain ? back : fresh.length > 0 }
 }
 
 // Ms until the next ask. Fast while a card on screen is waiting for its picture

@@ -234,14 +234,34 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
   // The card goes where the server has its save, not simply back on top: after
   // an Undo that failed, a card left there looked safe while its save was in
   // the trash.
-  function notDone(action: Deck['past'][number], words: Words) {
+  function notDone(action: Deck['past'][number], words: () => Words) {
     const { id } = action.item
     if (newest.get(id) !== action || gone.has(id)) return
     if (held.has(id)) {
       put({ deck: decidedStill(now.deck, action) })
       lookIfSpent()
     } else bringBack(failed(now.deck, id))
-    return words
+    return words()
+  }
+
+  const heldAs = (id: string): Side | undefined => {
+    const was = held.get(id)
+    return was && (was.letGo.includes(id) ? 'letGo' : 'keep')
+  }
+  // Said over the next card, so never "this one". Each notice takes the place of
+  // the one before: it speaks for every card at the end of `past` that is not
+  // where it says, and stops at the first that is, or "the last 2" would not be.
+  function mayStillBe(side: Side): Words {
+    const before = now.deck.past.slice(0, -1)
+    const n = before.length - before.findLastIndex(p => p.side === side || heldAs(p.item.id) !== side)
+    const where = side === 'letGo' ? 'let go' : 'kept'
+    return {
+      text:
+        n === 1
+          ? `The last one may still be ${where}. Press Undo to bring it back.`
+          : `The last ${n} may still be ${where}. Press Undo to bring them back.`,
+      lost: true,
+    }
   }
 
   return {
@@ -310,15 +330,9 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
           else say(side === 'keep' ? 'That save is gone' : 'Still in your library: it changed since')
         },
         failed: e => {
-          // The Undo before it did not get through either.
-          const was = refused(e) ? undefined : held.get(id)
-          const still = was?.letGo.includes(id) ? 'let go' : 'kept'
-          return notDone(
-            action,
-            was
-              ? { text: `This one may still be ${still}. Press Undo to bring it back`, lost: true }
-              : { text: `Not saved. ${reason(e)}` },
-          )
+          // Still held: the Undo before it did not get through either.
+          const still = heldAs(id)
+          return notDone(action, () => (still ? mayStillBe(still) : { text: `Not saved. ${reason(e)}` }))
         },
         // Failing, it stays in `unsure` for Undo, the next swipe or leaving.
         after: async e => {
@@ -345,8 +359,7 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
           return takeBack(id)
         },
         failed: e =>
-          notDone(
-            action,
+          notDone(action, () =>
             held.has(id) && sent && !refused(e)
               ? { text: 'That may not have been undone. Press Undo to try again', lost: true }
               : { text: `${held.has(id) ? 'Not undone' : 'Not saved'}. ${reason(e)}` },
