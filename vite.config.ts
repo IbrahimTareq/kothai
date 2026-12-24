@@ -10,6 +10,9 @@ export default defineConfig({
     port: 5174,
     proxy: {
       '/api': 'http://localhost:5173',
+      // The connector: Settings shows this page's own address for it, which in
+      // dev is 5174, so without this the command it gave reached nothing.
+      '/mcp': 'http://localhost:5173',
       // Every other page load goes to the Node server when nobody is signed in,
       // for its sign-in page. The app has none: on a 401 it reloads to reach the
       // server's, and Vite answering with the app again reloaded it forever.

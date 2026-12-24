@@ -65,12 +65,13 @@ curl -X POST https://kothai.example.com/api/v1/items \
   -d '{"url":"https://example.com/article"}'
 ```
 
-A key has one of two scopes:
+A key has one of three scopes:
 
 | Scope | Opens |
 |---|---|
 | `save` | `POST /api/v1/items` and nothing else. It cannot read, export, change or delete anything, nor make keys. A leaked one costs junk links, not the library |
 | `full` | Everything a signed-in browser can do |
+| `mcp` | `POST /mcp`, the connector for assistants such as Claude, and nothing else. It can search and read the library but not change it. It alone may also be sent in the path, as `POST /mcp/<key>`. Made only here, never by signing in. See [Connect an assistant](mcp.md) |
 
 Keys never expire. Removing one stops it at once. Setting a new password leaves keys working.
 

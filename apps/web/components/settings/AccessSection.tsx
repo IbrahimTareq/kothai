@@ -36,7 +36,9 @@ type Props = {
   create: (name: string) => Promise<boolean>
 }
 
-function Copyable({ label, value }: { label: string; value: string }) {
+// `copy` names the button for a screen reader: a page of plain "Copy"s said
+// nothing about which was which.
+function Copyable({ label, copy, value }: { label: string; copy: string; value: string }) {
   const [copied, setCopied] = useState(false)
   return (
     <div className="settings-row-extra keys-new">
@@ -47,7 +49,9 @@ function Copyable({ label, value }: { label: string; value: string }) {
         aria-label={label}
         onFocus={e => e.currentTarget.select()}
       />
-      <Button onClick={async () => setCopied(await writeClipboard(value))}>{copied ? 'Copied' : 'Copy'}</Button>
+      <Button aria-label={copy} onClick={async () => setCopied(await writeClipboard(value))}>
+        {copied ? 'Copied' : 'Copy'}
+      </Button>
     </div>
   )
 }
@@ -94,8 +98,12 @@ function ConnectAssistant({ made, busy, create }: Props) {
           <div className="settings-row-extra">
             <p className="settings-row-desc">Copy these now: they are shown only once. For Claude Code, run:</p>
           </div>
+          {/* Keyed by what they hold: a second key made here kept the first's
+              "Copied" while the clipboard still had the first token. */}
           <Copyable
+            key={`command ${made.token}`}
             label="Claude Code command"
+            copy="Copy the Claude Code command"
             value={`claude mcp add --transport http kothai ${origin}/mcp --header "Authorization: Bearer ${made.token}"`}
           />
           <div className="settings-row-extra">
@@ -104,7 +112,12 @@ function ConnectAssistant({ made, busy, create }: Props) {
               read your library until you remove it.
             </p>
           </div>
-          <Copyable label="Secret address" value={`${origin}/mcp/${made.token}`} />
+          <Copyable
+            key={`address ${made.token}`}
+            label="Secret address"
+            copy="Copy the secret address"
+            value={`${origin}/mcp/${made.token}`}
+          />
           {!reachable && (
             <div className="settings-row-extra">
               <p className="conn-warn">
@@ -171,7 +184,7 @@ export function AccessSection() {
           )}
           {shown?.id === k.id && !assistant && (
             <>
-              <Copyable label={`Key ${k.name}`} value={shown.token} />
+              <Copyable key={shown.token} label={`Key ${k.name}`} copy={`Copy the key ${k.name}`} value={shown.token} />
               <div className="settings-row-extra">
                 <p className="settings-row-desc">
                   Copy it now: it is shown only once. Send it as <code>Authorization: Bearer …</code>. To save, a{' '}

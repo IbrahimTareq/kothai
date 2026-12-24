@@ -50,13 +50,20 @@ globalThis.fetch = (async (input: string, init?: RequestInit) => {
   if (method === 'POST') {
     const body = JSON.parse(String(init?.body))
     server.made.push(body)
-    const key = { id: 'k9', name: body.name, scope: body.scope, createdAt: 'b', lastUsedAt: null }
+    const n = 122 + server.made.length
+    const key = { id: `k${n}`, name: body.name, scope: body.scope, createdAt: 'b', lastUsedAt: null }
     server.keys.push(key)
-    return answer({ key, token: 'tok-123' })
+    return answer({ key, token: `tok-${n}` })
   }
   server.keys = server.keys.filter(k => url.pathname !== `/api/v1/keys/${k.id}`)
   return answer({ ok: true })
 }) as typeof globalThis.fetch
+
+// The async clipboard, so a copy that works says "Copied".
+const clipboard: string[] = []
+Object.defineProperty(globalThis, 'navigator', {
+  value: { clipboard: { writeText: async (t: string) => void clipboard.push(t) } },
+})
 
 const $ = (selector: string) => document.querySelector(selector) as unknown as HTMLElement | null
 const text = () => $('#root')?.textContent ?? ''
@@ -134,5 +141,29 @@ test('mcp keys are listed and removable', async () => {
   await press('Remove key')
   assert.ok(server.asked.includes('DELETE /api/v1/keys/k3'))
   assert.ok(!text().includes('Assistant · never used'))
+  await close()
+})
+
+test('a second key copies as new: neither button still says Copied', async () => {
+  const close = await open('https://kothai.example.com')
+  await press('Connect…')
+  await press('Make key')
+  await press('Copy')
+  assert.ok(
+    [...document.querySelectorAll('button')].some(b => b.textContent === 'Copied'),
+    'the first copy worked',
+  )
+  await press('Connect…')
+  await press('Make key')
+  assert.ok(values().includes('https://kothai.example.com/mcp/tok-124'))
+  const copies = [...document.querySelectorAll('button')].filter(b => /^Cop/.test(b.textContent ?? ''))
+  assert.deepEqual(
+    copies.map(b => b.textContent),
+    ['Copy', 'Copy'],
+  )
+  assert.deepEqual(
+    copies.map(b => b.getAttribute('aria-label')),
+    ['Copy the Claude Code command', 'Copy the secret address'],
+  )
   await close()
 })

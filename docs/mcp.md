@@ -31,9 +31,11 @@ Claude Code runs on your own computer, so any address that computer can open wor
 > [!WARNING]
 > The key is in the secret address itself. Anyone with this address can read your library until you remove it. Do not paste it anywhere but Claude.
 
-Claude on the web and phone reaches your Kothai from Anthropic's cloud, not from your own network. It needs a public `https` address. `localhost`, a home address like `192.168.1.5`, and a Tailscale address all fail. Kothai says so under the address when you are on one of those.
+Claude on the web and phone reaches your Kothai from Anthropic's cloud, not from your own network. It needs a public `https` address. `localhost`, a home address like `192.168.1.5`, and a Tailscale address like `100.101.1.1` all fail, and Kothai says so under the address when you are on one of those.
 
-To get a public address, see [Reaching Kothai](remote-access.md). Tailscale Funnel works, and so does a Cloudflare Tunnel, unless Cloudflare Access is in front of it: Access stops Claude as it stops everyone else. Tailscale on its own does not work, because Anthropic's cloud is not on your tailnet.
+A Tailscale name, `https://kothai.<your-tailnet>.ts.net`, shows no warning, because Kothai cannot tell from the name whether it is open to the internet. It works for Claude on the web and phone only with Tailscale Funnel. With Tailscale Serve alone, which is the usual setup, only your own devices reach it, and Claude on the web and phone cannot.
+
+To get a public address, see [Reaching Kothai](remote-access.md). Tailscale Funnel works, and so does a Cloudflare Tunnel, unless Cloudflare Access is in front of it: Access stops Claude as it stops everyone else.
 
 ## Removing it
 
