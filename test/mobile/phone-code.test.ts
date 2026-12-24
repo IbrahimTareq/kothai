@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { linkStep, readLink, readScan } from '../../apps/mobile/src/lib/phoneCode.ts'
+import { fullHost, linkStep, readLink, readScan } from '../../apps/mobile/src/lib/phoneCode.ts'
 
 const code = 'AbC-_1234567890abcdefghijklmnopqrstuvwxyz12'
 
@@ -71,4 +71,11 @@ test('what a link leads to depends on where this phone is connected', () => {
   assert.equal(linkStep({ server: 'https://kothai.TEST/' }, link), 'library')
   assert.equal(linkStep({ server: 'https://other.test' }, link), 'switch')
   assert.equal(linkStep({ server: 'http://kothai.test' }, link), 'switch')
+})
+
+test('the address in a question is whole: its port, and any www', () => {
+  assert.equal(fullHost('https://www.kothai.test:8443'), 'www.kothai.test:8443')
+  assert.equal(fullHost('HTTP://[fd7a:115c:a1e0::1]:5173'), '[fd7a:115c:a1e0::1]:5173')
+  const long = `kothai.com.${'a'.repeat(200)}.evil.test`
+  assert.equal(fullHost(`https://${long}`), long)
 })

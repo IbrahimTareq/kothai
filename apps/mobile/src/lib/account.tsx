@@ -1,12 +1,15 @@
 import { createClient } from '@kothai/api'
 import { fetch } from 'expo/fetch'
 import { createContext, useContext, useEffect, useState, type ReactNode } from 'react'
+import { Platform } from 'react-native'
 import { clearCredentials, connected, setCredentials, type Credentials } from '../../modules/kothai-share'
 
 // Expo's own fetch, passed in: React Native's cannot stream an answer, and it
 // flattens every failure to "Network request failed" while Expo's keeps the
 // reason, which is how check.ts tells iOS's block on http from a server that is down.
 export const appFetch = fetch as unknown as typeof globalThis.fetch
+
+export const PHONE = Platform.OS === 'ios' ? 'iPhone' : 'Android phone'
 
 const client = (at: Credentials) => createClient({ baseUrl: at.server, token: at.token, fetch: appFetch })
 export type Api = ReturnType<typeof client>

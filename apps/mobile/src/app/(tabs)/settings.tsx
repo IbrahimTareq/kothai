@@ -1,12 +1,11 @@
 import { useQueryClient } from '@tanstack/react-query'
 import Constants from 'expo-constants'
-import { Directory, Paths } from 'expo-file-system'
-import { Image } from 'expo-image'
 import { useFocusEffect } from 'expo-router'
 import { useCallback, useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
 import { adopt, drain, elsewhere, pending, recent, type Outcome } from '../../../modules/kothai-share'
 import { useAccount } from '../../lib/account'
+import { forgetLibrary } from '../../lib/forget'
 import { hostOf } from '../../lib/source'
 import { PAGE, useColors } from '../../theme'
 import { useConfirm } from '../../ui/Confirm'
@@ -59,10 +58,7 @@ export default function Settings() {
       () => true,
       () => false,
     )
-    client.clear()
-    await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache()])
-    const viewer = new Directory(Paths.cache, 'viewer')
-    if (viewer.exists) viewer.delete()
+    await forgetLibrary(client)
     await leave(
       removed ? '' : `Disconnected, but your server could not be told. Remove “${at.keyName}” there in Settings, Keys`,
     )

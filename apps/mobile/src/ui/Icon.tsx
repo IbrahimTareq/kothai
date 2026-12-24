@@ -21,6 +21,7 @@ const ICONS = {
   check: { ios: 'checkmark', android: 'check' },
   copy: { ios: 'doc.on.doc', android: 'content_copy' },
   send: { ios: 'arrow.up', android: 'arrow_upward' },
+  scan: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner' },
   stop: { ios: 'stop.fill', android: 'stop' },
   trash: { ios: 'trash', android: 'delete' },
 } as const satisfies Record<string, SymbolViewProps['name']>

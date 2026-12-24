@@ -1,11 +1,14 @@
+import { useIsFocused } from 'expo-router/react-navigation'
 import { useRef, useState } from 'react'
-import { Image, Platform, ScrollView, type TextInput } from 'react-native'
+import { Image, ScrollView, type TextInput } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { appFetch, useAccount } from '../lib/account'
-import { connect } from '../lib/connect'
+import { appFetch, PHONE, useAccount } from '../lib/account'
+import { connect, connectWithCode, type Connection } from '../lib/connect'
+import type { ConnectCode } from '../lib/phoneCode'
 import { useDark } from '../theme'
 import { Button, Field } from '../ui/controls'
 import { KeyboardAvoider } from '../ui/KeyboardAvoider'
+import { Scanner, WHERE } from '../ui/Scanner'
 import { Text } from '../ui/Text'
 
 export default function Connect() {
@@ -16,21 +19,21 @@ export default function Connect() {
   const [email, setEmail] = useState('')
   const [password, setPassword] = useState('')
   const [error, setError] = useState('')
+  const [typing, setTyping] = useState(false)
+  const [scanning, setScanning] = useState(false)
+  // A link opened over this screen asks before it connects: the camera must not
+  // be behind it, connecting to whatever it sees.
+  const focused = useIsFocused()
   const [busy, setBusy] = useState(false)
   const emailRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const ready = !!server.trim() && !!email.trim() && !!password
 
-  const submit = async () => {
-    if (!ready || busy) return
+  const run = async (swap: () => Promise<Connection>) => {
     setBusy(true)
     setError('')
     try {
-      const got = await connect(
-        { server, email: email.trim(), password },
-        appFetch,
-        Platform.OS === 'ios' ? 'iPhone' : 'Android phone',
-      )
+      const got = await swap()
       if (got.ok) await signIn(got)
       else setError(got.message)
     } catch (e) {
@@ -38,6 +41,24 @@ export default function Connect() {
     }
     setBusy(false)
   }
+  const submit = () => {
+    if (ready && !busy) run(() => connect({ server, email: email.trim(), password }, appFetch, PHONE))
+  }
+  const scan = () => {
+    setError('')
+    setScanning(true)
+  }
+  const onScan = (link: ConnectCode) => {
+    setScanning(false)
+    run(() => connectWithCode(link, appFetch, PHONE))
+  }
+  const onProblem = (message: string) => {
+    setScanning(false)
+    setTyping(true)
+    setError(message)
+  }
+
+  if (scanning && focused) return <Scanner onScan={onScan} onClose={() => setScanning(false)} onProblem={onProblem} />
 
   return (
     <KeyboardAvoider>
@@ -64,53 +85,76 @@ export default function Connect() {
         <Text variant="display" accessibilityRole="header">
           Connect to your server
         </Text>
+        {reason ? <Text tone="mute">{reason}</Text> : null}
         <Text tone="mute" style={{ marginBottom: 12 }}>
-          {reason || 'The address you open Kothai at, and the email and password you sign in with there'}
+          {typing ? 'The address you open Kothai at, and the email and password you sign in with there' : WHERE}
         </Text>
-        <Field
-          value={server}
-          onChangeText={setServer}
-          placeholder="kothai.example.com"
-          accessibilityLabel="Server address"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="url"
-          textContentType="URL"
-          returnKeyType="next"
-          onSubmitEditing={() => emailRef.current?.focus()}
-        />
-        <Field
-          ref={emailRef}
-          value={email}
-          onChangeText={setEmail}
-          placeholder="Email"
-          accessibilityLabel="Email"
-          autoCapitalize="none"
-          autoCorrect={false}
-          keyboardType="email-address"
-          autoComplete="email"
-          textContentType="username"
-          returnKeyType="next"
-          onSubmitEditing={() => passwordRef.current?.focus()}
-        />
-        <Field
-          ref={passwordRef}
-          value={password}
-          onChangeText={setPassword}
-          placeholder="Password"
-          accessibilityLabel="Password"
-          secureTextEntry
-          autoComplete="current-password"
-          textContentType="password"
-          returnKeyType="go"
-          onSubmitEditing={submit}
-        />
+        {typing ? (
+          <>
+            <Field
+              value={server}
+              onChangeText={setServer}
+              placeholder="kothai.example.com"
+              accessibilityLabel="Server address"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="url"
+              textContentType="URL"
+              returnKeyType="next"
+              onSubmitEditing={() => emailRef.current?.focus()}
+            />
+            <Field
+              ref={emailRef}
+              value={email}
+              onChangeText={setEmail}
+              placeholder="Email"
+              accessibilityLabel="Email"
+              autoCapitalize="none"
+              autoCorrect={false}
+              keyboardType="email-address"
+              autoComplete="email"
+              textContentType="username"
+              returnKeyType="next"
+              onSubmitEditing={() => passwordRef.current?.focus()}
+            />
+            <Field
+              ref={passwordRef}
+              value={password}
+              onChangeText={setPassword}
+              placeholder="Password"
+              accessibilityLabel="Password"
+              secureTextEntry
+              autoComplete="current-password"
+              textContentType="password"
+              returnKeyType="go"
+              onSubmitEditing={submit}
+            />
+          </>
+        ) : null}
         {error ? (
           <Text tone="danger" accessibilityLiveRegion="polite">
             {error}
           </Text>
         ) : null}
-        <Button label="Connect" disabled={!ready} busy={busy} onPress={submit} style={{ marginTop: 8 }} />
+        {typing ? (
+          <>
+            <Button label="Connect" disabled={!ready} busy={busy} onPress={submit} style={{ marginTop: 8 }} />
+            <Button tone="line" icon="scan" label="Scan QR code" disabled={busy} onPress={scan} />
+          </>
+        ) : (
+          <>
+            <Button icon="scan" label="Scan QR code" busy={busy} onPress={scan} />
+            <Button
+              tone="line"
+              label="Type it in instead"
+              disabled={busy}
+              onPress={() => {
+                setError('')
+                setTyping(true)
+              }}
+            />
+          </>
+        )}
       </ScrollView>
     </KeyboardAvoider>
   )

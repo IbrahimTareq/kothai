@@ -1,6 +1,6 @@
 import { ApiRequestError, createClient } from '@kothai/api'
 import { checkServer, type ServerStatus } from './check.ts'
-import type { ConnectCode } from './phoneCode.ts'
+import { fullHost, type ConnectCode } from './phoneCode.ts'
 
 export type Connection =
   | { ok: true; server: string; token: string; keyName: string; keyId: string }
@@ -87,8 +87,7 @@ export async function connectWithCode(
 ): Promise<Connection> {
   // Nobody typed this address, so the message names it, and asks about the
   // network: a self-hosted server is often reachable only from home.
-  const host = server.replace(/^https?:\/\//i, '')
-  const away = `Can't reach your Kothai at ${host}. Is this phone on the same Wi-Fi or Tailscale?`
+  const away = `Can't reach your Kothai at ${fullHost(server)}. Is this phone on the same Wi-Fi or Tailscale?`
   const status = await checkServer(server, fetch)
   if (status.kind !== 'ok') return { ok: false, message: status.kind === 'unreachable' ? away : STATUS[status.kind] }
 
@@ -104,4 +103,28 @@ export async function connectWithCode(
       return { ok: false, message: 'This code has expired. Make a new one in Settings → Phone & keys' }
     return { ok: false, message: e.message }
   }
+}
+
+// Connects this phone by a link, from another server if it was on one. Answers
+// what went wrong, or nothing.
+export async function moveTo(
+  link: ConnectCode,
+  fetch: typeof globalThis.fetch,
+  phone: 'iPhone' | 'Android phone',
+  steps: {
+    signIn: (to: Extract<Connection, { ok: true }>) => Promise<void>
+    forget: () => Promise<void>
+    removeOldKey: () => Promise<unknown>
+  },
+): Promise<string> {
+  // First, so a code that cannot be used costs nothing.
+  const got = await connectWithCode(link, fetch, phone)
+  if (!got.ok) return got.message
+  await steps.signIn(got)
+  await steps.forget()
+  // Last: a 401 from the old key, arriving while its queries were alive, would
+  // sign the phone out of the new server (_layout.tsx). Not waited for: the old
+  // address may be a home network this phone has left, and never answer.
+  steps.removeOldKey().catch(() => {})
+  return ''
 }

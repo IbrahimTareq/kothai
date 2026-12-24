@@ -7,13 +7,35 @@ share sheet.
 - **Everything** searches, filters and scrolls the library; **Spaces** and
   **Ask** are the web's, without the canvas; **+** saves a link, a note or
   photos; **Settings** shows what is waiting to send, and Disconnect.
-- **Connect** checks the address is a Kothai this app can talk to
-  (`src/lib/check.ts`), and trades the password for a full key named after the
-  phone and the date (`src/lib/connect.ts`). The key goes in the keychain or the
-  Android Keystore; the password is never kept. Disconnect removes the key from
-  the server too.
+- **Connect** scans the code in Kothai on the web, Settings → Phone & keys →
+  Connect a phone (`src/ui/Scanner.tsx`), or takes an address, email and
+  password typed in. Scanning needs the camera and typing does not, so typing
+  always works. Either way it checks the address is a Kothai this app can talk
+  to (`src/lib/check.ts`), and trades the code or the password for a full key
+  named after the phone and the date (`src/lib/connect.ts`). The key goes in the
+  keychain or the Android Keystore; the code and the password are never kept.
+  Disconnect removes the key from the server too.
+- The phone's own camera reads the same code: it opens a page on the server,
+  whose button opens the app (`kothai://phone`, `src/app/phone.tsx`). Any web
+  page can open such a link, so it asks first and sends nothing until the tap.
+  On a phone connected elsewhere, it offers to switch.
 - Reading needs a connection. Saving does not: a save waits on the phone and
   goes when the server can be reached.
+
+## Permissions
+
+| | |
+|---|---|
+| Camera | Reading the code. Asked for when **Scan QR code** is tapped, never at launch |
+| Local network (iPhone) | Reaching a server at home. iOS asks by itself, the first time |
+| Internet, network state (Android) | Reaching the server, and sending what waited once there is a connection. Android's WorkManager does the sending, and adds wake lock, start at boot and foreground service |
+| Vibrate (Android) | The tick under a tap |
+
+The microphone is never asked for: `expo-camera` and `expo-image-picker` would
+both declare it, and `app.json` turns that off. Photos come through the system's
+picker, which needs no permission. Both plugins must carry the same camera text:
+`false` in the picker's deletes it from the iPhone app, and iOS opens no camera
+without it.
 
 ## Where things are
 

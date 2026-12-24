@@ -35,7 +35,6 @@
       "allowBackup": false,
       "blockedPermissions": [
         "android.permission.RECORD_AUDIO",
-        "android.permission.CAMERA",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
@@ -58,8 +57,16 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": false,
+          "cameraPermission": "Scan the code that connects this phone to your Kothai.",
           "microphonePermission": false
+        }
+      ],
+      [
+        "expo-camera",
+        {
+          "cameraPermission": "Scan the code that connects this phone to your Kothai.",
+          "microphonePermission": false,
+          "recordAudioAndroid": false
         }
       ],
       "@bacons/apple-targets"

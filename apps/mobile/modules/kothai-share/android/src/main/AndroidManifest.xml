@@ -2,6 +2,10 @@
   <uses-permission android:name="android.permission.INTERNET" />
   <uses-permission android:name="android.permission.ACCESS_NETWORK_STATE" />
 
+  <!-- The camera permission alone implies the phone must have one, and Play would
+       hide the app from tablets without. app.json has no setting for this. -->
+  <uses-feature android:name="android.hardware.camera" android:required="false" />
+
   <!-- Plain http is allowed: a home server is http://<machine>:5173 on a LAN or
        over Tailscale (docs/remote-access.md), and Android can only except named
        hosts, not private addresses the way iOS does. connect.ts still tries

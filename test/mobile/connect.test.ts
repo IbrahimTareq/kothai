@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import { connect, connectWithCode } from '../../apps/mobile/src/lib/connect.ts'
+import { connect, connectWithCode, moveTo } from '../../apps/mobile/src/lib/connect.ts'
 
 const info = { apiVersion: 1, minClientVersion: 1, signIn: ['password'] }
 const input = { server: 'https://kothai.test', email: 'me@x.test', password: 'pw' }
@@ -176,4 +176,48 @@ test('plain http that iPhone blocks reads as needs https', async () => {
 test('any other refusal of a code is passed on', async () => {
   const { fetch } = server(() => refusal(500, 'internal', 'Something broke.'))
   assert.deepEqual(await connectWithCode(scanned, fetch, 'iPhone'), { ok: false, message: 'Something broke.' })
+})
+
+// Records what a move does to the phone, in order.
+function phone(removeOldKey: () => Promise<unknown> = async () => {}) {
+  const done: string[] = []
+  const steps = {
+    signIn: async (to: { server: string; token: string }) => {
+      done.push(`sign in to ${to.server} with ${to.token}`)
+    },
+    forget: async () => {
+      // A turn later, as clearing pictures from disk is: not waiting for it shows.
+      await new Promise(r => setImmediate(r))
+      done.push('forget')
+    },
+    removeOldKey: () => {
+      done.push('remove old key')
+      return removeOldKey()
+    },
+  }
+  return { done, steps }
+}
+
+test('a move signs in, forgets the old library, and only then removes the old key', async () => {
+  const { fetch } = server(fullKey)
+  const { done, steps } = phone()
+  assert.equal(await moveTo(scanned, fetch, 'iPhone', steps), '')
+  assert.deepEqual(done, ['sign in to https://kothai.test with tok', 'forget', 'remove old key'])
+})
+
+test('a move whose code cannot be used leaves the old connection alone', async () => {
+  const { fetch } = server(() => refusal(410, 'code_expired', 'This code has been used or has expired.'))
+  const { done, steps } = phone()
+  assert.equal(
+    await moveTo(scanned, fetch, 'iPhone', steps),
+    'This code has expired. Make a new one in Settings → Phone & keys',
+  )
+  assert.deepEqual(done, [])
+})
+
+test('a move does not depend on the old server answering', async () => {
+  const { fetch } = server(fullKey)
+  assert.equal(await moveTo(scanned, fetch, 'iPhone', phone(() => Promise.reject(new Error('refused'))).steps), '')
+  const silent = moveTo(scanned, fetch, 'iPhone', phone(() => new Promise(() => {})).steps)
+  assert.equal(await Promise.race([silent, new Promise(r => setTimeout(() => r('still waiting'), 200))]), '')
 })

@@ -91,7 +91,9 @@ function Screens() {
     <>
       <StatusBar style="auto" />
       <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: c.bg } }}>
-        <Stack.Protected guard={!!at}>
+        {/* Each names the other: left to itself the router falls back to `phone`,
+            the one screen always open, and the app started on it. */}
+        <Stack.Protected guard={!!at} redirectTo="connect">
           <Stack.Screen name="(tabs)" />
           <Stack.Screen name="item/[id]" />
           <Stack.Screen name="space/[id]" />
@@ -99,9 +101,11 @@ function Screens() {
           <Stack.Screen name="chats" />
           <Stack.Screen name="capture" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack.Protected>
-        <Stack.Protected guard={!at}>
+        <Stack.Protected guard={!at} redirectTo="(tabs)">
           <Stack.Screen name="connect" options={{ animation: 'fade' }} />
         </Stack.Protected>
+        {/* A link can be opened connected or not. */}
+        <Stack.Screen name="phone" />
       </Stack>
     </>
   )

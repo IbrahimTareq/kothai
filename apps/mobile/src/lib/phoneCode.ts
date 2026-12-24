@@ -22,6 +22,10 @@ export function readScan(text: string): ConnectCode | null {
   return found ? readLink({ server: found[1], code: found[2] }) : null
 }
 
+// For showing where a link leads, so nothing is left out: `hostOf` (source.ts)
+// drops the port and the www., and two servers would read as one.
+export const fullHost = (server: string) => server.replace(/^https?:\/\//i, '')
+
 const address = (server: string) => server.replace(/\/+$/, '').toLowerCase()
 
 // Where a link leads. It never connects by itself: any web page can open one,
