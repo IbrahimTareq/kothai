@@ -196,10 +196,29 @@ test('a failed decision keeps the pile and its marks, says why, and the same but
 
 test('a server that cannot be reached is said in words', async () => {
   deals(pile('Food', 'a b'))
-  answers['POST /declutter'] = [() => Promise.reject(new TypeError('Failed to fetch'))]
+  await show()
+  answers['GET /declutter'] = [() => Promise.reject(new TypeError('Failed to fetch'))]
+  await press('Another topic')
+  assert.match(d.error ?? '', /reach the server/)
+})
+
+// "Could not reach the server" implied that nothing had happened, over a pile
+// that may have been in the trash.
+test('a decision whose answer is lost is said to be one that may have gone through', async () => {
+  deals(pile('Food', 'a b'), null)
+  answers['POST /declutter'] = [
+    () => Promise.reject(new TypeError('Failed to fetch')),
+    () => json({ kept: [], letGo: ['a', 'b'] }),
+  ]
   await show()
   await press('Let go of all 2')
-  assert.match(d.error ?? '', /reach the server/)
+  assert.equal(
+    page.querySelector('[role="alert"]')?.textContent,
+    'This may have gone through. Press again to make sure, or look in Settings, under Trash.',
+  )
+  assert.equal(ids(), 'a b')
+  await press('Let go of all 2')
+  assert.equal(said(), 'Let go of 2')
 })
 
 test('when only the next pile fails, the decision stands with its Undo, and loading can be tried again', async () => {
@@ -329,7 +348,7 @@ test('the words fit the numbers', async () => {
   await press('Keep Title a')
   await press('Keep Title b')
   await press('Keep all 2')
-  assert.equal(said(), 'Kept all 2')
+  assert.equal(said(), 'Kept 2')
   await press('Keep Title x')
   assert.ok(button('Keep 1'))
   decides([], [])

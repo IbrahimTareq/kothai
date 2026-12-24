@@ -2,9 +2,9 @@
 // the time the answer comes back, and the one bar that answers for them.
 //
 // A delete waits out an undo window before it reaches the server. Undo is a
-// local restore, never a server one: the server's delete takes the note's
-// uploaded files and its place in every space and canvas with it, and has no
-// way back. So the DELETE is only sent once the window closes. Until then the
+// local restore, never a server one: the server's delete takes the note off
+// every canvas it was drawn on, and restoring it from the trash does not put it
+// back there. So the DELETE is only sent once the window closes. Until then the
 // server still has the note, and anything that refetches a board would show it
 // again — so a change of `scope` (leaving the board, or changing what it shows)
 // sends the delete early and takes the Undo with it. So does leaving the page,

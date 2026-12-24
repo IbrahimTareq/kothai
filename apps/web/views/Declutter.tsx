@@ -119,7 +119,7 @@ export function DeclutterView({
                   {done.letGo.length > 0
                     ? `Let go of ${done.letGo.length}`
                     : done.keep.length > 0
-                      ? `Kept ${all(done.keep.length)}`
+                      ? `Kept ${done.keep.length}`
                       : 'Nothing let go'}
                 </span>
                 {done.letGo.length + done.keep.length > 0 && (

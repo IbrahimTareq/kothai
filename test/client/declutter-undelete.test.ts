@@ -295,15 +295,28 @@ test('another topic that fails after the last card was deleted can be tried agai
 })
 
 test('a save that returns takes an old failure off the page', async () => {
+  deals(pile('Food', 'a'))
+  await show()
+  answers['GET /declutter'] = [broken]
+  await remove('a')
+  assert.equal(d.error, 'disk full')
+  await undoDelete()
+  assert.equal(ids(), 'a')
+  assert.equal(d.error, null)
+})
+
+// The server refusing a delete brings a card back with no press from anybody,
+// and took with it the word that the pile was not saved.
+test('a save that returns to its pile leaves what is said of a failed decision', async () => {
   deals(pile('Food', 'a b'))
   answers['POST /declutter'] = [broken]
+  answers['DELETE /items/b'] = [broken]
   await show()
   await remove('b')
   await press('Let go of 1')
-  assert.equal(d.error, 'disk full')
-  await undoDelete()
+  await act(async () => window.dispatchEvent(new Event('pagehide')))
   assert.equal(ids(), 'a b')
-  assert.equal(d.error, null)
+  assert.equal(page.querySelector('.pile-error')?.textContent, 'disk full')
 })
 
 test('the button counts no mark of a card deleted while the decision was on its way', async () => {

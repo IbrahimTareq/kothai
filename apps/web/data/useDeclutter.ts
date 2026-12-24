@@ -7,8 +7,8 @@ import { API, apiError } from './api'
 
 type UIPile = Omit<Pile, 'items'> & { items: UIItem[] }
 
-const reason = (e: unknown, fallback: string) =>
-  apiError(e, fallback, { network: 'Could not reach the server. Check that it is running and try again.' })
+const UNREACHED = 'Could not reach the server. Check that it is running and try again.'
+const reason = (e: unknown, fallback: string, network = UNREACHED) => apiError(e, fallback, { network })
 
 export function useDeclutter(active: boolean) {
   // As dealt and as marked, deleted saves included: what is returned leaves
@@ -111,7 +111,7 @@ export function useDeclutter(active: boolean) {
   }, [spent, busy])
 
   // One at a time, and nothing it answers counts once the page is left.
-  const send = async (request: () => Promise<() => void>, failure: string) => {
+  const send = async (request: () => Promise<() => void>, failure: string, lost?: string) => {
     if (sending.current) return
     const mine = visit.current
     sending.current = true
@@ -121,7 +121,7 @@ export function useDeclutter(active: boolean) {
     try {
       finish = await request()
     } catch (e) {
-      finish = () => setError(reason(e, failure))
+      finish = () => setError(reason(e, failure, lost))
     }
     if (mine !== visit.current) return
     sending.current = false
@@ -132,7 +132,7 @@ export function useDeclutter(active: boolean) {
   const decide = async () => {
     if (!all || !items.length) return
     const ids = items.map(i => i.id)
-    await send(async () => {
+    const request = async () => {
       // A pile asked for before this must not take the place of the one being decided.
       turn.current++
       setLoading(false)
@@ -152,7 +152,10 @@ export function useDeclutter(active: boolean) {
           return { ...was, items: left, total: was.total - (was.items.length - left.length) }
         })
       }
-    }, 'Could not save that.')
+    }
+    // Lost can be the answer alone, with the pile already in the trash.
+    const lost = 'This may have gone through. Press again to make sure, or look in Settings, under Trash.'
+    await send(request, 'Could not save that.', lost)
   }
 
   const undo = async () => {
@@ -208,9 +211,12 @@ export function useDeclutter(active: boolean) {
       const { pile, marked } = was
       const card = pile.items.filter(i => i.id === id)
       const up = now.current
-      setError(null)
       const here = up.all?.items.some(i => i.id === id)
       if (!here && !up.items.length) {
+        // Only here, where what failed was loading a pile. A refused delete also
+        // comes this way, with no press from anybody, and took the word that a
+        // decision had failed off the page.
+        setError(null)
         put({ ...pile, items: card, total: pile.total - pile.items.length + 1 }, marked ? [id] : [])
         return
       }
