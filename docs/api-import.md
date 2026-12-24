@@ -43,4 +43,5 @@ Returns `400 import_source_mismatch` if the files don't match `source`, and
 `400 bad_import` if they can't be read. An import saves everything or nothing.
 
 On success, returns `{ importer, imported, skipped, failed, spaces,
-warnings }`.
+warnings }`. `skipped` counts the links that were already saved, those in the trash
+included: they stay there.

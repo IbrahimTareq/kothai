@@ -4,11 +4,11 @@ Export data, back up and restore the library, and wipe the instance.
 
 ## GET /api/v1/export
 
-Returns `{ version: 2, exportedAt, items, spaces, chats, settings }` as one JSON file. Before 2.0 these were called `notes` and `collections`.
+Returns `{ version: 2, exportedAt, items, spaces, chats, settings }` as one JSON file. Before 2.0 these were called `notes` and `collections`. What is in the trash is left out.
 
 ## GET /api/v1/backups/now
 
-Returns the whole library as a `.tar.gz`: a hot snapshot of the database (`library.db`) and every uploaded file (`uploads/…`). Safe while Kothai is running. Neither your sign-in nor any credential is in it.
+Returns the whole library as a `.tar.gz`: a hot snapshot of the database (`library.db`) and every uploaded file (`uploads/…`), what is in the trash included. Safe while Kothai is running. Neither your sign-in nor any credential is in it.
 
 ## POST /api/v1/restore
 
@@ -16,7 +16,7 @@ Replaces the library with a backup's. Send the file itself as the body, with `Co
 
 Replaces items, spaces, chats and uploads. Model settings stay as they are on this install. The library being replaced is first saved to `data/backups/before-restore-<time>.tar.gz`.
 
-Returns `{ restored: { items, spaces, chats }, savedAs }`. Answers `400` (`bad_backup`) for a file that is not a backup or holds a damaged database, with nothing replaced; `409` while another restore or backup is running; `415` without the octet-stream content type.
+Returns `{ restored: { items, spaces, chats }, savedAs }`. What was in the backup's trash comes back as trash, and is not counted in `items`. Answers `400` (`bad_backup`) for a file that is not a backup or holds a damaged database, with nothing replaced; `409` while another restore or backup is running; `415` without the octet-stream content type.
 
 ## GET /api/v1/backups
 
@@ -42,4 +42,4 @@ Downloads one kept backup. Only a name from the listing is served.
   }}
 />
 
-Permanently deletes all data. The fixed confirmation string guards against accidental wipes.
+Permanently deletes all data, the trash included. The fixed confirmation string guards against accidental wipes.
