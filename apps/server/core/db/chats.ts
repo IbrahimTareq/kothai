@@ -194,5 +194,13 @@ export function rename(userId: string, id: string, title: unknown): Chat | null 
   return get(userId, id)
 }
 
-export const remove = (userId: string, id: string): boolean =>
-  db().prepare('DELETE FROM chats WHERE id = ? AND user_id = ?').run(id, userId).changes > 0
+// Answers the names of the pictures its questions were asked with, for
+// removeUnused, or null when there is no such chat.
+export const remove = (userId: string, id: string): string[] | null =>
+  transaction(() => {
+    const pictures = db()
+      .prepare('SELECT name FROM files WHERE message_id IN (SELECT id FROM chat_messages WHERE chat_id = ?)')
+      .all(id)
+      .map(r => String(r.name))
+    return db().prepare('DELETE FROM chats WHERE id = ? AND user_id = ?').run(id, userId).changes ? pictures : null
+  })

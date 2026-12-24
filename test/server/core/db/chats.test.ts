@@ -183,8 +183,8 @@ test('an answer keeps its sources as they were, after the item has gone', () => 
 
 test('removing a chat takes its messages and files with it', () => {
   const chat = chats.appendExchange(u, null, { text: 'q', image: 'asked.png' }, { text: 'a' })
-  assert.equal(chats.remove(u, chat.id), true)
-  assert.equal(chats.remove(u, chat.id), false)
+  assert.deepEqual(chats.remove(u, chat.id), ['asked.png'])
+  assert.equal(chats.remove(u, chat.id), null)
   for (const t of ['chats', 'chat_messages', 'files'])
     assert.equal(db().prepare(`SELECT count(*) AS n FROM ${t}`).get()?.n, 0, t)
 })
@@ -194,7 +194,7 @@ test('another user sees and changes nothing', () => {
   assert.equal(chats.get('other', id), null)
   assert.deepEqual(chats.recentMessages('other', id), [])
   assert.equal(chats.rename('other', id, 'x'), null)
-  assert.equal(chats.remove('other', id), false)
+  assert.equal(chats.remove('other', id), null)
   assert.deepEqual(chats.all('other'), [])
   assert.equal(chats.list('other').total, 0)
 })

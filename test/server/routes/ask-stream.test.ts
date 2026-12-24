@@ -5,7 +5,8 @@
 // the chat id the client needs for follow-up questions.
 import { test, mock, after, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { once } from 'node:events'
+import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'node:http'
@@ -26,6 +27,8 @@ assert.ok(CHUNKS)
 
 // What the mocked provider does on the next call. Reassigned per test.
 let answerBehaviour: (args: AnswerStreamArgs) => Promise<string>
+// What the vision model does with a picture. Reset per test.
+let describe: () => Promise<string>
 // Which roles have an endpoint and a model. Reset to all-on per test.
 let enabled: Record<string, boolean>
 // What the model was given to answer from on the last call.
@@ -50,7 +53,7 @@ mock.module('../../../apps/server/ai/index.ts', {
       context = args.contextNotes
       return answerBehaviour(args)
     },
-    describeImage: async () => 'an image',
+    describeImage: () => describe(),
   },
 })
 // Imported at module scope, not inside before(): the mocks above are already
@@ -75,8 +78,12 @@ function embedAs(id: string, vector: number[]) {
   settings.saveFloor(library.u, { floor: 0.44, key, items: 0 })
 }
 
+// The last request: when its handler was done, and when its client was gone.
+let handled: Promise<unknown>
+let hungUp: Promise<unknown>
 const server = createServer((req, res) => {
-  handleAsk(me(), req, res).catch(() => {
+  hungUp = once(res, 'close')
+  handled = handleAsk(me(), req, res).catch(() => {
     if (!res.writableEnded) res.end()
   })
 })
@@ -93,6 +100,7 @@ beforeEach(() => {
   enabled = { llm: true, embed: true, vision: true }
   embed = async () => [0, 1]
   embedded = []
+  describe = async () => 'an image'
   answerBehaviour = async ({ onToken }) => {
     for (const chunk of CHUNKS) onToken?.(chunk)
     return ANSWER
@@ -392,9 +400,37 @@ test('an empty library answers without asking the model', async () => {
   assert.match(String((await jsonBody(r)).answer), /haven't saved anything yet/)
 })
 
+const image = `data:image/png;base64,${Buffer.from('not really a picture').toString('base64')}`
+const uploads = () => readdirSync(path.join(String(process.env.KOTHAI_DATA_DIR), 'uploads')).sort()
+
 test('a question about an attached picture keeps the picture in the chat', async () => {
-  const image = `data:image/png;base64,${Buffer.from('not really a picture').toString('base64')}`
+  const before = uploads().length
   const r = await fetch(base, { method: 'POST', body: JSON.stringify({ question: 'what is this?', image }) })
   const { chatId } = await jsonBody(r)
   assert.match(String(chats.get(library.u, String(chatId))?.messages[0].image?.name), /^[\w-]+\.png$/)
+  assert.equal(uploads().length, before + 1)
+})
+
+// Neither question is in any chat, so nothing would ever have deleted its picture.
+test('a picture question that fails, or is stopped, leaves no picture behind', async () => {
+  const before = uploads()
+  const ask = (signal?: AbortSignal) =>
+    fetch(base, { method: 'POST', body: JSON.stringify({ question: 'what is this?', image }), signal })
+  describe = async () => {
+    throw new Error('the model is down')
+  }
+  assert.equal((await ask()).status, 500)
+  await handled // the answer goes out before the picture is removed
+  assert.deepEqual(uploads(), before)
+
+  const gate = new AbortController()
+  describe = async () => {
+    assert.equal(uploads().length, before.length + 1, 'the model is given the picture')
+    gate.abort()
+    await hungUp
+    return 'an image'
+  }
+  await assert.rejects(ask(gate.signal))
+  await handled
+  assert.deepEqual(uploads(), before)
 })

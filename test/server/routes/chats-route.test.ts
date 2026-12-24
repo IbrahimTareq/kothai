@@ -1,6 +1,9 @@
 // Saved conversations, most recently used first.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { existsSync, mkdirSync, writeFileSync } from 'node:fs'
+import path from 'node:path'
+import { UPLOAD_DIR } from '../../../apps/server/config.ts'
 import * as chats from '../../../apps/server/core/db/chats.ts'
 import { newLibraryId } from '../../../apps/server/core/db/open.ts'
 import { call } from '../../helpers/call.ts'
@@ -43,4 +46,22 @@ test('a chat is renamed and deleted, and one that is gone is a 404', async () =>
     ['DELETE', {}],
   ] as const)
     assert.equal((await call(method, `/api/v1/chats/${id}`, body)).body.code, 'not_found', method)
+})
+
+// The rows went and the files stayed, on the server and in every later backup,
+// until the whole library was erased.
+test('deleting a chat deletes the pictures its questions were asked with, and no others', async () => {
+  fresh()
+  mkdirSync(UPLOAD_DIR, { recursive: true })
+  const kept = (name: string) => existsSync(path.join(UPLOAD_DIR, name))
+  for (const name of ['first.png', 'second.png', 'other.png', 'shared.png'])
+    writeFileSync(path.join(UPLOAD_DIR, name), name)
+  const askWith = (image: string, id: string | null = null) =>
+    chats.appendExchange(u, id, { text: 'q', image }, { text: 'a' }).id
+  const id = askWith('first.png')
+  askWith('second.png', id)
+  askWith('shared.png', id)
+  askWith('shared.png', askWith('other.png'))
+  assert.equal((await call('DELETE', `/api/v1/chats/${id}`)).status, 200)
+  assert.deepEqual(['first.png', 'second.png', 'other.png', 'shared.png'].map(kept), [false, false, true, true])
 })

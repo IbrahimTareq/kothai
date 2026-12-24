@@ -6,6 +6,7 @@ import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import * as chats from '../core/db/chats.ts'
 import { countItems } from '../core/db/items.ts'
+import { removeUnused } from '../core/uploads.ts'
 import { answerContext } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
 import { queryMeaning } from '../find/query.ts'
@@ -133,6 +134,10 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     } catch (e) {
       if (e instanceof ai.FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
       return failed(500, { error: `Vision model error: ${isRecord(e) ? e.message : undefined}`, code: 'model_failed' })
+    } finally {
+      // A question that failed or was stopped is in no chat, so nothing else would
+      // ever delete its picture.
+      await removeUnused([path.basename(img)])
     }
   }
 

@@ -3,6 +3,7 @@ import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as chats from '../core/db/chats.ts'
 import { libraryId } from '../core/db/open.ts'
+import { removeUnused } from '../core/uploads.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
 import { decodeCursor, encodeCursor } from './cursor.ts'
 import { toChat } from './wire.ts'
@@ -35,7 +36,12 @@ export async function handleRenameChat(userId: string, req: IncomingMessage, res
     ? json(res, 200, { chat: { id: chat.id, title: chat.title, updatedAt: chat.updatedAt } })
     : fail(res, 404, 'not_found', 'chat not found')
 }
-export function handleDeleteChat(userId: string, res: ServerResponse, id: string) {
-  const ok = chats.remove(userId, id)
-  return ok ? json(res, 200, { ok }) : fail(res, 404, 'not_found', 'chat not found')
+
+// Its pictures go with it: with only the rows gone, the files stayed in uploads
+// and in every backup after that.
+export async function handleDeleteChat(userId: string, res: ServerResponse, id: string) {
+  const pictures = chats.remove(userId, id)
+  if (!pictures) return fail(res, 404, 'not_found', 'chat not found')
+  await removeUnused(pictures)
+  json(res, 200, { ok: true })
 }
