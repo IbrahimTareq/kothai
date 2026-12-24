@@ -37,7 +37,8 @@ export default function ItemScreen() {
   const { update, slides, remove } = useItemActions(id)
   const spaces = useSpaces().data ?? []
   // The trash came to the server with the piles; before that a delete is for good.
-  const trash = useHasPiles(true)
+  // Asked once it has answered: it is asked only once a connection (data.ts).
+  const trash = useHasPiles(!!item && !isPlaceholderData)
   const [sheet, setSheet] = useState<Sheet>(null)
   const jump = useJump()
 

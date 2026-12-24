@@ -385,6 +385,7 @@ function world(ids = 'abc') {
   const sent: string[] = []
   const said: string[] = []
   let stopped = 0
+  const onTheWay: (() => void)[] = []
   const call =
     <A, T>(name: string, act: (arg: A) => T) =>
     (arg?: unknown, signal?: AbortSignal): Promise<T> => {
@@ -393,6 +394,7 @@ function world(ids = 'abc') {
       const cut = () => new ApiRequestError(0, 'network', 'fetch failed: java.net.ConnectException')
       if (fate === 'silent')
         return new Promise((_, fail) => {
+          onTheWay.push(() => act(arg as A))
           signal?.addEventListener('abort', () => {
             stopped++
             fail(cut())
@@ -441,6 +443,10 @@ function world(ids = 'abc') {
     settle,
     fates: (...f: Fate[]) => fates.push(...f),
     stopped: () => stopped,
+    // What was given up arrives after all.
+    land: () => {
+      for (const act of onTheWay.splice(0)) act()
+    },
     top: () => cards(now.deck),
     now: () => now,
     swipe: (side: Side) => s.swipe(side, now.deck.cards[0].id),
@@ -646,4 +652,137 @@ test('a swipe whose earlier answer cannot be taken back asks once, not twice', a
   await w.settle()
   assert.deepEqual(w.sent, ['undo {"keep":[],"letGo":["a"]}'])
   assert.equal(w.top(), 'abc')
+})
+
+for (const [first, then, state, words] of [
+  ['letGo', 'keep', 'trash', 'This one may still be let go. Press Undo to bring it back'],
+  ['keep', 'letGo', 'kept', 'This one may still be kept. Press Undo to bring it back'],
+] as const) {
+  test(`${first}, Undo, ${then} with no server says where the save may be, and Undo brings it back`, async () => {
+    const w = await opened()
+    w.swipe(first)
+    await w.settle()
+    w.fates('down', 'down')
+    w.s.undo()
+    w.swipe(then)
+    await w.settle()
+    assert.deepEqual(w.said, [words])
+    assert.equal(w.top(), 'bc')
+    assert.equal(w.at.get('a'), state)
+    w.s.undo()
+    await w.settle()
+    assert.equal(w.top(), 'abc')
+    assert.equal(w.at.get('a'), 'library')
+  })
+
+  test(`${first}, Undo, ${then} with a silent server says the same`, async t => {
+    const w = await opened()
+    w.swipe(first)
+    await w.settle()
+    t.mock.timers.enable({ apis: ['setTimeout'] })
+    w.fates('silent')
+    w.s.undo()
+    w.swipe(then)
+    await w.settle()
+    t.mock.timers.tick(15_000)
+    await w.settle()
+    assert.deepEqual(w.said, [words])
+    assert.equal(w.at.get('a'), state)
+    w.s.undo()
+    await w.settle()
+    assert.equal(w.at.get('a'), 'library')
+  })
+}
+
+test('the Undo it speaks of brings back that card, though others were swiped after it', async () => {
+  const w = await opened()
+  w.swipe('letGo')
+  await w.settle()
+  w.fates('down', 'down')
+  w.s.undo()
+  w.swipe('keep')
+  w.swipe('keep')
+  await w.settle()
+  assert.deepEqual(w.said, ['This one may still be let go. Press Undo to bring it back'])
+  w.s.undo()
+  await w.settle()
+  assert.equal(w.top(), 'ac')
+  assert.equal(w.at.get('a'), 'library')
+  assert.equal(w.at.get('b'), 'kept')
+  assert.equal(`${place(w.now().deck)} of ${w.now().deck.size}`, '2 of 3')
+})
+
+test('where a save may be is said before that another card came back', async t => {
+  const w = await opened()
+  w.swipe('letGo')
+  await w.settle()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  w.fates('silent')
+  w.swipe('keep')
+  w.s.undo()
+  w.s.undo()
+  w.swipe('keep')
+  await w.settle()
+  t.mock.timers.tick(15_000)
+  await w.settle()
+  assert.equal(w.at.get('a'), 'trash')
+  assert.deepEqual(w.said, ['This one may still be let go. Press Undo to bring it back'])
+})
+
+test('an Undo whose answer is lost is not said to have failed, and leaving does not retry it', async () => {
+  const w = await opened()
+  w.swipe('letGo')
+  await w.settle()
+  w.fates('lost')
+  w.s.undo()
+  await w.settle()
+  assert.deepEqual(w.said, ['That may not have been undone. Press Undo to try again'])
+  assert.equal(w.top(), 'bc')
+  w.sent.length = 0
+  await w.s.leave()
+  assert.deepEqual(w.sent, [])
+})
+
+test('an Undo that was never sent is said not to have been done', async t => {
+  const w = await opened()
+  w.swipe('letGo')
+  await w.settle()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  w.fates('silent')
+  w.s.another()
+  w.s.undo()
+  await w.settle()
+  t.mock.timers.tick(15_000)
+  await w.settle()
+  assert.deepEqual(w.said, ['Not undone. The server took too long'])
+})
+
+async function givenUp(t: { mock: typeof import('node:test').mock }) {
+  const w = await opened()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  w.fates('silent')
+  w.swipe('letGo')
+  await w.settle()
+  t.mock.timers.tick(15_000)
+  await w.settle()
+  assert.equal(w.sent.length, 2)
+  w.land()
+  assert.equal(w.at.get('a'), 'trash')
+  return w
+}
+
+test('a request that lands after it was given up is taken back on leaving', async t => {
+  const w = await givenUp(t)
+  await w.s.leave()
+  assert.equal(w.at.get('a'), 'library')
+})
+
+test('one decided again since is left as decided', async t => {
+  const w = await givenUp(t)
+  w.swipe('letGo')
+  await w.settle()
+  w.sent.length = 0
+  await w.s.leave()
+  assert.deepEqual(w.sent, [])
+  assert.equal(w.at.get('a'), 'trash')
 })

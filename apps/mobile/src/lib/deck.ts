@@ -45,10 +45,12 @@ export function failed(d: Deck, id: string): Deck {
   }
 }
 
-// An Undo that did not reach the server: its card is decided after all.
+// An Undo that did not reach the server: its card is decided after all, and the
+// newest, whatever was swiped since: "Press Undo" is said about this one.
 function decidedStill(d: Deck, last: Deck['past'][number]): Deck {
-  const cards = d.cards.filter(i => i.id !== last.item.id)
-  return cards.length < d.cards.length ? { ...d, cards, past: [...d.past, last] } : d
+  const back = failed(d, last.item.id)
+  const cards = back.cards.filter(i => i.id !== last.item.id)
+  return cards.length < back.cards.length ? { ...back, cards, past: [...back.past, last] } : d
 }
 
 export function drop(d: Deck, id: string): Deck {
@@ -119,12 +121,18 @@ const together = (all: Iterable<Decision | undefined>): Decision => {
 }
 const none = (d: Decision) => !d.keep.length && !d.letGo.length
 
+// `lost`: a save that is not where its card is, or may not be. Said before
+// anything else, as a card that came back can be seen.
+interface Words {
+  text: string
+  lost?: boolean
+}
 interface Job {
   run: () => Promise<void>
   // Puts the cards right and answers what to say, if anything.
-  failed: (e: unknown) => string | undefined
+  failed: (e: unknown) => Words | undefined
   // Runs after that, still ahead of the job behind.
-  after?: () => Promise<void>
+  after?: (e: unknown) => Promise<void>
 }
 
 export function sitting(server: Server, say: (message: string) => void, show: (now: Sitting) => void) {
@@ -154,9 +162,9 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
         const lost = e instanceof Late ? jobs.reverse() : []
         if (lost.length) jobs = []
         const words = [...lost, job].map(j => j.failed(e)).filter(w => w !== undefined)
-        const last = words.at(-1)
-        if (last) say(last)
-        await job.after?.()
+        const most = words.filter(w => w.lost).at(-1) ?? words.at(-1)
+        if (most) say(most.text)
+        await job.after?.(e)
       }
     }
   }
@@ -210,7 +218,7 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
       failed: e => {
         if (mine !== asked) return
         put({ looking: false, trouble: reason(e) })
-        if (now.deck.cards.length) return `Couldn't load another topic. ${reason(e)}`
+        if (now.deck.cards.length) return { text: `Couldn't load another topic. ${reason(e)}` }
       },
     })
   }
@@ -226,7 +234,7 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
   // The card goes where the server has its save, not simply back on top: after
   // an Undo that failed, a card left there looked safe while its save was in
   // the trash.
-  function notDone(action: Deck['past'][number], words: string) {
+  function notDone(action: Deck['past'][number], words: Words) {
     const { id } = action.item
     if (newest.get(id) !== action || gone.has(id)) return
     if (held.has(id)) {
@@ -301,10 +309,23 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
             held.set(id, { keep: answer.kept, letGo: answer.letGo })
           else say(side === 'keep' ? 'That save is gone' : 'Still in your library: it changed since')
         },
-        failed: e => notDone(action, `Not saved. ${reason(e)}`),
+        failed: e => {
+          // The Undo before it did not get through either.
+          const was = refused(e) ? undefined : held.get(id)
+          const still = was?.letGo.includes(id) ? 'let go' : 'kept'
+          return notDone(
+            action,
+            was
+              ? { text: `This one may still be ${still}. Press Undo to bring it back`, lost: true }
+              : { text: `Not saved. ${reason(e)}` },
+          )
+        },
         // Failing, it stays in `unsure` for Undo, the next swipe or leaving.
-        after: async () => {
-          if (sent && unsure.has(id)) await takeBack(id).catch(() => {})
+        after: async e => {
+          if (!sent || !unsure.has(id)) return
+          await takeBack(id).catch(() => {})
+          // Stopped, it can still arrive after this: leaving takes it back again.
+          if (e instanceof Late && !gone.has(id)) unsure.set(id, ask)
         },
       })
       lookIfSpent()
@@ -317,9 +338,19 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
       const action = { ...last }
       newest.set(id, action)
       bringBack(deck)
+      let sent = false
       queue({
-        run: () => takeBack(id),
-        failed: e => notDone(action, `${held.has(id) ? 'Not undone' : 'Not saved'}. ${reason(e)}`),
+        run: () => {
+          sent = true
+          return takeBack(id)
+        },
+        failed: e =>
+          notDone(
+            action,
+            held.has(id) && sent && !refused(e)
+              ? { text: 'That may not have been undone. Press Undo to try again', lost: true }
+              : { text: `${held.has(id) ? 'Not undone' : 'Not saved'}. ${reason(e)}` },
+          ),
       })
     },
   }

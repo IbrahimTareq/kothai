@@ -55,6 +55,8 @@ let detail: Record<string, unknown> = {}
 const scrolled: { y: number }[] = []
 const opened: string[] = []
 let piles = false
+let partly = false
+let asksForPiles: boolean[] = []
 let asked: { body?: string } = {}
 
 const host =
@@ -99,10 +101,13 @@ Object.assign(stubs, {
     useAccount: () => ({ at: null, api: { markOpened: async (id: string) => opened.push(id) } }),
   },
   '../../lib/data': {
-    useItem: () => ({ data: detail, isPlaceholderData: false }),
+    useItem: () => ({ data: detail, isPlaceholderData: partly }),
     useItemActions: () => ({ update: {}, slides: { isIdle: false }, remove: {} }),
     useSpaces: () => ({ data: [] }),
-    useHasPiles: () => piles,
+    useHasPiles: (loaded: boolean) => {
+      asksForPiles.push(loaded)
+      return piles
+    },
   },
   '../../lib/picture': all('pictureSource'),
   '../../ui/BottomSheet': all('BottomSheet'),
@@ -294,5 +299,14 @@ test('the delete dialog promises a restore only where the server can do one', as
       ;(button.props.onPress as () => void)()
       assert.equal(asked.body, body)
     })
+  }
+})
+
+test('the server is asked about piles only once it has answered with the save', async () => {
+  for (const waiting of [true, false]) {
+    partly = waiting
+    asksForPiles = []
+    await mount({}, () => {})
+    assert.deepEqual([...new Set(asksForPiles)], [!waiting])
   }
 })
