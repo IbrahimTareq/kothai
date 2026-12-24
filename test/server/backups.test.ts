@@ -48,6 +48,7 @@ mock.module('node:fs/promises', {
 })
 
 const settings = await import('../../apps/server/core/db/settings.ts')
+const { newLibraryId } = await import('../../apps/server/core/db/open.ts')
 const lib = await import('../helpers/library.ts')
 const { initProvider } = await import('../../apps/server/ai/index.ts')
 const { handleStatus } = await import('../../apps/server/routes/status.ts')
@@ -206,6 +207,27 @@ test('a file deleted while a backup is being made is left out, and the rest is k
   const names = execFileSync('tar', ['-tzf', archive], { encoding: 'utf8' }).trim().split('\n').sort()
   assert.deepEqual(names, ['library.db', 'uploads/a.png', 'uploads/c.png'])
   assert.equal(execFileSync('tar', ['-xzOf', archive, 'uploads/c.png'], { encoding: 'utf8' }), 'c.png')
+})
+
+// Every picture not yet read would be "gone": a day's backup with none of them,
+// counted as good, and in time the last complete one deleted for it.
+test('erasing the library while a backup is being made fails that backup', async () => {
+  const uploads = path.join(DATA_DIR, 'uploads')
+  mkdirSync(uploads, { recursive: true })
+  writeFileSync(path.join(uploads, 'a.png'), 'a')
+  listed = dir => {
+    if (dir !== uploads) return
+    newLibraryId() // as a wipe and a restore do
+    rmSync(path.join(uploads, 'a.png'))
+  }
+  try {
+    await assert.rejects(
+      backups.writeBackup(createWriteStream(path.join(SCRATCH, 'wiped.tar.gz'))),
+      /erased or restored/,
+    )
+  } finally {
+    listed = () => {}
+  }
 })
 
 test('a backup without its database fails, rather than passing for one', async () => {
