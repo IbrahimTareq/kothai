@@ -39,6 +39,14 @@ export default function ItemScreen() {
   const [sheet, setSheet] = useState<Sheet>(null)
   const jump = useJump()
 
+  // Its own request, as reading an item does not count as opening it. Nothing
+  // is said when it fails, as it does on a server from before it was recorded.
+  const { api } = useAccount()
+  useEffect(() => {
+    api.markOpened(id).catch(() => {})
+    // `api` is a new object each render: with it here, every render was an opening.
+  }, [id])
+
   // Only its own: a slow save can finish after another sheet was opened.
   const closed = (which: Sheet) => setSheet(up => (up === which ? null : up))
 
@@ -100,7 +108,7 @@ export default function ItemScreen() {
           onPress={() =>
             confirm({
               title: 'Delete this?',
-              body: 'It goes from your library on every device. This cannot be undone.',
+              body: 'It goes from your library on every device. You can restore it on the web for 30 days.',
               confirm: 'Delete',
               onConfirm: () => remove.mutate(undefined, { onSuccess: () => router.back() }),
             })

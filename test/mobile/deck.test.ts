@@ -1,0 +1,371 @@
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import { ApiRequestError, type Item, type Pile } from '@kothai/api'
+import {
+  deal,
+  drop,
+  failed,
+  place,
+  sideOf,
+  sitting,
+  swipe,
+  undo,
+  type Deck,
+  type Side,
+  type Sitting,
+} from '../../apps/mobile/src/lib/deck.ts'
+
+const pile = (topic: string | null, ids: string): Pile => ({
+  topic,
+  total: 48,
+  items: [...ids].map(id => ({ id, title: id }) as Item),
+})
+const cards = (d: Deck) => d.cards.map(i => i.id).join('')
+const past = (d: Deck) => d.past.map(p => `${p.item.id}:${p.side}`).join(' ')
+
+test('a swipe moves the top card to the past, with its side', () => {
+  const d = swipe(swipe(deal(pile('Food', 'abc')), 'keep'), 'letGo')
+  assert.equal(cards(d), 'c')
+  assert.equal(past(d), 'a:keep b:letGo')
+  assert.deepEqual(swipe(deal(pile('Food', '')), 'keep').past, [])
+})
+
+test('undo goes back card by card to the start of the sitting, across a deal', () => {
+  const food = swipe(swipe(deal(pile('Food', 'ab')), 'keep'), 'letGo')
+  let d = swipe(deal(pile('Travel', 'xy'), food.past), 'keep')
+  const back: string[] = []
+  for (;;) {
+    const { deck, last } = undo(d)
+    if (!last) break
+    back.push(`${last.item.id}:${last.side}`)
+    d = deck
+  }
+  assert.deepEqual(back, ['x:keep', 'b:letGo', 'a:keep'])
+  assert.equal(cards(d), 'abxy')
+})
+
+test('a swipe that failed brings its card to the top, whatever was swiped after it', () => {
+  const d = failed(swipe(swipe(deal(pile('Food', 'abc')), 'keep'), 'letGo'), 'a')
+  assert.equal(cards(d), 'ac')
+  assert.equal(past(d), 'b:letGo')
+  assert.equal(failed(d, 'nobody'), d)
+})
+
+test('the place counts the cards of this pile, the top one included', () => {
+  const at = (d: Deck) => `${place(d)} of ${d.size}`
+  let d = deal(pile('Food', 'ab'))
+  assert.equal(at(d), '1 of 2')
+  d = swipe(d, 'keep')
+  assert.equal(at(d), '2 of 2')
+  assert.equal(at(undo(d).deck), '1 of 2')
+  // A card of the last pile joins this one, once.
+  d = deal(pile('Travel', 'xy'), swipe(d, 'keep').past)
+  d = undo(d).deck
+  assert.equal(at(d), '1 of 3')
+  d = swipe(d, 'letGo')
+  assert.equal(at(d), '2 of 3')
+  assert.equal(at(undo(d).deck), '1 of 3')
+  assert.equal(at(failed(d, 'b')), '1 of 3')
+  assert.equal(at(failed(d, 'a')), '2 of 4')
+})
+
+test('a deleted save leaves the deck and the past, and older swipes can still be undone', () => {
+  const d = drop(swipe(swipe(deal(pile('Food', 'abcd')), 'keep'), 'letGo'), 'c')
+  assert.equal(cards(d), 'd')
+  assert.equal(`${place(d)} of ${d.size}`, '3 of 3')
+  const e = drop(d, 'b')
+  assert.equal(`${place(e)} of ${e.size}`, '2 of 2')
+  assert.equal(undo(e).last?.item.id, 'a')
+})
+
+test('a pile dealt before a swipe was sent does not bring its card round again', () => {
+  const d = deal(pile('Food', 'abc'), swipe(deal(pile('Food', 'ab')), 'keep').past)
+  assert.equal(cards(d), 'bc')
+  assert.equal(d.size, 2)
+})
+
+test('a swipe decides past 35% of the width, or when fast the same way', () => {
+  assert.equal(sideOf(140, 0, 390), 'keep')
+  assert.equal(sideOf(-140, 0, 390), 'letGo')
+  assert.equal(sideOf(100, 0, 390), null)
+  assert.equal(sideOf(40, 900, 390), 'keep')
+  assert.equal(sideOf(-40, -900, 390), 'letGo')
+  assert.equal(sideOf(100, -900, 390), null)
+  // Pulled right, then quickly back to where it was: that is no flick to the left.
+  assert.equal(sideOf(-8, -2000, 390), null)
+})
+
+// A server whose every answer waits to be given, and what was asked of it.
+function phone() {
+  const sent: string[] = []
+  const waiting: { answer: (v: unknown) => void; fail: (e: Error) => void }[] = []
+  const call =
+    (name: string) =>
+    (arg?: unknown): Promise<never> => {
+      sent.push(`${name} ${JSON.stringify(arg)}`)
+      return new Promise((answer, fail) => waiting.push({ answer: answer as (v: unknown) => void, fail }))
+    }
+  const said: string[] = []
+  let now!: Sitting
+  const s = sitting(
+    { nextPile: call('pile'), declutter: call('decide'), undoDeclutter: call('undo') },
+    m => said.push(m),
+    next => {
+      now = next
+    },
+  )
+  const settle = () => new Promise(r => setImmediate(r))
+  return {
+    s,
+    sent,
+    said,
+    now: () => now,
+    top: () => cards(now.deck),
+    swipe: (side: Side) => s.swipe(side, now.deck.cards[0].id),
+    answer: async (v: unknown) => {
+      await settle()
+      waiting.shift()?.answer(v)
+      await settle()
+    },
+    fail: async (e: Error = new Error('No connection')) => {
+      await settle()
+      waiting.shift()?.fail(e)
+      await settle()
+    },
+    settle,
+  }
+}
+async function dealt(ids = 'abc') {
+  const p = phone()
+  p.s.start()
+  await p.answer({ pile: pile('Food', ids) })
+  p.sent.length = 0
+  return p
+}
+const kept = (id: string) => ({ kept: [id], letGo: [] })
+const gone = (id: string) => ({ kept: [], letGo: [id] })
+
+test('the card goes at once, and its request goes in order, one at a time', async () => {
+  const p = await dealt()
+  p.swipe('keep')
+  p.swipe('letGo')
+  assert.equal(p.top(), 'c')
+  await p.settle()
+  assert.deepEqual(p.sent, ['decide {"keep":["a"],"letGo":[]}'])
+  await p.answer(kept('a'))
+  assert.deepEqual(p.sent.slice(1), ['decide {"keep":[],"letGo":["b"]}'])
+})
+
+test('a swipe of a card another has just landed on decides neither', async () => {
+  const p = await dealt()
+  p.swipe('letGo')
+  await p.fail()
+  assert.equal(p.s.swipe('letGo', 'b'), false)
+  assert.equal(p.top(), 'abc')
+  assert.equal(p.sent.length, 1)
+  assert.equal(p.s.swipe('letGo', 'a'), true)
+})
+
+test('an undo waits for its swipe, and sends what the swipe was answered', async () => {
+  const p = await dealt()
+  p.swipe('letGo')
+  p.s.undo()
+  assert.equal(p.top(), 'abc')
+  await p.settle()
+  assert.equal(p.sent.length, 1)
+  await p.answer(gone('a'))
+  assert.equal(p.sent[1], 'undo {"keep":[],"letGo":["a"]}')
+})
+
+test('a failed swipe returns its card and says so, and what waited behind it still goes', async () => {
+  const p = await dealt()
+  p.swipe('letGo')
+  p.swipe('keep')
+  await p.fail()
+  assert.equal(p.top(), 'ac')
+  assert.deepEqual(p.said, ['Not saved. No connection'])
+  assert.equal(p.sent[1], 'decide {"keep":["b"],"letGo":[]}')
+})
+
+test('a server out of reach is said in the words the app uses for it', async () => {
+  const p = await dealt()
+  p.swipe('keep')
+  await p.fail(new ApiRequestError(0, 'network', 'fetch failed: The network connection was lost.'))
+  assert.deepEqual(p.said, ["Not saved. Can't reach Kothai"])
+})
+
+test('a failed swipe already undone and made again leaves the newer one alone', async () => {
+  const p = await dealt()
+  p.swipe('letGo')
+  p.s.undo()
+  p.swipe('keep')
+  await p.fail()
+  assert.equal(p.top(), 'bc')
+  assert.deepEqual(p.said, [])
+  // Nothing to take back, so the undo sent nothing.
+  assert.equal(p.sent[1], 'decide {"keep":["a"],"letGo":[]}')
+})
+
+test('a failed undo takes the card off the top again, and can be pressed again', async () => {
+  const p = await dealt()
+  p.swipe('letGo')
+  await p.answer(gone('a'))
+  p.s.undo()
+  await p.fail()
+  assert.equal(p.top(), 'bc')
+  assert.deepEqual(p.said, ['Not undone. No connection'])
+  p.s.undo()
+  assert.equal(p.top(), 'abc')
+  await p.answer({ ok: true })
+  assert.deepEqual(p.sent.slice(1), ['undo {"keep":[],"letGo":["a"]}', 'undo {"keep":[],"letGo":["a"]}'])
+})
+
+test('after an undo and a new swipe both fail, the card is not shown as if it were back', async () => {
+  const p = await dealt()
+  p.swipe('letGo')
+  await p.answer(gone('a'))
+  p.s.undo()
+  p.swipe('keep')
+  await p.fail()
+  await p.fail()
+  assert.equal(p.top(), 'bc')
+  assert.deepEqual(p.said, ['Not saved. No connection'])
+  p.s.undo()
+  await p.settle()
+  assert.equal(p.sent.at(-1), 'undo {"keep":[],"letGo":["a"]}')
+})
+
+test('a save the server did not let go is said to stay, and is not asked for again', async () => {
+  const p = await dealt()
+  p.swipe('letGo')
+  await p.answer({ kept: [], letGo: [] })
+  assert.deepEqual(p.said, ['Still in your library: it changed since'])
+  assert.equal(p.top(), 'bc')
+  assert.equal(p.sent.length, 1)
+})
+
+test('the last card asks for the next pile, once its own request has gone', async () => {
+  const p = await dealt('a')
+  p.swipe('keep')
+  assert.equal(p.now().looking, true)
+  await p.answer(kept('a'))
+  assert.equal(p.sent[1], 'pile "Food"')
+  await p.answer({ pile: pile(null, 'xy') })
+  assert.equal(p.top(), 'xy')
+  assert.equal(p.now().looking, false)
+})
+
+test('an undo while the next pile is on its way keeps the card on top', async () => {
+  const p = await dealt('a')
+  p.swipe('keep')
+  await p.answer(kept('a'))
+  p.s.undo()
+  await p.answer({ pile: pile('Travel', 'xy') })
+  assert.equal(p.top(), 'a')
+  assert.equal(p.now().deck.topic, 'Food')
+  assert.equal(p.now().looking, false)
+})
+
+test('a last card that failed is not covered by the next pile', async () => {
+  const p = await dealt('a')
+  p.swipe('keep')
+  await p.fail()
+  assert.equal(p.top(), 'a')
+  assert.equal(p.now().looking, false)
+  assert.equal(p.sent.length, 1)
+})
+
+test('nothing left is only said when the server says so', async () => {
+  const p = await dealt('a')
+  p.swipe('keep')
+  await p.answer(kept('a'))
+  await p.fail()
+  assert.deepEqual([p.now().looking, p.now().trouble], [false, 'No connection'])
+  p.s.another()
+  assert.deepEqual([p.now().looking, p.now().trouble], [true, ''])
+  await p.answer({ pile: null })
+  assert.deepEqual([p.now().looking, p.now().trouble], [false, ''])
+  p.s.undo()
+  assert.equal(p.top(), 'a')
+  assert.equal(place(p.now().deck), 1)
+})
+
+test('another topic replaces the pile, keeps the past, and is left out when it fails', async () => {
+  const p = await dealt()
+  p.swipe('keep')
+  await p.answer(kept('a'))
+  p.s.another()
+  await p.fail()
+  assert.equal(p.top(), 'bc')
+  assert.deepEqual(p.said, ["Couldn't load another topic. No connection"])
+  p.s.another()
+  await p.answer({ pile: pile('Travel', 'xy') })
+  assert.equal(p.top(), 'xy')
+  p.s.undo()
+  assert.equal(p.top(), 'axy')
+})
+
+test('with no other topic the pile stays as it is, and that is said', async () => {
+  const p = await dealt()
+  p.swipe('keep')
+  await p.answer(kept('a'))
+  p.s.another()
+  await p.answer({ pile: pile('Food', 'bcd') })
+  assert.equal(p.top(), 'bc')
+  assert.deepEqual(p.said, ['No other topic left'])
+})
+
+test('a pile of nothing but cards just swiped is asked for again behind them', async () => {
+  const p = await dealt('ab')
+  p.s.another()
+  p.swipe('keep')
+  p.swipe('letGo')
+  await p.answer({ pile: pile('Food', 'ab') })
+  assert.equal(p.now().looking, true)
+  await p.answer(kept('a'))
+  await p.answer(gone('b'))
+  assert.equal(p.sent.at(-1), 'pile "Food"')
+  await p.answer({ pile: null })
+  assert.equal(p.now().looking, false)
+})
+
+test('a save deleted from its own screen is never sent, dealt or brought back', async () => {
+  const p = await dealt('ab')
+  p.swipe('keep')
+  p.s.drop('b')
+  await p.answer(kept('a'))
+  assert.equal(p.sent[1], 'pile "Food"')
+  await p.answer({ pile: pile('Travel', 'bx') })
+  assert.equal(p.top(), 'x')
+  p.s.undo()
+  assert.equal(p.top(), 'ax')
+})
+
+test('leaving lets the queue finish, and asks for no more piles', async () => {
+  const p = await dealt('ab')
+  p.swipe('keep')
+  p.swipe('letGo')
+  let over = false
+  p.s.leave().then(() => {
+    over = true
+  })
+  await p.answer(kept('a'))
+  assert.equal(over, false)
+  await p.fail()
+  assert.equal(over, true)
+  assert.deepEqual(p.said, ['Not saved. No connection'])
+  assert.equal(p.sent.filter(s => s.startsWith('pile')).length, 0)
+})
+
+test('a request nothing answers is given up, so the ones behind it can go', async t => {
+  const p = await dealt()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  p.swipe('keep')
+  p.swipe('letGo')
+  await p.settle()
+  t.mock.timers.tick(15_000)
+  await p.settle()
+  assert.equal(p.top(), 'ac')
+  assert.deepEqual(p.said, ['Not saved. The server took too long'])
+  assert.equal(p.sent.length, 2)
+})

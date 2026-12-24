@@ -1,11 +1,12 @@
 import type { FlashListRef } from '@shopify/flash-list'
 import type { Item } from '@kothai/api'
+import { router } from 'expo-router'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { useItems } from '../../lib/data'
+import { useHasPiles, useItems } from '../../lib/data'
 import { filters, type Filter } from '../../lib/source'
 import { PAGE } from '../../theme'
-import { Chip, Field, Message } from '../../ui/controls'
+import { Chip, Field, IconButton, Message } from '../../ui/controls'
 import { FadeScrollRow } from '../../ui/FadeScrollRow'
 import { Title } from '../../ui/Header'
 import { useTabBarSpace } from '../../ui/TabBar'
@@ -25,6 +26,7 @@ export default function Everything() {
     ...(filter?.type ? { type: filter.type } : {}),
     ...(filter?.source ? { source: filter.source } : {}),
   })
+  const piles = useHasPiles(list.isSuccess)
   const bottom = useTabBarSpace()
   const wall = useRef<FlashListRef<Item>>(null)
   const chips = useDeferredValue(filters(list.first?.facets ?? { types: {}, sources: {} }, filter))
@@ -40,7 +42,14 @@ export default function Everything() {
       bottom={bottom}
       header={
         <>
-          <Title count={list.first?.total}>Everything</Title>
+          <Title
+            count={list.first?.total}
+            action={
+              piles ? <IconButton icon="declutter" label="Declutter" onPress={() => router.push('/declutter')} /> : null
+            }
+          >
+            Everything
+          </Title>
           <View style={{ paddingHorizontal: PAGE }}>
             <Field
               value={typed}

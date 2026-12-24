@@ -14,10 +14,12 @@ import { AppState } from 'react-native'
 import { useNotice } from '../ui/Notice'
 import { useAccount } from './account'
 import { applyChanges, dropItem, pollDelay, replaceItem, type Pages } from './changes'
+import { sitting, START } from './deck'
 
 type Query = Pick<ItemsQuery, 'q' | 'type' | 'source' | 'space'>
 type ListData = InfiniteData<Awaited<ReturnType<ReturnType<typeof useAccount>['api']['items']>>, string | undefined>
 const PAGE_SIZE = 60
+const DELETE = 'delete-item'
 
 const editLists = (client: QueryClient, edit: (p: Pages) => Pages) =>
   client.setQueriesData<Pages>({ queryKey: ['items'] }, data => data && edit(data))
@@ -142,6 +144,7 @@ export function useItemActions(id: string) {
   })
   const slides = useMutation({ mutationFn: () => api.loadSlides(id), onSuccess: ({ item }) => keep(item) })
   const remove = useMutation({
+    mutationKey: [DELETE, id],
     mutationFn: () => api.deleteItem(id),
     onSuccess: () => {
       editLists(client, d => dropItem(d, id))
@@ -151,6 +154,64 @@ export function useItemActions(id: string) {
     onError: e => say(`Not deleted. ${e.message}`),
   })
   return { update, slides, remove }
+}
+
+// Whether this server can deal piles: one a release behind answers 404. Asked
+// once a connection, and not before the library has loaded, or an app opened
+// out of reach of its server went without the button until it was restarted.
+export function useHasPiles(loaded: boolean) {
+  const { api } = useAccount()
+  return useQuery({
+    queryKey: ['has-piles'],
+    queryFn: async () => !!(await api.nextPile()),
+    enabled: loaded,
+    staleTime: Infinity,
+    gcTime: Infinity,
+    retryOnMount: false,
+  }).isSuccess
+}
+
+export function usePile() {
+  const { api } = useAccount()
+  const client = useQueryClient()
+  const say = useNotice()
+  const [now, setNow] = useState(START)
+  const [pile] = useState(() => {
+    // Asked outside the cache, whose errors are what signs the phone out: a
+    // list asked again gets the same 401 where that is seen.
+    const watched = <T>(answer: Promise<T>) =>
+      answer.catch(e => {
+        if (e instanceof ApiRequestError && e.status === 401) client.invalidateQueries({ queryKey: ['items'] })
+        throw e
+      })
+    return sitting(
+      {
+        nextPile: topic => watched(api.nextPile(topic)),
+        declutter: req => watched(api.declutter(req)),
+        undoDeclutter: req => watched(api.undoDeclutter(req)),
+      },
+      say,
+      setNow,
+    )
+  })
+  useEffect(() => {
+    pile.start()
+    // Deleted on the item screen, opened from a card.
+    const stop = client.getMutationCache().subscribe(({ mutation }) => {
+      const [what, id] = mutation?.options.mutationKey ?? []
+      if (what === DELETE && mutation?.state.status === 'success') pile.drop(String(id))
+    })
+    return () => {
+      stop()
+      // Not left to the changes feed: applyChanges takes a save that comes back
+      // from the trash for one further down, and leaves it out.
+      void pile.leave().then(() => {
+        client.invalidateQueries({ queryKey: ['items'] })
+        client.invalidateQueries({ queryKey: ['spaces'] })
+      })
+    }
+  }, [pile, client])
+  return { ...now, ...pile }
 }
 
 export function useSpaces() {

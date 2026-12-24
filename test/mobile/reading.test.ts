@@ -53,6 +53,7 @@ const { createRoot } = await import('react-dom/client')
 let scheme: 'light' | 'dark' = 'dark'
 let detail: Record<string, unknown> = {}
 const scrolled: { y: number }[] = []
+const opened: string[] = []
 
 const host =
   (tag: string) =>
@@ -91,7 +92,10 @@ Object.assign(stubs, {
   'expo-file-system': all('Directory', 'File', 'Paths'),
   'expo-router': { router: {}, useLocalSearchParams: () => ({ id: 'a' }) },
   '../../../modules/kothai-share': all('openFile'),
-  '../../lib/account': { useAccount: () => ({ at: null }) },
+  '../../lib/account': {
+    // A new `api` each render, as the app's is.
+    useAccount: () => ({ at: null, api: { markOpened: async (id: string) => opened.push(id) } }),
+  },
   '../../lib/data': {
     useItem: () => ({ data: detail, isPlaceholderData: false }),
     useItemActions: () => ({ update: {}, slides: { isIdle: false }, remove: {} }),
@@ -260,4 +264,13 @@ test('a listed quote scrolls to its paragraph', async () => {
     assert.deepEqual(scrolled, [{ y: 2000 }])
     assert.ok(!all.some(h => h.localName === 'button' && h.textContent?.startsWith('gone')), 'nowhere to go')
   })
+})
+
+test('opening a save records it once, however often the screen is drawn', async () => {
+  await mount({}, () => {})
+  opened.length = 0
+  const view = createRoot(document.createElement('div'))
+  for (let i = 0; i < 3; i++) await act(async () => view.render(createElement(ItemScreen)))
+  await act(async () => view.unmount())
+  assert.deepEqual(opened, ['a'])
 })
