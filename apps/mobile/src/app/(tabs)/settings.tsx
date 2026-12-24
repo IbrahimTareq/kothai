@@ -106,6 +106,11 @@ export default function Settings() {
               }
             />
           ) : null}
+          <Row
+            label="Privacy"
+            trailing={<Icon name="open" size={16} color={c.mute} />}
+            onPress={() => Linking.openURL('https://getkothai.com/privacy')}
+          />
         </View>
         {refused.length ? (
           <View style={{ gap: 6 }}>

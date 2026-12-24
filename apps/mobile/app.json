@@ -3,18 +3,17 @@
     "name": "Kothai",
     "slug": "kothai",
     "scheme": "kothai",
-    "version": "0.1.0",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
     "userInterfaceStyle": "automatic",
     "ios": {
       "bundleIdentifier": "app.kothai.mobile",
-      "supportsTablet": true,
+      "supportsTablet": false,
       "appleTeamId": "QASZKM9P47",
-      "buildNumber": "1",
       "infoPlist": {
         "KothaiKeychainGroup": "$(AppIdentifierPrefix)app.kothai.mobile",
         "ITSAppUsesNonExemptEncryption": false,
+        "NSLocalNetworkUsageDescription": "Kothai connects to your Kothai server on this network.",
         "NSAppTransportSecurity": {
           "NSAllowsLocalNetworking": true
         }

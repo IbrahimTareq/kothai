@@ -2,7 +2,7 @@ import { useQueryClient } from '@tanstack/react-query'
 import { useFocusEffect } from 'expo-router'
 import { useIsFocused } from 'expo-router/react-navigation'
 import { useCallback, useRef, useState } from 'react'
-import { Image, ScrollView, type TextInput } from 'react-native'
+import { Image, Linking, Pressable, ScrollView, type TextInput } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appFetch, PHONE, useAccount } from '../lib/account'
 import { abandon, connect, connectWithCode, takeUp, type Connection } from '../lib/connect'
@@ -164,6 +164,16 @@ export default function Connect() {
             />
           </>
         )}
+        {/* Settings has this too, but the stores want it readable before anyone connects. */}
+        <Pressable
+          onPress={() => Linking.openURL('https://getkothai.com/privacy')}
+          accessibilityRole="link"
+          style={{ minHeight: 44, alignSelf: 'center', justifyContent: 'center', paddingHorizontal: 16 }}
+        >
+          <Text variant="meta" tone="mute">
+            Privacy
+          </Text>
+        </Pressable>
       </ScrollView>
     </KeyboardAvoider>
   )

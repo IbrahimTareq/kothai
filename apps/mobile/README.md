@@ -27,7 +27,7 @@ share sheet.
 | | |
 |---|---|
 | Camera | Reading the code. Asked for when **Scan QR code** is tapped, never at launch |
-| Local network (iPhone) | Reaching a server at home. iOS asks by itself, the first time |
+| Local network (iPhone) | Reaching a server at home. iOS asks by itself, the first time, showing the text in `app.json`. Without it a release build has none: `expo-dev-launcher` deletes its own |
 | Internet, network state (Android) | Reaching the server, and sending what waited once there is a connection. Android's WorkManager does the sending, and adds wake lock, start at boot and foreground service |
 | Vibrate (Android) | The tick under a tap |
 
