@@ -316,7 +316,6 @@ export interface NewKey {
 // A one-time code that a phone swaps for a key of its own.
 export interface PhoneCode {
   code: string
-  expiresAt: string
 }
 
 // Background work left and failed, and what was saved

@@ -1,6 +1,6 @@
 # Auth
 
-Every route needs a signed-in browser or a key, except `GET /api/health`, `GET /api/v1/info`, and the five ways in: setup, sessions, password, the reset page and `phone-codes/use`, all below.
+Every route needs a signed-in browser or a key, except `GET /api/health`, `GET /api/v1/info`, and the six ways in: setup, sessions, password, the reset page, `phone-codes/use` and `GET /connect`, all below.
 
 ## POST /api/v1/setup
 
@@ -96,7 +96,11 @@ A signed-in browser makes a one-time code, and the phone swaps it for a key with
 
 ### POST /api/v1/phone-codes
 
-Takes nothing. Returns `{ code, expiresAt }`. The code works once, for 5 minutes, and making another ends the one before it. A `save` key cannot make one.
+Takes nothing. Returns `{ code }`. The code works once, for 5 minutes, and making another ends the one before it. A `save` key cannot make one.
+
+### GET /connect
+
+The page the QR opens in the phone's own camera, at `/connect#<code>`: it leads into the app. It is the same for everyone and never sees the code, which a browser does not send after a `#`.
 
 ### POST /api/v1/phone-codes/use
 

@@ -50,6 +50,12 @@ test('a code dies after five minutes', () => {
   assert.equal(takePhoneCode(newPhoneCode(ownerId(), now).code, now + 5 * 60_000), null)
 })
 
+// The browser counts for itself: with the server's clock five minutes behind, a
+// time sent from here had passed before it arrived, and no QR was ever shown.
+test('the answer is the code and no time', async () => {
+  assert.deepEqual(Object.keys((await call('POST', '/api/v1/phone-codes')).body), ['code'])
+})
+
 test('a new code ends the one before it', () => {
   const first = newPhoneCode(ownerId()).code
   const second = newPhoneCode(ownerId()).code

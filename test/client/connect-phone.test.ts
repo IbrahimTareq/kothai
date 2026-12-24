@@ -47,8 +47,7 @@ globalThis.fetch = (async () => {
   if (server.refuses)
     return new Response(JSON.stringify({ error: 'The server is busy.', code: 'internal' }), { status: 500 })
   server.codes++
-  const expiresAt = new Date(Date.now() + 5 * 60_000).toISOString()
-  return new Response(JSON.stringify({ code: `code-${server.codes}`, expiresAt }))
+  return new Response(JSON.stringify({ code: `code-${server.codes}` }))
 }) as typeof globalThis.fetch
 
 const $ = (selector: string) => document.querySelector(selector) as unknown as HTMLElement | null
@@ -177,7 +176,9 @@ test('a key that appears while the code is live is the phone, and the waiting st
 test('a code that runs out offers a new one, and asks for nothing until then', async () => {
   const { list, close } = await open('http://192.168.1.5:5173')
   await press('Show code')
-  await wait(5 * 60_000)
+  await wait(5 * 60_000 - 1)
+  assert.ok(qr())
+  await wait(1)
   assert.match(text(), /This code has expired\./)
   assert.equal(qr(), null)
   const asked = list.refreshes

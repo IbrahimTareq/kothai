@@ -17,6 +17,9 @@ const NOTES: Partial<Record<Reach, string>> = {
   'needs-https': 'iPhones need an https address. Android works with this one.',
 }
 
+// How long the server keeps a code (LIFE_MS, accounts/phone-codes.ts).
+const LIFE_MS = 5 * 60_000
+
 type Keys = {
   keys: Key[] | null
   /** The key "New key…" has just made on this screen: not a phone's. */
@@ -91,7 +94,9 @@ function PhonePanel({ keys, madeHere, refresh }: Keys) {
       // One missed look is not worth an error: the next is two seconds away.
       if (document.visibilityState === 'visible') refresh().catch(() => {})
     }, 2000)
-    const expiry = setTimeout(() => setPhase({ at: 'expired' }), Date.parse(phase.expiresAt) - Date.now())
+    // From when the code arrived, never against a time the server sends: with its
+    // clock five minutes behind this one, no QR was ever shown.
+    const expiry = setTimeout(() => setPhase({ at: 'expired' }), LIFE_MS)
     return () => {
       clearInterval(waiting)
       clearTimeout(expiry)

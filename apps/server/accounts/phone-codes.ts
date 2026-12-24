@@ -12,9 +12,8 @@ const codes = new Map<string, { hash: string; until: number }>()
 
 export function newPhoneCode(userId: string, now = Date.now()): PhoneCode {
   const code = newToken()
-  const until = now + LIFE_MS
-  codes.set(userId, { hash: hashToken(code), until })
-  return { code, expiresAt: new Date(until).toISOString() }
+  codes.set(userId, { hash: hashToken(code), until: now + LIFE_MS })
+  return { code }
 }
 
 // The user the code was made for, or null. No await between finding it and
