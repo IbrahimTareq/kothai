@@ -1,0 +1,12 @@
+steps:
+  - echo: Connected by store-01-everything. Needs the saved answer that store/SOURCES.md says how to add.
+  - launch: app.kothai.mobile
+  - await: { visible: { text: Search everything } }
+  - tap: { text: { matches: '^Ask$' } }
+  - await: { visible: { text: "What should I plant by the back wall?" } }
+  - tap: { text: "What should I plant by the back wall?" }
+  - echo: Only the open chat has a source under its answer.
+  - await: { visible: { text: "Source 1: " } }
+  - echo: A chat opens at its end. Back up to the question.
+  - scroll-to: { target: { text: "What should I plant by the back wall?" }, direction: up }
+  - await: { idle: true }

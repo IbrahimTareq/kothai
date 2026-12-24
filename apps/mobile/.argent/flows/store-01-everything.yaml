@@ -1,0 +1,26 @@
+steps:
+  - launch: app.kothai.mobile
+  - await: { idle: true }
+  - echo: The iPhone keychain outlives a reinstall, so on a second run the app is still connected and this part is passed over.
+  - when: { visible: { text: Type it in instead } }
+    steps:
+      - tap: { text: Type it in instead }
+      - await: { visible: { text: Server address } }
+      - echo: The three values come from .argent/secrets.env, which git ignores. Return moves to the next field, and on the last one connects.
+      - tap: { text: Server address }
+      - tool: keyboard
+        args: { text: "{{secret:KOTHAI_URL}}" }
+      - tool: keyboard
+        args: { key: enter }
+      - tool: keyboard
+        args: { text: "{{secret:KOTHAI_EMAIL}}" }
+      - tool: keyboard
+        args: { key: enter }
+      - tool: keyboard
+        args: { text: "{{secret:KOTHAI_PASSWORD}}" }
+      - tool: keyboard
+        args: { key: enter }
+  - await: { visible: { text: Search everything }, timeout: 20000 }
+  - echo: The newest save in the sample library.
+  - await: { visible: { text: Sudden Shower over Shin } }
+  - await: { idle: true }

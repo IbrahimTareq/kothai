@@ -1,0 +1,86 @@
+name: Review server
+
+# App Store and Play reviewers share one Kothai with one account, so any of them
+# can change or empty it. Every day it goes back to the sample library. GitHub
+# emails the owner when a scheduled run fails, which is also how we learn that
+# the reviewers' sign-in has stopped working.
+#
+# GitHub switches a schedule off after 60 days without activity in the repository.
+# Turn it back on under Actions → Review server.
+on:
+  schedule:
+    - cron: '17 3 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency: review-server
+
+jobs:
+  reset:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the sample library back
+        env:
+          REVIEW_URL: ${{ secrets.REVIEW_URL }}
+          REVIEW_EMAIL: ${{ secrets.REVIEW_EMAIL }}
+          REVIEW_PASSWORD: ${{ secrets.REVIEW_PASSWORD }}
+          LIBRARY: apps/mobile/store/sample-library.tar.gz
+          # What the archive holds. Change both together.
+          ITEMS: 27
+        run: |
+          set -euo pipefail
+          # This file is on GitHub before the server exists: until then, a daily
+          # failure email would teach everyone to ignore the ones that matter.
+          if [ -z "$REVIEW_URL$REVIEW_EMAIL$REVIEW_PASSWORD" ]; then
+            echo "::notice::No review server yet: REVIEW_URL, REVIEW_EMAIL and REVIEW_PASSWORD are not set. Nothing was done."
+            exit 0
+          fi
+          : "${REVIEW_URL:?is not set}" "${REVIEW_EMAIL:?is not set}" "${REVIEW_PASSWORD:?is not set}"
+
+          api="${REVIEW_URL%/}/api/v1"
+          tmp=$(mktemp -d)
+          key=''
+          # Only the key this run made, and also when a step failed: keys never
+          # expire, and a reviewer's phone lives on one of the others.
+          finish() {
+            status=$?
+            trap - EXIT
+            if [ -n "$key" ]; then
+              if call -X DELETE -H 'Content-Type: application/json' "$api/keys/$key" >/dev/null; then
+                echo "Removed this run's key."
+              else
+                echo "::error::Could not remove this run's key, \"Daily reset\". Remove it in Settings → Phone & keys."
+                status=1
+              fi
+            fi
+            rm -rf "$tmp"
+            exit "$status"
+          }
+          trap finish EXIT
+          # The key goes in a file, not in the arguments, which curl's errors and
+          # the process list can show.
+          call() { curl -sS --fail-with-body --max-time 300 -H "@$tmp/auth" "$@"; }
+          why() { jq -er .code "$1" 2>/dev/null || echo 'no answer from Kothai'; }
+
+          if ! jq -n '{email: env.REVIEW_EMAIL, password: env.REVIEW_PASSWORD, keyName: "Daily reset", scope: "full"}' |
+            curl -sS --fail-with-body --max-time 60 -H 'Content-Type: application/json' -d @- "$api/sessions" >"$tmp/session"; then
+            echo "::error::The reviewers' sign-in does not work: $(why "$tmp/session")"
+            exit 1
+          fi
+          jq -r '"Authorization: Bearer " + .token' "$tmp/session" >"$tmp/auth"
+          key=$(jq -er '.key.id' "$tmp/session")
+
+          if ! call -H 'Content-Type: application/octet-stream' --data-binary "@$LIBRARY" "$api/restore" >"$tmp/restored"; then
+            echo "::error::The sample library was not restored: $(why "$tmp/restored")"
+            exit 1
+          fi
+          count=$(call "$api/items?limit=1" | jq -r '.first.total')
+          if [ "$count" != "$ITEMS" ]; then
+            echo "::error::Expected $ITEMS items after the restore, found $count."
+            exit 1
+          fi
+          echo "The sample library is back: $count items."

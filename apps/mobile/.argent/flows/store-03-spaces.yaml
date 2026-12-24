@@ -1,0 +1,7 @@
+steps:
+  - echo: Connected by store-01-everything.
+  - launch: app.kothai.mobile
+  - await: { visible: { text: Search everything } }
+  - tap: { text: { matches: '^Spaces$' } }
+  - await: { visible: { text: "Prints and patterns, 7 saved" } }
+  - await: { idle: true }

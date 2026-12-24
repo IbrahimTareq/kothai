@@ -1,0 +1,11 @@
+steps:
+  - echo: Connected by store-01-everything.
+  - launch: app.kothai.mobile
+  - await: { visible: { text: Search everything } }
+  - scroll-to: { target: { text: Walden - Solitude } }
+  - await: { idle: true }
+  - tap: { text: Walden - Solitude }
+  - await: { visible: { text: Your note } }
+  - echo: The saved text is long and comes after the card.
+  - await: { visible: { text: This is a delicious evening } }
+  - await: { idle: true }

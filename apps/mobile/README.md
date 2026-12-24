@@ -153,10 +153,41 @@ release at least that often. If nothing is waiting, a dependency update committe
 as `fix(mobile): …` opens a release.
 
 The version is in `package.json`, raised by Release Please; the build number comes
-from it (`version.js`). Screenshots are not in git: put them in
-`fastlane/screenshots/en-US/` and
-`fastlane/metadata/android/en-US/images/phoneScreenshots/`, then run
-`fastlane ios listing` and `fastlane android listing` here.
+from it (`version.js`).
+
+### Screenshots
+
+[Goldie](https://github.com/kacperkapusciak/goldie) takes them from the sample
+library (`store/SOURCES.md`) on an iPhone simulator and an Android emulator. They are
+not in git. Needs ffmpeg, an iPhone 17 Pro Max simulator and a Pixel 10 Pro emulator.
+
+1. Run a scratch server (below) and restore `store/sample-library.tar.gz` into it, in
+   Settings.
+2. Put its address and sign-in in `.argent/secrets.env`, which git ignores:
+   `KOTHAI_URL=http://localhost:5199`, `KOTHAI_EMAIL=…`, `KOTHAI_PASSWORD=…`. The
+   emulator needs `adb reverse tcp:5199 tcp:5199`.
+3. Build with `eas build --platform all --profile screenshots`, and put the two
+   results in `goldie/builds/` as `Kothai.app` and `kothai.apk`.
+4. `GOLDIE_CONFIG=goldie/goldie.config.ts npx -y goldie@0 capture`, then the same
+   with `frame` and `verify`. Look at every picture in `goldie/out/`.
+5. `scripts/sync-store-assets.sh`, then `fastlane ios listing` and
+   `fastlane android listing`.
+
+The flows in `.argent/flows/` find things by their words on screen, so a changed word
+breaks one, and Goldie names the step.
+
+### The reviewers' server
+
+`.github/workflows/review-server.yml` puts the sample library back every day on the
+Kothai that store reviewers sign in to, and can be run by hand. It needs three GitHub
+secrets, `REVIEW_URL` (https), `REVIEW_EMAIL` and `REVIEW_PASSWORD`, and does nothing
+until they are set. After that, a failed run means the reviewers' sign-in or the
+library is broken, and GitHub emails about it.
+
+- GitHub stops scheduled workflows after 60 days without activity in the repository.
+  Turn it back on under Actions → Review server.
+- A restore leaves the AI settings alone. Set the AI key with environment variables
+  on that server, so a reviewer cannot remove it in Settings.
 
 ### Keys
 

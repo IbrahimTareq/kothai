@@ -19,3 +19,8 @@ fastlane/report.xml
 fastlane/screenshots/
 fastlane/metadata/android/*/images/*Screenshots/
 fastlane/metadata/review_information/
+
+# Goldie: the builds it installs, its pictures, and the sign-in its flows type
+goldie/builds/
+goldie/out/
+.argent/secrets.env
