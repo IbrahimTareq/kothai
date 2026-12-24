@@ -4,20 +4,19 @@ Get the Kothai app onto your phone, then scan a code from your computer.
 
 ## 1. Get the app
 
-The app is not in any app store and there is nothing to download. You build it yourself from [Kothai's source](https://github.com/IbrahimTareq/kothai).
+The app is not in any app store and has no download. You build it from [Kothai's source](https://github.com/IbrahimTareq/kothai).
 
-- **Android:** follow [On an Android phone](../apps/mobile/README.md#on-an-android-phone). You need a computer with the developer tools listed there, and a USB cable.
+- **Android:** follow [On an Android phone](../apps/mobile/README.md#on-an-android-phone). It needs a computer with developer tools, and a USB cable.
 - **iPhone:** [On an iPhone](../apps/mobile/README.md#on-an-iphone) builds the app on a Mac and runs it in the iPhone Simulator. It does not cover putting it on your own iPhone.
 
 ## 2. Scan the code
 
-1. On your computer, open Kothai and go to **Settings → Phone & keys**.
+1. On your computer, open Kothai and go to **Settings → Phone & keys**. No **Connect a phone** there? [Update Kothai](backups.md#upgrading).
 2. Next to **Connect a phone**, click **Show code**.
-3. On your phone, open the Kothai app, tap **Scan QR code** and point it at the screen.
+3. No code, because you opened Kothai as `localhost`? Type the computer's [network address](#home-wi-fi) in the box.
+4. On your phone, open the Kothai app, tap **Scan QR code** and point it at the screen.
 
-That's it. The code works once, for five minutes. If it expires, click **New code**.
-
-The box above the code holds the address your phone will use. If it says your phone can't open that address, type one it can: see [Which address to use](#which-address-to-use).
+The code works once, for five minutes. If it expires, click **New code**.
 
 **Using your phone's own camera instead:** scan the code, tap **Open in Kothai** on the page that opens, then **Connect** in the app.
 
@@ -25,7 +24,7 @@ The box above the code holds the address your phone will use. If it says your ph
 
 ## Which address to use
 
-An iPhone accepts plain `http` for an IP address (such as `192.168.1.20`) or a name ending in `.local`. For anything else, use `https`. Android works with either.
+An iPhone accepts plain `http` only on your home network; use `https` for anything else, including Tailscale. Android works with either.
 
 ### Railway
 
@@ -33,46 +32,49 @@ Open Kothai at its Railway address before you click **Show code**. The box alrea
 
 ### Home Wi-Fi
 
-If you opened Kothai as `localhost`, type the computer's network address in the box instead, for example `http://192.168.1.20:5173`. This works only while your phone is on the same Wi-Fi.
+Find the address of the computer that runs Kothai (not always the one you're reading on):
 
-If an iPhone asks to let Kothai find devices on your local network, allow it.
+- **Mac:** System Settings → Wi-Fi → **Details** beside your network.
+- **Windows:** Settings → Network & internet → Wi-Fi → your network, at **IPv4 address**.
+- **Linux:** run `hostname -I`.
+
+Type it in the box like this: `http://192.168.1.20:5173`. Use your own port if you installed Kothai on another. Your phone must be on the same Wi-Fi. If an iPhone asks to let Kothai find devices on your local network, allow it.
 
 ### Tailscale
 
-This works away from home too. Install Tailscale on your phone and [on the computer running Kothai](remote-access.md), signed in to the same account.
+This works away from home too. Install Tailscale on your phone, signed in to your account.
 
-For an `https` address:
+**Running the Tailscale sidecar** (Tailscale in a Docker container beside Kothai, from [Reaching Kothai](remote-access.md))? Type its `https://kothai.<your-tailnet>.ts.net` address in the box. You're done.
+
+Otherwise, install Tailscale on [the computer running Kothai](remote-access.md) too. For an `https` address:
 
 1. In the Tailscale admin console, under **DNS**, turn on **HTTPS Certificates**.
-2. On the computer running Kothai, run:
+2. On that computer, run this, with your port if it isn't 5173. On Linux you may need `sudo` in front.
 
 ```bash
 tailscale serve --bg 5173
 ```
 
-3. Type the `https://<machine>.<your-tailnet>.ts.net` address into the box above the code.
-
-If you use the [Tailscale sidecar](remote-access.md), you already have that address: skip to step 3.
+3. Type the `https://<machine>.<your-tailnet>.ts.net` address in the box.
 
 ## Change the address
 
-To move a connected phone to a new address, for example from Wi-Fi to Tailscale:
+For example, from Wi-Fi to Tailscale:
 
 1. On your computer, click **Show code** and type the new address in the box.
 2. Scan the code with your phone's **own camera**.
 3. Tap **Open in Kothai**, then **Switch**.
 
-The old key is removed for you. If the old address could no longer be reached, it stays in the list, and you can [remove it](#remove-a-phone).
+The old key is removed for you. If the old address was unreachable, [remove it yourself](#remove-a-phone).
 
-If something you saved is still waiting to be sent, open **Settings** in the app. Tap the line that says it was saved for the old address to send it to the new one.
+Saves still waiting? In the app's **Settings**, tap the line saved for the old address, then **Send here**.
 
 ## Remove a phone
 
-Each connected phone has its own key, named after the kind of phone and the date. Go to **Settings → Phone & keys**, click **Remove** next to it, then **Remove key**. Do this if you lose a phone.
+Lost a phone? In **Settings → Phone & keys**, find its key (named by phone type and date), click **Remove**, then **Remove key**.
 
-In the app, **Settings → Disconnect** does the same, as long as the phone can reach your server.
+**Settings → Disconnect** in the app does the same if it can reach your server.
 
 ## If it doesn't connect
 
-- **The app can't reach your Kothai:** put the phone on the same Wi-Fi as the computer, or turn Tailscale on.
-- **The code has expired:** make a new one. Making a new code also ends the one before it.
+If the app can't reach your Kothai, put the phone on the same Wi-Fi as the computer, or turn Tailscale on.
