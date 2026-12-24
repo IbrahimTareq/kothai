@@ -53,7 +53,8 @@ const SECTIONS = [
 
 // Docs kept in /docs for contributors but not published on the site.
 // Links to them are pointed at GitHub instead of left to 404.
-const UNPUBLISHED = new Set(['design-system', 'development'])
+// 'phone' comes off on release day: until then nobody can get the app.
+const UNPUBLISHED = new Set(['design-system', 'development', 'phone'])
 
 type PageEntry = string | { folder: string; title: string; pages: string[] }
 function flattenPages(section: string, pages: PageEntry[]): [string, string][] {

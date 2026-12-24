@@ -67,6 +67,13 @@ export function Hero() {
       >
         {dark ? <Moon className="size-4" /> : <Sun className="size-4" />}
       </button>
+
+      <Link
+        href="/privacy"
+        className="mt-3 text-xs text-[#292827] underline underline-offset-2 sm:absolute sm:bottom-2 sm:left-1/2 sm:mt-0 sm:-translate-x-1/2 dark:text-[#f2f0ed]"
+      >
+        Privacy
+      </Link>
     </main>
   )
 }
