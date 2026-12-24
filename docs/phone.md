@@ -24,7 +24,7 @@ The code works once, for five minutes. If it expires, click **New code**.
 
 ## Which address to use
 
-An iPhone accepts plain `http` only on your home network; use `https` for anything else, including Tailscale. Android works with either.
+On an iPhone, use plain `http` only on your home network, and `https` for anything else, including Tailscale. Android works with either.
 
 ### Railway
 
@@ -35,10 +35,10 @@ Open Kothai at its Railway address before you click **Show code**. The box alrea
 Find the address of the computer that runs Kothai (not always the one you're reading on):
 
 - **Mac:** System Settings → Wi-Fi → **Details** beside your network.
-- **Windows:** Settings → Network & internet → Wi-Fi → your network, at **IPv4 address**.
-- **Linux:** run `hostname -I`.
+- **Windows:** Settings → Network & internet → Wi-Fi → your network, or **Ethernet** on a cable, at **IPv4 address**.
+- **Linux:** run `hostname -I` and use your home network's address, usually the one starting `192.168.` or `10.`. Ignore Docker's (often `172.17.`) and Tailscale's (`100.`).
 
-Type it in the box like this: `http://192.168.1.20:5173`. Use your own port if you installed Kothai on another. Your phone must be on the same Wi-Fi. If an iPhone asks to let Kothai find devices on your local network, allow it.
+Type it in the box like this: `http://192.168.1.20:5173`. Use your own port if you installed Kothai on another. Your phone must be on the same home network. If an iPhone asks to let Kothai find devices on your local network, allow it.
 
 ### Tailscale
 
@@ -65,7 +65,7 @@ For example, from Wi-Fi to Tailscale:
 2. Scan the code with your phone's **own camera**.
 3. Tap **Open in Kothai**, then **Switch**.
 
-The old key is removed for you. If the old address was unreachable, [remove it yourself](#remove-a-phone).
+The old key is removed for you. If the old address was unreachable, [remove the old key yourself](#remove-a-phone).
 
 Saves still waiting? In the app's **Settings**, tap the line saved for the old address, then **Send here**.
 
@@ -77,4 +77,4 @@ Lost a phone? In **Settings → Phone & keys**, find its key (named by phone typ
 
 ## If it doesn't connect
 
-If the app can't reach your Kothai, put the phone on the same Wi-Fi as the computer, or turn Tailscale on.
+If the app can't reach your Kothai, put the phone on the same home network as the computer, or turn Tailscale on.
