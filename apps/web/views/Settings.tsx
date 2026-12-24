@@ -38,7 +38,7 @@ const PAGES: Record<string, { title: string; summary?: string; body: () => React
   },
   'settings:keys': {
     title: 'Phone & keys',
-    summary: 'A key lets a Shortcut, a script or the phone reach Kothai without signing in.',
+    summary: 'A key lets a Shortcut, a script, an assistant or the phone reach Kothai without signing in.',
     body: () => <AccessSection />,
   },
 }
