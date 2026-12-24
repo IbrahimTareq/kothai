@@ -44,7 +44,7 @@ const config = {
       },
     ],
     layout: 'classic',
-    // Not optional, whatever Goldie's types say: without them it drew no phone at all.
+    // Both needed, and nothing checks: without them Goldie drew no phone, and passed.
     copyHeightRatio: 0.24,
     deviceWidthRatio: 0.84,
   },
