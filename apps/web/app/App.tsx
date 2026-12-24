@@ -438,6 +438,7 @@ export default function App() {
                 setSearchFocus,
                 deleteItem,
                 slots: notes.slots,
+                similar: notes.similar,
                 total: notes.total,
                 ready: notes.ready,
                 failed: notes.failed,

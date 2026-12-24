@@ -14,6 +14,7 @@ import { Dialog } from '../ui/Dialog'
 import { Input, Textarea } from '../ui/Input'
 import { Menu } from '../ui/Menu'
 import { PageHeader } from '../ui/PageHeader'
+import { SectionHeader } from '../ui/SectionHeader'
 import { Popover } from '../ui/Popover'
 import { Segmented } from '../ui/Segmented'
 import { Tooltip } from '../ui/Tooltip'
@@ -341,6 +342,10 @@ export function Playground() {
               />
             )}
           </div>
+        </Section>
+
+        <Section name="SectionHeader">
+          <SectionHeader>Similar in meaning</SectionHeader>
         </Section>
 
         <Section name="Eyebrow">

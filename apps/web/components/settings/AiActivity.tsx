@@ -221,6 +221,7 @@ const TRIGGERS: Record<string, string> = {
   reembed: 'Re-embedding',
   'tag-edit': 'Tag edits',
   ask: 'Ask',
+  search: 'Search',
   other: 'Other',
 }
 

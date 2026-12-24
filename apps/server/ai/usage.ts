@@ -24,6 +24,7 @@ export type Trigger =
   | 'reembed'
   | 'tag-edit'
   | 'ask'
+  | 'search'
 export type UsageCall = Omit<UsageRow, 'at' | 'step' | 'trigger'>
 
 const labels = new AsyncLocalStorage<{ step?: Step; trigger?: Trigger }>()

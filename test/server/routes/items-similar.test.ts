@@ -93,7 +93,7 @@ test('it is empty, not an error, when the provider fails', async () => {
   near(0.9, { id: 'a' })
   down = true
   const r = await similar('q=something+never+asked+before')
-  assert.deepEqual([r.status, r.body], [200, { items: [] }])
+  assert.deepEqual([r.status, r.body, asked.length], [200, { items: [] }, 1])
 })
 
 test('/items/similar is not read as an item id', async () => {

@@ -22,6 +22,9 @@ export interface ItemSource {
   retry: () => void
   /** Every item the query matches is loaded. */
   complete: boolean
+  /** What a search found by meaning and not by its words, best first: none
+   *  until the exact list is all loaded, and none that is in it. */
+  similar: UIItem[]
   /** Notes still waiting for their labelling pass, and how long the rate so
    *  far says that will take (null until there is a rate). */
   pendingTotal: number
@@ -62,6 +65,7 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
   const [, bump] = useState(0)
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
+  const [similar, setSimilar] = useState<UIItem[]>([])
   const rerender = () => bump(v => v + 1)
   // Serialize the query so effect deps compare by value, and debounce q.
   const [live, setLive] = useState(query)
@@ -133,10 +137,18 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
   // slots are the CURRENT query's", and Spaces' canvas relies on that to know
   // every member has loaded before it reconciles and autosaves.
   const restart = () => {
-    pager.current.beginQuery()
+    const gen = pager.current.beginQuery()
     wanted.current = 0
     setReady(false)
+    setSimilar([])
     fetchPage()
+    // Its own request, sent with the first page: it embeds the search, and the
+    // exact list must not wait on that (spec §4).
+    const { q, type, source, space } = JSON.parse(key) as PagerQuery
+    if (q?.trim())
+      API.similar({ q, type, source, space, exclude: pager.current.excluded().join(',') || undefined })
+        .then(items => gen === pager.current.generation && setSimilar(items))
+        .catch(() => {}) // the section is absent, as it is when nothing is similar
   }
   useEffect(() => {
     if (enabled) restart()
@@ -200,6 +212,10 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [enabled, hot, key, ready, tickCount])
 
+  // Shown as exact, or held for an Undo. A similar card deleted changes no slot,
+  // so what is held is a dependency of its own.
+  const held = pager.current.excluded()
+  const hidden = new Set([...pager.current.slots().map(s => s.id), ...held])
   return useMemo(
     () => ({
       slots: pager.current.slots(),
@@ -214,6 +230,7 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
         fetchPage()
       },
       complete: pager.current.complete,
+      similar: pager.current.complete ? similar.filter(i => !hidden.has(i.id)) : [],
       pendingTotal: pager.current.pendingTotal,
       pendingEta: pager.current.pendingEta(Date.now()),
       ensure: (first: number, last: number) => {
@@ -249,7 +266,11 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
         pager.current.removeLocal(id)
         rerender()
       },
-      deleteLanded: (id: string) => pager.current.deleteLanded(id),
+      deleteLanded: (id: string) => {
+        pager.current.deleteLanded(id)
+        // Until then pager.excluded() hides it, and Undo brings it back.
+        setSimilar(s => s.filter(i => i.id !== id))
+      },
       restoreLocal: (item: UIItem) => {
         pager.current.restoreLocal(item, JSON.parse(key))
         rerender()
@@ -266,6 +287,16 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
     // poll can change the count and no slot, and the bar would keep the old
     // one. tickCount too: during a stall no count moves, so the ETA froze
     // instead of stretching with each poll.
-    [pager.current.slots(), pager.current.facets, pager.current.pendingTotal, ready, failed, key, tickCount],
+    [
+      pager.current.slots(),
+      pager.current.facets,
+      pager.current.pendingTotal,
+      ready,
+      failed,
+      key,
+      tickCount,
+      similar,
+      held.join(),
+    ],
   )
 }

@@ -2,6 +2,7 @@
 // its route is registered (router.ts), background work by its job.
 import { test, mock, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 
 const CALL = {
   provider: 'remote' as const,
@@ -29,6 +30,13 @@ const realAsk = await import('../../../apps/server/routes/ask.ts')
 mock.module('../../../apps/server/routes/ask.ts', {
   namedExports: { ...realAsk, handleAsk: (_req: unknown, res: import('node:http').ServerResponse) => recorded(res) },
 })
+const realItems = await import('../../../apps/server/routes/items.ts')
+mock.module('../../../apps/server/routes/items.ts', {
+  namedExports: {
+    ...realItems,
+    handleSimilar: (_userId: unknown, res: import('node:http').ServerResponse) => recorded(res),
+  },
+})
 const { _useMemoryDb, db, ownerId } = await import('../../../apps/server/core/db/open.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
 // Signed in, as every request past the gate must be.
@@ -51,6 +59,17 @@ beforeEach(async () => {
 test('a question is recorded as ask', async () => {
   await fetch(`${BASE}/api/v1/ask`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } })
   assert.equal(await lastTrigger(), 'ask')
+})
+
+// It embeds the search, and was counted under Other.
+test('a search’s meaning is recorded as search, and Settings names it', async () => {
+  await fetch(`${BASE}/api/v1/items/similar?q=pasta`)
+  assert.equal(await lastTrigger(), 'search')
+  const settings = readFileSync(
+    new URL('../../../apps/web/components/settings/AiActivity.tsx', import.meta.url),
+    'utf8',
+  )
+  assert.match(settings, /\n {2}search: '[A-Z]/)
 })
 
 test('a job’s model calls are recorded under what set the job off, however much later it runs', async () => {

@@ -47,6 +47,7 @@ let failNext = 0 // how many item pages to fail
 let onlyPages = false // fail only pages after the first
 let resync = false
 let changes: (() => unknown) | null = null // what /changes answers, when not "nothing"
+let similar: () => unknown = () => [] // what /items/similar answers: its items
 const asked: string[] = []
 globalThis.fetch = (async (input: string) => {
   const url = new URL(input, 'http://h')
@@ -62,6 +63,7 @@ globalThis.fetch = (async (input: string) => {
         : { cursor: 's', items: [], deleted: [], pending: 0, spacesChanged: false },
     )
   }
+  if (url.pathname.endsWith('/items/similar')) return answer(200, { items: await similar() })
   const from = Number(url.searchParams.get('cursor') ?? 0)
   if (failNext > 0 && (from > 0 || !onlyPages)) {
     failNext--
@@ -110,6 +112,7 @@ afterEach(() => {
   failNext = 0
   onlyPages = resync = false
   changes = null
+  similar = () => []
   reloads = 0
   asked.length = 0
 })
@@ -260,4 +263,77 @@ test('a delete that lands is told to the board and to the open space, before the
     landed,
     /notes\.deleteLanded\(h\.item\.id\)[\s\S]*spaceNotes\.current\?\.deleteLanded\(h\.item\.id\)[\s\S]*notes\.refreshCounts\(\)/,
   )
+})
+
+// ---- similar in meaning --------------------------------------------------
+const meant = (id: string) => ({ ...all[0], id, title: id })
+const similarOf = (s: Source) => s.similar.map(i => i.id)
+
+test('similar shows below the exact matches once they end', async () => {
+  have = all.slice(0, 130)
+  similar = () => [meant('s1'), meant('s2')]
+  const board = await mount(() => useItems({ q: 'pasta' }), {})
+  assert.deepEqual([loaded(board.now()), similarOf(board.now())], [120, []])
+  await act(async () => board.now().ensure(0, 130))
+  await settle()
+  assert.deepEqual([loaded(board.now()), similarOf(board.now())], [130, ['s1', 's2']])
+})
+
+test('similar shows at once when nothing matches exactly', async () => {
+  have = []
+  similar = () => [meant('s1')]
+  const board = await mount(() => useItems({ q: 'that pasta thing' }), {})
+  assert.deepEqual([board.now().total, similarOf(board.now())], [0, ['s1']])
+})
+
+test('an item in both lists shows once, as exact', async () => {
+  have = all.slice(0, 3)
+  similar = () => [all[1], meant('s1')]
+  const board = await mount(() => useItems({ q: 'pasta' }), {})
+  assert.deepEqual([shown(board.now()), similarOf(board.now())], [['i0', 'i1', 'i2'], ['s1']])
+})
+
+test('exact results render before similar arrives', async () => {
+  have = all.slice(0, 3)
+  let arrive = (_: unknown) => {}
+  similar = () => new Promise(done => (arrive = done))
+  const board = await mount(() => useItems({ q: 'pasta' }), {})
+  assert.deepEqual([board.now().ready, loaded(board.now()), similarOf(board.now())], [true, 3, []])
+  arrive([meant('s1')])
+  await settle()
+  assert.deepEqual(similarOf(board.now()), ['s1'])
+})
+
+// The server answers an empty search with nothing; asking was a wasted request per board.
+test('a board with no search asks for nothing similar', async () => {
+  await mount(() => useItems({}), {})
+  assert.ok(!asked.some(a => a.endsWith('/items/similar')), asked.join(' '))
+})
+
+test('a similar answer for an earlier search is not shown under the next', async () => {
+  have = []
+  const answers: ((v: unknown) => void)[] = []
+  similar = () => new Promise(done => answers.push(done))
+  const board = await mount((p: { q: string }) => useItems(p), { q: 'pasta' })
+  await board.render({ q: 'bread' })
+  await wait(150)
+  answers[1]([meant('bread')])
+  await settle()
+  answers[0]([meant('pasta')])
+  await settle()
+  assert.deepEqual(similarOf(board.now()), ['bread'])
+})
+
+test('a similar card deleted leaves at once, comes back on Undo, and stays gone once the delete lands', async () => {
+  have = []
+  similar = () => [meant('s1'), meant('s2')]
+  const board = await mount(() => useItems({ q: 'pasta' }), {})
+  await act(async () => board.now().removeLocal('s1'))
+  assert.deepEqual(similarOf(board.now()), ['s2'])
+  await act(async () => board.now().restoreLocal(meant('s1') as never))
+  assert.deepEqual(similarOf(board.now()), ['s1', 's2'])
+  await act(async () => board.now().removeLocal('s1'))
+  await act(async () => board.now().deleteLanded('s1'))
+  await wait(5000)
+  assert.deepEqual(similarOf(board.now()), ['s2'])
 })

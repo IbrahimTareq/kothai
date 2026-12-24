@@ -56,6 +56,9 @@
 @supports selector(::-webkit-scrollbar){
   @media (hover:hover){.gal-scroll{scrollbar-gutter:stable;padding-right:calc(var(--gutter) - var(--space-8))}}
 }
+/* "Similar in meaning": a second board under the exact one (Gallery.tsx). */
+.board + .similar{margin-top:var(--space-40)}
+.similar .recent-h{margin-bottom:var(--space-16)}
 .tagging-bar{flex:none;margin:var(--space-14) var(--gutter) 0;color:var(--ink-dim)}
 /* board (windowed masonry) — every cell is absolutely positioned from
    coordinates computed in lib/masonry.ts, which also owns the column count and

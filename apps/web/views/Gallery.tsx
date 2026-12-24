@@ -13,6 +13,7 @@ import { PageHeader } from '../ui/PageHeader'
 import { Chip } from '../ui/Chip'
 import { Segmented } from '../ui/Segmented'
 import { Button } from '../ui/Button'
+import { SectionHeader } from '../ui/SectionHeader'
 
 // Rounded to what the estimate can honestly claim: a rate over the last few
 // minutes, not a schedule.
@@ -54,6 +55,8 @@ interface GalleryViewProps {
   setSearchFocus: (b: boolean) => void
   deleteItem: (item: UIItem) => void
   slots: Slot[]
+  /** Found by meaning and not by the search's words: shown under the exact ones. */
+  similar: UIItem[]
   total: number
   ready: boolean
   /** The board could not be loaded, and the way to ask for it again. */
@@ -99,6 +102,7 @@ export function GalleryView({
   setSearchFocus,
   deleteItem,
   slots,
+  similar,
   total,
   ready,
   failed,
@@ -163,6 +167,17 @@ export function GalleryView({
   // otherwise pull the controls out from under the typing.
   const libraryCount = Object.values(facets.types).reduce((n, c) => n + c, 0)
   const showDisplay = search !== '' || libraryCount >= 3
+
+  const card = (it: UIItem) => (
+    <ItemCard
+      item={it}
+      onDelete={deleteItem}
+      onExpand={onExpand}
+      spaces={spaces}
+      onAddTo={addToSpace}
+      onRemoveFrom={removeFromSpace}
+    />
+  )
 
   return (
     <div className="gallery-view">
@@ -277,7 +292,7 @@ export function GalleryView({
             <p>Couldn’t load your saves</p>
             <Button onClick={retry}>Try again</Button>
           </div>
-        ) : total === 0 && ready ? (
+        ) : total === 0 && ready && similar.length === 0 ? (
           <div className="empty">
             {/* Each empty names its cause and its way out. One message covered
                 all three, and on Everything it read "No everything match this
@@ -300,23 +315,25 @@ export function GalleryView({
             )}
           </div>
         ) : (
-          <WindowedBoard
-            items={slots}
-            view={view}
-            scroller={scrollRef}
-            onWindow={onWindow}
-            ready={ready}
-            renderItem={it => (
-              <ItemCard
-                item={it}
-                onDelete={deleteItem}
-                onExpand={onExpand}
-                spaces={spaces}
-                onAddTo={addToSpace}
-                onRemoveFrom={removeFromSpace}
+          <>
+            {/* Nothing exact: the section heads the board, as the empty one would. */}
+            {(total > 0 || !ready) && (
+              <WindowedBoard
+                items={slots}
+                view={view}
+                scroller={scrollRef}
+                onWindow={onWindow}
+                ready={ready}
+                renderItem={card}
               />
             )}
-          />
+            {similar.length > 0 && (
+              <section className="similar">
+                <SectionHeader>Similar in meaning</SectionHeader>
+                <WindowedBoard items={similar} view={view} scroller={scrollRef} renderItem={card} />
+              </section>
+            )}
+          </>
         )}
       </div>
     </div>

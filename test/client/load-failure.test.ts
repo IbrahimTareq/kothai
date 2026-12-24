@@ -42,6 +42,7 @@ const board = (more: object) =>
       view: 'grid4',
       search: '',
       slots: [],
+      similar: [],
       total: 0,
       ready: false,
       failed: false,
@@ -63,6 +64,14 @@ test('Everything says it could not load, and offers another try', () => {
 test('a board still loading, or loaded empty, is not a failure', () => {
   assert.doesNotMatch(board({}), /Couldn/)
   assert.match(board({ ready: true }), /Nothing added yet/)
+})
+
+// A search its words missed showed "Nothing matches" over what its meaning found.
+test('a search found only by meaning shows that section, not an empty board', () => {
+  const html = board({ ready: true, search: 'that pasta thing', similar: [{ id: 's1', type: 'note', tags: [] }] })
+  assert.match(html, /<h2[^>]*>Similar in meaning<\/h2>/)
+  assert.doesNotMatch(html, /Nothing matches/)
+  assert.doesNotMatch(board({ ready: true, search: 'that pasta thing' }), /Similar in meaning/)
 })
 
 test('the first status poll that fails is said, until one succeeds', async () => {

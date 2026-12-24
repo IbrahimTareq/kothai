@@ -9,6 +9,7 @@ import type { ChatSummary } from '@kothai/api'
 import type { Citation, ThreadMsg, UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { Tooltip } from '../ui/Tooltip'
+import { SectionHeader } from '../ui/SectionHeader'
 
 interface CoreViewProps {
   onKey: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void
@@ -356,7 +357,7 @@ export function CoreView({
 
       {!hasThread && chatList.length > 0 && (
         <div className="recent">
-          <h2 className="recent-h">Recent chats</h2>
+          <SectionHeader>Recent chats</SectionHeader>
           <div className="chat-list">
             {chatList.map(c => (
               <ChatRow

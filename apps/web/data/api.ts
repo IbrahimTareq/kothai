@@ -78,6 +78,9 @@ export const API = {
     const page = await api.items(query)
     return { ...page, items: page.items.map(mapItem) }
   },
+  async similar(query: Parameters<typeof api.similar>[0]): Promise<UIItem[]> {
+    return (await api.similar(query)).items.map(mapItem)
+  },
   // The stage and the sidebar both ask when a citation opens an item (Cited.tsx):
   // asked again while the first is on its way, it is the same request.
   item: (id: string, passages = false): Promise<UIItem> => {
