@@ -47,13 +47,15 @@ export function passagesFor(item: Item): Passage[] {
     ...item.found.map(f => ({ kind: 'found' as const, text: foundText(f), foundId: f.id })),
     ...body.map(piece => ({ kind: 'body' as const, ...piece })),
   ].filter(p => p.text.trim())
-  // Each once: a page that repeats itself says nothing new the second time.
+  // Each once: a page that repeats itself says nothing new the second time. Not
+  // two finds, though, whatever their lines say: each live find has its passage.
   const seen = new Map<string, Passage>()
   for (const p of passages.map((p): Passage => ({ ...p, text: tidy(p.text) }))) {
+    const key = p.kind + (p.foundId ?? '') + p.text
     // A highlight whose words are gone sorts last: left to win, it took the
     // place from one with the same words that still had it.
-    if (p.at === undefined && seen.get(p.kind + p.text)?.at !== undefined) continue
-    seen.set(p.kind + p.text, p)
+    if (p.at === undefined && seen.get(key)?.at !== undefined) continue
+    seen.set(key, p)
   }
   return [...seen.values()]
 }

@@ -561,3 +561,16 @@ test('getItem lists the live finds, and a passage read back says which one it te
   assert.equal(readPassages(u, [pid]).get(pid)?.foundId, place.id)
   assert.equal(passagesOf(u, id).find(p => p.id === pid)?.foundId, place.id, 'what a citation opens')
 })
+
+test('two finds that read the same are still a passage each', () => {
+  const { id } = add({ title: 'Two branches' })
+  const twins = replaceFound(u, id, [
+    { ...PLACE, name: 'Al Baik', city: null, details: {} },
+    { ...PLACE, name: 'Al Baik', city: null, details: {} },
+  ])
+  writeWords(u, id)
+  assert.deepEqual(
+    foundPassages(id),
+    twins.map(f => f.id),
+  )
+})

@@ -22,9 +22,8 @@ import {
   classifyUserPrompt,
   answerSystemPrompt,
   answerUserPrompt,
-  embedInput,
-  clipToTokens,
 } from '../prompts.ts'
+import { clipToTokens, embedInput } from '../embed-input.ts'
 import { KEY_POINTS_PROMPT, parsePoints } from '../points.ts'
 import { normaliseClassification, stripThinking } from '../normalise.ts'
 import { postJson, TIMEOUTS, RemoteError } from './remote-http.ts'
@@ -160,7 +159,7 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
     // serving EmbeddingGemma — but keyed on
     // the configured model NAME, since it may equally be serving nomic, bge
     // or an OpenAI text-embedding-*, none of which want the prefix. See
-    // prompts.ts's embedInput.
+    // embed-input.ts's embedInput.
     async embedText(text: string, { mode = 'document', title = '' }: EmbedOptions = {}): Promise<number[]> {
       const ep = guard('embed')
       // The title is clipped on its own, to what the text's budget leaves over:

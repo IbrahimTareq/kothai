@@ -90,7 +90,7 @@ test('embedText posts to /embeddings and returns the vector', async () => {
 
 test('embedText prefixes query and document differently when the endpoint is serving EmbeddingGemma', async () => {
   // The prefix decision is keyed on the configured model NAME, because a
-  // remote endpoint may be serving anything — see prompts.ts's embedInput.
+  // remote endpoint may be serving anything — see embed-input.ts's embedInput.
   let seen: Record<string, unknown> = {}
   routes['/embeddings'] = (_req, res, body) => {
     seen = record(body)
@@ -134,7 +134,7 @@ test('embedText puts a title in front, clipped so it cannot push the text past t
 
 test('embedText truncates very long input to a TOKEN budget', async () => {
   // A character cap cannot keep the request inside the model's fixed batch
-  // size, because characters are not tokens — see prompts.ts's clipToTokens.
+  // size, because characters are not tokens — see embed-input.ts's clipToTokens.
   let seen: Record<string, unknown> = {}
   routes['/embeddings'] = (_req, res, body) => {
     seen = record(body)

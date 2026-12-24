@@ -298,3 +298,22 @@ test('a backup brings finds back, and their passages point at them', () => {
     'the removed find stays removed',
   )
 })
+
+test('a find removed but not yet written out of the words comes back with no passage', () => {
+  const { copyLibraryTo, replaceLibrary } = backup
+  const item = lib.save({ title: 'Jeddah' })
+  const place = { kind: 'place', city: null, details: {}, seenIn: 'caption', frameAt: null, frameFile: null } as const
+  const [removed] = found.replaceFound(lib.u, item.id, [{ ...place, name: 'Al Baik' }])
+  writeWords(lib.u, item.id)
+  // As the backup can find it: removed, its passage not yet rewritten.
+  db().prepare('UPDATE found SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), removed.id)
+  const file = path.join(mkdtempSync(path.join(SCRATCH, 'finds-')), 'copy.db')
+  copyLibraryTo(file)
+  replaceLibrary(lib.u, file)
+
+  assert.equal(
+    db().prepare("SELECT count(*) AS n FROM passages WHERE item_id = ? AND kind = 'found'").get(item.id)?.n,
+    0,
+  )
+  assert.equal(lib.indexed('text:baik').includes(item.id), false)
+})

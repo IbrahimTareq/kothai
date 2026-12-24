@@ -10,7 +10,7 @@
 // GTE-Large, and a remote endpoint can be running anything at all.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { embedInput, isPromptedEmbedModel } from '../../../apps/server/ai/prompts.ts'
+import { embedInput, isPromptedEmbedModel } from '../../../apps/server/ai/embed-input.ts'
 
 const GEMMA = 'EMBEDDINGGEMMA_300M_Q8_0'
 

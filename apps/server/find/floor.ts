@@ -136,7 +136,7 @@ export function median(values: number[]): number {
   return sorted.length % 2 ? sorted[Math.floor(middle)] : (sorted[middle - 1] + sorted[middle]) / 2
 }
 
-// Asked as queries with no title, as a person's question is (ai/prompts.ts's
+// Asked as queries with no title, as a person's question is (ai/embed-input.ts's
 // embedInput).
 function controlVectors(key: string): Promise<number[][]> {
   let vectors = controls.get(key)

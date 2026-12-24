@@ -144,7 +144,10 @@ function copyIndex(userId: string): void {
       `INSERT INTO main.passages (user_id, item_id, kind, pos, text, page, at, found_id)
          SELECT ?, p.item_id, p.kind, p.pos, p.text, p.page, p.at, m.id FROM backup.passages p
            LEFT JOIN backup.found b ON b.id = p.found_id
-           LEFT JOIN main.found m ON m.item_id = b.item_id AND m.pos = b.pos AND m.removed_at IS NULL`,
+           LEFT JOIN main.found m ON m.item_id = b.item_id AND m.pos = b.pos AND m.removed_at IS NULL
+         -- A find removed but not yet written out of the words: its passage
+         -- would still answer a search for it, with no find to point at.
+         WHERE p.found_id IS NULL OR m.id IS NOT NULL`,
     )
     .run(userId)
   for (const p of db().prepare('SELECT id, text FROM main.passages WHERE user_id = ?').all(userId))

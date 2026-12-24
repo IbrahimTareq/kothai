@@ -8,7 +8,7 @@ import { indexingLibrary } from '../core/db/job-progress.ts'
 import * as settings from '../core/db/settings.ts'
 
 // Raise when anything about how text becomes a vector changes: the task
-// prefixes (ai/prompts.ts's embedInput) or what goes into a passage.
+// prefixes (ai/embed-input.ts's embedInput) or what goes into a passage.
 // 4: a body passage carries its item's title into its vector.
 const RECIPE = 4
 

@@ -28,7 +28,7 @@ export async function queryMeaning(userId: string, text: string): Promise<QueryM
   let vector = vectors.get(id)
   if (!vector) {
     try {
-      // Embedded as a query, not as a document: see ai/prompts.ts's embedInput.
+      // Embedded as a query, not as a document: see ai/embed-input.ts's embedInput.
       vector = await ai.embedText(text, { mode: 'query' })
     } catch (e) {
       console.error('[find] finding by words only:', e instanceof Error ? e.message : e)
