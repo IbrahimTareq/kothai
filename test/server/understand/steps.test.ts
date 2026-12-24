@@ -1,4 +1,4 @@
-// A save taken through fetch, describe, label and index, on the real database
+// A save taken through fetch, label and index, on the real database
 // and job list. Each behaviour here was learned from a real library; the old
 // tests they come from were enrich-*, thumb-vision, youtube-captions, retag-all
 // and thumbnails (git show 98b8979:test/server/ai/).
@@ -469,48 +469,16 @@ test('a TikTok fetch fills the caption and the account', async () => {
   assert.deepEqual([item.siteText, item.account], [LONG, 'someone'])
 })
 
-// ---- describe ---------------------------------------------------------------------
+// ---- extract ----------------------------------------------------------------------
 
-const thin = async (_u: string, id: string) => ({
-  ...NOTHING,
-  siteText: 'Follow for more #fyp',
-  ...picture(`meta-${id}.jpg`),
-})
-
-test('a thinly captioned picture is described first, and labelled from that', async () => {
-  web.page = thin
-  const item = await process1()
-  assert.equal(calls.describe.length, 1)
-  assert.equal(calls.describe[0].absPath, path.join(UPLOADS, `meta-${item.id}.jpg`))
-  assert.match(calls.describe[0].prompt ?? '', /transcribe any text/)
-  assert.equal(item.imageText, 'what the picture shows')
-  assert.match(calls.classify[0].text, /what the picture shows/)
-  assert.deepEqual(words('shows'), [item.id])
-})
-
-test('a well-captioned one is not: judged on the caption this save just fetched', async () => {
-  web.page = async (url, id) => ({ ...(await thin(url, id)), siteText: LONG })
-  await process1()
-  assert.equal(calls.describe.length, 0)
-})
-
-test('with vision off nothing is described, and the rest still runs', async () => {
-  model.on.vision = false
-  web.page = thin
-  assert.equal((await process1()).title, 'Labelled title')
-  assert.equal(calls.describe.length, 0)
-})
-
-test('a failed description does not hold up the label, and is searchable once it arrives', async () => {
-  web.page = thin
-  model.describe = async () => Promise.reject(httpError(500))
+test('a thinly captioned picture is not marked as extracted, by its save or by a later edit', async () => {
+  web.page = async (_u, id) => ({ ...NOTHING, siteText: 'Follow for more #fyp', ...picture(`meta-${id}.jpg`) })
   const { id } = await process1()
+  queue(id, 'label')
+  await work()
+  assert.equal(calls.describe.length, 0)
+  assert.equal(get(id).extractedAt, null)
   assert.equal(get(id).title, 'Labelled title')
-  assert.deepEqual(jobsLeft(), ['extract waiting 1'])
-  model.describe = async () => 'a lighthouse'
-  await work({ now: () => Date.now() + 61_000 })
-  assert.deepEqual(words('lighthouse'), [id])
-  assert.equal(calls.classify.length, 1, 'already labelled: a description is for search')
 })
 
 // ---- label ------------------------------------------------------------------------
@@ -537,10 +505,11 @@ test('an Instagram post is never labelled from its address alone', async () => {
   }
 })
 
-test('an Instagram post with only a picture is labelled from the picture', async () => {
+// Until extract reads pictures, nothing does, and its address says nothing.
+test('an Instagram post with only a picture is not labelled from its address', async () => {
   web.page = async (_u, id) => ({ ...NOTHING, ...picture(`meta-${id}.jpg`) })
-  await process1({ url: IG })
-  assert.match(calls.classify[0].text, /what the picture shows/)
+  const item = await process1({ url: IG })
+  assert.deepEqual([calls.classify.length, item.labelledAt], [0, null])
 })
 
 test('a tag edit made while the model was reading wins over the model’s tags', async () => {

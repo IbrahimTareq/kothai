@@ -1,5 +1,5 @@
 // What an item needs next: one answer, from what it already carries and which
-// AI roles are on. A save runs fetch (or read, for a PDF), extract, label,
+// AI roles are on. A save runs fetch (or read, for a PDF), label,
 // points (a long read's), index, each queued when the one before it ends.
 import * as ai from '../ai/index.ts'
 import type { Role } from '../ai/roles.ts'
@@ -12,27 +12,6 @@ import { withAccountTag } from '../data/tags.ts'
 import { plainText } from '@kothai/api/markdown'
 import { isInstagramPost } from '../lib/ytdlp.ts'
 import { writeWords } from './words.ts'
-
-// Below this many words of caption prose, the picture is described. A vision
-// pass was the bulk of the model time per item (9.6s a frame, against 2.2s to
-// label), and it ran on every thumbnail, including posts whose caption already
-// says what they are about. Half the library's captions run to 27 words or
-// more; under ~15 they are mostly calls to action ("Follow for more…",
-// "Comment GAME to get the PDF") that name no topic, and that is where a
-// frame's burned-in hook text earns its keep. Hashtags, mentions and links are
-// not counted: a caption of nothing but those still gets its frame read.
-const CAPTION_WORDS = 15
-
-function needsThumbVision(item: Item): boolean {
-  if (!item.thumb || item.extractedAt) return false
-  const words = [item.siteTitle, item.siteText, item.content?.text]
-    .filter(Boolean)
-    .join(' ')
-    .replace(/https?:\/\/\S+|[#@][\p{L}\p{N}_.]+/gu, ' ')
-    .split(/\s+/)
-    .filter(w => /[\p{L}\p{N}]{2}/u.test(w))
-  return words.length < CAPTION_WORDS
-}
 
 // All a model is given to label an item from. A note's own text is the note:
 // left out, the model was handed an empty string for every note and made a
@@ -75,7 +54,10 @@ export function nextSteps(item: Item, on: Record<Role, boolean>): Kind[] {
   const steps: Kind[] = []
   if (item.url && !item.fetchedAt && !item.fetchTries) steps.push('fetch')
   if (item.type === 'pdf' && !item.fetchedAt && !item.fetchTries) steps.push('read')
-  if (on.vision && needsThumbVision(item)) steps.push('extract')
+  // No 'extract' until the extraction job is built: its handler is still the old
+  // thumbnail description, which sets extractedAt. 011 left that null on every
+  // item, so any re-tag or edit would mark old saves as extracted when nothing
+  // in them had been looked for.
   if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
   if (on.llm && needsPoints(item)) steps.push('points')
   steps.push('index')

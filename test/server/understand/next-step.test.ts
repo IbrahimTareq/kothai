@@ -10,7 +10,6 @@ import { nextSteps } from '../../../apps/server/understand/next-step.ts'
 const OFF = { llm: false, embed: false, vision: false }
 const ALL = { llm: true, embed: true, vision: true }
 const AT = '2026-01-01T00:00:00.000Z'
-const LONG = 'a caption of easily fifteen plain words so that nobody needs to look at the picture to know it'
 
 function item(more: Partial<NewItem> & { thumb?: boolean; article?: string; patch?: Patch } = {}): Item {
   _useMemoryDb()
@@ -32,14 +31,12 @@ test('a new link with AI off is fetched, then indexed', () => {
   assert.deepEqual(nextSteps(item({ fetchedAt: AT }), OFF), ['index'])
 })
 
-test('a thin caption gets its picture described first, a long one does not', () => {
+// Owed now, the old describe step would run and set extractedAt on every save
+// with a thin caption, as if the things in it had been found.
+test('no extract is owed yet, however thin the caption', () => {
   const thin = { fetchedAt: AT, thumb: true, siteText: 'Follow for more #fyp @someone' }
-  assert.deepEqual(nextSteps(item(thin), ALL), ['extract', 'label', 'index'])
-  assert.deepEqual(nextSteps(item({ ...thin, siteText: LONG }), ALL), ['label', 'index'])
-  assert.deepEqual(nextSteps(item({ ...thin, article: LONG }), ALL), ['label', 'index'])
-  assert.deepEqual(nextSteps(item(thin), { ...ALL, vision: false }), ['label', 'index'])
-  assert.deepEqual(nextSteps(item({ ...thin, thumb: false }), ALL), ['label', 'index'])
-  assert.deepEqual(nextSteps(item({ ...thin, extractedAt: AT }), ALL), ['label', 'index'])
+  assert.deepEqual(nextSteps(item(thin), ALL), ['label', 'index'])
+  assert.deepEqual(nextSteps(item({ ...thin, labelledAt: AT }), ALL), ['index'], 'nor after a label')
 })
 
 test('an Instagram post is never labelled from its address alone', () => {
