@@ -50,8 +50,9 @@ export default function PrivacyPage() {
           </p>
           <p>
             Disconnect also clears the pictures and PDFs you have viewed. Waiting saves and the record of your last five
-            saves stay. If saving a photo was interrupted, a copy can stay until you next open the app. If the phone’s key
-            is removed on your server instead, viewed pictures and PDFs stay until the phone connects again.
+            saves stay. If saving was interrupted, a copy of what you were saving can stay: on Android until the app next
+            starts, on an iPhone until you delete the app. If the phone’s key is removed on your server instead, viewed
+            pictures and PDFs stay until the phone connects again.
           </p>
           <p>
             Deleting the app deletes its files. On an iPhone the key may stay behind in the phone’s secure storage, so
