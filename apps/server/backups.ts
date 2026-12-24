@@ -62,16 +62,14 @@ function tarHeader(name: string, size: number, mtimeMs: number): Buffer {
   return h
 }
 
-async function* tarEntries(files: { name: string; abs: string }[], library: string): AsyncGenerator<Buffer> {
+async function* tarEntries(files: { name: string; abs: string }[], checkLibrary: () => void): AsyncGenerator<Buffer> {
   for (const { name, abs } of files) {
     // Opened before its header is written: a file deleted since it was listed is
     // left out, where it used to fail the whole backup, and one deleted from here
     // on can still be read. Never the database: without it this is no backup.
     const file = await open(abs).catch(err => {
       if (err.code !== 'ENOENT' || !name.startsWith('uploads/')) throw err
-      // An erased library takes every file at once: left out, they would make a
-      // backup with no pictures that passed for a good one.
-      if (libraryId() !== library) throw new Error('The library was erased or restored while it was being backed up.')
+      checkLibrary()
       return null
     })
     if (!file) continue
@@ -127,13 +125,21 @@ async function write(out: Writable, onSnapshot: () => void): Promise<void> {
   // to overwrite an existing file.
   const snapshot = path.join(DATA_DIR, `backup-${randomUUID()}.db`)
   try {
+    // An erased library takes every file at once: left out, they would make a
+    // backup with no pictures that passed for a good one. Its id changes before
+    // any file goes, so once the listing is known to be whole only a file found
+    // missing needs to ask again.
     const library = libraryId()
+    const checkLibrary = () => {
+      if (libraryId() !== library) throw new Error('The library was erased or restored while it was being backed up.')
+    }
     copyLibraryTo(snapshot)
     onSnapshot()
     // Streamed rather than buffered: this is the whole library, and reading it
     // into memory to send it would defeat running on a small box.
     const files = [{ name: 'library.db', abs: snapshot }, ...(await uploadFiles())]
-    await pipeline(tarEntries(files, library), createGzip(), out)
+    checkLibrary()
+    await pipeline(tarEntries(files, checkLibrary), createGzip(), out)
   } finally {
     // Absent if the copy never got that far; its journal is there only if it was cut short.
     await Promise.all([snapshot, `${snapshot}-journal`].map(f => unlink(f).catch(() => {})))

@@ -214,6 +214,8 @@ test('a file deleted while a backup is being made is left out, and the rest is k
 test('erasing the library while a backup is being made fails that backup', async () => {
   const uploads = path.join(DATA_DIR, 'uploads')
   mkdirSync(uploads, { recursive: true })
+  const toScratch = () => backups.writeBackup(createWriteStream(path.join(SCRATCH, 'wiped.tar.gz')), newLibraryId)
+  await assert.rejects(toScratch(), /erased or restored/, 'before the pictures are listed')
   writeFileSync(path.join(uploads, 'a.png'), 'a')
   listed = dir => {
     if (dir !== uploads) return
