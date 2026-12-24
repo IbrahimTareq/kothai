@@ -17,10 +17,10 @@
 .pile-card{position:relative}
 .pile-keep{position:absolute;inset:0;z-index:var(--z-raised);width:100%;height:100%;min-height:0;padding:0;
   border:0;border-radius:var(--radius-sm)}
-.pile-keep:focus-visible{outline-offset:var(--space-4)}
+.pile-keep:focus-visible{outline-offset:var(--space-6)}
 /* Kept: a tick, the word and an outline, so it rests on no colour. The pill's
    own edge is the page's, to stand off a picture as pale or dark as itself. */
-.pile-keep[aria-pressed="true"] + .item-card{outline:2px solid var(--ink)}
+.pile-keep[aria-pressed="true"] + .item-card{outline:2px solid var(--ink);outline-offset:var(--space-2)}
 .pile-mark{position:absolute;top:var(--space-8);right:var(--space-8);display:flex;align-items:center;gap:var(--space-4);
   padding:var(--space-4) var(--space-10) var(--space-4) var(--space-8);border-radius:var(--radius-full);
   background:var(--accent);color:var(--on-accent);outline:2px solid var(--bg);font-size:var(--text-xs)}

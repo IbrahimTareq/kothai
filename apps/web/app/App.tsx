@@ -102,10 +102,9 @@ export default function App() {
   // nav + chips → the server query for the Everything board. The rules (OR
   // within a facet, AND across them; the note→text rename) live in domain/boardQuery.ts, where they are
   // covered by test/client/board-query.test.ts.
-  const { query: boardQ, active: boardActive } = boardQuery(nav, galFilter, search, galSort, KNOWN_TYPES, k =>
+  const { query: boardQ, active: galleryActive } = boardQuery(nav, galFilter, search, galSort, KNOWN_TYPES, k =>
     Boolean(SOURCE_BY_KEY[k]),
   )
-  const galleryActive = boardActive && nav !== 'declutter'
   const notes = useItems(boardQ, galleryActive)
   const declutter = useDeclutter(nav === 'declutter')
   const openPassage = cited && cited.item === expanded?.id ? cited.passage : null
@@ -116,18 +115,19 @@ export default function App() {
     const url = location.pathname + boardSearch({ ...board, passage: openPassage })
     if (url !== location.pathname + location.search) history.replaceState(null, '', url)
   }, [search, galFilter, galSort, galleryActive, nav, openPassage, expanded?.id])
-  // An edit has to reach the pile's own copy of a card as well as the board's.
-  const patchLocal: ItemSource['patchLocal'] = (id, p) => {
-    notes.patchLocal(id, p)
-    declutter.patch(id, p)
+  // An edit, and a delete undone, have to reach the pile's own cards as well as the board's.
+  const source: ItemSource = {
+    ...notes,
+    patchLocal: (id, p) => {
+      notes.patchLocal(id, p)
+      declutter.patch(id, p)
+    },
+    restoreLocal: item => {
+      notes.restoreLocal(item)
+      declutter.restore(item.id)
+    },
   }
-  const writes = useItemWrites(
-    { ...notes, patchLocal },
-    spaceNotesRef,
-    nav + JSON.stringify(boardQ),
-    expanded,
-    setExpanded,
-  )
+  const writes = useItemWrites(source, spaceNotesRef, nav + JSON.stringify(boardQ), expanded, setExpanded)
   const { remove: deleteItem, update: updateItem, retag: retagItem, patch: patchItem } = writes
   // Keep the open detail modal in sync with background completions (e.g.
   // Re-tag) that land via the pager's delta poll: ExpandedView reads from

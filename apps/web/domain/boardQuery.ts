@@ -17,7 +17,7 @@ import { matchesWords } from './searchWords.ts'
 import { SOURCE_BY_KEY } from './source.ts'
 
 // Navs that are their own screen rather than a filtered board.
-const NON_BOARD_NAVS = new Set(['core', 'settings', 'spaces'])
+const NON_BOARD_NAVS = new Set(['core', 'settings', 'spaces', 'declutter'])
 
 function isBoardNav(nav: string): boolean {
   return !NON_BOARD_NAVS.has(nav) && !nav.startsWith('space:') && !nav.startsWith('settings:')

@@ -11,8 +11,13 @@ const reason = (e: unknown, fallback: string) =>
   apiError(e, fallback, { network: 'Could not reach the server. Check that it is running and try again.' })
 
 export function useDeclutter(active: boolean) {
-  const [pile, setPile] = useState<UIPile | null>(null)
-  const [kept, setKept] = useState<Set<string>>(new Set())
+  // As dealt and as marked, deleted saves included: what is returned leaves
+  // those out, so a delete undone has its card, its place and its mark back.
+  const [all, setAll] = useState<UIPile | null>(null)
+  const [marks, setMarks] = useState<Set<string>>(new Set())
+  // Deleted in the item view. The delete waits out its own Undo before it is
+  // sent, so the server goes on dealing these, and a keep would bring one back.
+  const [dropped, setDropped] = useState<Set<string>>(new Set())
   // How many times what is on the page was replaced: the view goes back to the top.
   const [dealt, setDealt] = useState(0)
   const [loading, setLoading] = useState(true)
@@ -32,19 +37,22 @@ export function useDeclutter(active: boolean) {
   // The topic the last request came after, to ask the same again.
   const after = useRef<string | null | undefined>(undefined)
   // The pile that was decided, for Undo to show again.
-  const decided = useRef<{ pile: UIPile; kept: Set<string> } | null>(null)
-  // Deleted in the item view. The delete waits out its own Undo before it is
-  // sent, so the server goes on dealing these, and a keep would bring one back.
-  const dropped = useRef(new Set<string>())
+  const decided = useRef<{ pile: UIPile; marks: Set<string> } | null>(null)
+  // Where each deleted card was, for one undone after its pile has gone.
+  const from = useRef(new Map<string, { pile: UIPile; marked: boolean }>())
+  // For what runs later than the render it was made in: an answer, and the
+  // delete's Undo, which the undo bar keeps from the moment of the delete.
+  const now = useRef({ all, dropped })
+  now.current = { all, dropped }
 
-  const without = (p: UIPile): UIPile => {
-    const items = p.items.filter(i => !dropped.current.has(i.id))
-    return { ...p, items, total: p.total - (p.items.length - items.length) }
-  }
-  const put = (next: UIPile | null, marks: Iterable<string> = []) => {
+  const items = all?.items.filter(i => !dropped.has(i.id)) ?? []
+  const pile = all && { ...all, items, total: all.total - (all.items.length - items.length) }
+  const kept = new Set([...marks].filter(id => !dropped.has(id)))
+
+  const put = (next: UIPile | null, marked: Iterable<string> = []) => {
     turn.current++
-    setPile(next)
-    setKept(new Set(marks))
+    setAll(next)
+    setMarks(new Set(marked))
     setDealt(n => n + 1)
     setLoading(false)
     setUnloaded(false)
@@ -56,19 +64,16 @@ export function useDeclutter(active: boolean) {
     setLoading(true)
     setUnloaded(false)
     setError(null)
-    const deal = async (from?: string | null) => {
-      const next = await API.nextPile(from)
-      return next && without(next)
-    }
+    const bare = (p: UIPile | null) => p?.items.every(i => now.current.dropped.has(i.id))
     try {
-      let next = await deal(topic)
+      let next = await API.nextPile(topic)
       // Nothing in it but what was just deleted. Asked once more only: with
       // nothing else old left, the same pile would come back for ever.
-      if (next && !next.items.length) next = await deal(next.topic)
-      if (mine === turn.current) put(next?.items.length ? next : null)
+      if (next && bare(next)) next = await API.nextPile(next.topic)
+      if (mine === turn.current) put(bare(next) ? null : next)
     } catch (e) {
       if (mine !== turn.current) return
-      if (!pile?.items.length) {
+      if (!items.length) {
         put(null)
         setUnloaded(true)
       }
@@ -83,7 +88,8 @@ export function useDeclutter(active: boolean) {
     return () => {
       visit.current++
       sending.current = false
-      dropped.current.clear()
+      from.current.clear()
+      setDropped(new Set())
       put(null)
       setDealt(0)
       setLoading(true)
@@ -94,9 +100,11 @@ export function useDeclutter(active: boolean) {
   }, [active])
 
   // Decided, or its last card deleted.
-  const spent = pile?.items.length === 0
+  const spent = all !== null && !items.length
   useEffect(() => {
-    if (spent && !busy) void load(pile?.topic)
+    // Not while one is on its way: asked again after an Undo that failed, it
+    // cleared the words that said so.
+    if (spent && !busy && !loading) void load(all.topic)
   }, [spent, busy])
 
   // One at a time, and nothing it answers counts once the page is left.
@@ -119,22 +127,27 @@ export function useDeclutter(active: boolean) {
   }
 
   const decide = async () => {
-    if (!pile?.items.length) return
-    const ids = pile.items.map(i => i.id)
+    if (!all || !items.length) return
+    const ids = items.map(i => i.id)
     await send(async () => {
       // A pile asked for before this must not take the place of the one being decided.
       turn.current++
       setLoading(false)
-      const now = await API.declutter({
+      const answer = await API.declutter({
         keep: ids.filter(id => kept.has(id)),
         letGo: ids.filter(id => !kept.has(id)),
       })
       return () => {
-        decided.current = { pile, kept }
-        setDone({ keep: now.kept, letGo: now.letGo })
-        setPile({ ...pile, items: [] })
+        decided.current = { pile: all, marks }
+        setDone({ keep: answer.kept, letGo: answer.letGo })
+        // Only what was decided: a delete undone meanwhile has its card back.
+        setAll(was => {
+          if (!was) return was
+          const left = was.items.filter(i => !ids.includes(i.id))
+          return { ...was, items: left, total: was.total - (was.items.length - left.length) }
+        })
       }
-    }, 'Could not save that. Nothing was let go.')
+    }, 'Could not save that.')
   }
 
   const undo = async () => {
@@ -144,15 +157,15 @@ export function useDeclutter(active: boolean) {
       await API.undoDeclutter(done)
       return () => {
         setDone(null)
-        put(without(was.pile), was.kept)
+        put(was.pile, was.marks)
       }
     }, 'Could not undo that.')
   }
 
   const toggle = (id: string) => {
     if (sending.current) return
-    setKept(marks => {
-      const next = new Set(marks)
+    setMarks(was => {
+      const next = new Set(was)
       if (!next.delete(id)) next.add(id)
       return next
     })
@@ -175,13 +188,30 @@ export function useDeclutter(active: boolean) {
     },
     undo,
     drop: (id: string) => {
-      dropped.current.add(id)
-      setPile(p => p && without(p))
-      setKept(marks => new Set([...marks].filter(k => k !== id)))
+      if (all?.items.some(i => i.id === id)) from.current.set(id, { pile: all, marked: marks.has(id) })
+      setDropped(was => new Set(was).add(id))
+    },
+    // The delete was undone, or the server refused it. Back in its place, or,
+    // when that pile is gone, up by itself: "Nothing old left to sort" stood
+    // over a save that was there again.
+    restore: (id: string) => {
+      const was = from.current.get(id)
+      from.current.delete(id)
+      setDropped(ids => new Set([...ids].filter(i => i !== id)))
+      if (!was) return
+      if (now.current.all?.items.some(i => i.id === id)) {
+        // The next pile may be on its way, if this was the last card.
+        turn.current++
+        setLoading(false)
+        return
+      }
+      const { pile } = was
+      const alone = { ...pile, items: pile.items.filter(i => i.id === id), total: pile.total - pile.items.length + 1 }
+      put(alone, was.marked ? [id] : [])
     },
     // An edit made in the item view. The card kept its old copy: opened again it
     // showed no note, and the next edit would have been saved over the first.
     patch: (id: string, p: Partial<UIItem>) =>
-      setPile(was => was && { ...was, items: was.items.map(i => (i.id === id ? { ...i, ...p } : i)) }),
+      setAll(was => was && { ...was, items: was.items.map(i => (i.id === id ? { ...i, ...p } : i)) }),
   }
 }

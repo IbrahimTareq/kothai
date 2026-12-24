@@ -140,6 +140,7 @@ export function DeclutterView({
             items={pile.items}
             view="grid6"
             scroller={scroller}
+            whole
             renderItem={it => (
               <PileCard item={it} kept={kept.has(it.id)} onToggle={() => toggle(it.id)} onOpen={() => onExpand(it)} />
             )}

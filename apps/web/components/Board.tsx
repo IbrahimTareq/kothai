@@ -33,6 +33,7 @@ export function WindowedBoard({
   renderItem,
   onWindow,
   ready,
+  whole = false,
 }: {
   items: Slot[]
   view: ViewMode
@@ -42,6 +43,10 @@ export function WindowedBoard({
   /** The query's readiness (data/useItems.ts). The render where it turns true
    *  swaps in a new result set, which the board animates. */
   ready?: boolean
+  /** Every card is mounted, not only those near the screen: for a short board
+   *  that is decided as one (views/Declutter.tsx), where a card not in the page
+   *  is one a screen reader never hears of. */
+  whole?: boolean
 }) {
   const boardRef = useRef<HTMLDivElement>(null)
   const [width, setWidth] = useState(0)
@@ -130,8 +135,9 @@ export function WindowedBoard({
   // measured ones — a scroll position recorded against the taller board would
   // otherwise point past the end of the content and match nothing at all.
   const visible = useMemo(
-    () => (colW > 0 ? visibleBoxes(boxes, clampScrollTop(scrollTop, total, viewportH), viewportH) : []),
-    [boxes, total, scrollTop, viewportH, colW],
+    () =>
+      colW <= 0 ? [] : whole ? boxes : visibleBoxes(boxes, clampScrollTop(scrollTop, total, viewportH), viewportH),
+    [boxes, total, scrollTop, viewportH, colW, whole],
   )
 
   // A filter change swaps the whole result set in one render (beginQuery in

@@ -27,6 +27,8 @@
 .btn:active:not(:disabled){opacity:.6}
 .btn:focus-visible{border-color:var(--ink)}
 .btn:disabled{color:var(--ink-faint);cursor:default}
+/* Waiting on its own answer, and still holding focus, which disabled drops. */
+.btn[aria-disabled="true"]{opacity:.6;cursor:wait}
 
 /* filled — the primary action */
 .btn--solid{background:var(--accent);color:var(--on-accent);border-color:transparent}
