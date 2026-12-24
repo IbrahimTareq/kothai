@@ -5,6 +5,7 @@ import { useState } from 'react'
 import { ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { save, saveFile, type Outcome } from '../../modules/kothai-share'
+import { useAccount } from '../lib/account'
 import { haptics } from '../lib/haptics'
 import { PAGE } from '../theme'
 import { Button, Field } from '../ui/controls'
@@ -27,6 +28,7 @@ function said(outcomes: Outcome[]): string {
 export default function Capture() {
   const insets = useSafeAreaInsets()
   const client = useQueryClient()
+  const { isCurrent } = useAccount()
   const say = useNotice()
   const [text, setText] = useState('')
   const [busy, setBusy] = useState(false)
@@ -37,6 +39,8 @@ export default function Capture() {
     setProblem('')
     try {
       const outcomes = await work()
+      // Back would close a screen of the new library.
+      if (!isCurrent()) return
       if (!outcomes.length) return
       const refused = outcomes.length === 1 && outcomes[0].kind === 'refused'
       // Refused, it was not kept: what was typed stays, to be changed.

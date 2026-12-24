@@ -2,11 +2,18 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { AccessibilityInfo } from 'react-native'
 import Animated, { FadeInDown, FadeOutDown } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
+import { useAccount } from '../lib/account'
 import { radius, useColors } from '../theme'
 import { Text } from './Text'
 
 const Say = createContext<(message: string) => void>(() => {})
-export const useNotice = () => useContext(Say)
+// Silent once the phone has left the connection the caller was on: "Deleted"
+// over the new library would be about the old one.
+export function useNotice() {
+  const say = useContext(Say)
+  const { isCurrent } = useAccount()
+  return useCallback((message: string) => (isCurrent() ? say(message) : undefined), [say, isCurrent])
+}
 
 // One line over whatever screen is up: a save that landed, a change that did not.
 export function NoticeProvider({ children }: { children: ReactNode }) {

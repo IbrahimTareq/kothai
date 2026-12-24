@@ -105,26 +105,52 @@ export async function connectWithCode(
   }
 }
 
-// Connects this phone by a link, from another server if it was on one. Answers
-// what went wrong, or nothing.
-export async function moveTo(
-  link: ConnectCode,
-  fetch: typeof globalThis.fetch,
-  phone: 'iPhone' | 'Android phone',
-  steps: {
-    signIn: (to: Extract<Connection, { ok: true }>) => Promise<void>
-    forget: () => Promise<void>
-    removeOldKey: () => Promise<unknown>
-  },
-): Promise<string> {
-  // First, so a code that cannot be used costs nothing.
-  const got = await connectWithCode(link, fetch, phone)
-  if (!got.ok) return got.message
-  await steps.signIn(got)
-  await steps.forget()
-  // Last: a 401 from the old key, arriving while its queries were alive, would
-  // sign the phone out of the new server (_layout.tsx). Not waited for: the old
-  // address may be a home network this phone has left, and never answer.
-  steps.removeOldKey().catch(() => {})
-  return ''
+type Connected = Omit<Extract<Connection, { ok: true }>, 'ok'>
+
+function removeKey(at: Connected, fetch: typeof globalThis.fetch) {
+  // Not waited for: the address may be a home network this phone has left, and
+  // never answer. The key can still be removed by hand in Settings there.
+  createClient({ baseUrl: at.server, token: at.token, fetch })
+    .removeKey(at.keyId)
+    .catch(() => {})
 }
+
+// The last attempt somebody confirmed, until its screen is left. A slow server
+// answers after that, and connected the phone to an address that was cancelled.
+let wanted: object | null = null
+export function abandon() {
+  wanted = null
+}
+
+// Every way to connect ends here: typed, scanned or from a link. Answers what
+// went wrong, '' when connected, and null when the attempt was left behind.
+export async function takeUp(
+  swap: () => Promise<Connection>,
+  fetch: typeof globalThis.fetch,
+  steps: { signIn: (to: Connected) => Promise<Connected | null>; forget: () => Promise<void> },
+): Promise<string | null> {
+  const mine = {}
+  wanted = mine
+  const got = await swap().catch(e => ({ ok: false as const, message: said(e) }))
+  if (wanted !== mine) {
+    if (got.ok) removeKey(got, fetch)
+    return null
+  }
+  if (!got.ok) return got.message
+  const { ok: _, ...to } = got
+  try {
+    // From here it runs to its end, wanted or not: half of it is a phone on one
+    // server showing another's library.
+    const old = await steps.signIn(to)
+    if (!old) return ''
+    // Last, so the old library's queries are stopped before their key is gone.
+    // A change already on its way is not stopped by that: current.ts is what
+    // keeps its 401 from signing the phone out.
+    await steps.forget().finally(() => removeKey(old, fetch))
+    return ''
+  } catch (e) {
+    return said(e)
+  }
+}
+
+const said = (e: unknown) => (e instanceof Error ? e.message : 'Something went wrong')

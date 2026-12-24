@@ -44,7 +44,7 @@ without it.
 | `src/app/` | Screens, one file each |
 | `src/ui/` | Components: text, buttons, sheets, cards |
 | `src/theme/` | Colours, copied from the web's `tokens.css` |
-| `src/lib/` | Everything else. The files with no React in them are tested in `test/mobile/`, part of `pnpm test` |
+| `src/lib/` | Everything else. The files with no React in them are tested in `test/mobile/`, part of `pnpm test`; what needs the app's own packages, in `test/` here, by `npm test` |
 | `modules/kothai-share/` | Saving, in native code: the outbox, the sender, the stored key, HEIC to JPEG |
 | `targets/share/` | The iPhone's share extension |
 

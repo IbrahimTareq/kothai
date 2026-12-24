@@ -1,17 +1,17 @@
-import { ApiRequestError } from '@kothai/api'
 import { Geist_400Regular, Geist_500Medium } from '@expo-google-fonts/geist'
 import { GeistMono_400Regular } from '@expo-google-fonts/geist-mono'
-import { MutationCache, QueryCache, QueryClient, QueryClientProvider } from '@tanstack/react-query'
+import { QueryClientProvider } from '@tanstack/react-query'
 import { useFonts } from 'expo-font'
 import { Stack } from 'expo-router'
 import * as SplashScreen from 'expo-splash-screen'
 import { StatusBar } from 'expo-status-bar'
 import * as SystemUI from 'expo-system-ui'
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useMemo } from 'react'
 import { AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { drain } from '../../modules/kothai-share'
 import { AccountProvider, useAccount } from '../lib/account'
+import { libraryClient } from '../lib/queries'
 import { useColors } from '../theme'
 import { ConfirmProvider } from '../ui/Confirm'
 import { NoticeProvider } from '../ui/Notice'
@@ -35,32 +35,8 @@ export default function Root() {
 }
 
 function Data({ children }: { children: React.ReactNode }) {
-  const { leave } = useAccount()
-  const onLeave = useRef(leave)
-  useEffect(() => {
-    onLeave.current = leave
-  })
-  const [client] = useState(() => {
-    // The key was removed on the server. Nothing here works without it, and
-    // unsent saves wait on the phone for the next sign-in.
-    const onError = (e: Error) => {
-      if (!(e instanceof ApiRequestError) || e.status !== 401) return
-      client.clear()
-      onLeave.current('This phone was signed out. Connect again to carry on')
-    }
-    const client = new QueryClient({
-      queryCache: new QueryCache({ onError }),
-      mutationCache: new MutationCache({ onError }),
-      defaultOptions: {
-        queries: {
-          staleTime: 60_000,
-          // Asking again cannot turn a refusal into an answer.
-          retry: (n, e) => n < 2 && !(e instanceof ApiRequestError && e.status >= 400 && e.status < 500),
-        },
-      },
-    })
-    return client
-  })
+  const { isCurrent, leave } = useAccount()
+  const client = useMemo(() => libraryClient(isCurrent, leave), [isCurrent, leave])
   return <QueryClientProvider client={client}>{children}</QueryClientProvider>
 }
 

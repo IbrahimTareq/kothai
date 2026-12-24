@@ -5,7 +5,7 @@ import { useCallback, useState } from 'react'
 import { ScrollView } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appFetch, PHONE, useAccount } from '../lib/account'
-import { moveTo } from '../lib/connect'
+import { abandon, connectWithCode, takeUp } from '../lib/connect'
 import { forgetLibrary } from '../lib/forget'
 import { fullHost, linkStep, readLink, type ConnectCode } from '../lib/phoneCode'
 import { Button } from '../ui/controls'
@@ -23,10 +23,11 @@ function Question({ link }: { link: ConnectCode | null }) {
   const insets = useSafeAreaInsets()
   const client = useQueryClient()
   const navigation = useNavigation()
-  const { at, api, signIn } = useAccount()
+  const { at, signIn } = useAccount()
   // Where the phone was when the button was tapped: `at` is the new server
   // before the old library is forgotten, and leaving then would show it.
   const [moving, setMoving] = useState<{ from: typeof at } | null>(null)
+  const [signingIn, setSigningIn] = useState(false)
   const [done, setDone] = useState(false)
   const [error, setError] = useState('')
   const from = moving ? moving.from : at
@@ -38,23 +39,33 @@ function Question({ link }: { link: ConnectCode | null }) {
       if (over) router.dismissTo('/')
     }, [over]),
   )
+  // Cancelled, or another link opened: what was confirmed here is given up.
+  useFocusEffect(
+    useCallback(() => {
+      setMoving(null)
+      return abandon
+    }, []),
+  )
   if (over) return null
 
   const move = async (to: ConnectCode) => {
     setMoving({ from: at })
     setError('')
-    // An open screen keeps showing what it last read after the cache is
-    // cleared, so the old library's go now, and back cannot return to them.
-    const state = navigation.getState()
-    if (state) navigation.dispatch(CommonActions.reset({ ...state, index: 0, routes: state.routes.slice(-1) }))
-    const problem = await moveTo(to, appFetch, PHONE, {
-      signIn,
+    const problem = await takeUp(() => connectWithCode(to, appFetch, PHONE), appFetch, {
+      signIn: next => {
+        setSigningIn(true)
+        // An open screen keeps showing what it last read after the cache is
+        // cleared, so the old library's go now, and back cannot return to them.
+        const state = navigation.getState()
+        if (state) navigation.dispatch(CommonActions.reset({ ...state, index: 0, routes: state.routes.slice(-1) }))
+        return signIn(next)
+      },
       forget: () => forgetLibrary(client),
-      // This render's `api`, so still the old server with the old key.
-      removeOldKey: async () => at && api.removeKey(at.keyId),
-    }).catch(() => 'Something went wrong')
+    })
+    if (problem === null) return
     if (!problem) return setDone(true)
     setError(problem)
+    setSigningIn(false)
     setMoving(null)
   }
 
@@ -86,7 +97,12 @@ function Question({ link }: { link: ConnectCode | null }) {
         </Text>
       ) : null}
       {link ? <Button label={from ? 'Switch' : 'Connect'} busy={!!moving} onPress={() => move(link)} /> : null}
-      <Button tone="line" label={link ? 'Cancel' : 'Close'} disabled={!!moving} onPress={() => router.dismissTo('/')} />
+      <Button
+        tone="line"
+        label={link ? 'Cancel' : 'Close'}
+        disabled={signingIn}
+        onPress={() => router.dismissTo('/')}
+      />
     </ScrollView>
   )
 }

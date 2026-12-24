@@ -1,9 +1,12 @@
+import { useQueryClient } from '@tanstack/react-query'
+import { useFocusEffect } from 'expo-router'
 import { useIsFocused } from 'expo-router/react-navigation'
-import { useRef, useState } from 'react'
+import { useCallback, useRef, useState } from 'react'
 import { Image, ScrollView, type TextInput } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { appFetch, PHONE, useAccount } from '../lib/account'
-import { connect, connectWithCode, type Connection } from '../lib/connect'
+import { abandon, connect, connectWithCode, takeUp, type Connection } from '../lib/connect'
+import { forgetLibrary } from '../lib/forget'
 import type { ConnectCode } from '../lib/phoneCode'
 import { useDark } from '../theme'
 import { Button, Field } from '../ui/controls'
@@ -14,6 +17,7 @@ import { Text } from '../ui/Text'
 export default function Connect() {
   const insets = useSafeAreaInsets()
   const dark = useDark()
+  const client = useQueryClient()
   const { reason, signIn } = useAccount()
   const [server, setServer] = useState('')
   const [email, setEmail] = useState('')
@@ -29,16 +33,21 @@ export default function Connect() {
   const passwordRef = useRef<React.ComponentRef<typeof TextInput>>(null)
   const ready = !!server.trim() && !!email.trim() && !!password
 
+  // Left for a link opened over it, this screen gives up what it was doing, and
+  // is ready again when it is back. Not reset on the way out: that was lost, and
+  // the button span for good.
+  useFocusEffect(
+    useCallback(() => {
+      setBusy(false)
+      return abandon
+    }, []),
+  )
   const run = async (swap: () => Promise<Connection>) => {
     setBusy(true)
     setError('')
-    try {
-      const got = await swap()
-      if (got.ok) await signIn(got)
-      else setError(got.message)
-    } catch (e) {
-      setError(e instanceof Error ? e.message : 'Something went wrong')
-    }
+    const problem = await takeUp(swap, appFetch, { signIn, forget: () => forgetLibrary(client) })
+    if (problem === null) return
+    setError(problem)
     setBusy(false)
   }
   const submit = () => {

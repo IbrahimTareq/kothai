@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict'
 import { mock, test } from 'node:test'
-import { connect, connectWithCode, moveTo } from '../../apps/mobile/src/lib/connect.ts'
+import { abandon, connect, connectWithCode, takeUp } from '../../apps/mobile/src/lib/connect.ts'
 
 const info = { apiVersion: 1, minClientVersion: 1, signIn: ['password'] }
 const input = { server: 'https://kothai.test', email: 'me@x.test', password: 'pw' }
@@ -178,46 +178,117 @@ test('any other refusal of a code is passed on', async () => {
   assert.deepEqual(await connectWithCode(scanned, fetch, 'iPhone'), { ok: false, message: 'Something broke.' })
 })
 
-// Records what a move does to the phone, in order.
-function phone(removeOldKey: () => Promise<unknown> = async () => {}) {
+const A = { server: 'https://a.test', token: 'tok-a', keyName: 'a', keyId: 'ka' }
+const B = { server: 'https://b.test', token: 'tok-b', keyName: 'b', keyId: 'kb' }
+const OLD = { server: 'https://old.test', token: 'tok-old', keyName: 'old', keyId: 'kold' }
+const answers = (to: typeof A) => async () => ({ ok: true as const, ...to })
+const later = <T>() => {
+  let done = (_: T) => {}
+  const promise = new Promise<T>(r => {
+    done = r
+  })
+  return { promise, done }
+}
+
+// A phone connected to `at`: what an attempt does to it and to its keys, in order.
+function phone(at: typeof A | null = OLD, keys: () => Promise<Response> = async () => Response.json({ ok: true })) {
   const done: string[] = []
+  const fetch = ((url: string, init: RequestInit) => {
+    done.push(`${init.method} ${url} as ${new Headers(init.headers).get('authorization')}`)
+    return keys()
+  }) as typeof globalThis.fetch
   const steps = {
-    signIn: async (to: { server: string; token: string }) => {
+    signIn: async (to: typeof A) => {
+      const old = at
+      at = to
       done.push(`sign in to ${to.server} with ${to.token}`)
+      return old
     },
     forget: async () => {
       // A turn later, as clearing pictures from disk is: not waiting for it shows.
       await new Promise(r => setImmediate(r))
       done.push('forget')
     },
-    removeOldKey: () => {
-      done.push('remove old key')
-      return removeOldKey()
-    },
   }
-  return { done, steps }
+  return { done, fetch, steps, at: () => at }
+}
+const REMOVED = {
+  old: 'DELETE https://old.test/api/v1/keys/kold as Bearer tok-old',
+  a: 'DELETE https://a.test/api/v1/keys/ka as Bearer tok-a',
 }
 
-test('a move signs in, forgets the old library, and only then removes the old key', async () => {
-  const { fetch } = server(fullKey)
-  const { done, steps } = phone()
-  assert.equal(await moveTo(scanned, fetch, 'iPhone', steps), '')
-  assert.deepEqual(done, ['sign in to https://kothai.test with tok', 'forget', 'remove old key'])
+test('a switch signs in, forgets the old library, and then removes the old key', async () => {
+  const { done, fetch, steps } = phone()
+  assert.equal(await takeUp(answers(A), fetch, steps), '')
+  assert.deepEqual(done, ['sign in to https://a.test with tok-a', 'forget', REMOVED.old])
 })
 
-test('a move whose code cannot be used leaves the old connection alone', async () => {
-  const { fetch } = server(() => refusal(410, 'code_expired', 'This code has been used or has expired.'))
-  const { done, steps } = phone()
-  assert.equal(
-    await moveTo(scanned, fetch, 'iPhone', steps),
-    'This code has expired. Make a new one in Settings → Phone & keys',
-  )
+test('a first connection has nothing to forget and no key to remove', async () => {
+  const { done, fetch, steps } = phone(null)
+  assert.equal(await takeUp(answers(A), fetch, steps), '')
+  assert.deepEqual(done, ['sign in to https://a.test with tok-a'])
+})
+
+test('an attempt that fails says why and leaves the old connection alone', async () => {
+  const { done, fetch, steps } = phone()
+  assert.equal(await takeUp(async () => ({ ok: false, message: 'Expired' }), fetch, steps), 'Expired')
   assert.deepEqual(done, [])
 })
 
-test('a move does not depend on the old server answering', async () => {
-  const { fetch } = server(fullKey)
-  assert.equal(await moveTo(scanned, fetch, 'iPhone', phone(() => Promise.reject(new Error('refused'))).steps), '')
-  const silent = moveTo(scanned, fetch, 'iPhone', phone(() => new Promise(() => {})).steps)
-  assert.equal(await Promise.race([silent, new Promise(r => setTimeout(() => r('still waiting'), 200))]), '')
+test('a switch does not depend on the old server answering', async () => {
+  const refuses = phone(OLD, () => Promise.reject(new Error('refused')))
+  assert.equal(await takeUp(answers(A), refuses.fetch, refuses.steps), '')
+  const silent = phone(OLD, () => new Promise(() => {}))
+  const taken = takeUp(answers(A), silent.fetch, silent.steps)
+  assert.equal(await Promise.race([taken, new Promise(r => setTimeout(() => r('still waiting'), 200))]), '')
+})
+
+test('an attempt left before its server answers changes nothing, and its new key is removed', async () => {
+  const { done, fetch, steps } = phone()
+  const answer = later<Awaited<ReturnType<ReturnType<typeof answers>>>>()
+  const taken = takeUp(() => answer.promise, fetch, steps)
+  abandon()
+  answer.done(await answers(A)())
+  assert.equal(await taken, null)
+  assert.deepEqual(done, [REMOVED.a])
+})
+
+test('an attempt left before it fails has nothing to say', async () => {
+  const { fetch, steps } = phone()
+  for (const end of [async () => ({ ok: false as const, message: 'Expired' }), () => Promise.reject(new Error('x'))]) {
+    const taken = takeUp(end, fetch, steps)
+    abandon()
+    assert.equal(await taken, null)
+  }
+})
+
+test('of two attempts the last one confirmed wins, even when the first answers last', async () => {
+  const { done, fetch, steps, at } = phone()
+  const answer = later<Awaited<ReturnType<ReturnType<typeof answers>>>>()
+  const first = takeUp(() => answer.promise, fetch, steps)
+  assert.equal(await takeUp(answers(B), fetch, steps), '')
+  answer.done(await answers(A)())
+  assert.equal(await first, null)
+  assert.equal(at()?.server, B.server)
+  assert.deepEqual(done, ['sign in to https://b.test with tok-b', 'forget', REMOVED.old, REMOVED.a])
+})
+
+test('an attempt left once it has begun to sign in runs to its end', async () => {
+  const { done, fetch, steps } = phone()
+  const signIn = (to: typeof A) => {
+    abandon()
+    return steps.signIn(to)
+  }
+  assert.equal(await takeUp(answers(A), fetch, { ...steps, signIn }), '')
+  assert.deepEqual(done, ['sign in to https://a.test with tok-a', 'forget', REMOVED.old])
+})
+
+test('a key that could not be stored says why, and a library that could not be forgotten still loses its key', async () => {
+  const { fetch, steps } = phone()
+  const full = { ...steps, signIn: () => Promise.reject(new Error('The keychain is locked')) }
+  assert.equal(await takeUp(answers(A), fetch, full), 'The keychain is locked')
+  const stuck = phone()
+  const forget = () => Promise.reject(new Error('disk'))
+  await takeUp(answers(A), stuck.fetch, { ...stuck.steps, forget })
+  assert.deepEqual(stuck.done, ['sign in to https://a.test with tok-a', REMOVED.old])
 })

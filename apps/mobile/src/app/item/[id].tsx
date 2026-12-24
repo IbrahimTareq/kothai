@@ -241,7 +241,7 @@ function Pictures({ item }: { item: Shown }) {
 }
 
 function Open({ item }: { item: Shown }) {
-  const { at } = useAccount()
+  const { at, isCurrent } = useAccount()
   const say = useNotice()
   const [busy, setBusy] = useState(false)
   const { url, file } = item
@@ -264,6 +264,8 @@ function Open({ item }: { item: Shown }) {
       dir.create({ idempotent: true, intermediates: true })
       const copy = new File(dir, `${fileName(item.title)}.pdf`)
       if (!copy.exists) await File.downloadFileAsync(from.uri, copy, { headers: from.headers })
+      // It landed after the old library was forgotten.
+      if (!isCurrent()) return copy.delete()
       if (!(await openFile(copy.uri))) say('Nothing on this phone opens a PDF')
     } catch {
       say("Couldn't download it. Check your connection")
