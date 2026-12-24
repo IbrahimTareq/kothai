@@ -54,6 +54,8 @@ let scheme: 'light' | 'dark' = 'dark'
 let detail: Record<string, unknown> = {}
 const scrolled: { y: number }[] = []
 const opened: string[] = []
+let piles = false
+let asked: { body?: string } = {}
 
 const host =
   (tag: string) =>
@@ -100,12 +102,17 @@ Object.assign(stubs, {
     useItem: () => ({ data: detail, isPlaceholderData: false }),
     useItemActions: () => ({ update: {}, slides: { isIdle: false }, remove: {} }),
     useSpaces: () => ({ data: [] }),
+    useHasPiles: () => piles,
   },
   '../../lib/picture': all('pictureSource'),
   '../../ui/BottomSheet': all('BottomSheet'),
-  '../../ui/Confirm': { useConfirm: () => nothing },
-  '../../ui/controls': all('Button', 'Chip', 'Field', 'IconButton', 'Message'),
-  '../../ui/Header': all('Bar'),
+  '../../ui/Confirm': {
+    useConfirm: () => (question: typeof asked) => {
+      asked = question
+    },
+  },
+  '../../ui/controls': { ...all('Button', 'Chip', 'Field', 'Message'), IconButton: host('i') },
+  '../../ui/Header': { Bar: ({ children }: Props) => children },
   '../../ui/Notice': { useNotice: () => nothing },
   '../../ui/Picture': all('Picture'),
   './Picture': all('Picture'),
@@ -273,4 +280,19 @@ test('opening a save records it once, however often the screen is drawn', async 
   for (let i = 0; i < 3; i++) await act(async () => view.render(createElement(ItemScreen)))
   await act(async () => view.unmount())
   assert.deepEqual(opened, ['a'])
+})
+
+test('the delete dialog promises a restore only where the server can do one', async () => {
+  for (const [can, body] of [
+    [true, 'It goes from your library on every device. You can restore it on the web for 30 days.'],
+    [false, 'It goes from your library on every device. This cannot be undone.'],
+  ] as const) {
+    piles = can
+    await mount({}, root => {
+      const button = hosts(root).find(h => h.props?.label === 'Delete')
+      assert.ok(button)
+      ;(button.props.onPress as () => void)()
+      assert.equal(asked.body, body)
+    })
+  }
 })

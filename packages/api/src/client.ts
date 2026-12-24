@@ -146,14 +146,18 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
 
     // A pile of old saves, or null when none is left. `after` is the topic just
     // shown, null for the pool, so that another comes up.
-    nextPile: (after?: string | null) =>
-      get<{ pile: Pile | null }>('/declutter', { after: after === null ? '' : after }),
+    // Aborting `signal` gives up on any of the three; the server may still have done it.
+    nextPile: (after?: string | null, signal?: AbortSignal) =>
+      call<{ pile: Pile | null }>('GET', '/declutter', { query: { after: after === null ? '' : after }, signal }),
     // Answers how things now stand: the ids kept, and those of `letGo` that are
     // in the trash. The same when sent again after a lost answer. A save that is
     // gone, or has gained a note, a highlight or a space since, is in neither.
-    declutter: (req: Body<'declutter'>) => post<{ kept: string[]; letGo: string[] }>('/declutter', req),
-    // Takes the ids `declutter` answered (`keep` is its `kept`), not the ones it was asked for.
-    undoDeclutter: (req: Body<'declutter'>) => post<{ ok: true }>('/declutter/undo', req),
+    declutter: (req: Body<'declutter'>, signal?: AbortSignal) =>
+      call<{ kept: string[]; letGo: string[] }>('POST', '/declutter', { body: req, signal }),
+    // Takes the ids `declutter` answered (`keep` is its `kept`), not the ones it
+    // was asked for. Those are only for an answer that was lost.
+    undoDeclutter: (req: Body<'declutter'>, signal?: AbortSignal) =>
+      call<{ ok: true }>('POST', '/declutter/undo', { body: req, signal }),
     // The person opened it. Fetching an item does not say so.
     markOpened: (id: string) => post<{ ok: true }>(`/items/${at(id)}/opened`),
 

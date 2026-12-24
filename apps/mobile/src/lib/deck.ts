@@ -87,18 +87,45 @@ type Server = Pick<ReturnType<typeof createClient>, 'nextPile' | 'declutter' | '
 type Decision = Parameters<Server['undoDeclutter']>[0]
 
 // Neither phone's fetch gives up by itself, and one request that is never
-// answered would hold up every swipe behind it.
+// answered would hold up every swipe behind it. Given up, it is also stopped:
+// a "let go" that arrived late undid the Undo sent after it.
 const PATIENCE_MS = 15_000
-function inTime<T>(answer: Promise<T>): Promise<T> {
+class Late extends Error {}
+function inTime<T>(ask: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const stop = new AbortController()
   let timer: ReturnType<typeof setTimeout> | undefined
   const late = new Promise<never>((_, fail) => {
-    timer = setTimeout(() => fail(new Error('The server took too long')), PATIENCE_MS)
+    timer = setTimeout(() => {
+      fail(new Late())
+      stop.abort()
+    }, PATIENCE_MS)
   })
-  return Promise.race([answer, late]).finally(() => clearTimeout(timer))
+  return Promise.race([ask(stop.signal), late]).finally(() => clearTimeout(timer))
 }
-// Each phone words a lost connection its own way, "fetch failed: …" and worse.
+// Never the error's own words but Kothai's: each phone puts a lost connection
+// its own way, "fetch failed: java.net.ConnectException …".
 const reason = (e: unknown) =>
-  e instanceof ApiRequestError && !e.status ? "Can't reach Kothai" : e instanceof Error ? e.message : ''
+  e instanceof Late
+    ? 'The server took too long'
+    : e instanceof ApiRequestError && e.code !== 'network'
+      ? e.message
+      : "Can't reach Kothai"
+// Only an answer that says no says that nothing was done.
+const refused = (e: unknown) => e instanceof ApiRequestError && e.status >= 400 && e.status < 500
+
+const together = (all: Iterable<Decision | undefined>): Decision => {
+  const some = [...all].filter(d => d !== undefined)
+  return { keep: some.flatMap(d => d.keep), letGo: some.flatMap(d => d.letGo) }
+}
+const none = (d: Decision) => !d.keep.length && !d.letGo.length
+
+interface Job {
+  run: () => Promise<void>
+  // Puts the cards right and answers what to say, if anything.
+  failed: (e: unknown) => string | undefined
+  // Runs after that, still ahead of the job behind.
+  after?: () => Promise<void>
+}
 
 export function sitting(server: Server, say: (message: string) => void, show: (now: Sitting) => void) {
   let now = START
@@ -108,10 +135,30 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
   }
 
   // Everything asked of the server, one at a time and in order: an Undo that
-  // overtook its swipe would find nothing to take back. No job rejects.
-  let line = Promise.resolve()
-  const queue = (job: () => Promise<void>) => {
-    line = line.then(job)
+  // overtook its swipe would find nothing to take back.
+  let jobs: Job[] = []
+  let working: Promise<void> | null = null
+  const queue = (job: Job) => {
+    jobs.push(job)
+    working ??= work().finally(() => {
+      working = null
+    })
+  }
+  async function work() {
+    for (let job = jobs.shift(); job; job = jobs.shift()) {
+      try {
+        await job.run()
+      } catch (e) {
+        // The ones behind a silent request would each wait as long: they fail
+        // with it, the newest first, as if undone, and one message does for all.
+        const lost = e instanceof Late ? jobs.reverse() : []
+        if (lost.length) jobs = []
+        const words = [...lost, job].map(j => j.failed(e)).filter(w => w !== undefined)
+        const last = words.at(-1)
+        if (last) say(last)
+        await job.after?.()
+      }
+    }
   }
 
   // The newest request for a pile: a card put back meanwhile, or leaving, makes
@@ -119,22 +166,35 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
   let asked = 0
   let after: string | null | undefined
   let left = false
+  // The leaving of the sitting before this one.
+  let before = Promise.resolve()
   // What the server holds of each save decided here, which is what Undo sends.
   const held = new Map<string, Decision>()
+  // What was asked of it and never answered: it may have been done. Until it is
+  // taken back, a card shown as undecided can have its save in the trash.
+  const unsure = new Map<string, Decision>()
   // The newest action on each save. Only that one may move its card.
   const newest = new Map<string, object>()
   // Deleted from their own screen. A pile already on its way may still have them.
   const gone = new Set<string>()
+
+  async function takeBack(id: string) {
+    const all = together([held.get(id), unsure.get(id)])
+    if (none(all)) return
+    await inTime(signal => server.undoDeclutter(all, signal))
+    held.delete(id)
+    unsure.delete(id)
+  }
 
   function look(topic: string | null | undefined, again = true) {
     if (left) return
     const mine = ++asked
     after = topic
     put({ looking: true, trouble: '' })
-    queue(async () => {
-      if (mine !== asked) return
-      try {
-        const { pile } = await inTime(server.nextPile(topic))
+    queue({
+      run: async () => {
+        if (mine !== asked) return
+        const { pile } = await inTime(signal => server.nextPile(topic, signal))
         if (mine !== asked) return
         if (now.deck.cards.length && (!pile || pile.topic === topic)) {
           put({ looking: false })
@@ -146,11 +206,12 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
         // more, behind that. Only once, or it could go round for ever.
         if (pile && again) return look(pile.topic, false)
         put({ looking: false })
-      } catch (e) {
+      },
+      failed: e => {
         if (mine !== asked) return
         put({ looking: false, trouble: reason(e) })
-        if (now.deck.cards.length) say(`Couldn't load another topic. ${reason(e)}`)
-      }
+        if (now.deck.cards.length) return `Couldn't load another topic. ${reason(e)}`
+      },
     })
   }
   const lookIfSpent = () => {
@@ -172,23 +233,42 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
       put({ deck: decidedStill(now.deck, action) })
       lookIfSpent()
     } else bringBack(failed(now.deck, id))
-    say(words)
+    return words
   }
 
   return {
-    start() {
+    // `last` is the leave() of the sitting before: dealt sooner, a pile held
+    // cards whose swipes were still on their way.
+    start(last = Promise.resolve()) {
       left = false
-      look(undefined)
+      before = last
+      last.then(() => look(undefined))
     },
-    // Resolves once everything swiped has been sent.
-    leave() {
+    // Resolves once everything swiped has been sent, and every lost answer that
+    // can be has been taken back.
+    async leave() {
       left = true
       asked++
-      return line
+      await before
+      await working
+      const all = together(unsure.values())
+      if (none(all)) return
+      try {
+        await inTime(signal => server.undoDeclutter(all, signal))
+        unsure.clear()
+      } catch {
+        const n = all.letGo.length
+        if (n)
+          say(
+            `${n === 1 ? 'A save' : `${n} saves`} that came back may be in the trash. Restore ${n === 1 ? 'it' : 'them'} on the web`,
+          )
+      }
     },
     another: () => look(now.deck.cards.length ? now.deck.topic : after),
     drop(id: string) {
       gone.add(id)
+      // Deleted on purpose: taking back its swipe would restore it.
+      unsure.delete(id)
       put({ deck: drop(now.deck, id) })
       lookIfSpent()
     },
@@ -200,17 +280,32 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
       const action = { item, side }
       newest.set(id, action)
       put({ deck: swipe(now.deck, side) })
-      queue(async () => {
-        try {
-          const answer = await inTime(
-            server.declutter(side === 'keep' ? { keep: [id], letGo: [] } : { keep: [], letGo: [id] }),
-          )
+      let sent = false
+      const ask: Decision = side === 'keep' ? { keep: [id], letGo: [] } : { keep: [], letGo: [id] }
+      queue({
+        run: async () => {
+          // First what an earlier swipe of it left on the server: a save kept
+          // there is not let go of.
+          await takeBack(id)
+          unsure.set(id, ask)
+          sent = true
+          let answer: Awaited<ReturnType<Server['declutter']>>
+          try {
+            answer = await inTime(signal => server.declutter(ask, signal))
+          } catch (e) {
+            if (refused(e)) unsure.delete(id)
+            throw e
+          }
+          unsure.delete(id)
           if (answer.kept.includes(id) || answer.letGo.includes(id))
             held.set(id, { keep: answer.kept, letGo: answer.letGo })
           else say(side === 'keep' ? 'That save is gone' : 'Still in your library: it changed since')
-        } catch (e) {
-          notDone(action, `Not saved. ${reason(e)}`)
-        }
+        },
+        failed: e => notDone(action, `Not saved. ${reason(e)}`),
+        // Failing, it stays in `unsure` for Undo, the next swipe or leaving.
+        after: async () => {
+          if (sent && unsure.has(id)) await takeBack(id).catch(() => {})
+        },
       })
       lookIfSpent()
       return true
@@ -222,15 +317,9 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
       const action = { ...last }
       newest.set(id, action)
       bringBack(deck)
-      queue(async () => {
-        const was = held.get(id)
-        if (!was) return
-        try {
-          await inTime(server.undoDeclutter(was))
-          held.delete(id)
-        } catch (e) {
-          notDone(action, `Not undone. ${reason(e)}`)
-        }
+      queue({
+        run: () => takeBack(id),
+        failed: e => notDone(action, `${held.has(id) ? 'Not undone' : 'Not saved'}. ${reason(e)}`),
       })
     },
   }

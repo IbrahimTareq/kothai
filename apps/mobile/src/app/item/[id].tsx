@@ -6,7 +6,7 @@ import { Linking, Pressable, ScrollView, type TextInput, useWindowDimensions, Vi
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { openFile } from '../../../modules/kothai-share'
 import { useAccount } from '../../lib/account'
-import { useItem, useItemActions, useSpaces } from '../../lib/data'
+import { useHasPiles, useItem, useItemActions, useSpaces } from '../../lib/data'
 import { pictureSource } from '../../lib/picture'
 import { fileName } from '../../lib/plain'
 import { isMediaFirst, opensIn, sourceLabel } from '../../lib/source'
@@ -36,6 +36,8 @@ export default function ItemScreen() {
   const { data: item, error, refetch, isPlaceholderData } = useItem(id)
   const { update, slides, remove } = useItemActions(id)
   const spaces = useSpaces().data ?? []
+  // The trash came to the server with the piles; before that a delete is for good.
+  const trash = useHasPiles(true)
   const [sheet, setSheet] = useState<Sheet>(null)
   const jump = useJump()
 
@@ -108,7 +110,7 @@ export default function ItemScreen() {
           onPress={() =>
             confirm({
               title: 'Delete this?',
-              body: 'It goes from your library on every device. You can restore it on the web for 30 days.',
+              body: `It goes from your library on every device. ${trash ? 'You can restore it on the web for 30 days.' : 'This cannot be undone.'}`,
               confirm: 'Delete',
               onConfirm: () => remove.mutate(undefined, { onSuccess: () => router.back() }),
             })

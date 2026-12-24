@@ -64,6 +64,9 @@ export function SwipeCard({
   const seen = useSharedValue(gone && still ? 0 : 1)
   const from = useSharedValue({ x: 0, y: 0 })
   const held = useSharedValue(false)
+  // Where it goes when let go of undecided. Not always the middle: held under
+  // one finger while another pressed Keep, a decided card came back over the next.
+  const rest = useSharedValue(0)
 
   useEffect(() => {
     if (still) {
@@ -72,16 +75,19 @@ export function SwipeCard({
         x.set(0)
         y.set(0)
       }
-    } else if (gone) x.set(withTiming(off, FLY))
+      return
+    }
+    rest.set(off)
+    if (gone) x.set(withTiming(off, FLY))
     else {
       x.set(withSpring(0, SETTLE))
       y.set(withSpring(0, SETTLE))
     }
-  }, [gone, still, off, x, y, seen])
+  }, [gone, still, off, x, y, seen, rest])
 
   const decide = (side: Side) => {
     if (onSwipe(side, item.id)) return
-    x.set(withSpring(0, SETTLE))
+    x.set(withSpring(rest.get(), SETTLE))
     y.set(withSpring(0, SETTLE))
   }
   const pan = usePanGesture({
@@ -112,7 +118,7 @@ export function SwipeCard({
       // Cancelled: Android took the touch for its own back gesture.
       const side = e.canceled ? null : sideOf(x.get(), e.velocityX, width)
       if (!side) {
-        x.set(withSpring(0, { ...SETTLE, velocity: e.velocityX }))
+        x.set(withSpring(rest.get(), { ...SETTLE, velocity: e.velocityX }))
         y.set(withSpring(0, { ...SETTLE, velocity: e.velocityY }))
         return
       }
@@ -161,7 +167,7 @@ export function SwipeCard({
         style={[styles.card, { backgroundColor: c.raise, borderColor: c.line }, moved]}
       >
         <View
-          accessible
+          accessible={top}
           accessibilityRole="button"
           accessibilityLabel={nameOf(item)}
           accessibilityActions={[

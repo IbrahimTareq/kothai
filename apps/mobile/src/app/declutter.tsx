@@ -1,8 +1,7 @@
-import { Redirect, Stack } from 'expo-router'
+import { Stack } from 'expo-router'
 import { useEffect, useRef } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { useAccount } from '../lib/account'
 import { usePile } from '../lib/data'
 import { place } from '../lib/deck'
 import { sourceLabel } from '../lib/source'
@@ -13,12 +12,6 @@ import { Skeleton } from '../ui/Skeleton'
 import { SwipeCard } from '../ui/SwipeCard'
 
 export default function Declutter() {
-  const { at } = useAccount()
-  // Signed out with this up, or opened from a link before connecting.
-  return at ? <Deck /> : <Redirect href="/connect" />
-}
-
-function Deck() {
   const insets = useSafeAreaInsets()
   const { deck, looking, trouble, swipe, undo, another } = usePile()
   const { cards, past } = deck

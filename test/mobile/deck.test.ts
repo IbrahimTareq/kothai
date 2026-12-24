@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict'
-import { test } from 'node:test'
+import { afterEach, test } from 'node:test'
 import { ApiRequestError, type Item, type Pile } from '@kothai/api'
 import {
   deal,
@@ -95,6 +95,13 @@ test('a swipe decides past 35% of the width, or when fast the same way', () => {
   assert.equal(sideOf(-8, -2000, 390), null)
 })
 
+// Ends the sittings a test left waiting for an answer: each held the file open
+// until its request was given up, 15 seconds for one and 30 for two.
+const endings: (() => Promise<void>)[] = []
+afterEach(async () => {
+  for (const end of endings.splice(0)) await end()
+})
+
 // A server whose every answer waits to be given, and what was asked of it.
 function phone() {
   const sent: string[] = []
@@ -115,6 +122,16 @@ function phone() {
     },
   )
   const settle = () => new Promise(r => setImmediate(r))
+  endings.push(async () => {
+    let over = false
+    s.leave().then(() => {
+      over = true
+    })
+    while (!over) {
+      waiting.shift()?.fail(new ApiRequestError(429, 'rate_limited', 'The test is over'))
+      await settle()
+    }
+  })
   return {
     s,
     sent,
@@ -127,7 +144,8 @@ function phone() {
       waiting.shift()?.answer(v)
       await settle()
     },
-    fail: async (e: Error = new Error('No connection')) => {
+    // A refusal, which leaves the server as it was. What a lost answer leaves is below.
+    fail: async (e: Error = new ApiRequestError(429, 'rate_limited', 'No connection')) => {
       await settle()
       waiting.shift()?.fail(e)
       await settle()
@@ -357,15 +375,275 @@ test('leaving lets the queue finish, and asks for no more piles', async () => {
   assert.equal(p.sent.filter(s => s.startsWith('pile')).length, 0)
 })
 
-test('a request nothing answers is given up, so the ones behind it can go', async t => {
+// A server that keeps its saves, and does with each request what `fates` says:
+// `lost` does it and loses the answer, `down` never hears of it, `silent` does
+// neither until it is given up.
+type Fate = 'ok' | 'lost' | 'down' | 'silent'
+function world(ids = 'abc') {
+  const at = new Map([...ids].map(id => [id, 'library']))
+  const fates: Fate[] = []
+  const sent: string[] = []
+  const said: string[] = []
+  let stopped = 0
+  const call =
+    <A, T>(name: string, act: (arg: A) => T) =>
+    (arg?: unknown, signal?: AbortSignal): Promise<T> => {
+      const fate = fates.shift() ?? 'ok'
+      sent.push(`${name} ${JSON.stringify(arg)}`)
+      const cut = () => new ApiRequestError(0, 'network', 'fetch failed: java.net.ConnectException')
+      if (fate === 'silent')
+        return new Promise((_, fail) => {
+          signal?.addEventListener('abort', () => {
+            stopped++
+            fail(cut())
+          })
+        })
+      const answer = fate === 'down' ? undefined : act(arg as A)
+      return fate === 'ok' ? Promise.resolve(answer as T) : Promise.reject(cut())
+    }
+  type Ids = { keep: string[]; letGo: string[] }
+  let now!: Sitting
+  const s = sitting(
+    {
+      nextPile: call('pile', () => ({
+        pile: pile(
+          'Food',
+          [...at]
+            .filter(([, w]) => w === 'library')
+            .map(([id]) => id)
+            .join(''),
+        ),
+      })),
+      declutter: call('decide', ({ keep, letGo }: Ids) => {
+        for (const id of keep) at.set(id, 'kept')
+        // As the server does: what was kept is no longer one to let go of.
+        for (const id of letGo) if (at.get(id) === 'library') at.set(id, 'trash')
+        return { kept: keep, letGo: letGo.filter(id => at.get(id) === 'trash') }
+      }),
+      undoDeclutter: call('undo', ({ keep, letGo }: Ids) => {
+        for (const id of [...keep, ...letGo]) at.set(id, 'library')
+        return { ok: true as const }
+      }),
+    },
+    m => said.push(m),
+    next => {
+      now = next
+    },
+  )
+  const settle = async () => {
+    for (let i = 0; i < 5; i++) await new Promise(r => setImmediate(r))
+  }
+  return {
+    s,
+    at,
+    sent,
+    said,
+    settle,
+    fates: (...f: Fate[]) => fates.push(...f),
+    stopped: () => stopped,
+    top: () => cards(now.deck),
+    now: () => now,
+    swipe: (side: Side) => s.swipe(side, now.deck.cards[0].id),
+  }
+}
+async function opened(ids?: string) {
+  const w = world(ids)
+  w.s.start()
+  await w.settle()
+  w.sent.length = 0
+  return w
+}
+
+test('a lost answer is taken back before anything behind it goes', async () => {
+  const w = await opened()
+  w.fates('lost')
+  w.swipe('letGo')
+  w.swipe('keep')
+  await w.settle()
+  assert.equal(w.top(), 'ac')
+  assert.equal(w.at.get('a'), 'library')
+  assert.equal(w.at.get('b'), 'kept')
+  assert.deepEqual(w.sent, [
+    'decide {"keep":[],"letGo":["a"]}',
+    'undo {"keep":[],"letGo":["a"]}',
+    'decide {"keep":["b"],"letGo":[]}',
+  ])
+  assert.deepEqual(w.said, ["Not saved. Can't reach Kothai"])
+})
+
+test('a refusal is not taken back: it changed nothing', async () => {
   const p = await dealt()
-  t.mock.timers.enable({ apis: ['setTimeout'] })
-  p.swipe('keep')
   p.swipe('letGo')
-  await p.settle()
+  await p.fail()
+  assert.equal(p.sent.length, 1)
+})
+
+test('a server that broke down may have done it first, so that is taken back', async () => {
+  const p = await dealt()
+  p.swipe('letGo')
+  await p.fail(new ApiRequestError(502, 'network', 'unreadable response (502)'))
+  assert.equal(p.sent[1], 'undo {"keep":[],"letGo":["a"]}')
+  assert.deepEqual(p.said, ["Not saved. Can't reach Kothai"])
+})
+
+test('a lost answer that could not be taken back is, by the Undo already pressed', async () => {
+  const w = await opened()
+  w.fates('lost', 'down')
+  w.swipe('letGo')
+  w.s.undo()
+  await w.settle()
+  assert.equal(w.top(), 'abc')
+  assert.equal(w.at.get('a'), 'library')
+})
+
+for (const [first, then, state] of [
+  ['letGo', 'keep', 'kept'],
+  // The server lets go of nothing kept, so the lost keep has to go first.
+  ['keep', 'letGo', 'trash'],
+] as const)
+  test(`a lost ${first} swiped again as ${then} ends as ${state}`, async () => {
+    const w = await opened()
+    w.fates('lost', 'down')
+    w.swipe(first)
+    await w.settle()
+    assert.equal(w.top(), 'abc')
+    w.swipe(then)
+    await w.settle()
+    assert.equal(w.at.get('a'), state)
+    assert.equal(w.top(), 'bc')
+    await w.s.leave()
+    assert.equal(w.at.get('a'), state)
+  })
+
+test('leaving takes back every lost answer still out, in one request', async () => {
+  const w = await opened()
+  w.fates('lost', 'down')
+  w.swipe('letGo')
+  await w.settle()
+  // Put back on top; its neighbour is lost too once the first is settled.
+  w.fates('ok', 'ok')
+  w.swipe('letGo')
+  await w.settle()
+  w.fates('lost', 'down')
+  w.swipe('letGo')
+  await w.settle()
+  w.sent.length = 0
+  await w.s.leave()
+  assert.deepEqual(w.sent, ['undo {"keep":[],"letGo":["b"]}'])
+  assert.equal(w.at.get('a'), 'trash')
+  assert.equal(w.at.get('b'), 'library')
+  assert.equal(w.said.length, 2)
+})
+
+test('what could not be taken back on leaving is said, for it may be in the trash', async () => {
+  const w = await opened()
+  w.fates('lost', 'down', 'down')
+  w.swipe('letGo')
+  await w.settle()
+  await w.s.leave()
+  assert.equal(w.at.get('a'), 'trash')
+  assert.equal(w.said.at(-1), 'A save that came back may be in the trash. Restore it on the web')
+})
+
+test('a save deleted from its own screen is not brought back on leaving', async () => {
+  const w = await opened()
+  w.fates('lost', 'down')
+  w.swipe('letGo')
+  await w.settle()
+  w.s.drop('a')
+  w.sent.length = 0
+  await w.s.leave()
+  assert.deepEqual(w.sent, [])
+})
+
+test('a request given up is stopped, and those behind it come back at once with one message', async t => {
+  const w = await opened('abcd')
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  w.fates('silent')
+  w.swipe('letGo')
+  w.swipe('keep')
+  w.swipe('letGo')
+  await w.settle()
   t.mock.timers.tick(15_000)
-  await p.settle()
-  assert.equal(p.top(), 'ac')
-  assert.deepEqual(p.said, ['Not saved. The server took too long'])
-  assert.equal(p.sent.length, 2)
+  await w.settle()
+  assert.equal(w.stopped(), 1)
+  assert.equal(w.top(), 'abcd')
+  assert.deepEqual(w.said, ['Not saved. The server took too long'])
+  // Only the one that was sent is taken back.
+  assert.deepEqual(w.sent, ['decide {"keep":[],"letGo":["a"]}', 'undo {"keep":[],"letGo":["a"]}'])
+})
+
+test('an Undo waiting behind a silent request leaves its card decided', async t => {
+  const w = await opened()
+  w.swipe('letGo')
+  await w.settle()
+  t.mock.timers.enable({ apis: ['setTimeout'] })
+  w.fates('silent')
+  w.swipe('letGo')
+  w.s.undo()
+  w.s.undo()
+  assert.equal(w.top(), 'abc')
+  await w.settle()
+  t.mock.timers.tick(15_000)
+  await w.settle()
+  assert.equal(w.top(), 'bc')
+  assert.equal(w.at.get('a'), 'trash')
+  assert.equal(w.at.get('b'), 'library')
+  assert.equal(w.said.length, 1)
+})
+
+test('a new sitting deals only once the last one has been sent', async () => {
+  const w = await opened()
+  let sent!: () => void
+  w.s.leave()
+  w.s.start(
+    new Promise<void>(r => {
+      sent = r
+    }),
+  )
+  await w.settle()
+  assert.deepEqual(w.sent, [])
+  sent()
+  await w.settle()
+  assert.equal(w.sent.length, 1)
+})
+
+test('a sitting left before it dealt still stands for the one before it', async () => {
+  const w = world()
+  let sent!: () => void
+  w.s.start(
+    new Promise<void>(r => {
+      sent = r
+    }),
+  )
+  let over = false
+  w.s.leave().then(() => {
+    over = true
+  })
+  await w.settle()
+  assert.equal(over, false)
+  sent()
+  await w.settle()
+  assert.equal(over, true)
+  assert.deepEqual(w.sent, [])
+})
+
+test('the same sitting started again waits for its own leaving', async () => {
+  const w = await opened()
+  w.swipe('letGo')
+  w.s.start(w.s.leave())
+  await w.settle()
+  assert.deepEqual(w.sent, ['decide {"keep":[],"letGo":["a"]}', 'pile undefined'])
+})
+
+test('a swipe whose earlier answer cannot be taken back asks once, not twice', async () => {
+  const w = await opened()
+  w.fates('lost', 'down', 'down')
+  w.swipe('letGo')
+  await w.settle()
+  w.sent.length = 0
+  w.swipe('keep')
+  await w.settle()
+  assert.deepEqual(w.sent, ['undo {"keep":[],"letGo":["a"]}'])
+  assert.equal(w.top(), 'abc')
 })

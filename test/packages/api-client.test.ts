@@ -161,3 +161,23 @@ test('an error body without a code keeps the status and reports code network', a
   assert.equal(err.code, 'network')
   assert.equal(err.message, 'invalid JSON body')
 })
+
+test('a declutter request can be given up', async () => {
+  const signals: (AbortSignal | null | undefined)[] = []
+  const api = createClient({
+    baseUrl: 'http://k.test',
+    fetch: async (_url, init) => {
+      signals.push(init?.signal)
+      return Response.json({ pile: null, kept: [], letGo: [], ok: true })
+    },
+  })
+  const { signal } = new AbortController()
+  const none = { keep: [], letGo: [] }
+  await api.nextPile('Food', signal)
+  await api.declutter(none, signal)
+  await api.undoDeclutter(none, signal)
+  assert.deepEqual(
+    signals.map(s => s === signal),
+    [true, true, true],
+  )
+})

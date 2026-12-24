@@ -171,6 +171,10 @@ export function useHasPiles(loaded: boolean) {
   }).isSuccess
 }
 
+// The leaving of each connection's last sitting, whose swipes may still be on
+// their way: come back at once, its cards were dealt again.
+const leaving = new WeakMap<QueryClient, Promise<void>>()
+
 export function usePile() {
   const { api } = useAccount()
   const client = useQueryClient()
@@ -186,16 +190,16 @@ export function usePile() {
       })
     return sitting(
       {
-        nextPile: topic => watched(api.nextPile(topic)),
-        declutter: req => watched(api.declutter(req)),
-        undoDeclutter: req => watched(api.undoDeclutter(req)),
+        nextPile: (topic, signal) => watched(api.nextPile(topic, signal)),
+        declutter: (req, signal) => watched(api.declutter(req, signal)),
+        undoDeclutter: (req, signal) => watched(api.undoDeclutter(req, signal)),
       },
       say,
       setNow,
     )
   })
   useEffect(() => {
-    pile.start()
+    pile.start(leaving.get(client))
     // Deleted on the item screen, opened from a card.
     const stop = client.getMutationCache().subscribe(({ mutation }) => {
       const [what, id] = mutation?.options.mutationKey ?? []
@@ -203,9 +207,11 @@ export function usePile() {
     })
     return () => {
       stop()
+      const left = pile.leave()
+      leaving.set(client, left)
       // Not left to the changes feed: applyChanges takes a save that comes back
       // from the trash for one further down, and leaves it out.
-      void pile.leave().then(() => {
+      void left.then(() => {
         client.invalidateQueries({ queryKey: ['items'] })
         client.invalidateQueries({ queryKey: ['spaces'] })
       })
