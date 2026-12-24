@@ -181,7 +181,9 @@ test('a delete the server refuses brings the card back too', async () => {
   assert.equal(ids(), 'a b c')
 })
 
-test('undoing the delete of the last card puts it back, in place of the pile that came after', async () => {
+// It took the place of whatever was up, and that pile's marks went with it,
+// even when nobody had pressed anything and the server had refused the delete.
+test('a save that returns after its pile has gone joins the one in use, and disturbs none of its marks', async () => {
   deals(pile('Food', 'a b'), pile('Travel', 'x y'))
   await show()
   await press('Keep Title a')
@@ -189,11 +191,13 @@ test('undoing the delete of the last card puts it back, in place of the pile tha
   await remove('a')
   assert.equal(ids(), 'x y')
   await press('Keep Title x')
-  await undoDelete()
-  assert.equal(d.pile?.topic, 'Food')
-  assert.equal(ids(), 'a')
-  assert.deepEqual([...d.kept], ['a'])
-  assert.match(page.textContent ?? '', /1 of 47 old saves/)
+  answers['DELETE /items/a'] = [broken]
+  await act(async () => window.dispatchEvent(new Event('pagehide')))
+  assert.equal(d.pile?.topic, 'Travel')
+  assert.equal(ids(), 'a x y')
+  assert.deepEqual([...d.kept], ['a', 'x'])
+  assert.ok(button('Keep 2, let go of 1'))
+  assert.match(page.textContent ?? '', /3 of 49 old saves/)
 })
 
 test('nor does the page go on saying that nothing is left', async () => {
@@ -217,18 +221,89 @@ test('an undo before the next pile lands keeps that pile from replacing the card
   assert.equal(ids(), 'a')
 })
 
-test('a delete undone after the rest of its pile was decided leaves that one card to decide', async () => {
-  deals(pile('Food', 'a b c'), pile('Travel', 'x'))
+// The marks of the cards decided were still counted: "Keep 1" stood over one
+// card that was not marked, and pressing it let that card go.
+test('a delete undone while its pile is being decided leaves that one card, and a button that says so', async () => {
+  deals(pile('Food', 'a b c d'), pile('Travel', 'x'))
   await show()
+  await press('Keep Title a')
+  await press('Keep Title d')
   await remove('b')
   const answer = held()
   answers['POST /declutter'] = [answer.answer]
-  await press('Let go of all 2')
+  await press('Keep 2, let go of 1')
   await undoDelete()
-  await answer.give(json({ kept: [], letGo: ['a', 'c'] }))
+  await answer.give(json({ kept: ['a', 'd'], letGo: ['c'] }))
   assert.equal(ids(), 'b')
+  assert.match(page.textContent ?? '', /1 of 45 old saves/)
+  assert.ok(button('Let go of 1'))
   await undoPile()
-  assert.equal(ids(), 'a b c')
+  assert.equal(ids(), 'a b c d')
+  assert.deepEqual([...d.kept], ['a', 'd'])
+})
+
+test('what the button says of a returned card is what is sent', async () => {
+  deals(pile('Food', 'a b c'))
+  await show()
+  await press('Keep Title a')
+  await remove('b')
+  const [answer, next] = [held(), held()]
+  answers['POST /declutter'] = [answer.answer, () => json({ kept: [], letGo: ['b'] })]
+  answers['GET /declutter'] = [next.answer]
+  await press('Keep 1, let go of 1')
+  await undoDelete()
+  await answer.give(json({ kept: ['a'], letGo: ['c'] }))
+  await press('Let go of 1')
+  assert.equal(asked.filter(a => a.startsWith('POST'))[1], 'POST /declutter {"keep":[],"letGo":["b"]}')
+})
+
+test('after the undo, focus is on the card that came back', async () => {
+  deals(pile('Food', 'a b'))
+  await show()
+  await remove('b')
+  await undoDelete()
+  await act(() => new Promise(resolve => setTimeout(resolve, 5)))
+  assert.equal(document.activeElement?.getAttribute('aria-label'), 'Keep Title b')
+})
+
+test("a note written on a returned card is still there after its pile's own Undo", async () => {
+  deals(pile('Food', 'a b'), null)
+  decides([], ['a'])
+  await show()
+  await remove('b')
+  await press('Let go of 1')
+  await undoDelete()
+  assert.equal(ids(), 'b')
+  await act(async () => d.patch('b', { note: 'mine' }))
+  await undoPile()
+  assert.deepEqual(
+    d.pile?.items.map(i => i.note),
+    ['', 'mine'],
+  )
+})
+
+test('another topic that fails after the last card was deleted can be tried again', async () => {
+  deals(pile('Food', 'a'))
+  await show()
+  const next = held()
+  answers['GET /declutter'] = [next.answer]
+  await press('Another topic')
+  await remove('a')
+  await next.give(broken())
+  assert.match(page.querySelector('[role="alert"]')?.textContent ?? '', /disk full/)
+  assert.ok(button('Try again'))
+})
+
+test('a save that returns takes an old failure off the page', async () => {
+  deals(pile('Food', 'a b'))
+  answers['POST /declutter'] = [broken]
+  await show()
+  await remove('b')
+  await press('Let go of 1')
+  assert.equal(d.error, 'disk full')
+  await undoDelete()
+  assert.equal(ids(), 'a b')
+  assert.equal(d.error, null)
 })
 
 test('the button counts no mark of a card deleted while the decision was on its way', async () => {

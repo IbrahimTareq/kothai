@@ -174,7 +174,9 @@ export function useItemWrites(
     spaceNotes.current?.restoreLocal(h.item)
     // Back onto the card it came from, which the bar had taken focus from, once
     // the restore has rendered it.
-    setTimeout(() => document.querySelector<HTMLElement>(`.card-open[href$="${id}"]`)?.focus())
+    setTimeout(() =>
+      document.querySelector<HTMLElement>(`.card-open[href$="${id}"], [data-note-id="${id}"] .pile-keep`)?.focus(),
+    )
     // The pager drops deltas for a note deleted locally, so one still
     // enriching then missed its result and would have kept its spinner.
     if (h.item.pending)

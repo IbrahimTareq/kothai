@@ -40,14 +40,17 @@ export function useDeclutter(active: boolean) {
   const decided = useRef<{ pile: UIPile; marks: Set<string> } | null>(null)
   // Where each deleted card was, for one undone after its pile has gone.
   const from = useRef(new Map<string, { pile: UIPile; marked: boolean }>())
-  // For what runs later than the render it was made in: an answer, and the
-  // delete's Undo, which the undo bar keeps from the moment of the delete.
-  const now = useRef({ all, dropped })
-  now.current = { all, dropped }
 
   const items = all?.items.filter(i => !dropped.has(i.id)) ?? []
+  // For what runs later than the render it was made in: an answer, and the
+  // delete's Undo, which the undo bar keeps from the moment of the delete.
+  const now = useRef({ all, marks, dropped, items })
+  now.current = { all, marks, dropped, items }
+
   const pile = all && { ...all, items, total: all.total - (all.items.length - items.length) }
-  const kept = new Set([...marks].filter(id => !dropped.has(id)))
+  // From the cards on the page, never from the marks alone: those outlive a
+  // decision, and "Keep 1" stood over an unmarked card that it then let go.
+  const kept = new Set(items.filter(i => marks.has(i.id)).map(i => i.id))
 
   const put = (next: UIPile | null, marked: Iterable<string> = []) => {
     turn.current++
@@ -73,7 +76,7 @@ export function useDeclutter(active: boolean) {
       if (mine === turn.current) put(bare(next) ? null : next)
     } catch (e) {
       if (mine !== turn.current) return
-      if (!items.length) {
+      if (!now.current.items.length) {
         put(null)
         setUnloaded(true)
       }
@@ -138,7 +141,9 @@ export function useDeclutter(active: boolean) {
         letGo: ids.filter(id => !kept.has(id)),
       })
       return () => {
-        decided.current = { pile: all, marks }
+        // As it is now, not as it was sent: an edit, or a delete undone, may
+        // have come in between.
+        if (now.current.all) decided.current = { pile: now.current.all, marks: now.current.marks }
         setDone({ keep: answer.kept, letGo: answer.letGo })
         // Only what was decided: a delete undone meanwhile has its card back.
         setAll(was => {
@@ -191,27 +196,37 @@ export function useDeclutter(active: boolean) {
       if (all?.items.some(i => i.id === id)) from.current.set(id, { pile: all, marked: marks.has(id) })
       setDropped(was => new Set(was).add(id))
     },
-    // The delete was undone, or the server refused it. Back in its place, or,
-    // when that pile is gone, up by itself: "Nothing old left to sort" stood
-    // over a save that was there again.
+    // The delete was undone, or the server refused it. Back in its place; when
+    // its pile has gone, first in the one that is up, whose marks are the
+    // person's and stay; and with none up, by itself, or "Nothing old left to
+    // sort" stood over a save that was there again.
     restore: (id: string) => {
       const was = from.current.get(id)
       from.current.delete(id)
       setDropped(ids => new Set([...ids].filter(i => i !== id)))
       if (!was) return
-      if (now.current.all?.items.some(i => i.id === id)) {
-        // The next pile may be on its way, if this was the last card.
-        turn.current++
-        setLoading(false)
+      const { pile, marked } = was
+      const card = pile.items.filter(i => i.id === id)
+      const up = now.current
+      setError(null)
+      const here = up.all?.items.some(i => i.id === id)
+      if (!here && !up.items.length) {
+        put({ ...pile, items: card, total: pile.total - pile.items.length + 1 }, marked ? [id] : [])
         return
       }
-      const { pile } = was
-      const alone = { ...pile, items: pile.items.filter(i => i.id === id), total: pile.total - pile.items.length + 1 }
-      put(alone, was.marked ? [id] : [])
+      // The next pile may be on its way, if this was the last card.
+      turn.current++
+      setLoading(false)
+      if (!here) setAll(p => p && { ...p, items: [...card, ...p.items], total: p.total + 1 })
+      if (marked) setMarks(m => new Set([id, ...m]))
     },
     // An edit made in the item view. The card kept its old copy: opened again it
     // showed no note, and the next edit would have been saved over the first.
-    patch: (id: string, p: Partial<UIItem>) =>
-      setAll(was => was && { ...was, items: was.items.map(i => (i.id === id ? { ...i, ...p } : i)) }),
+    patch: (id: string, p: Partial<UIItem>) => {
+      const edit = (was: UIPile): UIPile => ({ ...was, items: was.items.map(i => (i.id === id ? { ...i, ...p } : i)) })
+      setAll(was => was && edit(was))
+      // And the one Undo would show again.
+      if (decided.current) decided.current.pile = edit(decided.current.pile)
+    },
   }
 }
