@@ -29,6 +29,7 @@ import { handleAddHighlight, handleRemoveHighlight } from './routes/annotations.
 import { handleChanges } from './routes/changes.ts'
 import { handleFile } from './routes/files.ts'
 import { handleImport } from './routes/import.ts'
+import { handleEmptyTrash, handleRestoreItem, handleTrash } from './routes/trash.ts'
 import { handleUsage } from './routes/usage.ts'
 import { handleExport } from './routes/export.ts'
 import { handleBackup, handleRestore } from './routes/backup.ts'
@@ -95,6 +96,9 @@ export const routes: Route[] = [
   ],
   ['GET', '/api/v1/files/:id', c => handleFile(c.userId, c.req, c.res, c.params.id)],
   ['GET', '/api/v1/changes', c => handleChanges(c.userId, c.res, c.url)],
+  ['GET', '/api/v1/trash', c => handleTrash(c.userId, c.res)],
+  ['POST', '/api/v1/trash/:id/restore', c => handleRestoreItem(c.userId, c.res, c.params.id)],
+  ['DELETE', '/api/v1/trash', c => handleEmptyTrash(c.userId, c.res)],
 
   ['GET', '/api/v1/spaces', c => handleSpaces(c.userId, c.res)],
   ['POST', '/api/v1/spaces', c => handleCreateSpace(c.userId, c.req, c.res)],

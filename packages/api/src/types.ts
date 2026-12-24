@@ -50,6 +50,9 @@ export interface Item {
   passages?: SourcePassage[] // what an answer was given of it; absent in chats from before passages were cited
 }
 
+// Deleted, and kept for 30 days.
+export type TrashedItem = Item & { deletedAt: string; daysLeft: number }
+
 // A piece of an item that search reads, and where it is.
 export interface Passage {
   id: number

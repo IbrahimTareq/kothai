@@ -22,7 +22,7 @@ test('top-level navs round-trip through the URL', () => {
 })
 
 test('each settings page has its own address, and an unknown one opens the index', () => {
-  for (const page of ['ai', 'import', 'backups', 'keys']) {
+  for (const page of ['ai', 'import', 'backups', 'trash', 'keys']) {
     assert.equal(routeToPath(`settings:${page}`), `/settings/${page}`)
     assert.equal(pathToRoute(`/settings/${page}`).nav, `settings:${page}`)
   }

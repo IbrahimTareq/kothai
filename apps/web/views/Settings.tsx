@@ -1,4 +1,4 @@
-// Settings.tsx — an index of four pages, each line saying how that part stands
+// Settings.tsx — an index of five pages, each line saying how that part stands
 // now, where it has a state. It was one scroll of eight sections with a paragraph on every row, and
 // what you check weekly sat among what you set once.
 //
@@ -17,6 +17,7 @@ import { ImportSection } from '../components/settings/ImportSection'
 import { AccessSection } from '../components/settings/AccessSection'
 import { RestoreRow } from '../components/settings/RestoreRow'
 import { BackupsRow } from '../components/settings/BackupsRow'
+import { TrashSection } from '../components/settings/TrashSection'
 import { Icon } from '../components/icons'
 import { API, apiError } from '../data/api'
 import { settingsLine } from '../domain/settingsLine'
@@ -30,6 +31,11 @@ const PAGES: Record<string, { title: string; summary?: string; body: () => React
   'settings:ai': { title: 'AI', body: () => <AiPage /> },
   'settings:import': { title: 'Import', body: () => <ImportSection /> },
   'settings:backups': { title: 'Backups & data', body: () => <BackupsPage /> },
+  'settings:trash': {
+    title: 'Trash',
+    summary: 'Things you delete stay here for 30 days, then they are gone for good.',
+    body: () => <TrashSection />,
+  },
   'settings:keys': {
     title: 'Phone & keys',
     summary: 'A key lets a Shortcut, a script or the phone reach Kothai without signing in.',

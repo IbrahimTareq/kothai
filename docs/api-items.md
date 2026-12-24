@@ -78,15 +78,20 @@ Answers `{ "item": { … } }` at once. The page is fetched, labelled and indexed
 
 Saving a link that is already saved answers that card with `alreadySaved: true`, adds the note to its note, and reads the page again if it was last read over a day ago. The card keeps its place on the board.
 
+Saving a link that is in the trash brings that item back: the answer has its old id and `alreadySaved: false`, it is dated now, and the note is added to its own.
+
 ## Other endpoints
 
 | Endpoint | Description |
 |---|---|
 | `GET /api/v1/items/:id` | One item in full: also its `text`, where that came from (`textSource`), `imageText`, `tagsEdited`, `importedAt`, its key `points` and its `highlights` (`{ id, quote, start, end, page }`: `start` and `end` are offsets into `text`, null when the quote is no longer in it; `page` is for PDFs) |
 | `PATCH /api/v1/items/:id` | Change `{ tags?, note? }`. Tags changed here are yours, and never relabelled in bulk |
-| `DELETE /api/v1/items/:id` | Delete it, with its pictures |
+| `DELETE /api/v1/items/:id` | Move it to the trash. After 30 days there it is deleted for good, with its pictures |
 | `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags |
 | `POST /api/v1/items/:id/slides` | Fetch an Instagram post's slides, once. Answers with the item |
 | `POST /api/v1/items/:id/highlights` | Highlight `{ start, end }` of an article's or a PDF's `text`, at most 2,000 characters. It merges with the highlights it overlaps. Answers with the item |
 | `DELETE /api/v1/items/:id/highlights/:hid` | Remove a highlight. Answers with the item |
+| `GET /api/v1/trash` | What is in the trash, last deleted first: `{ items }`, each with its `deletedAt` and `daysLeft` |
+| `POST /api/v1/trash/:id/restore` | Put it back as it was. Answers with the item, or 404 if it is not in the trash |
+| `DELETE /api/v1/trash` | Empty the trash: everything in it is deleted for good. Answers `{ deleted }`, how many |
 | `GET /api/v1/files/:id` | A picture. `thumb`, `slides` and a chat's `image` are these addresses |

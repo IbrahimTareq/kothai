@@ -146,6 +146,23 @@
 /* its text, not its unseen box, ends at the column's edge */
 .file-row .btn { margin-right: calc(var(--space-12) * -1); }
 
+/* The trash. A row beside its picture, or beside a mark where there is none, so
+   the titles line up. The line that takes a restored entry's place is as tall as
+   an entry with a one-line title, so the rows under it hardly move. */
+.trash-list { margin: var(--space-24) 0 0; padding: 0; list-style: none; }
+.trash-row { display: flex; align-items: center; gap: var(--space-16);
+  min-height: calc(var(--space-48) + var(--space-18) * 2); padding: var(--space-18) 0; }
+.trash-row + .trash-row { border-top: 1px solid var(--line-2); }
+.trash-row > .settings-row { flex: 1; min-width: 0; padding: 0; }
+.trash-row .settings-row-head { flex-wrap: nowrap; }
+.trash-row > .settings-row-extra { margin: 0; }
+/* A title can be a whole caption. */
+.trash-row .settings-row-title, .trash-row .row-result { overflow-wrap: anywhere; display: -webkit-box;
+  -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
+.trash-thumb { flex: none; display: grid; place-items: center; width: var(--space-48); height: var(--space-48);
+  overflow: hidden; border-radius: var(--radius-sm); background: var(--panel-2); color: var(--ink-mute); }
+.trash-thumb img { width: 100%; height: 100%; object-fit: cover; }
+
 /* AI usage. A plain table: apps/web/ui has no table component, and the panel
    is a report the eye scans down a column, which is what a table is for.
    Numbers are right-aligned so their magnitudes line up. The wrapper scrolls

@@ -94,6 +94,9 @@ export const API = {
   loadSlides: (id: string) => one(api.loadSlides(id)),
   addHighlight: (id: string, range: { start: number; end: number }) => one(api.addHighlight(id, range)),
   removeHighlight: (id: string, hid: string) => one(api.removeHighlight(id, hid)),
+  async trash(): Promise<(UIItem & { daysLeft: number })[]> {
+    return (await api.trash()).items.map(i => ({ ...mapItem(i), daysLeft: i.daysLeft }))
+  },
   chat: async (id: string): Promise<Chat> => (await api.chat(id)).chat,
 
   async spaces(): Promise<Space[]> {

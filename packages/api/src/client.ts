@@ -24,6 +24,7 @@ import type {
   Settings,
   Space,
   Status,
+  TrashedItem,
   Usage,
   WipeResult,
 } from './types.ts'
@@ -135,6 +136,11 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     addHighlight: (id: string, range: Body<'addHighlight'>) => post<OneItem>(`/items/${at(id)}/highlights`, range),
     removeHighlight: (id: string, hid: string) => del<OneItem>(`/items/${at(id)}/highlights/${at(hid)}`),
     changes: (since?: string) => get<Changes>('/changes', { since }),
+
+    trash: () => get<{ items: TrashedItem[] }>('/trash'),
+    restoreFromTrash: (id: string) => post<OneItem>(`/trash/${at(id)}/restore`),
+    // Deletes everything in it for good.
+    emptyTrash: () => del<{ deleted: number }>('/trash'),
 
     spaces: () => get<{ spaces: Space[] }>('/spaces'),
     createSpace: (req: Body<'createSpace'>) => post<OneSpace>('/spaces', req),

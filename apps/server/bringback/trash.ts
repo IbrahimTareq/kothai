@@ -9,7 +9,13 @@ import { removeItem } from '../core/remove-item.ts'
 import { nextSteps, rolesOn } from '../understand/next-step.ts'
 import { writeWords } from '../understand/words.ts'
 
-const KEPT_MS = 30 * 86_400_000
+const DAY_MS = 86_400_000
+const KEPT_MS = 30 * DAY_MS
+
+// 30 less the whole days since it was deleted. None once they are up, until
+// housekeeping comes round.
+export const daysLeft = (deletedAt: string): number =>
+  Math.max(0, Math.ceil((Date.parse(deletedAt) + KEPT_MS - Date.now()) / DAY_MS))
 
 // Null when it is not in this user's trash. Counts as keeping it, or the next
 // pile would offer it again.
