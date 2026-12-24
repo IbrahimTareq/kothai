@@ -39,20 +39,19 @@ export default function PrivacyPage() {
           <h2>What stays on your phone</h2>
           <ul>
             <li>Your server’s address and a key to it, in the phone’s secure storage.</li>
-            <li>Saves that are still waiting to send, including their photos and PDFs.</li>
-            <li>Copies of pictures and PDFs you have viewed or picked.</li>
-            <li>A cache of what you have looked at in your library, such as titles, notes, saved text and chats.</li>
+            <li>Saves still waiting to send, or not yet confirmed as sent, including their photos and PDFs.</li>
+            <li>Copies of pictures and PDFs you have viewed, and of photos while they are being saved.</li>
+            <li>A record of your last five saves: whether each one worked, and why not.</li>
           </ul>
-          <p>Your password is not kept.</p>
+          <p>Your password is not kept. The app is built not to store the text of your library on the phone.</p>
           <p>
             <strong>Disconnect</strong> removes the key from the phone and asks your server to cancel it. If the server
-            cannot be reached, remove the key on the web, in Settings → Phone &amp; keys. Saves still waiting to send stay
-            on the phone.
+            cannot be reached, remove the key on the web, in Settings → Phone &amp; keys.
           </p>
           <p>
-            Disconnect also clears the app’s saved pictures and PDF files, but not its whole cache. Text from your library,
-            and on an iPhone some pictures, can stay on the phone after you disconnect, as can copies of photos you picked.
-            Deleting the app removes them.
+            Disconnect also clears the pictures and PDFs you have viewed. Waiting saves and the record of your last five
+            saves stay. If saving a photo was interrupted, a copy can stay until you next open the app. If the phone’s key
+            is removed on your server instead, viewed pictures and PDFs stay until the phone connects again.
           </p>
           <p>
             Deleting the app deletes its files. On an iPhone the key may stay behind in the phone’s secure storage, so
