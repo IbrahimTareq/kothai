@@ -19,6 +19,7 @@ import type {
   Jobs,
   NewKey,
   PhoneCode,
+  Pile,
   RestoreResult,
   Saved,
   Settings,
@@ -142,6 +143,17 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // Deletes for good what was put in it up to `through`, the newest `deletedAt`
     // the person was shown.
     emptyTrash: (through: string) => call<{ deleted: number }>('DELETE', '/trash', { query: { through } }),
+
+    // A pile of old saves, or null when none is left. `after` is the topic just
+    // shown, null for the pool, so that another comes up.
+    nextPile: (after?: string | null) =>
+      get<{ pile: Pile | null }>('/declutter', { after: after === null ? '' : after }),
+    // Answers the ids it applied to: a save that is gone, or no longer old, is
+    // passed over.
+    declutter: (req: Body<'declutter'>) => post<{ kept: string[]; letGo: string[] }>('/declutter', req),
+    undoDeclutter: (req: Body<'declutter'>) => post<{ ok: true }>('/declutter/undo', req),
+    // The person opened it. Fetching an item does not say so.
+    markOpened: (id: string) => post<{ ok: true }>(`/items/${at(id)}/opened`),
 
     spaces: () => get<{ spaces: Space[] }>('/spaces'),
     createSpace: (req: Body<'createSpace'>) => post<OneSpace>('/spaces', req),

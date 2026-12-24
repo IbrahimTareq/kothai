@@ -53,6 +53,15 @@ export interface Item {
 // Deleted, and kept for 30 days.
 export type TrashedItem = Item & { deletedAt: string; daysLeft: number }
 
+// Old saves of one topic, to keep or let go, oldest first. `topic` is null for
+// the pool of topics too small for a pile of their own, and `total` counts every
+// old save of the topic, not only those dealt here.
+export interface Pile {
+  topic: string | null
+  total: number
+  items: Item[]
+}
+
 // A piece of an item that search reads, and where it is.
 export interface Passage {
   id: number

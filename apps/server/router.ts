@@ -21,12 +21,14 @@ import {
   handleItem,
   handleItems,
   handleItemSlides,
+  handleOpened,
   handleRelabelItem,
   handleSaveItem,
   handleUpdateItem,
 } from './routes/items.ts'
 import { handleAddHighlight, handleRemoveHighlight } from './routes/annotations.ts'
 import { handleChanges } from './routes/changes.ts'
+import { handleDeclutter, handleNextPile, handleUndoDeclutter } from './routes/declutter.ts'
 import { handleFile } from './routes/files.ts'
 import { handleImport } from './routes/import.ts'
 import { handleEmptyTrash, handleRestoreItem, handleTrash } from './routes/trash.ts'
@@ -88,6 +90,7 @@ export const routes: Route[] = [
   ['DELETE', '/api/v1/items/:id', c => handleDeleteItem(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/relabel', c => handleRelabelItem(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/slides', c => handleItemSlides(c.userId, c.res, c.params.id)],
+  ['POST', '/api/v1/items/:id/opened', c => handleOpened(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/highlights', c => handleAddHighlight(c.userId, c.req, c.res, c.params.id)],
   [
     'DELETE',
@@ -99,6 +102,9 @@ export const routes: Route[] = [
   ['GET', '/api/v1/trash', c => handleTrash(c.userId, c.res)],
   ['POST', '/api/v1/trash/:id/restore', c => handleRestoreItem(c.userId, c.res, c.params.id)],
   ['DELETE', '/api/v1/trash', c => handleEmptyTrash(c.userId, c.res, c.url.searchParams)],
+  ['GET', '/api/v1/declutter', c => handleNextPile(c.userId, c.res, c.url.searchParams)],
+  ['POST', '/api/v1/declutter', c => handleDeclutter(c.userId, c.req, c.res)],
+  ['POST', '/api/v1/declutter/undo', c => handleUndoDeclutter(c.userId, c.req, c.res)],
 
   ['GET', '/api/v1/spaces', c => handleSpaces(c.userId, c.res)],
   ['POST', '/api/v1/spaces', c => handleCreateSpace(c.userId, c.req, c.res)],

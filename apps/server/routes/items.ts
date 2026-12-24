@@ -7,6 +7,7 @@ import { saveCapture } from '../capture.ts'
 import type { SaveInput } from '../capture.ts'
 import { boardRows, cardsFor, countPending } from '../core/db/board.ts'
 import type { BoardRow } from '../core/db/board.ts'
+import { markOpened } from '../core/db/declutter.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
@@ -220,3 +221,9 @@ export function handleDeleteItem(userId: string, res: ServerResponse, id: string
   const ok = trashItem(userId, id)
   return ok ? json(res, 200, { ok }) : fail(res, 404, 'not_found', 'item not found')
 }
+
+// The person opened it. A request of its own, because fetching an item is no
+// sign of that: the web refetches one that is still being worked on, and
+// scripts read them.
+export const handleOpened = (userId: string, res: ServerResponse, id: string) =>
+  markOpened(userId, id) ? json(res, 200, { ok: true }) : fail(res, 404, 'not_found', 'item not found')

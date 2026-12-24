@@ -80,6 +80,24 @@ Saving a link that is already saved answers that card with `alreadySaved: true`,
 
 Saving a link that is in the trash brings that item back: the answer has its old id and `alreadySaved: false`, it is dated now, and the note is added to its own.
 
+## Declutter
+
+Old saves, a pile at a time: keep some, let the rest go to the trash, and undo the whole pile if it was a mistake.
+
+A save is old when all of these hold:
+
+- It was saved over 6 months ago.
+- It has not been opened for 6 months, nor kept in a pile or restored from the trash for a year.
+- It has no highlights and no note of yours, and is not a note you typed.
+- It is in no Space, unless that Space collects by tags.
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/v1/declutter?after=<topic>` | The next pile: `{ pile }`, or `{ "pile": null }` when nothing old is left. A pile is `{ topic, total, items }`: up to 20 items of one `category`, oldest first, and how many old saves it has in all. Categories with fewer than 8 old saves, and items with no category, share one pile whose `topic` is `null`. The topic is drawn at random, bigger ones more often. `after` is the one you were just shown, which then comes up only if it is the last; send `after=` with nothing after it for the shared pile |
+| `POST /api/v1/declutter` | Decide a pile: `{ keep, letGo }`, two lists of at most 100 ids. An id in both is kept. Answers `{ kept, letGo }`, the ids it applied to: a save that is gone, or has gained a note, a highlight or a Space since, is not let go |
+| `POST /api/v1/declutter/undo` | The same body again, to put all of it back as it was. Answers `{ ok: true }` |
+| `POST /api/v1/items/:id/opened` | Say that you opened an item. Fetching one does not count. Answers `{ ok: true }` |
+
 ## Other endpoints
 
 | Endpoint | Description |

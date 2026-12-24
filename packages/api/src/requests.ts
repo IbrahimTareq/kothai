@@ -11,6 +11,8 @@ import { z } from 'zod'
 const role = z.enum(['embed', 'vision'])
 const keyScope = z.enum(['save', 'full'])
 const models = z.object({ llm: z.string(), embed: z.string(), vision: z.string() }).partial()
+// A pile is 20; the rest is room for a client that decides several at once.
+const pileIds = z.array(z.string()).max(100)
 const upload = z.object({ name: z.string().optional(), data: z.string().optional() })
 
 export const bodies = {
@@ -34,6 +36,8 @@ export const bodies = {
   updateItem: z.object({ tags: z.array(z.string()), note: z.string() }).partial(),
   // Offsets into the item's saved text.
   addHighlight: z.object({ start: z.number().int().min(0), end: z.number().int().min(1) }),
+  // What a person chose of a pile, and the same again to undo it.
+  declutter: z.object({ keep: pileIds, letGo: pileIds }),
   createSpace: z.object({ name: z.string(), tags: z.array(z.string()).optional(), parentId: z.string().optional() }),
   updateSpace: z
     .object({

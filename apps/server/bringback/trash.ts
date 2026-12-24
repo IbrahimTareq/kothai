@@ -18,11 +18,16 @@ export const daysLeft = (deletedAt: string): number =>
   Math.max(0, Math.ceil((Date.parse(deletedAt) + KEPT_MS - Date.now()) / DAY_MS))
 
 // Null when it is not in this user's trash. Counts as keeping it, or the next
-// pile would offer it again.
-export function restoreItem(userId: string, id: string, opts: { createdAt?: string } = {}): Item | null {
+// pile would offer it again. Not with `kept: false`, for undoing a pile
+// (piles.ts), which leaves the item as it was.
+export function restoreItem(
+  userId: string,
+  id: string,
+  { kept = true, ...opts }: { createdAt?: string; kept?: boolean } = {},
+): Item | null {
   return transaction(() => {
     if (!untrashItem(userId, id, opts)) return null
-    setKept(userId, id, new Date().toISOString())
+    if (kept) setKept(userId, id, new Date().toISOString())
     writeWords(userId, id)
     const item = getItem(userId, id)
     if (!item) throw new Error(`item ${id} is gone`)
