@@ -174,8 +174,9 @@ focus on `<body>`.
 **The second step of an irreversible action is `<Confirm>`** (`apps/web/ui/`): a
 question, a filled confirm, and Cancel — boxed under a settings row, or
 `inline` in a row or header; `danger` when it destroys something, `guard` for a
-word to type first. It moves focus to the decision when it appears, and Escape
-cancels. It replaced six hand-built confirms, of which two answered Escape, one
+word to type first. It moves focus to the decision when it appears (`cancelFirst`
+puts it on Cancel, for emptying the trash, where Enter pressed twice would wipe
+everything), and Escape cancels. It replaced six hand-built confirms, of which two answered Escape, one
 moved focus, and one — the chat row's — confirmed with an outline button.
 
 **The name beside a field or over a short list is `.eyebrow`**: 13px in

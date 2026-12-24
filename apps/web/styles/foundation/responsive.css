@@ -97,8 +97,8 @@
   .gallery-view .page-actions{flex:1;margin-left:0}
   /* clears the tab bar, so the last row of cards can still be read and tapped */
   .gal-scroll,.settings-view{padding-bottom:calc(var(--navbar-h) + var(--space-40))}
-  /* What takes focus is scrolled clear of the tab bar: "Empty trash", last on
-     its page, asked its question behind it. */
+  /* What takes focus is scrolled clear of the tab bar: "Empty trash" asked its
+     question behind it. */
   .settings-view{scroll-padding-bottom:calc(var(--navbar-h) + var(--space-40))}
 
   /* Capture is a circle in the middle of the bar. It is rendered at app level

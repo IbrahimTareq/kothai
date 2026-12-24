@@ -1,6 +1,8 @@
 // TRASH — what was deleted in the last thirty days, to put back or be rid of.
 import { useEffect, useRef, useState } from 'react'
+import { flushSync } from 'react-dom'
 import { ApiRequestError } from '@kothai/api'
+import type { TrashedItem } from '@kothai/api'
 import { SettingsRow, RowStatus } from './SettingsRow'
 import { CAT, Icon } from '../icons'
 import { API, apiError } from '../../data/api'
@@ -9,7 +11,7 @@ import type { UIItem } from '../../types'
 import { Button } from '../../ui/Button'
 import { Confirm } from '../../ui/Confirm'
 
-type Trashed = UIItem & { daysLeft: number }
+type Trashed = UIItem & Pick<TrashedItem, 'deletedAt' | 'daysLeft'>
 
 const timeLeft = (days: number) => (days < 1 ? 'Less than a day left' : days === 1 ? '1 day left' : `${days} days left`)
 
@@ -19,11 +21,21 @@ export function TrashSection() {
   const [entries, setEntries] = useState<{ item: Trashed; said?: string }[] | null>(null)
   const [failed, setFailed] = useState<string | null>(null)
   const [emptying, setEmptying] = useState(false)
-  useEffect(() => {
+  const load = () =>
     API.trash()
       .then(items => setEntries(items.map(item => ({ item }))))
       .catch(e => setFailed(apiError(e, 'Could not load the trash. Is the server reachable?')))
+  useEffect(() => {
+    load()
   }, [])
+  // How often it was emptied: focus goes to what is left each time, since the
+  // question that had it is gone.
+  const [emptied, setEmptied] = useState(0)
+  const list = useRef<HTMLUListElement>(null)
+  const nothing = useRef<HTMLDivElement>(null)
+  useEffect(() => {
+    if (emptied) (nothing.current ?? list.current)?.focus()
+  }, [emptied])
 
   if (failed) return <RowStatus tone="error">{failed}</RowStatus>
   if (!entries) return <div className="settings-loading">Loading…</div>
@@ -31,21 +43,34 @@ export function TrashSection() {
   const gone = (id: string, said: string) =>
     setEntries(list => (list ?? []).map(e => (e.item.id === id ? { ...e, said } : e)))
 
+  const empty = async () => {
+    setEmptying(true)
+    try {
+      // The first is the newest. Read again after: what was deleted elsewhere
+      // since this list was read is still there.
+      await API.emptyTrash(entries[0].item.deletedAt)
+      await load()
+      setEmptied(n => n + 1)
+    } finally {
+      setEmptying(false)
+    }
+  }
+
   return (
     <>
-      <ul className="trash-list">
+      <ul ref={list} className="trash-list" tabIndex={-1}>
         {entries.map(({ item, said }) => (
           <TrashRow key={item.id} item={item} said={said} locked={emptying} onGone={words => gone(item.id, words)} />
         ))}
       </ul>
       {left === 0 && (
-        <div className="settings-loading" role="status">
+        <div ref={nothing} className="settings-loading" role="status" tabIndex={-1}>
           Nothing in the trash
         </div>
       )}
       {left > 0 && (
         <div className="settings-rows settings-foot">
-          <EmptyRow count={left} busy={emptying} setBusy={setEmptying} onEmptied={() => setEntries([])} />
+          <EmptyRow key={emptied} count={left} busy={emptying} empty={empty} />
         </div>
       )}
     </>
@@ -72,8 +97,10 @@ function TrashRow({
     if ((said || error) && document.activeElement === document.body) row.current?.focus()
   }, [said, error])
 
-  // What its card says for one without a title.
+  // What its card says for one without a title, and shows for an image without
+  // a small picture.
   const title = item.title || item.host || sourceLabel(item)
+  const picture = item.thumb || (item.type === 'image' && item.file)
   const restore = async () => {
     setBusy(true)
     setError(null)
@@ -95,7 +122,7 @@ function TrashRow({
       ) : (
         <>
           <span className="trash-thumb">
-            {item.thumb ? <img src={item.thumb} alt="" loading="lazy" /> : <Icon name={CAT[item.type].glyph} />}
+            {picture ? <img src={picture} alt="" loading="lazy" /> : <Icon name={CAT[item.type].glyph} />}
           </span>
           <SettingsRow
             title={title}
@@ -114,48 +141,48 @@ function TrashRow({
   )
 }
 
-function EmptyRow({
-  count,
-  busy,
-  setBusy,
-  onEmptied,
-}: {
-  count: number
-  busy: boolean
-  setBusy: (busy: boolean) => void
-  onEmptied: () => void
-}) {
+function EmptyRow({ count, busy, empty }: { count: number; busy: boolean; empty: () => Promise<void> }) {
   const [arming, setArming] = useState(false)
   const [error, setError] = useState<string | null>(null)
-  const empty = async () => {
-    setBusy(true)
+  const button = useRef<HTMLButtonElement>(null)
+  const ask = () => {
     setError(null)
-    try {
-      await API.emptyTrash()
-      onEmptied()
-    } catch (e) {
-      // In the question's place: under it, the words were below the screen.
-      setArming(false)
-      setError(apiError(e, 'Could not empty the trash. Check the server and try again.'))
-    }
-    setBusy(false)
+    setArming(true)
   }
+  // Both ways back from the question, which had focus.
+  const back = () => {
+    flushSync(() => setArming(false))
+    button.current?.focus()
+  }
+  const confirm = () =>
+    empty().catch(e => {
+      // In the question's place: under it, the words were below the screen.
+      setError(apiError(e, 'Could not empty the trash. Check the server and try again.'))
+      back()
+    })
   return (
     <SettingsRow
       title="Empty trash"
       desc="Deletes everything here now."
-      action={!arming && <Button onClick={() => setArming(true)}>Empty…</Button>}
+      action={
+        !arming && (
+          <Button ref={button} onClick={ask}>
+            Empty…
+          </Button>
+        )
+      }
     >
       {arming && (
         <div className="settings-row-extra">
           <Confirm
             danger
+            cancelFirst
             question={`Delete ${count.toLocaleString('en')} ${count === 1 ? 'item' : 'items'} for good? This cannot be undone.`}
             confirmLabel="Empty trash"
             busyLabel="Emptying…"
             busy={busy}
-            onConfirm={empty}
-            onCancel={() => setArming(false)}
+            onConfirm={confirm}
+            onCancel={back}
           />
         </div>
       )}

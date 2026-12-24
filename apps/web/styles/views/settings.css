@@ -5,7 +5,9 @@
    the column's width instead, it scrolled there, and its scrollbar stood in the
    middle of the page beside the text. */
 .settings-view{padding:var(--topbar-h) max(var(--gutter),calc((100% - 760px) / 2 + var(--gutter))) var(--space-48);
-  overflow-y:auto;height:100%;scrollbar-gutter:stable}
+  overflow-y:auto;height:100%;scrollbar-gutter:stable;scroll-padding-bottom:var(--space-48)}
+/* scroll-padding: what takes focus brings the box round it into view. "Empty trash",
+   last on its page, asked its question with the box cut off by the window. */
 /* scrollbar-gutter: a page that scrolled set its controls 9px left of one that did not. */
 /* the column is the gutter here, so the header drops its own */
 .settings-view .page-head{padding-left:0;padding-right:0}

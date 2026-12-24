@@ -47,6 +47,7 @@ const deletedDaysAgo = (id: string, days: number) =>
   db()
     .prepare('UPDATE items SET deleted_at = ? WHERE id = ?')
     .run(new Date(Date.now() - days * DAY).toISOString(), id)
+const NOW = () => new Date().toISOString()
 const trashed = () => listTrash(u).map(i => i.id)
 function space(id: string) {
   const s = spaces.get(u, id)
@@ -313,7 +314,7 @@ test('emptying wipes the words and files', async () => {
   const since = currentRev()
   trashItem(u, id)
   assert.ok(onDisk('empty.png'), 'kept while it is in the trash')
-  assert.equal(await emptyTrash(u), 1)
+  assert.equal(await emptyTrash(u, NOW()), 1)
   assert.deepEqual([row(id)?.title, row(id)?.note, row(id)?.trashed], ['', '', 0])
   assert.equal(fileRows(id), 0)
   for (const table of ['item_tags', 'contents', 'space_items'])
@@ -323,7 +324,7 @@ test('emptying wipes the words and files', async () => {
   assert.deepEqual(deletedSince(u, since), [id])
   assert.equal(restoreItem(u, id), null)
   assert.ok(getItem(u, live.id) && onDisk('live.png'), 'what was not in the trash is untouched')
-  assert.equal(await emptyTrash(u), 0)
+  assert.equal(await emptyTrash(u, NOW()), 0)
 })
 
 // Emptying waits on the disk, and a restore can arrive meanwhile. Either the
@@ -331,7 +332,7 @@ test('emptying wipes the words and files', async () => {
 test('an item restored while the trash is being emptied is not then deleted', async () => {
   const ids = [save({ thumb: put('r1.png') }).id, save({ thumb: put('r2.png') }).id]
   for (const id of ids) trashItem(u, id)
-  const emptying = emptyTrash(u)
+  const emptying = emptyTrash(u, NOW())
   const back = ids.map(id => restoreItem(u, id) !== null)
   await emptying
   assert.deepEqual(
@@ -425,7 +426,7 @@ test('another user can neither trash, restore nor empty it', async () => {
   assert.equal(untrashItem('other', id), false)
   assert.equal(restoreItem('other', id), null)
   assert.deepEqual(listTrash('other'), [])
-  assert.equal(await emptyTrash('other'), 0)
+  assert.equal(await emptyTrash('other', NOW()), 0)
   assert.equal(await removeItem('other', id), false)
   assert.deepEqual(trashed(), [id])
   assert.ok(onDisk('mine.png'))

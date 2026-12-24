@@ -5,6 +5,7 @@ import assert from 'node:assert/strict'
 import { initProvider } from '../../../apps/server/ai/index.ts'
 import { countItems } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
+import { listTrash } from '../../../apps/server/core/db/trash.ts'
 import { call } from '../../helpers/call.ts'
 import { record, records } from '../../helpers/http.ts'
 import * as library from '../../helpers/library.ts'
@@ -18,6 +19,8 @@ beforeEach(() => library.fresh())
 
 const DAY = 86_400_000
 const trash = async () => records((await call('GET', '/api/v1/trash')).body.items)
+const newest = async () => String((await trash())[0].deletedAt)
+const empty = (through: string) => call('DELETE', `/api/v1/trash?through=${encodeURIComponent(through)}`)
 // Deleted this long ago.
 async function deleted(title: string, ago = 0): Promise<string> {
   const { id } = library.save({ title })
@@ -74,9 +77,46 @@ test('emptying answers how many went, and leaves what was never deleted', async 
   await deleted('a')
   await deleted('b')
   library.save({ title: 'kept' })
-  const r = await call('DELETE', '/api/v1/trash')
+  const r = await empty(await newest())
   assert.deepEqual([r.status, r.body], [200, { deleted: 2 }])
   assert.deepEqual(await trash(), [])
   assert.equal(countItems(library.u), 1)
-  assert.deepEqual((await call('DELETE', '/api/v1/trash')).body, { deleted: 0 })
+  assert.deepEqual((await empty(new Date().toISOString())).body, { deleted: 0 })
+})
+
+// "Delete 2 items for good?" took a third, deleted on a phone since the page
+// was opened and never shown on it.
+test('emptying leaves whole what was deleted after the moment it names', async () => {
+  await deleted('a', 2 * DAY)
+  await deleted('b', DAY)
+  const through = await newest()
+  const { id } = library.save({ title: 'later', note: 'mine', tags: ['t'] })
+  await call('DELETE', `/api/v1/items/${id}`)
+  assert.deepEqual((await empty(through)).body, { deleted: 2 })
+  assert.deepEqual(
+    (await trash()).map(i => [i.title, i.note, i.tags]),
+    [['later', 'mine', ['t']]],
+  )
+})
+
+test('emptying without a moment, or with one no list gave, is refused and wipes nothing', async () => {
+  await deleted('a')
+  const bad = ['', '?through=', '?through=now', '?through=2099-13-01T00:00:00.000Z', '?through=2099', '?through=zzz']
+  for (const query of bad) {
+    const r = await call('DELETE', `/api/v1/trash${query}`)
+    assert.deepEqual([r.status, r.body.code], [400, 'invalid_input'], query)
+  }
+  assert.equal((await trash()).length, 1)
+})
+
+test("emptying leaves another user's trash alone", async () => {
+  const id = await deleted('theirs', DAY)
+  db().exec("INSERT INTO users (id, created_at) VALUES ('other', '9999')")
+  db().prepare("UPDATE items SET user_id = 'other' WHERE id = ?").run(id)
+  await deleted('mine')
+  assert.deepEqual((await empty(await newest())).body, { deleted: 1 })
+  assert.deepEqual(
+    listTrash('other').map(i => i.title),
+    ['theirs'],
+  )
 })

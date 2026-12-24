@@ -10,13 +10,15 @@ import { Input } from './Input'
 // confirm was an outline button where every other one was filled.
 //
 // One shape now: a question, a filled confirm, and Cancel. When it appears,
-// focus moves to the decision — the confirm, or the field when a word must be
-// typed first — and Escape cancels, stopping there so the drawer or dialog it
-// sits in does not close with it.
+// focus moves to the decision — the confirm, the field when a word must be
+// typed first, or Cancel with `cancelFirst` — and Escape cancels, stopping
+// there so the drawer or dialog it sits in does not close with it.
 //
 //   inline   in a row or header, no box; otherwise the boxed panel
 //   danger   destroys something: red box, red confirm
 //   guard    a word to type before confirm enables (erasing everything)
+//   cancelFirst  first focus on Cancel, where Enter pressed twice on the button
+//            that asked would destroy what cannot be had again
 //   compact  xs buttons, for the chat row whose height is load-bearing
 export function Confirm({
   question,
@@ -26,6 +28,7 @@ export function Confirm({
   danger,
   guard,
   inline,
+  cancelFirst,
   compact,
   className,
   onConfirm,
@@ -38,6 +41,7 @@ export function Confirm({
   danger?: boolean
   guard?: string
   inline?: boolean
+  cancelFirst?: boolean
   compact?: boolean
   className?: string
   onConfirm: () => void
@@ -45,9 +49,10 @@ export function Confirm({
 }) {
   const [typed, setTyped] = useState('')
   const confirmRef = useRef<HTMLButtonElement>(null)
+  const cancelRef = useRef<HTMLButtonElement>(null)
   const guardRef = useRef<HTMLInputElement>(null)
   const guardId = useId()
-  useEffect(() => (guard ? guardRef : confirmRef).current?.focus(), [])
+  useEffect(() => (guard ? guardRef : cancelFirst ? cancelRef : confirmRef).current?.focus(), [])
 
   const ready = !busy && (!guard || typed === guard)
   const onKeyDown = (e: KeyboardEvent) => {
@@ -85,7 +90,7 @@ export function Confirm({
         <Button ref={confirmRef} size={size} tone="solid" danger={danger} disabled={!ready} onClick={onConfirm}>
           {busy && busyLabel ? busyLabel : confirmLabel}
         </Button>
-        <Button size={size} disabled={busy} onClick={onCancel}>
+        <Button ref={cancelRef} size={size} disabled={busy} onClick={onCancel}>
           Cancel
         </Button>
       </div>

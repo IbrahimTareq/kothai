@@ -32,6 +32,15 @@ registerHooks({
 
 const { document } = parseHTML('<div id="root"></div>')
 Object.assign(globalThis, { window: globalThis, document, IS_REACT_ACT_ENVIRONMENT: true })
+// linkedom keeps no focus. As in a browser, <body> has it once the element that
+// had it is gone or disabled.
+let focused: Element | null = null
+Object.defineProperty(document, 'activeElement', {
+  get: () => (focused?.isConnected && !focused.hasAttribute('disabled') ? focused : document.body),
+})
+Object.getPrototypeOf(document.createElement('ul').constructor).prototype.focus = function (this: Element) {
+  focused = this
+}
 const { act, createElement } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { TrashSection } = await import('../../apps/web/components/settings/TrashSection.tsx')
@@ -74,6 +83,7 @@ globalThis.fetch = (async (input: string, init?: RequestInit) => {
 
 beforeEach(() => {
   asked = []
+  focused = null
   answers = {}
   root = createRoot(page)
 })
@@ -90,7 +100,15 @@ const button = (name: string) => {
   assert.ok(b, `no button ${name} in ${names().join(', ')}`)
   return b
 }
-const press = (name: string) => act(async () => button(name).click())
+const press = (name: string) =>
+  act(async () => {
+    button(name).focus()
+    button(name).click()
+  })
+// Not assert.equal: a failure would print the whole document, and never finished.
+const focusIsOn = (el: Element | null) =>
+  assert.ok(document.activeElement === el, `focus is on ${document.activeElement?.outerHTML.slice(0, 80)}`)
+const EMPTY = 'DELETE /trash?through=2026-12-20T00%3A00%3A00.000Z'
 
 test('each entry says what it is and how long it has, and its button names it', async () => {
   await open(
@@ -114,12 +132,20 @@ test('each entry says what it is and how long it has, and its button names it', 
   assert.deepEqual(names(), ['Restore Title a', 'Restore Title b', 'Restore c.test', 'Restore PDF', 'Empty…'])
 })
 
-test('a picture is loaded only when it is scrolled to', async () => {
-  await open(entry('a', { thumb: '/api/v1/files/1' }), entry('b'))
+test('a picture is loaded only when it is scrolled to, and an image without a small one shows its own', async () => {
+  await open(
+    entry('a', { thumb: '/api/v1/files/1' }),
+    entry('b'),
+    entry('c', { type: 'image', file: '/api/v1/files/2' }),
+    entry('d', { type: 'pdf', file: '/api/v1/files/3' }),
+  )
   const pictures = [...page.querySelectorAll('img')]
   assert.deepEqual(
     pictures.map(i => [i.getAttribute('src'), i.getAttribute('loading')]),
-    [['/api/v1/files/1', 'lazy']],
+    [
+      ['/api/v1/files/1', 'lazy'],
+      ['/api/v1/files/2', 'lazy'],
+    ],
   )
 })
 
@@ -177,22 +203,46 @@ test('emptying asks first, says how many go, and asks the server once', async ()
   assert.deepEqual(asked, ['GET /trash', 'POST /trash/a/restore'])
   assert.match(page.querySelector('.confirm-q')?.textContent ?? '', /\b2 items\b.*This cannot be undone\./)
   let done = (_: Response) => {}
-  answers['DELETE /trash'] = () => new Promise(resolve => (done = resolve))
+  answers[EMPTY] = () => new Promise(resolve => (done = resolve))
+  assert.equal(document.activeElement?.textContent, 'Cancel', 'Enter pressed twice must not empty it')
+  answers['GET /trash'] = () => json({ items: [] })
   await press('Empty trash')
   assert.equal(button('Restore Title b').hasAttribute('disabled'), true)
   await press('Emptying…')
   await act(async () => done(json({ deleted: 2 })))
-  assert.deepEqual(asked.slice(2), ['DELETE /trash'])
+  assert.deepEqual(asked.slice(2), [EMPTY, 'GET /trash'])
   assert.deepEqual(names(), [])
-  assert.match(page.textContent ?? '', /Nothing in the trash/)
+  assert.equal(document.activeElement?.textContent, 'Nothing in the trash')
+})
+
+// The third was deleted on a phone since the page was opened: "Delete 2 items
+// for good?" took it as well.
+test('emptying names the newest entry shown, and then lists what arrived meanwhile', async () => {
+  await open(entry('b', { deletedAt: '2026-12-21T10:00:00.123Z' }), entry('a'))
+  answers['GET /trash'] = () => json({ items: [entry('c', { deletedAt: '2026-12-22T00:00:00.000Z' })] })
+  answers['DELETE /trash?through=2026-12-21T10%3A00%3A00.123Z'] = () => json({ deleted: 2 })
+  await press('Empty…')
+  await press('Empty trash')
+  assert.deepEqual(asked, ['GET /trash', 'DELETE /trash?through=2026-12-21T10%3A00%3A00.123Z', 'GET /trash'])
+  assert.deepEqual(names(), ['Restore Title c', 'Empty…'])
+  focusIsOn(page.querySelector('.trash-list'))
+})
+
+test('Cancel puts focus back on the button that asked', async () => {
+  await open(entry('a'))
+  await press('Empty…')
+  await press('Cancel')
+  focusIsOn(button('Empty…'))
+  assert.deepEqual(asked, ['GET /trash'])
 })
 
 test('emptying that fails says so and keeps the list', async () => {
   await open(entry('a'))
-  answers['DELETE /trash'] = () => json({ error: 'disk full', code: 'internal' }, 500)
+  answers[EMPTY] = () => json({ error: 'disk full', code: 'internal' }, 500)
   await press('Empty…')
   assert.match(page.querySelector('.confirm-q')?.textContent ?? '', /\b1 item\b/)
   await press('Empty trash')
   assert.equal(page.querySelector('.row-error')?.textContent, 'disk full')
   assert.deepEqual(names(), ['Restore Title a', 'Empty…'])
+  focusIsOn(button('Empty…'))
 })

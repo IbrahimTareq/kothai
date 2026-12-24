@@ -1,7 +1,7 @@
 // The one client the web app uses, and what a saved item becomes on its way to
 // a card.
 import { createClient } from '@kothai/api'
-import type { Chat, Item, ItemDetail, ItemsQuery, Space as SentSpace } from '@kothai/api'
+import type { Chat, Item, ItemDetail, ItemsQuery, Space as SentSpace, TrashedItem } from '@kothai/api'
 import { captureKind } from '../domain/detect.ts'
 import type { Space, UIItem } from '../types'
 import type { ItemsPage } from './pager'
@@ -94,8 +94,8 @@ export const API = {
   loadSlides: (id: string) => one(api.loadSlides(id)),
   addHighlight: (id: string, range: { start: number; end: number }) => one(api.addHighlight(id, range)),
   removeHighlight: (id: string, hid: string) => one(api.removeHighlight(id, hid)),
-  async trash(): Promise<(UIItem & { daysLeft: number })[]> {
-    return (await api.trash()).items.map(i => ({ ...mapItem(i), daysLeft: i.daysLeft }))
+  async trash(): Promise<(UIItem & Pick<TrashedItem, 'deletedAt' | 'daysLeft'>)[]> {
+    return (await api.trash()).items.map(i => ({ ...mapItem(i), deletedAt: i.deletedAt, daysLeft: i.daysLeft }))
   },
   chat: async (id: string): Promise<Chat> => (await api.chat(id)).chat,
 

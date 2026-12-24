@@ -43,9 +43,13 @@ export function restoreItem(userId: string, id: string, opts: { createdAt?: stri
 const wipe = (items: { userId: string; id: string }[]): Promise<boolean[]> =>
   Promise.all(items.map(i => removeItem(i.userId, i.id)))
 
-// Answers how many.
-export const emptyTrash = async (userId: string): Promise<number> =>
-  (await wipe(listTrash(userId).map(({ id }) => ({ userId, id })))).length
+// What was deleted up to `through`, a `deletedAt` as listTrash gave it. What went
+// in later was never on the screen the person emptied, and was wiped with the
+// rest. Answers how many.
+export const emptyTrash = async (userId: string, through: string): Promise<number> => {
+  const shown = listTrash(userId).filter(i => i.deletedAt <= through)
+  return (await wipe(shown.map(({ id }) => ({ userId, id })))).length
+}
 
 export async function wipeExpired(now = Date.now()): Promise<void> {
   await wipe(expiredTrash(new Date(now - KEPT_MS).toISOString()))

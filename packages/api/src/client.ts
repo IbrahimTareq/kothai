@@ -139,8 +139,9 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
 
     trash: () => get<{ items: TrashedItem[] }>('/trash'),
     restoreFromTrash: (id: string) => post<OneItem>(`/trash/${at(id)}/restore`),
-    // Deletes everything in it for good.
-    emptyTrash: () => del<{ deleted: number }>('/trash'),
+    // Deletes for good what was put in it up to `through`, the newest `deletedAt`
+    // the person was shown.
+    emptyTrash: (through: string) => call<{ deleted: number }>('DELETE', '/trash', { query: { through } }),
 
     spaces: () => get<{ spaces: Space[] }>('/spaces'),
     createSpace: (req: Body<'createSpace'>) => post<OneSpace>('/spaces', req),

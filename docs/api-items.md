@@ -93,5 +93,5 @@ Saving a link that is in the trash brings that item back: the answer has its old
 | `DELETE /api/v1/items/:id/highlights/:hid` | Remove a highlight. Answers with the item |
 | `GET /api/v1/trash` | What is in the trash, last deleted first: `{ items }`, each with its `deletedAt` and `daysLeft` |
 | `POST /api/v1/trash/:id/restore` | Put it back as it was. Answers with the item, or 404 if it is not in the trash |
-| `DELETE /api/v1/trash` | Empty the trash: everything in it is deleted for good. Answers `{ deleted }`, how many |
+| `DELETE /api/v1/trash?through=<deletedAt>` | Empty the trash: everything deleted up to that moment is gone for good, and anything deleted later stays. `through` is required, and is a `deletedAt` exactly as the list gave it, the newest you were shown. Answers `{ deleted }`, how many |
 | `GET /api/v1/files/:id` | A picture. `thumb`, `slides` and a chat's `image` are these addresses |

@@ -14,6 +14,7 @@ const { record, records } = await import('../../helpers/http.ts')
 const library = await import('../../helpers/library.ts')
 const { fresh, save } = library
 const { emptyTrash } = await import('../../../apps/server/bringback/trash.ts')
+const { listTrash } = await import('../../../apps/server/core/db/trash.ts')
 const { setOriginal, setThumb } = await import('../../../apps/server/core/db/files.ts')
 const { db } = await import('../../../apps/server/core/db/open.ts')
 const chats = await import('../../../apps/server/core/db/chats.ts')
@@ -139,7 +140,7 @@ test('an old chat shows the picture asked about and the cards cited, by id', asy
   await call('DELETE', `/api/v1/items/${item.id}`)
   const said = async () => records(records((await chat()).messages)[1].sources)[0]
   assert.equal((await said()).thumb, card.thumb, 'in the trash it still has its picture')
-  await emptyTrash(library.u)
+  await emptyTrash(library.u, listTrash(library.u)[0].deletedAt)
   const [stillAsked, stillSaid] = records((await chat()).messages)
   assert.equal((await call('GET', String(stillAsked.image))).text, 'asked.png')
   assert.deepEqual([records(stillSaid.sources)[0].title, records(stillSaid.sources)[0].thumb], ['Cited', null])
