@@ -7,7 +7,8 @@ import { Tooltip } from '../ui/Tooltip'
 // Which destination the phone tab bar's sliding marker sits under. -1 on
 // Settings and on the filtered boards (/type/<t>, /space/<id>), where none
 // of the three is current — there the marker fades out rather than parking
-// under a tab that isn't the one you're on. Order matches the buttons below.
+// under a tab that isn't the one you're on. Order matches the buttons below,
+// less Declutter, which a phone's bar does not show.
 const TAB_NAV = ['all', 'core', 'spaces', 'settings']
 
 export function Rail({
@@ -67,7 +68,17 @@ export function Rail({
             setSearch('')
           }}
         />
-        {/* Settings is a page like the three above it, so it rides the same
+        <RailButton
+          label="Declutter"
+          icon="declutter"
+          wide
+          active={navTab === 'declutter'}
+          onClick={() => {
+            navigate('declutter')
+            setSearch('')
+          }}
+        />
+        {/* Settings is a page like those above it, so it rides the same
             marker. On phones it is the bar's fourth tab; on the desktop
             rail it is the last of the destinations, above the divider. */}
         <RailButton
@@ -98,19 +109,22 @@ function RailButton({
   label,
   icon,
   size = 20,
+  wide,
   active,
   onClick,
 }: {
   label: string
   icon: string
   size?: number
+  /** Only on the rail: the phone's tab bar has no room for a fifth word. */
+  wide?: boolean
   active?: boolean
   onClick: () => void
 }) {
   return (
     <Tooltip label={label} side="right">
       <button
-        className={`rail-btn${active ? ' active' : ''}`}
+        className={`rail-btn${active ? ' active' : ''}${wide ? ' rail-wide' : ''}`}
         aria-label={label}
         aria-current={active ? 'page' : undefined}
         onClick={onClick}

@@ -13,6 +13,15 @@ In case you're wondering, Kothai is Bengali for "where". It's the question you e
 - **Ask your archive.** Finds by meaning and by words, reads the part of an article that fits, cited answers, no hallucination beyond your data.
 - **Links turn into cards.** Metadata, YouTube captions, and full article text get fetched and indexed.
 - **Spaces.** Collections with optional tag rules and a freeform canvas view.
+- **Declutter.** Old saves you never open, a pile at a time.
 - **Swappable models.** Three roles (language, embedding, vision), each on its own endpoint if you like, all changeable live.
 - **Runs on modest hardware.** About 300 MB of RAM, since inference happens on the endpoint. A Raspberry Pi 5 is plenty.
 - **Your data stays yours.** One SQLite file, JSON export in a click, hot backups with no downtime.
+
+## Decluttering, and the trash
+
+**Declutter**, in the sidebar, deals you up to 20 old saves of one topic. Tap the ones worth keeping and press the button: the rest go to the trash, and the next pile comes up. **Undo** takes back the whole pile. On a phone's browser, the way in is at the top of Everything.
+
+A save is old when you saved it over six months ago and have not opened it in the last six. One with a highlight or a note of yours, or in a space you fill by hand, is never offered, and one you keep is not offered again for a year.
+
+Everything you delete goes to the trash, from a pile or anywhere else. **Settings → Trash** lists it, and puts back what you want back. After 30 days it is deleted for good.

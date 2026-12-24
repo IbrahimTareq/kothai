@@ -21,6 +21,13 @@ test('top-level navs round-trip through the URL', () => {
   }
 })
 
+test('Declutter has its own address, and an item opened from it stays on it', () => {
+  assert.equal(routeToPath('declutter'), '/declutter')
+  assert.equal(pathToRoute('/declutter').nav, 'declutter')
+  assert.equal(routeToPath('declutter', 'x'), '/declutter/item/x')
+  assert.deepEqual(pathToRoute('/declutter/item/x'), { nav: 'declutter', item: 'x' })
+})
+
 test('each settings page has its own address, and an unknown one opens the index', () => {
   for (const page of ['ai', 'import', 'backups', 'trash', 'keys']) {
     assert.equal(routeToPath(`settings:${page}`), `/settings/${page}`)

@@ -233,6 +233,15 @@ export function Icon({ name, size = 18, stroke = 1.6 }: IconProps): ReactElement
           <path d="m8 4.389-4.364.809a2 2 0 00-1.602 2.33l1.822 9.833a2 2 0 002.331 1.602l2.542-.47" />
         </svg>
       )
+    // a pile of cards, the top one kept
+    case 'declutter':
+      return (
+        <svg {...p} aria-hidden="true">
+          <rect x="3" y="9" width="18" height="12" rx="2" />
+          <path d="M5.5 5.75h13M8 2.5h8" />
+          <path d="M8.75 15.25l2.25 2.25 4.25-4.5" />
+        </svg>
+      )
     case 'trash':
       return (
         <svg {...p} aria-hidden="true">

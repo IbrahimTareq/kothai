@@ -9,6 +9,7 @@ import { useStatusPoll } from '../data/useStatusPoll'
 import { useItemWrites } from './useItemWrites'
 import { useDropAndPaste } from './useDropAndPaste'
 import { useChat } from '../data/useChat'
+import { useDeclutter } from '../data/useDeclutter'
 import { isPlaceholder } from '../data/pager'
 import { ExpandedView } from '../views/Expanded'
 import { SettingsView } from '../views/Settings'
@@ -21,6 +22,7 @@ import { CoreView } from '../views/Core'
 import { GalleryView } from '../views/Gallery'
 import { SpacesView } from '../views/Spaces'
 import { SpaceView } from '../views/Space'
+import { DeclutterView } from '../views/Declutter'
 import type { UIItem, ViewMode } from '../types'
 import { Rail } from '../components/Rail'
 import { BackupBanner, UpgradeBanner } from '../components/UpgradeBanner'
@@ -100,10 +102,12 @@ export default function App() {
   // nav + chips → the server query for the Everything board. The rules (OR
   // within a facet, AND across them; the note→text rename) live in domain/boardQuery.ts, where they are
   // covered by test/client/board-query.test.ts.
-  const { query: boardQ, active: galleryActive } = boardQuery(nav, galFilter, search, galSort, KNOWN_TYPES, k =>
+  const { query: boardQ, active: boardActive } = boardQuery(nav, galFilter, search, galSort, KNOWN_TYPES, k =>
     Boolean(SOURCE_BY_KEY[k]),
   )
+  const galleryActive = boardActive && nav !== 'declutter'
   const notes = useItems(boardQ, galleryActive)
+  const declutter = useDeclutter(nav === 'declutter')
   const openPassage = cited && cited.item === expanded?.id ? cited.passage : null
   useEffect(() => {
     // Rewritten from state, so `?passage=` is too: the jump that set it also
@@ -112,7 +116,18 @@ export default function App() {
     const url = location.pathname + boardSearch({ ...board, passage: openPassage })
     if (url !== location.pathname + location.search) history.replaceState(null, '', url)
   }, [search, galFilter, galSort, galleryActive, nav, openPassage, expanded?.id])
-  const writes = useItemWrites(notes, spaceNotesRef, nav + JSON.stringify(boardQ), expanded, setExpanded)
+  // An edit has to reach the pile's own copy of a card as well as the board's.
+  const patchLocal: ItemSource['patchLocal'] = (id, p) => {
+    notes.patchLocal(id, p)
+    declutter.patch(id, p)
+  }
+  const writes = useItemWrites(
+    { ...notes, patchLocal },
+    spaceNotesRef,
+    nav + JSON.stringify(boardQ),
+    expanded,
+    setExpanded,
+  )
   const { remove: deleteItem, update: updateItem, retag: retagItem, patch: patchItem } = writes
   // Keep the open detail modal in sync with background completions (e.g.
   // Re-tag) that land via the pager's delta poll: ExpandedView reads from
@@ -131,11 +146,21 @@ export default function App() {
         (notes.slots.find(s => !isPlaceholder(s) && s.id === expanded.id) as UIItem | undefined) ??
         (spaceNotesRef.current?.slots.find(s => !isPlaceholder(s) && s.id === expanded.id) as UIItem | undefined)
       if (fresh && !fresh.pending) setExpanded(fresh)
+      // No board polls for a pile, so a re-tag there kept its spinner until closed.
+      if (nav === 'declutter')
+        API.item(expanded.id).then(
+          it => !it.pending && patchItem(it.id, it),
+          () => {},
+        )
     }
     sync()
     const id = window.setInterval(sync, 2000)
     return () => clearInterval(id)
   }, [expanded, notes.slots])
+  // Tells Declutter when it was last looked at. A lost one only means it may be offered sooner.
+  useEffect(() => {
+    if (expanded) API.markOpened(expanded.id).catch(() => {})
+  }, [expanded?.id])
   // Carousel slides are fetched the first time an Instagram post is actually
   // opened — never swept in bulk (see handleItemSlides on the server). The single
   // thumbnail keeps showing until they land, so the view never blanks; a post
@@ -252,7 +277,8 @@ export default function App() {
   // between, which is worse than the swipe doing nothing.
   const navExpanded = (dir: -1 | 1) => {
     if (!expanded) return
-    const slots = nav.startsWith('space:') ? (spaceNotesRef.current?.slots ?? []) : notes.slots
+    const board = nav.startsWith('space:') ? (spaceNotesRef.current?.slots ?? []) : notes.slots
+    const slots = nav === 'declutter' ? (declutter.pile?.items ?? []) : board
     const idx = slots.findIndex(s => !isPlaceholder(s) && s.id === expanded.id)
     if (idx < 0) return
     const neighbor = slots[idx + dir]
@@ -372,6 +398,8 @@ export default function App() {
             <SettingsView {...{ nav, navigate, theme, setTheme }} />
           ) : nav === 'spaces' ? (
             <SpacesView {...{ spaces, createSpace, navigate }} />
+          ) : nav === 'declutter' ? (
+            <DeclutterView {...declutter} onExpand={openExpanded} onAll={() => navigate('all')} />
           ) : nav.startsWith('space:') ? (
             // Keyed: a reused pager would show the last Space's cards under this one's name.
             <SpaceView
@@ -422,6 +450,7 @@ export default function App() {
                   navigate('core')
                   chat.askFresh(q)
                 },
+                onDeclutter: () => navigate('declutter'),
                 galSort,
                 setGalSort,
                 facets: notes.facets,
@@ -460,7 +489,10 @@ export default function App() {
         <ExpandedView
           item={expanded}
           onClose={closeExpanded}
-          onDelete={deleteItem}
+          onDelete={item => {
+            declutter.drop(item.id)
+            deleteItem(item)
+          }}
           onUpdate={updateItem}
           onRetag={retagItem}
           spaces={spaces}

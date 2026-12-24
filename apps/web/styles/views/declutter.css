@@ -1,0 +1,49 @@
+/* declutter.css — a pile of old saves, to keep or let go
+   Part of the Kothai design system. Loaded via index.css. */
+.declutter-view{height:100%;display:flex;flex-direction:column;overflow:hidden;padding-top:var(--topbar-h)}
+.declutter-view .gal-scroll:focus{outline:none}  /* token-lint-ignore: takes focus when a new pile is up; it is not a control, and the next Tab rings its first card */
+/* A new pile fades in where the last one was. */
+.declutter-view .board{animation:view-in var(--dur-mid) var(--ease-out)}
+/* With nothing to say on either side it was a hairline over a bare page. */
+.declutter-view .page-toolbar:not(:has(p,span)){display:none}
+.pile-ask{margin:0;color:var(--ink-dim)}
+/* As tall as its Undo while empty, or the pile moved down when one came. */
+.pile-done{display:flex;align-items:center;gap:var(--space-12);min-height:var(--control-sm);color:var(--ink-dim)}
+
+/* ── a card to keep ───────────────────────────────────────────────────────
+   The whole card is the button. It lies over the card rather than inside it,
+   where a link tile's overflow would clip its focus ring away, and under the
+   corner button, as a board card's own link does (card.css). */
+.pile-card{position:relative}
+.pile-keep{position:absolute;inset:0;z-index:var(--z-raised);width:100%;height:100%;min-height:0;padding:0;
+  border:0;border-radius:var(--radius-sm)}
+.pile-keep:focus-visible{outline-offset:var(--space-4)}
+/* Kept: a tick, the word and an outline, so it rests on no colour. The pill's
+   own edge is the page's, to stand off a picture as pale or dark as itself. */
+.pile-keep[aria-pressed="true"] + .item-card{outline:2px solid var(--ink)}
+.pile-mark{position:absolute;top:var(--space-8);right:var(--space-8);display:flex;align-items:center;gap:var(--space-4);
+  padding:var(--space-4) var(--space-10) var(--space-4) var(--space-8);border-radius:var(--radius-full);
+  background:var(--accent);color:var(--on-accent);outline:2px solid var(--bg);font-size:var(--text-xs)}
+/* A .card-act, which comes with the pointer or a Tab. A touch screen has
+   neither, so there it always shows, its target padded out past the disc: at
+   44px across it lay on the card's own words. */
+.pile-card .pile-open{position:absolute;right:var(--space-8);bottom:var(--space-8);z-index:var(--z-content);
+  min-height:0;opacity:0}
+.pile-card:is(:hover,:focus-within) .pile-open{opacity:1}
+.pile-open::after{content:"";position:absolute;inset:calc(var(--space-8) * -1)}
+@media (hover:none){.pile-card .pile-open{opacity:1}}
+
+/* ── the decision ─────────────────────────────────────────────────────────
+   Under the scroller, not over it, so it never covers the last row of cards.
+   Its foot is as deep as Capture's, which stands in this corner until the
+   window narrows (responsive.css). As tall while a pile is on its way, when
+   there is no button. */
+.pile-foot{flex:none;display:flex;flex-direction:column;align-items:center;gap:var(--space-8);
+  box-sizing:content-box;min-height:var(--control-xl);padding:var(--space-12) var(--gutter) var(--space-32);
+  border-top:1px solid var(--line-2)}
+.pile-error{margin:0;color:var(--danger);font-size:var(--text-xs)}
+/* The Undo of a card deleted in the item view lay on the button. */
+.app:has(.pile-foot) .undo-bar{bottom:calc(var(--space-48) * 2)}
+
+/* Everything's way here, where the rail has none (responsive.css). */
+.declutter-way{display:none}

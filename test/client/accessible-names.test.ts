@@ -98,3 +98,20 @@ test('a file saved beside typed text is confirmed in the box, and announced', ()
   assert.match(capture, /setSaved\(input\.name\)/)
   assert.match(capture, /<div className="cap-saved" role="status">\s*Saved \{saved\}/)
 })
+
+// The phone's tab bar has no room for a fifth place, so the way to Declutter
+// there is a button on Everything. Both are named by the word itself, with no
+// count: a number would nag.
+test('Declutter is reached by name from the rail, and from Everything on a phone', () => {
+  const rail = src('components/Rail.tsx')
+  const at = (label: string) => rail.indexOf(`label="${label}"`)
+  assert.ok(at('Spaces') < at('Declutter') && at('Declutter') < at('Settings'))
+  assert.match(rail, /TAB_NAV = \['all', 'core', 'spaces', 'settings'\]/)
+  assert.match(src('views/Gallery.tsx'), /<Button\s+className="declutter-way"[\s\S]{0,200}>\s*Declutter\s*<\/Button>/)
+  assert.match(src('styles/views/declutter.css'), /\.declutter-way\{display:none\}/)
+  const phone = src('styles/foundation/responsive.css')
+    .split('@media (max-width:640px)')[1]
+    .split('@media (hover:none)')[0]
+  assert.match(phone, /\.declutter-way\{display:inline-flex\}/)
+  assert.match(phone, /\.rail-wide\{display:none\}/)
+})

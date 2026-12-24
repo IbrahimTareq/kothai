@@ -23,5 +23,6 @@
 @import "./components/capture.css";
 @import "./views/expanded.css";
 @import "./views/spaces.css";
+@import "./views/declutter.css";
 @import "./views/canvas.css";
 @import "./foundation/responsive.css";

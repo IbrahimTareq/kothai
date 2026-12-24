@@ -19,6 +19,7 @@
   /* a circle has no room for the word — the icon's plus/check swap still
      carries the "Added" confirmation on its own */
   .fab .fab-label{display:none}
+  .pile-foot{padding-bottom:var(--space-12)}
 }
 
 /* phone: turn the sidebar into a bottom tab bar and reclaim horizontal padding. */
@@ -40,6 +41,10 @@
     position:relative;flex-direction:row;align-items:stretch;gap:0;height:100%}
   .rail-tabs > .rail-btn{flex:0 0 20%}
   .rail-tabs > :nth-child(2){margin-right:20%}
+
+  /* No room for a fifth word: Everything's header has the way to Declutter. */
+  .rail-wide{display:none}
+  .declutter-way{display:inline-flex}
 
   /* A tab bar holds places you go. The theme switch is at the bottom of
      Settings on a phone. */
@@ -95,8 +100,19 @@
      single heading for a screen reader to land on. */
   .gallery-view .page-title{position:absolute;clip-path:inset(50%);white-space:nowrap}
   .gallery-view .page-actions{flex:1;margin-left:0}
+  /* A topic is the page's one piece of news, so it wraps rather than clip, and
+     the count goes under it. */
+  .declutter-view .page-id{flex-wrap:wrap;row-gap:var(--space-4)}
+  .declutter-view .page-title{flex:1;white-space:normal}
+  .declutter-view .page-meta{order:1;flex-basis:100%;padding-top:0}
+  .declutter-view .page-toolbar{flex-wrap:wrap}
+  .pile-foot{padding-bottom:calc(var(--navbar-h) + var(--space-12))}
+  .pile-foot .btn{width:100%}
+  .app:has(.pile-foot) .undo-bar{bottom:calc(var(--navbar-h) + var(--space-48) + var(--space-36))}
   /* clears the tab bar, so the last row of cards can still be read and tapped */
   .gal-scroll,.settings-view{padding-bottom:calc(var(--navbar-h) + var(--space-40))}
+  /* but a pile's decision stands between them already */
+  .declutter-view:has(.pile-foot) .gal-scroll{padding-bottom:var(--space-20)}
   /* What takes focus is scrolled clear of the tab bar: "Empty trash" asked its
      question behind it. */
   .settings-view{scroll-padding-bottom:calc(var(--navbar-h) + var(--space-40))}

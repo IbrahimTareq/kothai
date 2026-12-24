@@ -97,6 +97,10 @@ export const API = {
   async trash(): Promise<(UIItem & Pick<TrashedItem, 'deletedAt' | 'daysLeft'>)[]> {
     return (await api.trash()).items.map(i => ({ ...mapItem(i), deletedAt: i.deletedAt, daysLeft: i.daysLeft }))
   },
+  async nextPile(...args: Parameters<typeof api.nextPile>) {
+    const { pile } = await api.nextPile(...args)
+    return pile && { ...pile, items: pile.items.map(mapItem) }
+  },
   chat: async (id: string): Promise<Chat> => (await api.chat(id)).chat,
 
   async spaces(): Promise<Space[]> {

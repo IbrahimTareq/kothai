@@ -44,6 +44,8 @@ function navOf(seg: string[]): string {
       return 'core'
     case 'spaces':
       return 'spaces'
+    case 'declutter':
+      return 'declutter'
     case 'settings':
       return SETTINGS_PAGES.includes(seg[1]) ? `settings:${seg[1]}` : 'settings'
     case 'type':
@@ -76,6 +78,8 @@ function baseOf(nav: string): string {
       return '/'
     case 'spaces':
       return '/spaces'
+    case 'declutter':
+      return '/declutter'
     case 'settings':
       return '/settings'
     default:

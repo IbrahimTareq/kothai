@@ -72,6 +72,7 @@ interface GalleryViewProps {
   onCapture: () => void
   /** Asks a search that found nothing as a question: text missed, meaning may not. */
   onAsk: (q: string) => void
+  onDeclutter: () => void
   galSort: 'newest' | 'oldest'
   setGalSort: (v: 'newest' | 'oldest') => void
   /** Server counts over the search-filtered set, whatever chips are on. */
@@ -109,6 +110,7 @@ export function GalleryView({
   setGalFilter,
   onCapture,
   onAsk,
+  onDeclutter,
   galSort,
   setGalSort,
   facets,
@@ -170,20 +172,34 @@ export function GalleryView({
         // loads, alongside its cards, instead of blanking it for a round-trip.
         meta={ready || total > 0 ? `${total.toLocaleString()} item${total === 1 ? '' : 's'}` : null}
         actions={
-          <div className={`search-box${searchFocus ? ' focus' : ''}`}>
-            <Icon name="search" size={16} />
-            <input
-              aria-label="Search"
-              value={search}
-              placeholder="Search anything…"
-              onChange={e => setSearch(e.target.value)}
-              onKeyDown={e => {
-                if (e.key === 'Enter' && search.trim() && total === 0 && ready) onAsk(search)
-              }}
-              onFocus={() => setSearchFocus(true)}
-              onBlur={() => setSearchFocus(false)}
-            />
-          </div>
+          <>
+            <div className={`search-box${searchFocus ? ' focus' : ''}`}>
+              <Icon name="search" size={16} />
+              <input
+                aria-label="Search"
+                value={search}
+                placeholder="Search anything…"
+                onChange={e => setSearch(e.target.value)}
+                onKeyDown={e => {
+                  if (e.key === 'Enter' && search.trim() && total === 0 && ready) onAsk(search)
+                }}
+                onFocus={() => setSearchFocus(true)}
+                onBlur={() => setSearchFocus(false)}
+              />
+            </div>
+            {/* The rail's place for it, which a phone's tab bar has no room for. */}
+            {nav === 'all' && (
+              <Button
+                className="declutter-way"
+                onClick={() => {
+                  setSearch('')
+                  onDeclutter()
+                }}
+              >
+                Declutter
+              </Button>
+            )}
+          </>
         }
         filters={
           nav === 'all' && (typeChips.length > 0 || sourceChips.length > 0) ? (
