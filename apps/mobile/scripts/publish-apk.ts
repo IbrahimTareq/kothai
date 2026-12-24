@@ -56,36 +56,48 @@ export async function publishApk({
   // GitHub cannot overwrite a file, and refuses a second one of the same name.
   // The new one goes up under another name first, so an upload that fails leaves
   // the old download working.
-  async function replace(release: Release, name: string) {
+  async function upload(release: Release, name: string): Promise<Asset> {
     const temporary = `new-${name}`
-    const remove = async (old: string) => {
-      const asset = release.assets.find(a => a.name === old)
-      if (asset) await call('DELETE', `${releases}/assets/${asset.id}`)
-    }
     // Left by a run that stopped halfway; it would block this upload.
-    await remove(temporary)
-    const uploaded = await call(
+    await remove(release.assets.find(a => a.name === temporary))
+    return call(
       'POST',
       `${release.upload_url.split('{')[0]}?name=${temporary}`,
       apk as Uint8Array<ArrayBuffer>,
       'application/vnd.android.package-archive',
     )
-    await remove(name)
+  }
+
+  async function swap(release: Release, name: string, uploaded: Asset) {
+    await remove(release.assets.find(a => a.name === name))
     await call('PATCH', `${releases}/assets/${uploaded.id}`, JSON.stringify({ name }))
+  }
+
+  async function remove(asset: Asset | undefined) {
+    if (asset) await call('DELETE', `${releases}/assets/${asset.id}`)
   }
 
   const own = await find(tag)
   if (!own) throw new Error(`No GitHub release for ${tag}`)
-  await replace(own, `kothai-${version}.apk`)
+  const ownApk = `kothai-${version}.apk`
+  await swap(own, ownApk, await upload(own, ownApk))
 
   // Never "latest": that badge and link belong to the server's releases.
   const details = JSON.stringify({ tag_name: 'android', name: TITLE + version, prerelease: true, make_latest: 'false' })
-  const android: Release = (await find('android')) ?? (await call('POST', releases, details))
-  // A late rerun of an old release would hand out an APK phones refuse to
-  // install over the newer one they have.
-  if (buildNumber(android.name.replace(TITLE, '')) > number) return
-  await replace(android, 'kothai.apk')
+  // An old release run late would hand out an APK phones refuse to install over
+  // the newer one they have. The title says which version is there.
+  const isNewer = (release: Release) => buildNumber(release.name.replace(TITLE, '')) > number
+  const before: Release = (await find('android')) ?? (await call('POST', releases, details))
+  if (isNewer(before)) return
+  const uploaded = await upload(before, 'kothai.apk')
+  // The upload takes long enough for a newer release to have landed meanwhile.
+  const android = await find('android')
+  if (!android) throw new Error('The android release was deleted during the upload')
+  if (isNewer(android)) return remove(android.assets.find(a => a.id === uploaded.id))
+  // The title first: a failure after the swap would leave this APK under the old
+  // title, and an older release could then replace it.
   await call('PATCH', `${releases}/${android.id}`, details)
+  await swap(android, 'kothai.apk', uploaded)
 }
 
 if (import.meta.main) {

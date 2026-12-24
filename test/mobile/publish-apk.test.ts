@@ -31,11 +31,15 @@ function fakeGitHub(tags: string[]) {
 
   const github = {
     failUploadsTo: '',
+    // Runs before GitHub answers; what it returns is the answer instead.
+    intercept: undefined as undefined | ((method: string, url: string) => Promise<Response | undefined>),
     assets: (tag: string) =>
       Object.fromEntries(github.release(tag).assets.map(a => [a.name, a.content])) as Record<string, string>,
     release: (tag: string) => releases.find(r => r.tag_name === tag)!,
     fetch: (async (input: string, init: RequestInit = {}) => {
       assert.equal(new Headers(init.headers).get('authorization'), 'Bearer secret')
+      const instead = await github.intercept?.(init.method ?? 'GET', input)
+      if (instead) return instead
       const url = new URL(input)
       const base = url.origin + url.pathname
       const call = (method: string, pattern: string) =>
@@ -145,6 +149,55 @@ test('a run cut off after its upload does not block the next one', async () => {
   await publish(github, 'app-v0.9.0', 'again')
 
   assert.deepEqual(github.assets('android'), { 'kothai.apk': 'again' })
+})
+
+test('a newer release that lands during a slow upload keeps the permanent address', async () => {
+  const github = fakeGitHub(['app-v0.9.0', 'app-v0.10.0'])
+  await publish(github, 'app-v0.9.0', '0.9.0')
+  const uploadToAndroid = github.release('android').upload_url.split('{')[0]
+  github.intercept = async (method, url) => {
+    if (method === 'POST' && url.startsWith(uploadToAndroid)) {
+      github.intercept = undefined
+      await publish(github, 'app-v0.10.0', '0.10.0')
+    }
+    return undefined
+  }
+  await publish(github, 'app-v0.9.0', '0.9.0')
+
+  assert.deepEqual(github.assets('android'), { 'kothai.apk': '0.10.0' })
+  assert.equal(github.release('android').name, 'Kothai for Android 0.10.0')
+})
+
+test('a run that fails after its upload never lets an older release take the address', async () => {
+  // Each call after the upload in turn, until a run has none left to fail.
+  for (let failing = 1; ; failing++) {
+    const github = fakeGitHub(['app-v0.9.0', 'app-v0.10.0', 'app-v0.11.0'])
+    await publish(github, 'app-v0.10.0', '0.10.0')
+    const uploadToAndroid = github.release('android').upload_url.split('{')[0]
+    let after = -1
+    github.intercept = async (method, url) => {
+      if (after >= 0) after++
+      else if (method === 'POST' && url.startsWith(uploadToAndroid)) after = 0
+      return after === failing ? new Response('{}', { status: 502 }) : undefined
+    }
+    const failed = await publish(github, 'app-v0.11.0', '0.11.0').then(
+      () => false,
+      () => true,
+    )
+    github.intercept = undefined
+    if (!failed) {
+      assert.ok(failing > 3, `only ${failing - 1} calls after the upload were tried`)
+      return
+    }
+
+    const before = github.assets('android')['kothai.apk']
+    for (const older of ['0.9.0', '0.10.0']) {
+      await publish(github, `app-v${older}`, older)
+      assert.equal(github.assets('android')['kothai.apk'], before, `${older} after a failure at call ${failing}`)
+    }
+    await publish(github, 'app-v0.11.0', '0.11.0')
+    assert.deepEqual(github.assets('android'), { 'kothai.apk': '0.11.0' })
+  }
 })
 
 test('a tag with no release is refused by name', async () => {

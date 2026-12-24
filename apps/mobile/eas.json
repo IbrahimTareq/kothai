@@ -6,6 +6,7 @@
   "build": {
     "production": {
       "node": "24.19.0",
+      "environment": "preview",
       "distribution": "store",
       "android": {
         "buildType": "app-bundle"

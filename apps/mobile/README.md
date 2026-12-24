@@ -19,6 +19,10 @@ share sheet.
   whose button opens the app (`kothai://phone`, `src/app/phone.tsx`). Any web
   page can open such a link, so it asks first and sends nothing until the tap.
   On a phone connected elsewhere, it offers to switch.
+- **Declutter**, the button beside Everything's title, deals old saves of one
+  topic a card at a time: right keeps, left lets go to the trash, and Undo goes
+  back to the start of the sitting (`src/lib/deck.ts`). A server without it
+  answers 404, and there is then no button.
 - Reading needs a connection. Saving does not: a save waits on the phone and
   goes when the server can be reached.
 
@@ -140,6 +144,10 @@ not open one.
 jobs**: the finished builds are used again. If a store already took the build, it
 refuses the same number twice, so release a new patch version instead.
 
+Rerun a red **Put the APK on GitHub** at once: until then the download may be
+missing. Never edit the title of the `android` release by hand; the script reads
+from it which version is there.
+
 **TestFlight builds expire after 90 days.** Until the app is in the App Store,
 release at least that often. If nothing is waiting, a dependency update committed
 as `fix(mobile): …` opens a release.
@@ -162,8 +170,15 @@ None of them is in git.
 | App Store Connect key | Expo's credentials, for the upload, and `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (file), for the text. On the Mac: `../secrets/AuthKey_<ASC_KEY_ID>.p8`, with both ids exported |
 | GitHub token | `GITHUB_RELEASE_TOKEN` (secret): fine-grained, this repository only, Contents read and write |
 
-The names in capitals are environment variables of the Expo project, in its
-`production` environment.
+The names in capitals are variables of the Expo project. A job can read every
+variable of its Expo environment, and builds and fastlane run other people's
+code, so each goes in one environment only:
+
+| Environment | Holds | Read by |
+|---|---|---|
+| `development` | `GITHUB_RELEASE_TOKEN`, which can push to this repository | the job that puts the APK on GitHub |
+| `production` | `PLAY_SERVICE_ACCOUNT_JSON`, `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` | the two jobs that send store text |
+| `preview` | nothing, and keep it so | builds and uploads |
 
 ### Setting it up
 
