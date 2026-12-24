@@ -86,6 +86,7 @@ export function search({
   use,
   meaning,
   kinds,
+  within,
 }: {
   userId: string
   text: string
@@ -93,8 +94,9 @@ export function search({
   use: Use
   meaning: QueryMeaning | null
   kinds?: string[]
+  within?: Set<string> // the board's meaning side only: the items its filters leave
 }): Hit[] {
-  if (use === 'board') return onBoard(userId, text, meaning)
+  if (use === 'board') return onBoard(userId, text, meaning, within)
   const hits = asked(userId, text, question, meaning && byMeaning(userId, meaning))
   if (!kinds) return hits
   const wanted = FINDS.filter(f => kinds.includes(f.slice(0, -1).toLowerCase()))
@@ -106,13 +108,13 @@ export function search({
 
 // Every item holding every word, unranked: the board shows them newest first.
 // Then, apart, the closest of the rest in meaning, each by its best passage.
-function onBoard(userId: string, text: string, meaning: QueryMeaning | null): Hit[] {
+function onBoard(userId: string, text: string, meaning: QueryMeaning | null, within?: Set<string>): Hit[] {
   const words = boardWords(userId, text)
   const similar = meaning
     ? similarPassages(userId, meaning.model, meaning.vector, {
         floor: meaning.floor,
         limit: SIMILAR,
-        byItem: { except: words },
+        byItem: { except: words, within },
       })
     : []
   return [

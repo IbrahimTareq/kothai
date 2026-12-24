@@ -56,6 +56,16 @@ A page of the library, newest first. Every parameter is optional.
 
 A page starts after the last item of the one before it, so saves and deletes in between repeat nothing and skip nothing.
 
+## GET /api/v1/items/similar
+
+What `q` finds by meaning and not by its words: up to 24 items, best first, as
+`{ items }`. It takes `q`, `type`, `source`, `space` and `exclude`, as above, and
+is asked apart so that the word matches never wait on an embedding call.
+
+The list is empty, with a 200, for an empty `q`, a pasted link, no embedding
+model, a library still being indexed, or an embedding service that did not
+answer.
+
 ## POST /api/v1/items
 
 Saves a link. This is the route for scripts and Shortcuts, and the only one a [`save` key](/docs/reference/api/api-auth#keys) opens.

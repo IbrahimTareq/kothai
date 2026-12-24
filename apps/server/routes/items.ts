@@ -1,4 +1,4 @@
-import type { ItemDetail, ItemsPage, Saved } from '@kothai/api'
+import type { ItemDetail, ItemsPage, Saved, SimilarPage } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
@@ -18,6 +18,7 @@ import { trashItem } from '../core/db/trash.ts'
 import { settled } from '../core/jobs.ts'
 import * as query from '../data/query.ts'
 import { normalizeTags } from '../data/tags.ts'
+import { queryMeaning } from '../find/query.ts'
 import { search } from '../find/search.ts'
 import { BadBody, fail, json, readBodyAs } from '../lib/http.ts'
 import { receiveFile } from '../lib/upload.ts'
@@ -44,21 +45,31 @@ const isAfter = (c: Partial<After> | null): c is After =>
 const isOlder = (a: After | BoardRow, b: After | BoardRow) =>
   a.createdAt === b.createdAt ? a.seq < b.seq : a.createdAt < b.createdAt
 
+// The items a board request is looking at, before its words and its chips. Null
+// when its space has gone: that must read as gone, not as an empty page.
+function viewOf(userId: string, p: URLSearchParams): { rows: BoardRow[]; exclude: string[] } | null {
+  const spaceId = p.get('space')
+  const space = spaceId ? spaces.get(userId, spaceId) : null
+  if (spaceId && !space) return null
+  // Items deleted on the board but held for Undo (apps/web/app/useItemWrites.tsx)
+  // are still here until the window closes. Left in, they came back with the
+  // next page, and the total counted them.
+  const exclude = (p.get('exclude') || '').split(',')
+  const members = space && new Set(space.itemIds)
+  const rows = boardRows(userId).filter(i => !exclude.includes(i.id) && (!members || members.has(i.id)))
+  return { rows, exclude }
+}
+
+const chips = (p: URLSearchParams) => ({ type: p.get('type') || undefined, source: p.get('source') || undefined })
+
 export function handleItems(userId: string, res: ServerResponse, url: URL) {
   const p = url.searchParams
   const raw = p.get('cursor')
   const after = raw === null ? null : decodeCursor<Partial<After>>(raw)
   if (raw !== null && !isAfter(after)) return fail(res, 400, 'bad_cursor', 'bad cursor')
   const u = userId
-  // A space that has gone must read as gone, not as an empty page.
-  const spaceId = p.get('space')
-  const space = spaceId ? spaces.get(u, spaceId) : null
-  if (spaceId && !space) return fail(res, 404, 'not_found', 'space not found')
-
-  // Items deleted on the board but held for Undo (apps/web/app/useItemWrites.tsx)
-  // are still here until the window closes. Left in, they came back with the
-  // next page, and the total counted them.
-  const exclude = (p.get('exclude') || '').split(',')
+  const view = viewOf(u, p)
+  if (!view) return fail(res, 404, 'not_found', 'space not found')
   const q = p.get('q')?.trim()
   // What meaning alone found is not a match: the board lists those apart.
   const found = q
@@ -68,14 +79,8 @@ export function handleItems(userId: string, res: ServerResponse, url: URL) {
           .map(h => h.itemId),
       )
     : null
-  const members = space && new Set(space.itemIds)
-  const inView = boardRows(u).filter(
-    i => !exclude.includes(i.id) && (!found || found.has(i.id)) && (!members || members.has(i.id)),
-  )
-  const matching = query.applyFilters(inView, {
-    type: p.get('type') || undefined,
-    source: p.get('source') || undefined,
-  })
+  const inView = found ? view.rows.filter(i => found.has(i.id)) : view.rows
+  const matching = query.applyFilters(inView, chips(p))
   const oldestFirst = p.get('sort') === 'oldest'
   const ordered = oldestFirst ? matching.toReversed() : matching
   const rest = isAfter(after) ? ordered.filter(i => (oldestFirst ? isOlder(after, i) : isOlder(i, after))) : ordered
@@ -96,11 +101,32 @@ export function handleItems(userId: string, res: ServerResponse, url: URL) {
         total: matching.length,
         // Ignoring type and source: a chip says how many it would show.
         facets: query.facetsOf(inView),
-        pending: countPending(u, exclude),
+        pending: countPending(u, view.exclude),
         since: changesCursor(u),
       },
     }),
   }
+  json(res, 200, body)
+}
+
+// "Similar in meaning": what a search found by meaning and not by its words,
+// best first. A request of its own, so the exact list never waits on an
+// embedding call. Empty for a pasted link, which is neither embedded nor
+// compared: the words side already finds the item saved for it.
+export async function handleSimilar(userId: string, res: ServerResponse, url: URL) {
+  const p = url.searchParams
+  const view = viewOf(userId, p)
+  if (!view) return fail(res, 404, 'not_found', 'space not found')
+  const q = p.get('q')?.trim()
+  const meaning = q && !ai.isLikelyUrl(q) ? await queryMeaning(userId, q) : null
+  let ids: string[] = []
+  if (q && meaning) {
+    const within = new Set(query.applyFilters(view.rows, chips(p)).map(i => i.id))
+    ids = search({ userId, text: q, use: 'board', meaning, within })
+      .filter(h => h.how === 'meaning')
+      .map(h => h.itemId)
+  }
+  const body: SimilarPage = { items: cardsFor(userId, ids).map(toItem) }
   json(res, 200, body)
 }
 

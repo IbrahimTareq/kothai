@@ -146,6 +146,13 @@ export interface ItemsPage {
   first?: { total: number; facets: Facets; pending: number; since: string }
 }
 
+// What a search found by meaning and not by its words, best first: at most 24.
+// Asked apart from the exact list, which may hold some of them by the time both
+// are in.
+export interface SimilarPage {
+  items: Item[]
+}
+
 export interface ItemsQuery {
   q?: string
   type?: string // one or several, comma separated

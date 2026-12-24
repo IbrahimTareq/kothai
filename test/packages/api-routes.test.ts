@@ -21,6 +21,7 @@ const api = createClient({ baseUrl: 'http://h', fetch })
 const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> = {
   info: () => api.info(),
   items: () => api.items(),
+  similar: () => api.similar({ q: 'x' }),
   item: () => api.item('a/b'),
   saveItem: () => api.saveItem({ url: 'https://x.test' }),
   saveFile: () => api.saveFile(new Blob(['x']), 'x.png'),

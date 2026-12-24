@@ -24,6 +24,7 @@ import {
   handleOpened,
   handleRelabelItem,
   handleSaveItem,
+  handleSimilar,
   handleUpdateItem,
 } from './routes/items.ts'
 import { handleAddHighlight, handleRemoveHighlight } from './routes/annotations.ts'
@@ -85,6 +86,8 @@ export const routes: Route[] = [
 
   ['GET', '/api/v1/items', c => handleItems(c.userId, c.res, c.url)],
   ['POST', '/api/v1/items', c => handleSaveItem(c.who, c.req, c.res)],
+  // Above :id, which would take it for an item's.
+  ['GET', '/api/v1/items/similar', c => handleSimilar(c.userId, c.res, c.url)],
   ['GET', '/api/v1/items/:id', c => handleItem(c.userId, c.res, c.params.id, c.url)],
   ['PATCH', '/api/v1/items/:id', c => handleUpdateItem(c.userId, c.req, c.res, c.params.id)],
   ['DELETE', '/api/v1/items/:id', c => handleDeleteItem(c.userId, c.res, c.params.id)],
