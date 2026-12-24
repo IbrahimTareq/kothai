@@ -1,4 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
+import { File, Paths } from 'expo-file-system'
 import * as ImagePicker from 'expo-image-picker'
 import { router } from 'expo-router'
 import { useState } from 'react'
@@ -7,6 +8,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { save, saveFile, type Outcome } from '../../modules/kothai-share'
 import { useAccount } from '../lib/account'
 import { haptics } from '../lib/haptics'
+import { savePhotos } from '../lib/photos'
 import { PAGE } from '../theme'
 import { Button, Field } from '../ui/controls'
 import { Bar } from '../ui/Header'
@@ -63,10 +65,15 @@ export default function Capture() {
         allowsMultipleSelection: true,
         quality: 1,
       })
-      const outcomes: Outcome[] = []
-      for (const [i, a] of (picked.assets ?? []).entries())
-        outcomes.push(await saveFile(a.uri, a.fileName ?? `Photo ${i + 1}.jpg`, a.mimeType ?? ''))
-      return outcomes
+      return savePhotos(
+        picked.assets ?? [],
+        (a, i) => saveFile(a.uri, a.fileName ?? `Photo ${i + 1}.jpg`, a.mimeType ?? ''),
+        // Only a copy in the app's own cache, never the person's photo.
+        a => {
+          const copy = new File(a.uri)
+          if (a.uri.startsWith(Paths.cache.uri) && copy.exists) copy.delete()
+        },
+      )
     })
 
   return (

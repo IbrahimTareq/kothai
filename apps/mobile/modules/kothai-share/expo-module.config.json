@@ -2,7 +2,7 @@
   "platforms": ["apple", "android"],
   "apple": {
     "modules": ["KothaiShareModule"],
-    "appDelegateSubscribers": ["BackgroundSessionSubscriber"]
+    "appDelegateSubscribers": ["BackgroundSessionSubscriber", "LeftoversSubscriber"]
   },
   "android": {
     "modules": ["app.kothai.share.KothaiShareModule"]

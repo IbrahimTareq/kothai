@@ -2,7 +2,9 @@ import type { QueryClient } from '@tanstack/react-query'
 import { Directory, Paths } from 'expo-file-system'
 import { Image } from 'expo-image'
 
-// Everything of a library kept on this phone, for when it leaves that server.
+// Everything of a library kept on this phone, for when it leaves that server. The
+// server's answers are not here, since none are kept (kothai-share, keepNoCopies),
+// nor photos being saved, which are still to be sent (photos.ts).
 export async function forgetLibrary(client: QueryClient) {
   client.clear()
   await Promise.all([Image.clearMemoryCache(), Image.clearDiskCache()])
