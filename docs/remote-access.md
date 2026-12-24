@@ -2,6 +2,8 @@
 
 Options for accessing Kothai from outside your local network.
 
+Setting up the phone app? See [Connect your phone](phone.md).
+
 ## Tailscale (recommended)
 
 Tailscale is the recommended approach. Your devices join a private mesh, so nothing is published to the public internet.
