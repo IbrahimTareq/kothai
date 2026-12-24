@@ -23,8 +23,10 @@ export default function PrivacyPage() {
           <h2>The app</h2>
           <p>
             The app connects to a Kothai server that you, or someone you trust, runs. It sends what you save, your email
-            address and your password to that server and nowhere else. It sends nothing to us, the people who make
-            Kothai. When you open a saved link, your phone visits that website.
+            address and your password to that server and nowhere else. The app itself sends nothing about you or your
+            library to us, the people who make Kothai. Its links to our website, such as the one to this page, open in
+            your browser and are counted like any other visit (see This website below). When you open a saved link, your
+            phone visits that website.
           </p>
           <p>There are no ads and no tracking in the app, and we have put no analytics in it.</p>
           <p>
@@ -39,17 +41,24 @@ export default function PrivacyPage() {
             <li>Your server’s address and a key to it, in the phone’s secure storage.</li>
             <li>Saves that are still waiting to send, including their photos and PDFs.</li>
             <li>Copies of pictures and PDFs you have viewed or picked.</li>
+            <li>A cache of what you have looked at in your library, such as titles, notes, saved text and chats.</li>
           </ul>
           <p>Your password is not kept.</p>
           <p>
             <strong>Disconnect</strong> removes the key from the phone and asks your server to cancel it. If the server
-            cannot be reached, remove the key on the web, in Settings → Phone &amp; keys. It also clears the pictures and
-            PDFs saved from your library. Saves still waiting to send stay on the phone.
+            cannot be reached, remove the key on the web, in Settings → Phone &amp; keys. Saves still waiting to send stay
+            on the phone.
+          </p>
+          <p>
+            Disconnect also clears the app’s saved pictures and PDF files, but not its whole cache. Text from your library,
+            and on an iPhone some pictures, can stay on the phone after you disconnect, as can copies of photos you picked.
+            Deleting the app removes them.
           </p>
           <p>
             Deleting the app deletes its files. On an iPhone the key may stay behind in the phone’s secure storage, so
             disconnect first.
           </p>
+          <p>On an iPhone, waiting saves and the key can also be in your iPhone’s backups, in iCloud or on a computer.</p>
 
           <h2>Permissions</h2>
           <ul>
@@ -82,8 +91,8 @@ export default function PrivacyPage() {
 
           <h2>Deleting your data</h2>
           <p>
-            Things you delete in Kothai stay in the Trash for 30 days, then they are gone for good. You can empty the
-            Trash sooner. To erase the whole library, open Kothai on the web and go to Settings → Backups &amp; data →
+            Items you delete go to the Trash for 30 days, then are gone for good. You can empty the Trash sooner. Chats
+            and spaces you delete are gone at once. To erase the whole library, open Kothai on the web and go to Settings → Backups &amp; data →
             Erase all data. Your account and settings stay.
           </p>
           <p>Neither one erases backups or other copies already made of your server.</p>
@@ -97,7 +106,7 @@ export default function PrivacyPage() {
             for security.
           </p>
           <p>
-            We may count visits with a tool called Umami. It records which pages are viewed, the page you came from, your
+            We count visits with a tool called Umami. It records which pages are viewed, the page you came from, your
             browser, operating system and type of device, and roughly where you are.{' '}
             <a href="https://docs.umami.is/docs/faq">Umami says it does not use cookies</a>.
           </p>
