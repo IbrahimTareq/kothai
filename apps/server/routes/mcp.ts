@@ -47,6 +47,7 @@ const logged =
 // key is the session, and an assistant's next call may come to another process.
 export async function handleMcp(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   // As the request came in: a reverse proxy that rewrites Host gives internal links.
+  // For links only, and a string: a Host that is no host gives a bad link, never a throw.
   const origin = `${isSecureRequest(req) ? 'https' : 'http'}://${req.headers.host}`
   // A cold link: the web opens the passage by id alone, as no cited text comes
   // with it, and SQLite can give a removed passage's id to a new one. Accepted.
@@ -155,7 +156,11 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
     const headers = new Headers()
     for (const [name, value] of Object.entries(req.headers))
       if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value)
-    const request = new Request(`${origin}${req.url}`, {
+    // A fixed address, never the request's: Node's parser lets through a Host no
+    // URL can be made of ("h:99999"), and the throw named the whole address, a
+    // secret address's key included, in the log and the 500. The transport
+    // reads neither (no DNS-rebinding check, no sessions).
+    const request = new Request('http://localhost/mcp', {
       method: req.method,
       headers,
       body: Readable.toWeb(req) as ReadableStream,

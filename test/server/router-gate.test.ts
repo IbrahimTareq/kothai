@@ -11,7 +11,9 @@ const lib = await import('../helpers/library.ts')
 const { initProvider } = await import('../../apps/server/ai/index.ts')
 const { provider } = await import('../helpers/providers.ts')
 const { db } = await import('../../apps/server/core/db/open.ts')
-const { record } = await import('../helpers/http.ts')
+const { listenOnLoopback, record } = await import('../helpers/http.ts')
+const { createServer } = await import('../../apps/server/router.ts')
+const { connect } = await import('node:net')
 
 // A save asks which models are on, as the server does before it listens. None is.
 await initProvider({}, { load: () => provider() })
@@ -147,7 +149,12 @@ test('a failing /mcp request is logged without its token', async t => {
   await call('POST', `/mcp/${token}`, 'not json', nobody)
   await call('GET', `/mcp/${token}`, undefined, nobody)
   await call('POST', `/mcp/${full}`, {}, nobody)
+  // Node's parser lets through a Host no URL can be made of. Built into the
+  // request the transport reads, it threw with the whole address, key and all,
+  // into the log and the 500's body.
+  const badHosts = [await rawPost(`/mcp/${token}`, 'h:99999'), await rawPost(`/mcp/${token}`, 'a b')]
   t.mock.restoreAll()
+  for (const answer of badHosts) assert.ok(!answer.includes(token), answer)
   assert.equal(record(broken.body.result).isError, true)
   assert.ok(
     printed.some(line => line.startsWith('[mcp]') && line.includes('passage_words')),
@@ -158,6 +165,33 @@ test('a failing /mcp request is logged without its token', async t => {
     [],
   )
 })
+
+// A request with a Host of our choosing: fetch always sends the real one. The
+// whole answer, status line, headers and body.
+async function rawPost(path: string, host: string): Promise<string> {
+  const server = createServer()
+  const port = await listenOnLoopback(server)
+  const body = JSON.stringify({ jsonrpc: '2.0', id: 1, method: 'tools/list' })
+  try {
+    return await new Promise<string>((resolve, reject) => {
+      const socket = connect(port, '127.0.0.1', () =>
+        socket.end(
+          `POST ${path} HTTP/1.1\r\nHost: ${host}\r\nContent-Type: application/json\r\n` +
+            `Accept: application/json, text/event-stream\r\nContent-Length: ${body.length}\r\nConnection: close\r\n\r\n${body}`,
+        ),
+      )
+      let answer = ''
+      socket.on('data', chunk => {
+        answer += chunk
+      })
+      socket.on('end', () => resolve(answer))
+      socket.on('error', reject)
+    })
+  } finally {
+    server.closeAllConnections()
+    server.close()
+  }
+}
 
 // The ways in are the only rows answered with nobody signed in. Adding one is a
 // decision about who may reach what, so it has to change this line too.
