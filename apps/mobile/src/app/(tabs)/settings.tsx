@@ -60,7 +60,9 @@ export default function Settings() {
     )
     await forgetLibrary(client)
     await leave(
-      removed ? '' : `Disconnected, but your server could not be told. Remove “${at.keyName}” there in Settings, Keys`,
+      removed
+        ? ''
+        : `Disconnected, but your server could not be told. Remove “${at.keyName}” there in Settings → Phone & keys`,
     )
   }
 

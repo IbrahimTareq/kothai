@@ -60,6 +60,65 @@ test('a connection that could not be stored gives way to the old one', async () 
   assert.deepEqual(seen, { stored: A, shown: A, reason: '' })
 })
 
+// Each store ends when the test says, in the order it says.
+function slow() {
+  const ends = new Map<typeof A, { ok: () => void; fail: () => void }>()
+  const p = phone(at => new Promise((ok, no) => ends.set(at, { ok, fail: () => no(new Error('locked')) })))
+  return { ...p, end: (at: typeof A) => ends.get(at) as { ok: () => void; fail: () => void } }
+}
+const C = { server: 'c' }
+
+test('a sign-in that fails after a newer one was stored changes nothing', async () => {
+  const { seen, current, end } = slow()
+  const first = assert.rejects(current.signIn(B), /locked/)
+  const second = current.signIn(C)
+  end(C).ok()
+  assert.equal(await second, A)
+  end(B).fail()
+  await first
+  assert.equal(current.is(C), true)
+  await current.leave(C, 'bye')
+  assert.deepEqual(seen, { stored: null, shown: null, reason: 'bye' })
+})
+
+test('two sign-ins that both fail leave the old connection', async () => {
+  const { seen, current, end } = slow()
+  const both = [B, C].map(at => assert.rejects(current.signIn(at), /locked/))
+  end(B).fail()
+  end(C).fail()
+  await Promise.all(both)
+  assert.equal(current.is(A), true)
+  assert.deepEqual(seen, { stored: A, shown: A, reason: '' })
+})
+
+for (const cleared of ['before', 'after'])
+  test(`a sign-in that fails, a leave having cleared the phone ${cleared} that, leaves nobody connected`, async () => {
+    const { promise, resolve } = Promise.withResolvers<void>()
+    const seen = { shown: A as typeof A | null, reason: '' }
+    let fail = () => {}
+    const current = keepCurrent<typeof A>({
+      store: () => new Promise((_, no) => (fail = () => no(new Error('locked')))),
+      clear: () => promise,
+      show: (at, reason) => Object.assign(seen, { shown: at, reason }),
+    })
+    current.start(A)
+    const leaving = current.leave(A, 'signed out')
+    const failing = assert.rejects(current.signIn(B), /locked/)
+    const steps = [
+      async () => {
+        resolve()
+        await leaving
+      },
+      async () => {
+        fail()
+        await failing
+      },
+    ]
+    for (const step of cleared === 'before' ? steps : steps.reverse()) await step()
+    assert.equal(current.is(null), true)
+    assert.deepEqual(seen, { shown: null, reason: 'signed out' })
+  })
+
 test('disconnecting keeps its own words over a sign-out that got there first', async () => {
   const { seen, current } = phone()
   await current.leave(A, 'signed out')

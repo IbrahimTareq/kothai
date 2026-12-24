@@ -8,13 +8,31 @@ export type ServerStatus =
   | { kind: 'not-kothai' }
   | { kind: 'needs-https' }
 
+// Neither phone's fetch gives up by itself, so an address that never answers
+// left the connect screen waiting for good. Not less: a hosted server that
+// sleeps needs time to wake. Only for asking what a server is: a swap that is
+// slow may have used the code already.
+const PATIENCE_MS = 15_000
+
+async function inTime<T>(answer: Promise<T>): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined
+  const late = new Promise<never>((_, fail) => {
+    timer = setTimeout(() => fail(new Error('no answer')), PATIENCE_MS)
+  })
+  try {
+    return await Promise.race([answer, late])
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 // Follows docs/api.md "Checking compatibility". Resolves for every outcome so
 // the screen never sees a rejection: self-hosted servers lag app releases, and
 // an old one must read as "update your server", not as a crash (cloud spec,
 // point 4).
 export async function checkServer(baseUrl: string, fetch: typeof globalThis.fetch): Promise<ServerStatus> {
   try {
-    const info = await createClient({ baseUrl, fetch }).info()
+    const info = await inTime(createClient({ baseUrl, fetch }).info())
     // The client only casts the JSON. Any other server answering 200 with JSON
     // (another app, a proxy) would otherwise read as "ok" with no fields, and
     // the screen crashed joining an undefined signIn.

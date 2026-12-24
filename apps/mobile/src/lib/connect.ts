@@ -20,7 +20,7 @@ const STATUS: Record<Exclude<ServerStatus['kind'], 'ok'>, string> = {
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
 
 // iOS 16+ names every phone "iPhone" without a special entitlement, so the date
-// is what tells two phones apart in Settings → Keys.
+// is what tells two phones apart in Settings → Phone & keys.
 function newKeyName(phone: 'iPhone' | 'Android phone'): string {
   const now = new Date()
   return `${phone} · ${now.getDate()} ${MONTHS[now.getMonth()]} ${now.getFullYear()}`
@@ -142,11 +142,12 @@ export async function takeUp(
     // From here it runs to its end, wanted or not: half of it is a phone on one
     // server showing another's library.
     const old = await steps.signIn(to)
-    if (!old) return ''
-    // Last, so the old library's queries are stopped before their key is gone.
+    // With no connection to replace too: signed out by a 401, the phone still
+    // holds the old library's pictures and PDFs.
+    // The key last, so the old library's queries are stopped before it is gone.
     // A change already on its way is not stopped by that: current.ts is what
     // keeps its 401 from signing the phone out.
-    await steps.forget().finally(() => removeKey(old, fetch))
+    await steps.forget().finally(() => old && removeKey(old, fetch))
     return ''
   } catch (e) {
     return said(e)

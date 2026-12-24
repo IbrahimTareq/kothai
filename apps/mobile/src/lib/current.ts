@@ -9,23 +9,35 @@ export function keepCurrent<C>({
   clear: () => Promise<void>
   show: (at: C | null, reason: string) => void
 }) {
+  // `now` is whose answers count, `stored` what the phone holds a key for: they
+  // differ while a new connection is being stored, which can fail.
   let now: C | null = null
+  let stored: C | null = null
+  // Why the last connection was left, until another is stored.
+  let left: string | null = null
   return {
     start: (at: C | null) => {
-      now = at
+      now = stored = at
     },
     is: (at: C | null) => at === now,
     // Answers the connection this one replaces.
     async signIn(next: C): Promise<C | null> {
-      const old = now
       // Before it is stored: a 401 to the old key meanwhile would clear the new one.
       now = next
       try {
         await store(next)
       } catch (e) {
-        now = old
+        // A newer sign-in may have begun since, and then this one says nothing.
+        if (now === next) {
+          now = stored
+          // Left while this was being stored, the old library was still on screen.
+          if (!now && left !== null) show(null, left)
+        }
         throw e
       }
+      const old = stored
+      stored = next
+      left = null
       show(next, '')
       return old
     },
@@ -34,7 +46,8 @@ export function keepCurrent<C>({
     // key first, and a 401 because of that can get here before it does.
     async leave(at: C | null, reason: string) {
       if (now && now !== at) return
-      now = null
+      now = stored = null
+      left = reason
       await clear()
       if (!now) show(null, reason)
     },

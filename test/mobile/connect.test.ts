@@ -149,6 +149,47 @@ test('no code is sent to something that is not Kothai', async () => {
   assert.equal(calls.length, 1)
 })
 
+test('a server that never answers is unreachable after 15 seconds, and is sent no code', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const calls: string[] = []
+    const fetch = ((url: string) => {
+      calls.push(url)
+      return new Promise(() => {})
+    }) as typeof globalThis.fetch
+    let said: Awaited<ReturnType<typeof connectWithCode>> | undefined
+    connectWithCode(scanned, fetch, 'iPhone').then(got => {
+      said = got
+    })
+    const turn = () => new Promise(r => setImmediate(r))
+    mock.timers.tick(14_999)
+    await turn()
+    assert.equal(said, undefined)
+    mock.timers.tick(1)
+    await turn()
+    assert.deepEqual(said, { ok: false, message: AWAY })
+    assert.deepEqual(calls, ['https://kothai.test/api/v1/info'])
+  } finally {
+    mock.timers.reset()
+  }
+})
+
+test('a swap is given all the time it takes: the code may be used already', async () => {
+  mock.timers.enable({ apis: ['setTimeout'] })
+  try {
+    const answer = later<Response>()
+    const fetch = (async (url: string) =>
+      url.endsWith('/info') ? Response.json(info) : answer.promise) as typeof globalThis.fetch
+    const got = connectWithCode(scanned, fetch, 'iPhone')
+    await new Promise(r => setImmediate(r))
+    mock.timers.tick(60_000)
+    answer.done(fullKey())
+    assert.equal((await got).ok, true)
+  } finally {
+    mock.timers.reset()
+  }
+})
+
 test('an expired code says where to make another', async () => {
   const { fetch } = server(() => refusal(410, 'code_expired', 'This code has been used or has expired.'))
   assert.deepEqual(await connectWithCode(scanned, fetch, 'iPhone'), {
@@ -223,10 +264,11 @@ test('a switch signs in, forgets the old library, and then removes the old key',
   assert.deepEqual(done, ['sign in to https://a.test with tok-a', 'forget', REMOVED.old])
 })
 
-test('a first connection has nothing to forget and no key to remove', async () => {
+// Signed out by a 401, the phone still holds the old library's pictures.
+test('with no connection to replace it still forgets, and there is no key to remove', async () => {
   const { done, fetch, steps } = phone(null)
   assert.equal(await takeUp(answers(A), fetch, steps), '')
-  assert.deepEqual(done, ['sign in to https://a.test with tok-a'])
+  assert.deepEqual(done, ['sign in to https://a.test with tok-a', 'forget'])
 })
 
 test('an attempt that fails says why and leaves the old connection alone', async () => {

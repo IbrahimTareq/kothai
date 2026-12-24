@@ -75,7 +75,12 @@ test('what a link leads to depends on where this phone is connected', () => {
 
 test('the address in a question is whole: its port, and any www', () => {
   assert.equal(fullHost('https://www.kothai.test:8443'), 'www.kothai.test:8443')
-  assert.equal(fullHost('HTTP://[fd7a:115c:a1e0::1]:5173'), '[fd7a:115c:a1e0::1]:5173')
   const long = `kothai.com.${'a'.repeat(200)}.evil.test`
   assert.equal(fullHost(`https://${long}`), long)
+})
+
+test('an http address says so, so it cannot pass for the https one', () => {
+  assert.equal(fullHost('http://kothai.test'), 'http://kothai.test')
+  assert.equal(fullHost('HTTPS://kothai.test'), 'kothai.test')
+  assert.equal(fullHost('http://[fd7a:115c:a1e0::1]:5173'), 'http://[fd7a:115c:a1e0::1]:5173')
 })

@@ -24,7 +24,9 @@ export function readScan(text: string): ConnectCode | null {
 
 // For showing where a link leads, so nothing is left out: `hostOf` (source.ts)
 // drops the port and the www., and two servers would read as one.
-export const fullHost = (server: string) => server.replace(/^https?:\/\//i, '')
+// http is said too: any web page could otherwise ask to "switch to k.test" from
+// k.test, and one tap would send everything over plain http.
+export const fullHost = (server: string) => server.replace(/^https:\/\//i, '')
 
 const address = (server: string) => server.replace(/\/+$/, '').toLowerCase()
 
