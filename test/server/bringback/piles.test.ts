@@ -7,7 +7,7 @@ import { decide, nextPile, undo } from '../../../apps/server/bringback/piles.ts'
 import { addHighlight } from '../../../apps/server/core/db/annotations.ts'
 import { oldItems } from '../../../apps/server/core/db/declutter.ts'
 import { getItem, patchItem, setContent } from '../../../apps/server/core/db/items.ts'
-import { db } from '../../../apps/server/core/db/open.ts'
+import { currentRev, db } from '../../../apps/server/core/db/open.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { listTrash, trashItem } from '../../../apps/server/core/db/trash.ts'
 import { removeItem } from '../../../apps/server/core/remove-item.ts'
@@ -197,15 +197,51 @@ test('one that gained a note since is not let go', () => {
   assert.ok(getItem(u, noted))
 })
 
-test('deciding twice changes nothing the second time', () => {
+// The first answer was lost and the person pressed again: told that nothing was
+// let go, the page had nothing to send for Undo, and the pile stayed in the trash.
+test('deciding twice changes nothing the second time, and its answer still undoes all of it', () => {
+  const [keep, a, b] = [old(), old(), old()]
+  const req = { keep: [keep], letGo: [a, b] }
+  const first = decide(u, req, NOW)
+  assert.deepEqual(first, { kept: [keep], letGo: [a, b] })
+  const library = () => [currentRev(), ...[keep, a, b].map(row)]
+  const before = library()
+  const second = decide(u, req, NOW)
+  assert.deepEqual(second, first)
+  assert.deepEqual(library(), before)
+  undo(u, { keep: second.kept, letGo: second.letGo })
+  assert.deepEqual(offered(), [keep, a, b])
+})
+
+test('one marked to keep only the second time comes back from the trash, kept', () => {
+  const [a, b, both] = [old(), old(), old()]
+  decide(u, { keep: [], letGo: [a, b, both] }, NOW)
+  assert.deepEqual(decide(u, { keep: [a, both], letGo: [b, both] }, NOW), { kept: [a, both], letGo: [b] })
+  assert.ok(getItem(u, a) && getItem(u, both))
+  assert.ok(row(a)?.kept_at && row(both)?.kept_at)
+  assert.deepEqual(offered(), [])
+})
+
+test('one wiped since is in neither answer', async () => {
+  const [a, b] = [old(), old()]
+  decide(u, { keep: [], letGo: [a, b] }, NOW)
+  for (const id of [a, b]) await removeItem(u, id)
+  assert.deepEqual(decide(u, { keep: [a], letGo: [b] }, NOW), { kept: [], letGo: [] })
+})
+
+test('an id sent more than once is answered once', () => {
   const [keep, go] = [old(), old()]
-  const req = { keep: [keep], letGo: [go] }
-  assert.deepEqual(decide(u, req, NOW), { kept: [keep], letGo: [go] })
-  const before = [row(keep), row(go)]
-  assert.deepEqual(decide(u, req, NOW), { kept: [keep], letGo: [] })
-  assert.deepEqual([row(keep), row(go)], before)
-  undo(u, req)
-  assert.deepEqual(offered(), [keep, go])
+  assert.deepEqual(decide(u, { keep: [keep, keep], letGo: [go, go] }, NOW), { kept: [keep], letGo: [go] })
+})
+
+test('a decision that fails half way changes nothing', () => {
+  const [keep, a, b] = [old(), old(), old()]
+  const library = () => [currentRev(), ...[keep, a, b].map(row)]
+  const before = library()
+  db().exec(`CREATE TRIGGER fails BEFORE UPDATE OF trashed ON items WHEN old.id = '${b}'
+    BEGIN SELECT RAISE(ABORT, 'disk trouble'); END`)
+  assert.throws(() => decide(u, { keep: [keep], letGo: [a, b] }, NOW), /disk trouble/)
+  assert.deepEqual(library(), before)
 })
 
 test('undo puts back all of it', () => {
@@ -260,6 +296,8 @@ test("another user's ids are ignored", () => {
   decide(u, { keep: [a], letGo: [binned] }, NOW)
   assert.equal(nextPile('other', { now: NOW }), null)
   assert.deepEqual(decide('other', { keep: [a], letGo: [b] }, NOW), { kept: [], letGo: [] })
+  assert.deepEqual(decide('other', { keep: [binned], letGo: [] }, NOW), { kept: [], letGo: [] })
+  assert.deepEqual(decide('other', { keep: [], letGo: [binned] }, NOW), { kept: [], letGo: [] })
   undo('other', { keep: [a], letGo: [binned] })
   assert.ok(row(a)?.kept_at && getItem(u, b))
   assert.deepEqual(

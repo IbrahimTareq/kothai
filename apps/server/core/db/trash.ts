@@ -69,6 +69,16 @@ export const setKept = (userId: string, id: string, at: string | null): boolean 
 export const listTrash = (userId: string): (ItemCard & { deletedAt: string })[] =>
   selectTrashed(userId, 'ORDER BY i.deleted_at DESC, i.rev DESC')
 
+// Which of these are in the trash, in the order they were saved.
+export const amongTrash = (userId: string, ids: string[]): string[] =>
+  db()
+    .prepare(
+      `SELECT id FROM items WHERE user_id = ? AND trashed = 1 AND id IN (SELECT value FROM json_each(?))
+         ORDER BY created_at, seq`,
+    )
+    .all(userId, JSON.stringify(ids))
+    .map(r => String(r.id))
+
 // Everybody's: this is for housekeeping, which no request asks for.
 export const expiredTrash = (before: string): { userId: string; id: string }[] =>
   db()

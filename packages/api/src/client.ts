@@ -148,9 +148,11 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // shown, null for the pool, so that another comes up.
     nextPile: (after?: string | null) =>
       get<{ pile: Pile | null }>('/declutter', { after: after === null ? '' : after }),
-    // Answers the ids it applied to: a save that is gone, or no longer old, is
-    // passed over.
+    // Answers how things now stand: the ids kept, and those of `letGo` that are
+    // in the trash. The same when sent again after a lost answer. A save that is
+    // gone, or has gained a note, a highlight or a space since, is in neither.
     declutter: (req: Body<'declutter'>) => post<{ kept: string[]; letGo: string[] }>('/declutter', req),
+    // Takes the ids `declutter` answered (`keep` is its `kept`), not the ones it was asked for.
     undoDeclutter: (req: Body<'declutter'>) => post<{ ok: true }>('/declutter/undo', req),
     // The person opened it. Fetching an item does not say so.
     markOpened: (id: string) => post<{ ok: true }>(`/items/${at(id)}/opened`),

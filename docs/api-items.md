@@ -94,8 +94,8 @@ A save is old when all of these hold:
 | Endpoint | Description |
 |---|---|
 | `GET /api/v1/declutter?after=<topic>` | The next pile: `{ pile }`, or `{ "pile": null }` when nothing old is left. A pile is `{ topic, total, items }`: up to 20 items of one `category`, oldest first, and how many old saves it has in all. Categories with fewer than 8 old saves, and items with no category, share one pile whose `topic` is `null`. The topic is drawn at random, bigger ones more often. `after` is the one you were just shown, which then comes up only if it is the last; send `after=` with nothing after it for the shared pile |
-| `POST /api/v1/declutter` | Decide a pile: `{ keep, letGo }`, two lists of at most 100 ids. An id in both is kept. Answers `{ kept, letGo }`, the ids it applied to: a save that is gone, or has gained a note, a highlight or a Space since, is not let go |
-| `POST /api/v1/declutter/undo` | The same body again, to put all of it back as it was. Answers `{ ok: true }` |
+| `POST /api/v1/declutter` | Decide a pile: `{ keep, letGo }`, two lists of at most 100 ids. An id in both is kept. Answers `{ kept, letGo }`, how things now stand: the ids that are kept, and those of `letGo` that are in the trash. A save that is gone for good is in neither, and one that has gained a note, a highlight or a Space since is not let go. If the answer is lost, send it again: the second answer is the same. An id in `keep` that is already in the trash is restored |
+| `POST /api/v1/declutter/undo` | Put it back as it was: `{ keep, letGo }`, with the `kept` and `letGo` that the decision answered. Answers `{ ok: true }` |
 | `POST /api/v1/items/:id/opened` | Say that you opened an item. Fetching one does not count. Answers `{ ok: true }` |
 
 ## Other endpoints

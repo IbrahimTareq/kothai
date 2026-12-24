@@ -6,7 +6,7 @@ import { cardsFor } from '../core/db/board.ts'
 import { oldItems } from '../core/db/declutter.ts'
 import type { ItemCard } from '../core/db/items.ts'
 import { transaction } from '../core/db/open.ts'
-import { setKept, trashItem } from '../core/db/trash.ts'
+import { amongTrash, setKept, trashItem } from '../core/db/trash.ts'
 import { restoreItem } from './trash.ts'
 
 const PILE = 20
@@ -58,18 +58,25 @@ export function nextPile(
   return { topic, total: ids.length, items: cardsFor(userId, ids.slice(0, PILE)) }
 }
 
-// Answers what it applied to. A save is passed over when it is gone, or when it
-// has gained a note, a highlight or a space since the pile was dealt.
+// Answers how things now stand, for undo to take back: what is kept, and which
+// of `letGo` are in the trash, whether this call put them there or an earlier
+// one. When a first answer was lost and the person pressed again, the second
+// said nothing was let go, and there was nothing to undo the pile with. For the
+// same reason one kept only the second time comes back from the trash.
+//
+// Left out is a save that is gone, or that has gained a note, a highlight or a
+// space since the pile was dealt.
 export function decide(
   userId: string,
   { keep, letGo }: Body<'declutter'>,
   now = Date.now(),
 ): { kept: string[]; letGo: string[] } {
   return transaction(() => {
-    const kept = keep.filter(id => setKept(userId, id, new Date(now).toISOString()))
+    const at = new Date(now).toISOString()
+    const kept = [...new Set(keep)].filter(id => setKept(userId, id, at) || restoreItem(userId, id))
     // Asked after the keeps are written, so an id in both lists is kept.
-    const gone = oldItems(userId, now, { dealt: letGo }).filter(({ id }) => trashItem(userId, id))
-    return { kept, letGo: gone.map(({ id }) => id) }
+    for (const { id } of oldItems(userId, now, { dealt: letGo })) trashItem(userId, id)
+    return { kept, letGo: amongTrash(userId, letGo) }
   })
 }
 
