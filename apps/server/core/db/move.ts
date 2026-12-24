@@ -128,7 +128,6 @@ function writeNote(u: string, n: OldNote): void {
     createdAt: n.createdAt,
     importedAt: n.importedAt ?? null,
     fetchedAt: wasFetched(n) ? now : null,
-    describedAt: seenIn(n) ? now : null,
     labelledAt: wasLabelled(n) ? now : null,
     slidesCheckedAt: n.slidesFetched ? now : null,
     fetchTries: n.metaTries ?? 0,

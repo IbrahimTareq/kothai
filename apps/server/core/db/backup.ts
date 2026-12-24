@@ -98,7 +98,7 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
       copy(
         'items',
         `id, type, url, canonical_url, title, summary, category, note, account, site_title, site_text, site_name,
-           image_text, image_source, tags_edited, created_at, imported_at, updated_at, fetched_at, described_at,
+           image_text, image_source, tags_edited, created_at, imported_at, updated_at, fetched_at, extracted_at,
            labelled_at, slides_checked_at, fetch_tries, points, pointed_at, deleted_at, trashed, opened_at, kept_at`,
         'WHERE deleted_at IS NULL OR trashed = 1 ORDER BY seq',
         { ...user, rev },

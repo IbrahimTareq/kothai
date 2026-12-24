@@ -57,10 +57,10 @@ function unread(userId: string): { item: Item; steps: Kind[] }[] {
   const on = rolesOn()
   if (!on.llm && !on.vision) return []
   const busy = itemsWithWork(userId)
-  const maybe = 'AND (i.labelled_at IS NULL OR (i.described_at IS NULL AND t.id IS NOT NULL)) ORDER BY i.seq DESC'
+  const maybe = 'AND (i.labelled_at IS NULL OR (i.extracted_at IS NULL AND t.id IS NOT NULL)) ORDER BY i.seq DESC'
   return selectItems(userId, maybe)
     .filter(item => !busy.has(item.id))
-    .map(item => ({ item, steps: nextSteps(item, on).filter(k => k === 'label' || k === 'describe') }))
+    .map(item => ({ item, steps: nextSteps(item, on).filter(k => k === 'label' || k === 'extract') }))
     .filter(x => x.steps.length)
 }
 
@@ -78,7 +78,7 @@ function estimate(userId: string, work: { steps: Kind[] }[]): Estimate {
   let ms: number | null = 0
   for (const [kind, step, role] of [
     ['label', 'classify', 'llm'],
-    ['describe', 'vision', 'vision'],
+    ['extract', 'vision', 'vision'],
   ] as const) {
     const n = work.filter(w => w.steps.includes(kind)).length
     if (!n) continue

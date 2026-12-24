@@ -69,7 +69,6 @@ const NOTE: [string, (i: Item) => unknown, (n: OldNote) => unknown][] = [
   ['picture shape', i => i.thumb?.ratio ?? null, n => n.thumbRatio ?? null],
   ['slides', i => i.slides.map(f => f.name), n => pictures(n).slides],
   ['fetched', i => i.fetchedAt !== null, wasFetched],
-  ['described', i => i.describedAt !== null, n => Boolean(seenIn(n))],
   ['labelled', i => i.labelledAt !== null, wasLabelled],
   ['slides checked', i => i.slidesCheckedAt !== null, n => n.slidesFetched === true],
   ['fetch tries', i => i.fetchTries, n => n.metaTries ?? 0],

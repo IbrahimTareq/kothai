@@ -506,7 +506,7 @@ test('a failed description does not hold up the label, and is searchable once it
   model.describe = async () => Promise.reject(httpError(500))
   const { id } = await process1()
   assert.equal(get(id).title, 'Labelled title')
-  assert.deepEqual(jobsLeft(), ['describe waiting 1'])
+  assert.deepEqual(jobsLeft(), ['extract waiting 1'])
   model.describe = async () => 'a lighthouse'
   await work({ now: () => Date.now() + 61_000 })
   assert.deepEqual(words('lighthouse'), [id])
@@ -614,7 +614,7 @@ test('a role switched off after its job was queued runs nothing and leaves nothi
   model.on = { llm: false, embed: false, vision: false }
   const { id } = add()
   queue(id, 'label')
-  queue(id, 'describe')
+  queue(id, 'extract')
   await work()
   assert.deepEqual([calls.classify.length, calls.describe.length, get(id).labelledAt], [0, 0, null])
   assert.deepEqual(jobsLeft(), [])

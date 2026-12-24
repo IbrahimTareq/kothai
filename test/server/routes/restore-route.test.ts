@@ -349,12 +349,17 @@ test('where each passage is comes back with it', async () => {
 
 // The staged file is brought up to the current schema before it is copied from,
 // so the copy can name columns the backup was made without.
+// What 011 added, taken off a backup made now to make an older one: left on,
+// the step that adds it cannot run again.
+const BEFORE_EXTRACT = `ALTER TABLE passages DROP COLUMN found_id; DROP TABLE found;
+  ALTER TABLE items DROP COLUMN extracted_at; ALTER TABLE items ADD COLUMN described_at TEXT;`
+
 test('a backup from before passages knew their place restores', async () => {
   const { id } = add('https://x/1')
   passages.replacePassages(u, id, [{ kind: 'body', text: 'spoken' }])
   const dir = unpack(await takeBackup())
   const d = new DatabaseSync(path.join(dir, 'library.db'))
-  d.exec(`ALTER TABLE passages DROP COLUMN page; ALTER TABLE passages DROP COLUMN at;
+  d.exec(`${BEFORE_EXTRACT} ALTER TABLE passages DROP COLUMN page; ALTER TABLE passages DROP COLUMN at;
     ALTER TABLE settings DROP COLUMN floor; ALTER TABLE settings DROP COLUMN floor_key;
     ALTER TABLE settings DROP COLUMN floor_items; DROP TABLE annotations;
     DROP INDEX items_trash; ALTER TABLE items DROP COLUMN trashed;
@@ -469,7 +474,7 @@ test('a backup from before the trash still restores', async () => {
   items.deleteItem(u, add('https://deleted.example').id)
   const dir = unpack(await takeBackup())
   const d = new DatabaseSync(path.join(dir, 'library.db'))
-  d.exec(`DROP INDEX items_trash; ALTER TABLE items DROP COLUMN trashed; ALTER TABLE items DROP COLUMN opened_at;
+  d.exec(`${BEFORE_EXTRACT} DROP INDEX items_trash; ALTER TABLE items DROP COLUMN trashed; ALTER TABLE items DROP COLUMN opened_at;
     ALTER TABLE items DROP COLUMN kept_at; UPDATE meta SET value = '9' WHERE key = 'schema'`)
   d.close()
   empty()

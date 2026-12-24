@@ -45,7 +45,10 @@ test('the migration keeps every passage id and the word index still finds them',
 
   migrate(d, steps)
 
-  assert.deepEqual(all(d, 'SELECT * FROM passages ORDER BY id'), passages)
+  assert.deepEqual(
+    all(d, 'SELECT * FROM passages ORDER BY id'),
+    passages.map(p => ({ ...p, found_id: null })),
+  )
   assert.deepEqual(all(d, 'SELECT passage_id FROM vectors'), [{ passage_id: 9 }], 'the drop cascaded into no vector')
   assert.deepEqual(indexes(d, 'passages'), before)
   assert.deepEqual(

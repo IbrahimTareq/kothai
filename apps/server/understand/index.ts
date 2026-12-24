@@ -12,7 +12,7 @@ import { readPdfJob } from './read.ts'
 const handlers: Handlers = {
   fetch: fetchPage,
   image: fetchImage,
-  describe,
+  extract: describe,
   label,
   index: indexItem,
   read: readPdfJob,

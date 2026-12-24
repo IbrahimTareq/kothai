@@ -30,7 +30,7 @@ const ago = (months: number) => {
 }
 const AT = ago(20)
 // Nothing left for a model or a fetch to do.
-const DONE = { fetchedAt: AT, describedAt: AT, labelledAt: AT, pointedAt: AT }
+const DONE = { fetchedAt: AT, extractedAt: AT, labelledAt: AT, pointedAt: AT }
 
 const old = (more: Saved = {}): string => save({ ...DONE, category: 'Food', createdAt: ago(7), ...more }).id
 const many = (n: number, category: string) => Array.from({ length: n }, () => old({ category }))

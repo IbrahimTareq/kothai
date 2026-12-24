@@ -34,12 +34,12 @@ test('a new link with AI off is fetched, then indexed', () => {
 
 test('a thin caption gets its picture described first, a long one does not', () => {
   const thin = { fetchedAt: AT, thumb: true, siteText: 'Follow for more #fyp @someone' }
-  assert.deepEqual(nextSteps(item(thin), ALL), ['describe', 'label', 'index'])
+  assert.deepEqual(nextSteps(item(thin), ALL), ['extract', 'label', 'index'])
   assert.deepEqual(nextSteps(item({ ...thin, siteText: LONG }), ALL), ['label', 'index'])
   assert.deepEqual(nextSteps(item({ ...thin, article: LONG }), ALL), ['label', 'index'])
   assert.deepEqual(nextSteps(item(thin), { ...ALL, vision: false }), ['label', 'index'])
   assert.deepEqual(nextSteps(item({ ...thin, thumb: false }), ALL), ['label', 'index'])
-  assert.deepEqual(nextSteps(item({ ...thin, describedAt: AT }), ALL), ['label', 'index'])
+  assert.deepEqual(nextSteps(item({ ...thin, extractedAt: AT }), ALL), ['label', 'index'])
 })
 
 test('an Instagram post is never labelled from its address alone', () => {

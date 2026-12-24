@@ -78,7 +78,7 @@ test('a note keeps 100,000 characters; a link’s note still stops at 4,000', as
   assert.equal(link.note.length, 4000)
 })
 
-test('an image is moved into uploads as its original, gets a thumb, and is described next', async () => {
+test('an image is moved into uploads as its original, gets a thumb, and is read by the vision model next', async () => {
   const file = upload(await png())
   const item = await save(u, { kind: 'file', type: 'image', ext: 'png', path: file, name: 'Beach day.png' })
   assert.equal(existsSync(file), false)
@@ -88,7 +88,7 @@ test('an image is moved into uploads as its original, gets a thumb, and is descr
   assert.ok(item.thumb && existsSync(path.join(UPLOADS, item.thumb.name)))
   assert.equal(item.thumb.ratio, 1)
   assert.equal(toItem(item).file, `/api/v1/files/${item.original.id}`)
-  assert.deepEqual(kinds(item.id), ['describe'])
+  assert.deepEqual(kinds(item.id), ['extract'])
 })
 
 test('a PDF is kept as its original and titled from its file name', async () => {

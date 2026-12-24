@@ -26,7 +26,7 @@ const done = (job: Job) => void jobs.finish(job, () => {})
 const handlers = (over: Partial<Handlers>): Handlers => ({
   fetch: async job => done(job),
   image: async job => done(job),
-  describe: async job => done(job),
+  extract: async job => done(job),
   label: async job => done(job),
   index: async job => done(job),
   read: async job => done(job),

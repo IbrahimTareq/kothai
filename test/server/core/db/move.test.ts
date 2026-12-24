@@ -108,7 +108,7 @@ test('every field of a note arrives', () => {
     notes: [FULL],
     files: ['meta-full.jpg', 'meta-full-0.jpg', 'meta-full-1.jpg', 'stray.jpg'],
   })
-  const { updatedAt, rev, fetchedAt, describedAt, labelledAt, slidesCheckedAt, thumb, slides, ...rest } = moved(
+  const { updatedAt, rev, fetchedAt, extractedAt, labelledAt, slidesCheckedAt, thumb, slides, ...rest } = moved(
     u,
     'full',
   )
@@ -141,7 +141,8 @@ test('every field of a note arrives', () => {
     original: null,
     problem: null,
   })
-  assert.ok(fetchedAt && describedAt && labelledAt && slidesCheckedAt && updatedAt && rev)
+  assert.ok(fetchedAt && labelledAt && slidesCheckedAt && updatedAt && rev)
+  assert.equal(extractedAt, null, '1.4’s picture text was never an extraction')
   assert.deepEqual([thumb?.name, thumb?.ratio], ['meta-full.jpg', 1.5])
   assert.deepEqual(
     slides.map(s => s.name),
@@ -154,7 +155,7 @@ test('a bare note arrives with nothing marked done, and its work is queued', () 
   const { u, report } = move({ notes: [{ id: 'bare', url: 'https://example.com/b', title: 'b', ai: undefined }] })
   const item = moved(u, 'bare')
   assert.deepEqual(
-    [item.fetchedAt, item.describedAt, item.labelledAt, item.slidesCheckedAt, item.tagsEdited, item.content],
+    [item.fetchedAt, item.extractedAt, item.labelledAt, item.slidesCheckedAt, item.tagsEdited, item.content],
     [null, null, null, null, false, null],
   )
   assert.deepEqual([report.neverFetched, report.neverLabelled], [1, 1])
@@ -475,7 +476,7 @@ test('an image pasted into 1.4.0, with the text typed beside it and what the mod
   const item = moved(u, 'pic')
   assert.deepEqual(item.content, { source: 'typed', text: 'my new lamp' }, 'the model’s words are not the person’s')
   assert.equal(item.imageText, 'A brass lamp on a desk')
-  assert.ok(item.describedAt)
+  assert.equal(item.extractedAt, null)
   assert.equal(moved(u, 'bare').content, null)
   assert.equal(chats.get(u, 'c')?.messages[0].sources[0].typed, 'my new lamp')
 })

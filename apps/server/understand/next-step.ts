@@ -1,5 +1,5 @@
 // What an item needs next: one answer, from what it already carries and which
-// AI roles are on. A save runs fetch (or read, for a PDF), describe, label,
+// AI roles are on. A save runs fetch (or read, for a PDF), extract, label,
 // points (a long read's), index, each queued when the one before it ends.
 import * as ai from '../ai/index.ts'
 import type { Role } from '../ai/roles.ts'
@@ -24,7 +24,7 @@ import { writeWords } from './words.ts'
 const CAPTION_WORDS = 15
 
 function needsThumbVision(item: Item): boolean {
-  if (!item.thumb || item.describedAt) return false
+  if (!item.thumb || item.extractedAt) return false
   const words = [item.siteTitle, item.siteText, item.content?.text]
     .filter(Boolean)
     .join(' ')
@@ -75,7 +75,7 @@ export function nextSteps(item: Item, on: Record<Role, boolean>): Kind[] {
   const steps: Kind[] = []
   if (item.url && !item.fetchedAt && !item.fetchTries) steps.push('fetch')
   if (item.type === 'pdf' && !item.fetchedAt && !item.fetchTries) steps.push('read')
-  if (on.vision && needsThumbVision(item)) steps.push('describe')
+  if (on.vision && needsThumbVision(item)) steps.push('extract')
   if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
   if (on.llm && needsPoints(item)) steps.push('points')
   steps.push('index')

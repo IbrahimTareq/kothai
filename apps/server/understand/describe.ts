@@ -17,5 +17,5 @@ export async function describe(job: Job): Promise<void> {
     absPath: path.join(UPLOAD_DIR, path.basename(item.thumb.name)),
     prompt: DESCRIBE_THUMB_PROMPT,
   })
-  complete(job, () => patchItem(job.userId, item.id, { imageText, describedAt: new Date().toISOString() }))
+  complete(job, () => patchItem(job.userId, item.id, { imageText, extractedAt: new Date().toISOString() }))
 }

@@ -41,7 +41,7 @@ interface Columns {
   importedAt: string | null
   // When each step last ran. Null means "not done yet".
   fetchedAt: string | null
-  describedAt: string | null
+  extractedAt: string | null
   labelledAt: string | null
   slidesCheckedAt: string | null
   pointedAt: string | null
@@ -94,7 +94,7 @@ const COLUMN: Record<keyof Columns, string> = {
   createdAt: 'created_at',
   importedAt: 'imported_at',
   fetchedAt: 'fetched_at',
-  describedAt: 'described_at',
+  extractedAt: 'extracted_at',
   labelledAt: 'labelled_at',
   slidesCheckedAt: 'slides_checked_at',
   pointedAt: 'pointed_at',
@@ -116,7 +116,7 @@ const CARD = `SELECT i.*, c.source AS content_source, c.text AS content_text, t.
   (SELECT json_group_array(tag) FROM (SELECT tag FROM item_tags WHERE item_id = i.id ORDER BY pos)) AS tags,
   (SELECT json_group_array(json_object('id', id, 'name', name, 'ratio', ratio))
      FROM (SELECT * FROM files WHERE item_id = i.id AND role = 'slide' ORDER BY pos)) AS slides,
-  EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND kind IN ('fetch', 'read', 'describe', 'label') AND attempts = 0
+  EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND kind IN ('fetch', 'read', 'extract', 'label') AND attempts = 0
     AND run_after = 0) AS pending,
   CASE WHEN :whole THEN (SELECT error FROM jobs WHERE item_id = i.id AND kind = 'read' AND state = 'failed'
     ORDER BY id DESC LIMIT 1) END AS problem,
@@ -152,7 +152,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
     updatedAt: text(r.updated_at),
     rev: Number(r.rev),
     fetchedAt: maybe(r.fetched_at),
-    describedAt: maybe(r.described_at),
+    extractedAt: maybe(r.extracted_at),
     labelledAt: maybe(r.labelled_at),
     slidesCheckedAt: maybe(r.slides_checked_at),
     pointedAt: maybe(r.pointed_at),
@@ -335,8 +335,8 @@ export function deleteItem(userId: string, id: string): boolean {
       .run(new Date().toISOString(), nextRev(), id, userId).changes
     if (!gone) return false
     dropPassages(id)
-    // Highlights too: the row stays, so their cascade never fires.
-    for (const table of ['item_tags', 'contents', 'files', 'jobs', 'annotations'])
+    // Highlights and finds too: the row stays, so their cascade never fires.
+    for (const table of ['item_tags', 'contents', 'files', 'jobs', 'annotations', 'found'])
       db().prepare(`DELETE FROM ${table} WHERE item_id = ?`).run(id)
     return true
   })

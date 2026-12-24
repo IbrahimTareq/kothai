@@ -35,7 +35,7 @@ beforeEach(async () => {
 const DAY = 86_400_000
 const AT = '2026-01-01T00:00:00.000Z'
 // Nothing left for a model or a fetch to do.
-const DONE = { fetchedAt: AT, describedAt: AT, labelledAt: AT, pointedAt: AT }
+const DONE = { fetchedAt: AT, extractedAt: AT, labelledAt: AT, pointedAt: AT }
 
 const put = (name: string) => {
   writeFileSync(path.join(UPLOADS, name), name)
