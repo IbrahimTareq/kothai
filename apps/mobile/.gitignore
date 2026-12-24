@@ -4,3 +4,18 @@
 
 expo-env.d.ts
 # @end expo-cli
+
+# Signing and store keys. They live in 1Password and on Expo, never here.
+*.jks
+*.keystore
+*.p8
+*.p12
+*.mobileprovision
+*service-account*.json
+credentials.json
+
+# fastlane: its own reports, screenshots made on the Mac, and the reviewers' sign-in
+fastlane/report.xml
+fastlane/screenshots/
+fastlane/metadata/android/*/images/*Screenshots/
+fastlane/metadata/review_information/

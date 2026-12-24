@@ -44,8 +44,9 @@
     "start": "expo start",
     "android": "expo run:android",
     "ios": "expo run:ios",
-    "typecheck": "tsc --noEmit",
-    "test": "node --test 'test/*.test.ts'"
+    "typecheck": "tsc --noEmit && tsc --noEmit -p scripts",
+    "test": "node --test 'test/*.test.ts'",
+    "eas-build-pre-install": "cd ../.. && corepack pnpm install --frozen-lockfile --filter @kothai/api"
   },
   "private": true
 }

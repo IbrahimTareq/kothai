@@ -1,0 +1,5 @@
+Kothai is your private library for the things you want to keep: links, notes, photos and PDFs.
+
+Save from any app's share sheet, even offline. Search everything you saved, sort it into spaces, and ask questions about it.
+
+Kothai is open source and runs on your own server. You need a Kothai server to use this app. Set one up at getkothai.com. Asking questions also needs an AI service connected to your server.

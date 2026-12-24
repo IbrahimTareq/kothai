@@ -1,0 +1,53 @@
+# Store text, and screenshots when run from a Mac that has them. Expo builds and
+# uploads the app itself; no lane here sends a binary or submits for review.
+#
+# Keys: Expo's workflow gives PLAY_SERVICE_ACCOUNT_JSON and ASC_KEY_P8 as paths.
+# On a Mac they are read from the secrets folder beside this repository.
+#   ASC_KEY_ID, ASC_ISSUER_ID  always from the environment
+
+require "json"
+
+skip_docs
+
+SECRETS_DIR = File.expand_path("../../../../secrets", __dir__)
+PLAY_KEY = ENV["PLAY_SERVICE_ACCOUNT_JSON"] || File.join(SECRETS_DIR, "kothai-play-service-account.json")
+
+platform :ios do
+  # Apple refuses release notes on an app's first version. deliver leaves them out
+  # by itself while the store has only one, so nothing here checks.
+  desc "Send the App Store text, release notes and any screenshots"
+  lane :listing do
+    key_id = ENV.fetch("ASC_KEY_ID")
+    deliver(
+      api_key: app_store_connect_api_key(
+        key_id: key_id,
+        issuer_id: ENV.fetch("ASC_ISSUER_ID"),
+        key_filepath: ENV["ASC_KEY_P8"] || File.join(SECRETS_DIR, "AuthKey_#{key_id}.p8")
+      ),
+      # Makes the version page if there is none. Without it, every release after
+      # the first is live already and deliver finds no page to write to.
+      app_version: JSON.parse(File.read(File.expand_path("../package.json", __dir__)))["version"],
+      skip_binary_upload: true,
+      # The workflow has no screenshots, and must not replace the live ones.
+      skip_screenshots: Dir[File.join(__dir__, "screenshots", "*")].empty?,
+      overwrite_screenshots: true,
+      force: true, # no preview to approve
+      submit_for_review: false,
+      precheck_include_in_app_purchases: false # not possible with an API key
+    )
+  end
+end
+
+platform :android do
+  desc "Send the Play text, images and release notes to the internal track's newest build"
+  lane :listing do
+    supply(
+      json_key: PLAY_KEY,
+      track: "internal",
+      version_code: google_play_track_version_codes(json_key: PLAY_KEY, track: "internal").max,
+      skip_upload_apk: true,
+      skip_upload_aab: true,
+      sync_image_upload: true
+    )
+  end
+end

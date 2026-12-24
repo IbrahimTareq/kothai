@@ -114,32 +114,71 @@ Normalization not appropriate for ASCII-8BIT` when the shell has no UTF-8
 locale, hence `LANG`. With more than one simulator booted, pick one:
 `npx expo run:ios --device "<name or UDID>"`.
 
-## TestFlight
+## Releasing
 
-Every upload needs a higher `ios.buildNumber` in `app.json` (`"1"`, `"2"`, …),
-set before the prebuild: `ios/` takes it from there, for the app and the
-extension alike.
+Commits that touch `apps/mobile` collect in their own release pull request,
+"release app 1.1.0", beside the server's. A change only in `packages/api` does
+not open one.
 
-```sh
-cd apps/mobile
-LANG=en_US.UTF-8 npx expo prebuild --platform ios --clean
-open ios/Kothai.xcworkspace
-```
+1. If a server release is needed too, it goes out first.
+2. Optional: edit the store notes in that pull request, in
+   `fastlane/metadata/en-US/release_notes.txt` (App Store and TestFlight) and
+   `fastlane/metadata/android/en-US/changelogs/default.txt` (Play). Do it just
+   before merging: the next push to `main` rewrites the branch. They stay until
+   edited again.
+3. Merge it. That pushes the tag `app-v1.1.0`, which starts
+   `.eas/workflows/release.yml` at Expo.
+4. Watch it on [expo.dev](https://expo.dev), under the project's Workflows. When
+   it is done, the iPhone build is in TestFlight and waiting for Apple's beta
+   review, the Play build is on the internal track, both listings have their text
+   and notes, and the APK is on the GitHub release and at
+   <https://github.com/IbrahimTareq/kothai/releases/download/android/kothai.apk>.
+5. Press submit in App Store Connect and promote in Play Console. Neither happens
+   by itself.
 
-1. In Xcode, select the Kothai project → Signing & Capabilities. Both targets,
-   `Kothai` and `share`, should show **Automatically manage signing** ticked and
-   team QASZKM9P47; tick it if not.
-2. In the toolbar, pick scheme **Kothai** and destination **Any iOS Device
-   (arm64)**.
-3. **Product → Archive**.
-4. In the Organizer that opens: **Distribute App** → **TestFlight & App Store**
-   (some Xcode versions word it **App Store Connect** → **Upload**) →
-   **Distribute**.
-5. Wait for App Store Connect to finish processing (minutes to an hour), then
-   install from TestFlight on the iPhone.
+**One job failed.** Open the run, then **Re-run workflow → Re-run from failed
+jobs**: the finished builds are used again. If a store already took the build, it
+refuses the same number twice, so release a new patch version instead.
 
-There is no export-compliance question to answer: the app uses only standard
-HTTPS, and `app.json` says so (`ITSAppUsesNonExemptEncryption: false`).
+**TestFlight builds expire after 90 days.** Until the app is in the App Store,
+release at least that often. If nothing is waiting, a dependency update committed
+as `fix(mobile): …` opens a release.
+
+The version is in `package.json`, raised by Release Please; the build number comes
+from it (`version.js`). Screenshots are not in git: put them in
+`fastlane/screenshots/en-US/` and
+`fastlane/metadata/android/en-US/images/phoneScreenshots/`, then run
+`fastlane ios listing` and `fastlane android listing` here.
+
+### Keys
+
+None of them is in git.
+
+| | |
+|---|---|
+| Android signing key | 1Password (the backup that counts), Expo's credentials, Google |
+| iPhone certificate | Expo makes and keeps it; it can be remade |
+| Play service account | Expo's credentials, for the upload, and `PLAY_SERVICE_ACCOUNT_JSON` (file), for the text. On the Mac: `../secrets/kothai-play-service-account.json`, beside this repository |
+| App Store Connect key | Expo's credentials, for the upload, and `ASC_KEY_ID`, `ASC_ISSUER_ID`, `ASC_KEY_P8` (file), for the text. On the Mac: `../secrets/AuthKey_<ASC_KEY_ID>.p8`, with both ids exported |
+| GitHub token | `GITHUB_RELEASE_TOKEN` (secret): fine-grained, this repository only, Contents read and write |
+
+The names in capitals are environment variables of the Expo project, in its
+`production` environment.
+
+### Setting it up
+
+Not done yet: the app has no Expo project and no store records.
+
+- `eas init` prints a project id. It goes in `app.json`, as
+  `expo.extra.eas.projectId`, with `expo.owner` beside it.
+- The app's Apple ID (App Store Connect → App Information) goes in `eas.json`, as
+  `submit.production.ios.ascAppId`.
+- In the Expo project's GitHub settings, connect this repository with
+  `apps/mobile` as the base directory.
+- In TestFlight, make an outside group named `Public`, and fill in the test
+  information.
+- In Play Console, make the app and upload the first bundle by hand, then give
+  Google the signing key before any open-testing or production release.
 
 ## A scratch server
 

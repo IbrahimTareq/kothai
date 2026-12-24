@@ -1,0 +1,112 @@
+# Builds and uploads one app release. Merging the app's release pull request
+# pushes the tag that starts it (README, "Releasing").
+#
+# Reads these from Expo's production environment:
+#   PLAY_SERVICE_ACCOUNT_JSON  file    Play service account key
+#   ASC_KEY_ID, ASC_ISSUER_ID          App Store Connect key ids
+#   ASC_KEY_P8                 file    that key's .p8
+#   GITHUB_RELEASE_TOKEN       secret  may write to this repository's releases
+name: Release
+
+on:
+  push:
+    tags: ['app-v*']
+
+jobs:
+  build_android:
+    name: Build for Google Play
+    type: build
+    params:
+      platform: android
+      profile: production
+
+  build_apk:
+    name: Build the APK
+    type: build
+    params:
+      platform: android
+      profile: apk
+
+  build_ios:
+    name: Build for iPhone
+    type: build
+    params:
+      platform: ios
+      profile: production
+
+  submit_android:
+    name: Upload to Google Play (internal track)
+    type: submit
+    needs: [build_android]
+    params:
+      build_id: ${{ needs.build_android.outputs.build_id }}
+      profile: production
+
+  release_notes:
+    name: Read the release notes
+    outputs:
+      text: ${{ steps.read.outputs.text }}
+    steps:
+      - uses: eas/checkout
+      - id: read
+        run: set-output text "$(cat fastlane/metadata/en-US/release_notes.txt)"
+
+  testflight:
+    name: Upload to TestFlight
+    type: testflight
+    needs: [build_ios, release_notes]
+    params:
+      build_id: ${{ needs.build_ios.outputs.build_id }}
+      profile: production
+      # An outside group also sends the build to Apple's beta review, which asks
+      # what to test.
+      external_groups: [Public]
+      changelog: ${{ needs.release_notes.outputs.text }}
+
+  # Needs only its own build: a store refusing an upload must not keep the APK
+  # from people who install it from GitHub.
+  publish_apk:
+    name: Put the APK on GitHub
+    needs: [build_apk]
+    environment: production
+    steps:
+      - uses: eas/checkout
+      - uses: eas/download_build
+        id: download
+        with:
+          build_id: ${{ needs.build_apk.outputs.build_id }}
+          extensions: [apk]
+      - name: Publish
+        # The shell reads the token itself; written as ${{ }} it would be part of
+        # the command.
+        run: |
+          GITHUB_TOKEN="$GITHUB_RELEASE_TOKEN" node scripts/publish-apk.ts \
+            "${{ steps.download.outputs.artifact_path }}" "${{ github.ref_name }}"
+
+  # `after`, not `needs`: one store's upload failing must not hold back the
+  # other's text.
+  store_text:
+    name: Send the listing text and release notes
+    after: [submit_android, testflight]
+    environment: production
+    env:
+      # fastlane stops on text that is not ASCII without a UTF-8 locale.
+      LC_ALL: C.UTF-8
+      LANG: C.UTF-8
+      FASTLANE_SKIP_UPDATE_CHECK: '1'
+      FASTLANE_HIDE_CHANGELOG: '1'
+    steps:
+      - uses: eas/checkout
+      # Expo's Linux machines have no Ruby. Its Macs do, but take longer to start
+      # and Linux is enough for text.
+      - name: Install fastlane
+        run: |
+          sudo apt-get update -qq
+          sudo DEBIAN_FRONTEND=noninteractive apt-get install -y -qq ruby-full build-essential
+          sudo gem install fastlane --no-document
+      - name: Google Play
+        if: ${{ after.submit_android.status == 'success' }}
+        run: fastlane android listing
+      - name: App Store
+        if: ${{ always() && after.testflight.status == 'success' }}
+        run: fastlane ios listing

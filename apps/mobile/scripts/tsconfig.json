@@ -1,0 +1,7 @@
+{
+  // Scripts run in Node; the app does not, so its own config has no Node types.
+  "extends": "../tsconfig.json",
+  "compilerOptions": { "types": ["node"] },
+  "include": ["*.ts"],
+  "exclude": []
+}
