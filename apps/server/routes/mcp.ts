@@ -3,10 +3,12 @@
 // docs/superpowers/specs/2026-12-23-phase-3-search-design.md). Read-only: the
 // key that reaches this route reaches no other (router.ts).
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { Readable } from 'node:stream'
+import { pipeline } from 'node:stream/promises'
 import { API_VERSION } from '@kothai/api'
 import type { ItemType } from '@kothai/api'
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js'
-import { StreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/streamableHttp.js'
+import { WebStandardStreamableHTTPServerTransport } from '@modelcontextprotocol/sdk/server/webStandardStreamableHttp.js'
 import { z } from 'zod'
 import { clip, passageBody } from '../ai/prompts.ts'
 import { boardRows } from '../core/db/board.ts'
@@ -27,9 +29,24 @@ const FULL_TEXT = 50_000
 
 const ok = (value: unknown) => ({ content: [{ type: 'text' as const, text: JSON.stringify(value) }] })
 
+// The SDK turns a throw in a tool into a tool result and prints nothing, so a
+// broken index or a busy database reached the assistant as "an error" and the
+// operator never saw it. Printed here, then thrown on for the SDK to answer.
+const logged =
+  <A, R>(tool: (args: A) => Promise<R>) =>
+  async (args: A): Promise<R> => {
+    try {
+      return await tool(args)
+    } catch (e) {
+      console.error('[mcp]', e)
+      throw e
+    }
+  }
+
 // Stateless: a server and a transport for each request, no session ids. The
 // key is the session, and an assistant's next call may come to another process.
 export async function handleMcp(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  // As the request came in: a reverse proxy that rewrites Host gives internal links.
   const origin = `${isSecureRequest(req) ? 'https' : 'http'}://${req.headers.host}`
   // A cold link: the web opens the passage by id alone, as no cited text comes
   // with it, and SQLite can give a removed passage's id to a new one. Accepted.
@@ -54,7 +71,7 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
       },
       annotations: { readOnlyHint: true },
     },
-    async ({ query, kind, since, limit = 8 }) => {
+    logged(async ({ query, kind, since, limit = 8 }) => {
       const type = kind && ITEM_KINDS[kind]
       // Narrowed before the search ranks, as the board narrows by its chips:
       // after it, a kind with few items would lose them to newer matches.
@@ -89,7 +106,7 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
         return [{ id: item.id, title: titleOf(item), url: link(item.id, passages[0].id), text: text.join('\n') }]
       })
       return ok({ results })
-    },
+    }),
   )
   server.registerTool(
     'fetch',
@@ -98,7 +115,7 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
       inputSchema: { id: z.string() },
       annotations: { readOnlyHint: true },
     },
-    async ({ id }) => {
+    logged(async ({ id }) => {
       const item = getItem(userId, id)
       if (!item)
         return { isError: true, content: [{ type: 'text' as const, text: `There is no item ${id} in this library.` }] }
@@ -110,6 +127,8 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
         item.siteText && `From the page: ${item.siteText}`,
         item.imageText && `In the picture: ${item.imageText}`,
         item.content && clip(item.content.text, FULL_TEXT),
+        // Said, or an assistant takes the cut-off end for the whole of it.
+        (item.content?.text.length ?? 0) > FULL_TEXT && '(clipped at 50,000 characters)',
       ].filter(Boolean)
       return ok({
         id: item.id,
@@ -119,16 +138,36 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
         // Finds are extraction's, and not on main yet: none to list.
         metadata: { original: item.url, saved: item.createdAt, tags: item.tags, found: [] },
       })
-    },
+    }),
   )
 
-  const transport = new StreamableHTTPServerTransport({ sessionIdGenerator: undefined, enableJsonResponse: true })
-  res.on('close', () => {
-    transport.close()
-    server.close()
+  // The Web-standard transport, not the SDK's Node one: that wraps it in
+  // @hono/node-server (Phase 1 decided against Hono), whose listener answered a
+  // throw with a bare 500 and printed nothing. Here a throw reaches the
+  // router's 500, which logs it. The body stays a stream, so the transport's own
+  // 4 MiB cap still applies as it reads.
+  const transport = new WebStandardStreamableHTTPServerTransport({
+    sessionIdGenerator: undefined,
+    enableJsonResponse: true,
   })
   await server.connect(transport)
-  await transport.handleRequest(req, res)
+  try {
+    const headers = new Headers()
+    for (const [name, value] of Object.entries(req.headers))
+      if (value !== undefined) headers.set(name, Array.isArray(value) ? value.join(', ') : value)
+    const request = new Request(`${origin}${req.url}`, {
+      method: req.method,
+      headers,
+      body: Readable.toWeb(req) as ReadableStream,
+      duplex: 'half',
+    } as RequestInit)
+    const answer = await transport.handleRequest(request)
+    res.writeHead(answer.status, Object.fromEntries(answer.headers))
+    if (answer.body) await pipeline(Readable.fromWeb(answer.body as never), res)
+    else res.end()
+  } finally {
+    await server.close()
+  }
 }
 
 const titleOf = (item: Item): string => item.title || item.siteTitle || 'Untitled'

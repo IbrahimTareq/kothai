@@ -125,9 +125,15 @@ test('fetch returns the full text clipped to 50,000 characters', async () => {
   assert.match(doc.text, /a caption under the post/)
   assert.ok(doc.text.includes('x'.repeat(50_000)))
   assert.ok(!doc.text.includes('xTAIL'))
+  assert.match(doc.text, /^\(clipped at 50,000 characters\)$/m)
   assert.equal(doc.metadata.original, 'https://example.com/long')
   assert.deepEqual(doc.metadata.tags, ['travel'])
   assert.deepEqual(doc.metadata.found, [])
+})
+
+test('a text under 50,000 characters is not said to be clipped', async () => {
+  const { id } = library.save({ url: 'https://example.com/short', content: 'A short read.' })
+  assert.doesNotMatch((await tool('fetch', { id })).text, /clipped/)
 })
 
 test('an unknown id is a tool error, not a crash', async () => {

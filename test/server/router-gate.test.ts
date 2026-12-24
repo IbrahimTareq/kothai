@@ -10,7 +10,8 @@ const { createKey } = await import('../../apps/server/accounts/index.ts')
 const lib = await import('../helpers/library.ts')
 const { initProvider } = await import('../../apps/server/ai/index.ts')
 const { provider } = await import('../helpers/providers.ts')
-const { StreamableHTTPServerTransport } = await import('@modelcontextprotocol/sdk/server/streamableHttp.js')
+const { db } = await import('../../apps/server/core/db/open.ts')
+const { record } = await import('../helpers/http.ts')
 
 // A save asks which models are on, as the server does before it listens. None is.
 await initProvider({}, { load: () => provider() })
@@ -125,26 +126,33 @@ test('a save key cannot reach /mcp', async () => {
   }
 })
 
-// The secret address is the key. Nothing logs req.url; this keeps it so, on the
-// one path that prints, the router's 500. Thrown from inside the connector's
-// transport: before, the failing requests here never reached it, nor any logging.
-test('a failing /mcp request does not log its token', async t => {
+// The secret address is the key. Nothing logs req.url; this keeps it so once
+// the connector can fail. A tool that throws (SQLite, a bug) is turned into a
+// tool result by the SDK, and printed nothing at all until the connector logged
+// it: here the word index is gone, so the search genuinely throws.
+test('a failing /mcp request is logged without its token', async t => {
   fresh()
   const { token } = createKey(lib.u || u, 'Claude', 'mcp')
   const full = createKey(lib.u || u, 'Script', 'full').token
+  db().exec('DROP TABLE passage_words')
   const printed: string[] = []
   for (const name of ['log', 'info', 'warn', 'error', 'debug'] as const)
     t.mock.method(console, name, (...args: unknown[]) => printed.push(args.map(a => String(a)).join(' ')))
-  t.mock.method(StreamableHTTPServerTransport.prototype, 'handleRequest', () => {
-    throw new Error('the transport broke')
-  })
-  const broken = await call('POST', `/mcp/${token}`, { jsonrpc: '2.0', id: 1, method: 'tools/list' }, nobody)
+  const broken = await call(
+    'POST',
+    `/mcp/${token}`,
+    { jsonrpc: '2.0', id: 1, method: 'tools/call', params: { name: 'search', arguments: { query: 'lisbon' } } },
+    { ...nobody, accept: 'application/json, text/event-stream' },
+  )
   await call('POST', `/mcp/${token}`, 'not json', nobody)
   await call('GET', `/mcp/${token}`, undefined, nobody)
   await call('POST', `/mcp/${full}`, {}, nobody)
   t.mock.restoreAll()
-  assert.equal(broken.status, 500)
-  assert.ok(printed.some(line => line.includes('the transport broke')))
+  assert.equal(record(broken.body.result).isError, true)
+  assert.ok(
+    printed.some(line => line.startsWith('[mcp]') && line.includes('passage_words')),
+    printed.join('\n'),
+  )
   assert.deepEqual(
     printed.filter(line => line.includes(token) || line.includes(full)),
     [],
