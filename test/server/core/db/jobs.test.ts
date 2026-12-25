@@ -155,6 +155,11 @@ test('an item deleted while its job runs: the result is thrown away', () => {
   assert.equal(getItem(u, id), null)
 })
 
+const left = () => {
+  const { old: _, ...work } = progress(u)
+  return work
+}
+
 test('a failure that passes is tried again after 1 min, 10 min, 1 h, 6 h and 24 h, then given up on', () => {
   const id = item()
   queue(id, 'fetch')
@@ -170,7 +175,7 @@ test('a failure that passes is tried again after 1 min, 10 min, 1 h, 6 h and 24 
   }
   assert.deepEqual(waits, [1, 10, 60, 360, 1440])
   jobs.fail(claim('web', at), new Error('HTTP 429'), { transient: true }, at)
-  assert.deepEqual(progress(u), { waiting: 0, running: 0, failed: 1 })
+  assert.deepEqual(left(), { waiting: 0, running: 0, failed: 1 })
   assert.equal(rows()[0].error, 'HTTP 429')
   assert.equal(getItem(u, id)?.fetchTries, 6)
 })
@@ -178,7 +183,7 @@ test('a failure that passes is tried again after 1 min, 10 min, 1 h, 6 h and 24 
 test('a definite no fails at once, and "try again" gives it a fresh start', () => {
   queue(item(), 'fetch')
   jobs.fail(claim('web'), new Error('HTTP 404'), { transient: false }, 1_000)
-  assert.deepEqual(progress(u), { waiting: 0, running: 0, failed: 1 })
+  assert.deepEqual(left(), { waiting: 0, running: 0, failed: 1 })
   assert.equal(jobs.claim('web', Number.MAX_SAFE_INTEGER), null)
   assert.equal(jobs.retryFailed('other'), 0)
   assert.equal(jobs.retryFailed(u), 1)
@@ -190,7 +195,7 @@ test('queuing a failed job again replaces the failure', () => {
   queue(id, 'fetch')
   jobs.fail(claim('web'), new Error('no'), { transient: false }, 1_000)
   queue(id, 'fetch')
-  assert.deepEqual(progress(u), { waiting: 1, running: 0, failed: 0 })
+  assert.deepEqual(left(), { waiting: 1, running: 0, failed: 0 })
 })
 
 test('a job that fails while a newer one waits gives way to it', () => {
@@ -200,14 +205,14 @@ test('a job that fails while a newer one waits gives way to it', () => {
     const job = claim('ai')
     queue(id, 'index', edit)
     jobs.fail(job, new Error('x'), { transient }, 1_000)
-    assert.deepEqual(progress(u), { waiting: 1, running: 0, failed: 0 })
+    assert.deepEqual(left(), { waiting: 1, running: 0, failed: 0 })
     jobs.finish(claim('ai'), () => {})
   }
   queue(id, 'index')
   const lost = claim('ai')
   queue(id, 'index')
   jobs.reclaimExpired(lost.leaseUntil + 1)
-  assert.deepEqual(progress(u), { waiting: 1, running: 0, failed: 0 })
+  assert.deepEqual(left(), { waiting: 1, running: 0, failed: 0 })
 })
 
 test('putting off a kind of work moves all of it, without using up a try', () => {

@@ -95,7 +95,11 @@ export const routes: Route[] = [
   ['GET', '/api/v1/items/:id', c => handleItem(c.userId, c.res, c.params.id, c.url)],
   ['PATCH', '/api/v1/items/:id', c => handleUpdateItem(c.userId, c.req, c.res, c.params.id)],
   ['DELETE', '/api/v1/items/:id', c => handleDeleteItem(c.userId, c.res, c.params.id)],
-  ['POST', '/api/v1/items/:id/relabel', c => handleRelabelItem(c.userId, c.res, c.params.id)],
+  [
+    'POST',
+    '/api/v1/items/:id/relabel',
+    c => handleRelabelItem(c.userId, c.res, c.params.id, c.url.searchParams.has('afresh')),
+  ],
   ['POST', '/api/v1/items/:id/transcribe', c => handleTranscribe(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/look', c => handleLook(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/slides', c => handleItemSlides(c.userId, c.res, c.params.id)],
@@ -159,7 +163,7 @@ export const routes: Route[] = [
   ['POST', '/api/v1/jobs/retry', c => handleRetryFailed(c.userId, c.res)],
   ['POST', '/api/v1/jobs/prioritize', c => handlePrioritize(c.userId, c.req, c.res)],
   ['POST', '/api/v1/jobs/relabel-all', c => handleRelabelAll(c.userId, c.res)],
-  ['POST', '/api/v1/jobs/read-saved', c => handleReadSaved(c.userId, c.res)],
+  ['POST', '/api/v1/jobs/read-saved', c => handleReadSaved(c.userId, c.res, c.url.searchParams.has('old'))],
 
   ['POST', '/api/v1/imports', c => handleImport(c.userId, c.req, c.res)],
   ['GET', '/api/v1/export', c => handleExport(c.userId, c.res)],

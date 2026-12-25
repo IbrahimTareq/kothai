@@ -40,9 +40,27 @@ addEventListener('message', e => {
 /** What a press on YouTube's own links opens outside the app: anything but the page. */
 export const leaves = (url: string) => /^https?:/.test(url) && new URL(url).origin !== VIDEO_PAGE
 
-/** Instagram's own player for a reel, or null for anything that is not one. The
- * code is checked, so the address goes to that post and nowhere else. */
+export const TIKTOK = 'https://www.tiktok.com/player/v1/'
+
+/** TikTok's player in a page of the app's own. Opened by itself on a phone, it is an
+ * advert for TikTok's app. */
+export const tiktokPage = (player: string) => `<!doctype html>
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<style>html,body{margin:0;height:100%;background:#000}iframe{display:block;border:0;width:100%;height:100%}</style>
+<iframe src="${player}?autoplay=1&amp;rel=0&amp;description=0&amp;music_info=0" title="Video"
+  allow="autoplay; encrypted-media; fullscreen" allowfullscreen></iframe>
+<script>
+const pause = () => document.querySelector('iframe').contentWindow
+  .postMessage({ 'x-tiktok-player': true, type: 'pause' }, 'https://www.tiktok.com')
+</script>`
+
+/** Instagram's own player for a reel or TikTok's for a video, or null for anything
+ * that is neither. The code is checked, so the address goes to that post and
+ * nowhere else. */
 export function reelPlayer(url: string | null, type: string): string | null {
+  const [, tiktok] =
+    /^https:\/\/(?:www\.)?tiktok\.com\/(?:@[\w.-]*\/)?video\/(\d{8,25})(?:[/?#]|$)/.exec(url ?? '') ?? []
+  if (tiktok) return `${TIKTOK}${tiktok}`
   const [, kind, code] =
     /^https:\/\/(?:www\.)?instagram\.com\/(reels?|tv|p)\/([\w-]{5,40})(?:[/?#]|$)/.exec(url ?? '') ?? []
   // A post is a photo as often as not, and only a video has anything to play.

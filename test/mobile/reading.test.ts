@@ -150,7 +150,12 @@ Object.assign(stubs, {
     // A new `api` each render, as the app's is.
     useAccount: () => ({
       at: { server: 'https://my.kothai', token: 'k' },
-      api: { markOpened: async (id: string) => opened.push(id) },
+      api: {
+        markOpened: async (id: string) => {
+          opened.push(id)
+          return { ok: true }
+        },
+      },
     }),
   },
   '../../lib/data': {
@@ -166,6 +171,8 @@ Object.assign(stubs, {
         },
       },
       slides: { isIdle: false },
+      reread: { mutate: () => {} },
+      look: { isPending: false, mutate: () => {} },
       remove: { mutate: () => deleted.push(id) },
       removeFind: (f: { name: string }) => removedFinds.push(f.name),
       transcribe: {
@@ -244,6 +251,10 @@ Object.assign(stubs, {
     Page: ({ children }: Props) => children,
   },
   '../../ui/Picture': all('Picture'),
+  '../../ui/PullAgain': {
+    PullAgain: ({ children }: { children: (pan: null, hold: () => void) => ReactNode }) => children(null, () => {}),
+  },
+  '@tanstack/react-query': { useQueryClient: () => ({ invalidateQueries: () => {} }) },
   './Picture': all('Picture'),
   './Icon': all('Icon'),
   '../../ui/Icon': all('Icon'),
@@ -1016,4 +1027,10 @@ test('a save opened from the share screen has its note open', async () => {
     params = { id: 'a' }
   }
   await mount({ note: '' }, root => assert.equal(labelled(root, 'Save note'), undefined))
+})
+
+test('an old save says what is left to look at, and nothing once it is read whole', async () => {
+  await mount({ unread: true, pending: true }, root => inOrder(root, ['Links and places in it', 'Looking…']))
+  await mount({ unread: true, glanced: true }, root => inOrder(root, ['More in the video itself', 'Look']))
+  await mount({}, root => assert.ok(!root.textContent?.includes('Look')))
 })

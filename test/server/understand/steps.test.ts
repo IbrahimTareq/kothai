@@ -23,8 +23,9 @@ import {
   web,
   work,
 } from '../../helpers/work.ts'
-import { nextSteps } from '../../../apps/server/understand/next-step.ts'
-import { backlog, relabel, relabelAll } from '../../../apps/server/understand/requests.ts'
+import { nextSteps, readOnOpening } from '../../../apps/server/understand/next-step.ts'
+import { progress } from '../../../apps/server/core/db/job-progress.ts'
+import { backlog, readBacklog, relabel, relabelAll } from '../../../apps/server/understand/requests.ts'
 import { framesDir } from '../../../apps/server/understand/frames.ts'
 import { writeMissingWords, writeWords } from '../../../apps/server/understand/words.ts'
 import { deleteItem, getItem, patchItem, setContent, setTags } from '../../../apps/server/core/db/items.ts'
@@ -770,6 +771,73 @@ test('the backlog offer counts saves owed a label, and no longer reads extracted
   setThumb(u, 'labelled', { name: 'cover.jpg', ratio: 1 })
   add({ ...READY, id: 'unlabelled', url: 'https://x/1' })
   assert.equal(backlog(u).count, 1)
+})
+
+// ---- old saves ---------------------------------------------------------------------
+
+const REEL = 'https://www.instagram.com/reel/BBB222/'
+const old = (more: object = {}) => {
+  const { id } = add({ ...READY, url: REEL, type: 'video', labelledAt: 'x', title: 'As it was', ...more })
+  setThumb(u, id, { name: picture('cover.jpg').thumb, ratio: 1 })
+  return id
+}
+
+test('an old save is read when it is opened, once, and Look can still see its video', async () => {
+  model.extract = async () => ({ items: [find('Café Noor')], imageText: 'a sign' })
+  const id = old()
+  assert.equal(readOnOpening(u, id), true)
+  assert.equal(readOnOpening(u, id), false, 'it is on its way')
+  await work()
+  const item = get(id)
+  assert.deepEqual(
+    item.found.map(f => f.name),
+    ['Café Noor'],
+  )
+  assert.deepEqual([Boolean(item.glancedAt), item.extractedAt, item.title], [true, null, 'As it was'])
+  assert.equal(calls.classify.length, 0, 'nobody asked for new labels')
+  assert.equal(readOnOpening(u, id), false)
+  assert.equal(calls.extract.length, 1)
+})
+
+test('one with nothing more to fetch is read for good', async () => {
+  const id = old({ url: 'https://a.example/post', type: 'link' })
+  readOnOpening(u, id)
+  await work()
+  assert.deepEqual([Boolean(get(id).extractedAt), get(id).glancedAt], [true, null])
+})
+
+test('an old carousel is read by its slides, once they have come', async () => {
+  const id = old({ url: IG, type: 'link' })
+  assert.equal(readOnOpening(u, id), false, 'its cover is not the post')
+  web.page = async () => ({ ...NOTHING, slides: [picture('s1.jpg').thumb, picture('s2.jpg').thumb] })
+  queue(id, 'fetch', 'opened')
+  await work()
+  assert.deepEqual(
+    calls.extract.at(-1)?.pictures.map(p => p.label),
+    ['Slide 1', 'Slide 2'],
+  )
+  assert.deepEqual([Boolean(get(id).extractedAt), get(id).title, calls.classify.length], [true, 'As it was', 0])
+})
+
+test('all the old saves are read when asked, and then there are none to offer', async () => {
+  const ids = [old(), old({ url: 'https://www.tiktok.com/video/7358960364039556394' })]
+  add({ ...READY, id: 'empty', url: 'https://a.example/x', labelledAt: 'x', siteText: null, siteTitle: null })
+  assert.equal(progress(u).old, 3)
+  assert.equal(readBacklog(u, true).queued, 2)
+  assert.equal(progress(u).old, 0)
+  await work()
+  assert.equal(calls.extract.length, 2)
+  assert.ok(ids.every(id => get(id).glancedAt))
+  assert.equal(progress(u).old, 0, 'one with nothing to read is not offered again')
+})
+
+test('a card pulled down is fetched, looked through and labelled again, and keeps tags a person chose', async () => {
+  const id = old({ tags: ['mine'], tagsEdited: true, extractedAt: 'x', fetchedAt: 'x' })
+  web.page = async () => ({ ...NOTHING, siteText: LONG })
+  relabel(u, id, true)
+  await work()
+  assert.deepEqual([calls.extract.length, calls.classify.length], [1, 1])
+  assert.deepEqual([get(id).tags, Boolean(get(id).extractedAt)], [['mine'], true])
 })
 
 // ---- label ------------------------------------------------------------------------

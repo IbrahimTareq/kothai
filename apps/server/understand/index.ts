@@ -1,5 +1,5 @@
 // The steps an item goes through after it is saved, and what runs them.
-import { itemsWaiting, jobState } from '../core/db/job-progress.ts'
+import { itemsWith, jobState } from '../core/db/job-progress.ts'
 import { startJobs } from '../core/jobs.ts'
 import type { Handlers } from '../core/jobs.ts'
 import { audioFolder } from '../core/work-folder.ts'
@@ -33,7 +33,7 @@ const handlers: Handlers = {
 // good. sweepFrames picks its folders before it awaits, so the runner can
 // start beside it: a folder a fetch makes from then on is not among them.
 export function startWork(options: { now?: () => number } = {}): void {
-  const extracts = itemsWaiting('extract')
+  const extracts = itemsWith(['extract'])
   sweepFrames(id => extracts.has(id)).catch(e => console.error('[frames] could not sweep:', e))
   // An episode's pieces, the same way, but one that failed keeps them too: they
   // are paid for, and "Try again" after a restart paid for them all again.

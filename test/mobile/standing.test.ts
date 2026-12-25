@@ -45,6 +45,8 @@ test('AI says what needs doing before what it is connected to, and offers only w
   })
   assert.deepEqual(aiLine(settings, jobs({ waiting: 2, running: 1, count: 9 })), { text: 'Reading 3 saves' })
   assert.equal(aiLine(settings, jobs({ count: 1200 })).offer, 'read')
+  assert.equal(aiLine(settings, jobs({ old: 1872 })).offer, 'old')
+  assert.equal(aiLine(settings, jobs({ old: 1872, failed: 1 })).offer, 'retry')
   const off = { ...settings, endpoint: { ...settings.endpoint, configured: false } }
   assert.deepEqual(aiLine(off, jobs({ count: 9 })), { text: 'Not connected' })
 })
@@ -52,6 +54,8 @@ test('AI says what needs doing before what it is connected to, and offers only w
 test('reading what was saved without AI says what it costs first', () => {
   assert.match(readingCost(jobs({ count: 40, estimate: { costUsd: 0.31, minutes: 12 } })), /40 saves.*\$0\.31.*12 min/)
   assert.match(readingCost(jobs({ count: 1 })), /1 save .*may charge/)
+  const old = jobs({ old: 1872, oldEstimate: { costUsd: 1.04, minutes: 30 } })
+  assert.match(readingCost(old, true), /1,872 saves once.*\$1\.04.*30 min/)
 })
 
 test('backups say when the last was, or that it failed', () => {

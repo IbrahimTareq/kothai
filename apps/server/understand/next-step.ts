@@ -7,7 +7,7 @@ import type { Trigger } from '../ai/usage.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { jobKinds } from '../core/db/job-progress.ts'
-import { finish, queue } from '../core/db/jobs.ts'
+import { finish, PRIORITY, queue } from '../core/db/jobs.ts'
 import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
 import { isMarkdown, plainText } from '@kothai/api/markdown'
@@ -105,6 +105,25 @@ export const rolesOn = (): Record<Role, boolean> => ({
   speech: ai.roleEnabled('speech'),
 })
 
+// Whether a save from before 011 is still to be read for what it names. A deck
+// whose slides have come since is, though its cover was: they are the post.
+const owesGlance = (item: Item, on: Record<Role, boolean>): boolean =>
+  !item.extractedAt && (!item.glancedAt || item.slides.length > 0) && hasInput(item, on)
+
+// The person opened it: an old save is read then, once. One whose slides are still
+// to come is read when they have (queueNext). A read that failed is not tried
+// again by every opening. Answers whether it is being read.
+export function readOnOpening(userId: string, id: string): boolean {
+  const item = getItem(userId, id)
+  if (!item || !owesGlance(item, rolesOn())) return false
+  const has = jobKinds(id)
+  if (has.has('extract') || has.has('fetch') || awaitsSlides(item)) return false
+  queue(userId, id, 'extract', { priority: PRIORITY.waitedFor, reason: 'opened' })
+  return true
+}
+const awaitsSlides = (item: Item): boolean =>
+  /instagram\.com\/p\//i.test(item.url ?? '') && !item.slides.length && !item.slidesCheckedAt
+
 // Queues the step after `job`. One that already has a job is passed over: it
 // is waiting to be tried again, or has failed, and must not hold up the rest.
 // But never the index: it ends every change, and one that failed before is for
@@ -112,7 +131,8 @@ export const rolesOn = (): Record<Role, boolean> => ({
 //
 // Work Kothai starts by itself on items already saved ('boot') goes straight
 // to the index. Having a model read what was saved before costs money, so it
-// waits for the person to ask.
+// waits for the person to ask. Opening one is asking, once, for what it names:
+// not for new labels.
 export function queueNext(job: Job): void {
   if (job.kind === 'index') return
   const item = getItem(job.userId, job.itemId)
@@ -124,12 +144,19 @@ export function queueNext(job: Job): void {
   const has = jobKinds(job.itemId)
   const on = rolesOn()
   const owed: Kind[] =
-    reason === 'boot'
-      ? ['index']
+    reason === 'boot' || reason === 'opened'
+      ? [...(reason === 'opened' && owesGlance(item, on) ? (['extract'] as const) : []), 'index']
       : nextSteps(item, on, { extract: extractFollows(reason, on), transcribe: reason === 'save' })
   // With nothing to label it from, a post keeps the tags its import gave it and
   // gets the one thing that is known for certain.
-  if (job.kind === 'fetch' && reason !== 'boot' && on.llm && !hasEvidence(item) && !item.tagsEdited)
+  if (
+    job.kind === 'fetch' &&
+    reason !== 'boot' &&
+    reason !== 'opened' &&
+    on.llm &&
+    !hasEvidence(item) &&
+    !item.tagsEdited
+  )
     setTags(job.userId, item.id, withAccountTag(item.tags, item.account), { edited: false })
   const next = owed.find(k => k === 'index' || !has.has(k))
   if (next) queue(job.userId, job.itemId, next, { priority, reason })

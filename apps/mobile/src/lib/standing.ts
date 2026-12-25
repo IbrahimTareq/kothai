@@ -11,18 +11,23 @@ function since(iso: string, now?: number) {
 }
 
 // `offer` is what a press does here; without one it opens on the web.
-export function aiLine({ endpoint, catalogue }: Settings, jobs?: Jobs): { text: string; offer?: 'retry' | 'read' } {
+export function aiLine(
+  { endpoint, catalogue }: Settings,
+  jobs?: Jobs,
+): { text: string; offer?: 'retry' | 'read' | 'old' } {
   if (!endpoint.configured) return { text: 'Not connected' }
   if (jobs?.failed) return { text: `${saves(jobs.failed)} could not be read. Tap to try again`, offer: 'retry' }
   const left = jobs ? jobs.waiting + jobs.running : 0
   if (left) return { text: `Reading ${saves(left)}` }
   if (jobs?.count) return { text: `${saves(jobs.count)} not read yet. Tap to read them`, offer: 'read' }
+  if (jobs?.old) return { text: `${saves(jobs.old)} not checked for places and links. Tap to check them`, offer: 'old' }
   const service = catalogue.find(e => e.id === endpoint.providerId)
   return { text: `Connected to ${service?.label ?? endpoint.host ?? 'a service of your own'}` }
 }
 
 // Asked before reading what was saved without AI, which is paid for.
-export function readingCost({ count, estimate: { costUsd, minutes } }: Jobs): string {
+export function readingCost(jobs: Jobs, old = false): string {
+  const { costUsd, minutes } = (old ? jobs.oldEstimate : jobs.estimate) ?? { costUsd: null, minutes: null }
   const cost =
     costUsd === null
       ? ''
@@ -33,7 +38,10 @@ export function readingCost({ count, estimate: { costUsd, minutes } }: Jobs): st
     minutes === null
       ? ''
       : ` and take about ${minutes < 90 ? `${Math.max(1, Math.round(minutes))} min` : `${Math.round(minutes / 60)} hours`}`
-  return `Your AI service gives ${saves(count)} a title, a summary and tags.${cost ? `${cost}${time}.` : ' It may charge for this.'}`
+  const does = old
+    ? `Your AI service reads ${saves(jobs.old ?? 0)} once and lists the places, links, recipes, books, films and products they name.`
+    : `Your AI service gives ${saves(jobs.count)} a title, a summary and tags.`
+  return `${does}${cost ? `${cost}${time}.` : ' It may charge for this.'}`
 }
 
 export function backupsLine({ enabled, files, failure }: Backups, now?: number): string {

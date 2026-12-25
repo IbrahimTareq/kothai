@@ -2,6 +2,7 @@ import type { Item, ItemDetail } from '@kothai/api'
 import { citedPassage, type Mark } from '@kothai/api/highlights'
 import { paragraphsOf, timeAt } from '@kothai/api/transcript'
 import { youtubeVideoId } from '@kothai/api/youtube'
+import { useQueryClient } from '@tanstack/react-query'
 import { Directory, File, Paths } from 'expo-file-system'
 import { Stack, useLocalSearchParams } from 'expo-router'
 import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
@@ -32,6 +33,7 @@ import { NoteSheet } from '../../ui/NoteSheet'
 import { useNotice } from '../../ui/Notice'
 import { Page, Pager } from '../../ui/Pager'
 import { Picture } from '../../ui/Picture'
+import { PullAgain } from '../../ui/PullAgain'
 import { Player, type PlayerHandle, silence } from '../../ui/Player'
 import { Reel } from '../../ui/Reel'
 import {
@@ -151,17 +153,24 @@ function Save({
   const insets = useSafeAreaInsets()
   const { width } = useWindowDimensions()
   const { data: item, error, refetch, isPlaceholderData } = useItem(id, !!cited)
-  const { update, slides, transcribe, look, removeFind } = useItemActions(id)
+  const { update, slides, transcribe, look, reread, removeFind } = useItemActions(id)
   const [noting, setNoting] = useState(writing)
   const jump = useJump()
 
   // Its own request, as reading an item does not count as opening it. Nothing
   // is said when it fails, as it does on a server from before it was recorded.
   const { api, at } = useAccount()
+  const client = useQueryClient()
   useEffect(() => {
     // One only seen going past was not opened.
     if (!focused) return
-    api.markOpened(id).catch(() => {})
+    api
+      .markOpened(id)
+      // An old save, being read now: `pending` on it is what asks until it has been.
+      .then(({ reading }) => {
+        if (reading) client.invalidateQueries({ queryKey: ['item', id] })
+      })
+      .catch(() => {})
     silence(id)
     // `api` is a new object each render: with it here, every render was an opening.
   }, [id, focused])
@@ -251,107 +260,125 @@ function Save({
   return (
     <>
       <View style={{ flex: 1, overflow: 'hidden' }}>
-        {reading && transcript ? (
-          <Said text={transcript} from={from} marks={marks} now={now} top={top} onPlay={play} />
-        ) : (
-          <ScrollView
-            ref={jump.scroll}
-            contentContainerStyle={{ paddingTop: top, paddingBottom: (source || asks ? 0 : insets.bottom) + 32 }}
-            showsVerticalScrollIndicator={false}
-            scrollEventThrottle={16}
-            onScroll={e => scrolled.set(e.nativeEvent.contentOffset.y)}
-          >
-            {video ? null : reel ? (
-              <Reel player={reel} title={item.title} focused={focused}>
-                <Pictures item={item} />
-              </Reel>
-            ) : (
-              <Pictures item={item} />
-            )}
-            <View ref={jump.column} onLayout={jump.onLayout} style={{ padding: PAGE, gap: 20 }}>
-              <View style={{ gap: 8 }}>
-                <From item={item} />
-                {item.type === 'image' || (item.type === 'note' && !item.title) ? null : (
-                  <Text variant={isMediaFirst(item) ? 'title' : 'display'} accessibilityRole="header" selectable>
-                    {item.title || sourceLabel(item)}
-                  </Text>
-                )}
-              </View>
-              {/* Your own words lead, and the gist sits under them. */}
-              {item.note || item.type === 'note' ? yourNote : null}
-              {lede ? (
-                <Text variant="reading" tone="dim" selectable>
-                  {lede}
-                </Text>
-              ) : null}
-              <Tags tags={item.tags} onSave={tags => update.mutateAsync({ tags })} />
-              <OpenPdf item={item} />
-              {found && !mark ? <CitedWords text={found.passage.text} /> : null}
-              {audio ? <TranscriptState audio={audio} ask={transcribe} /> : null}
-              <View>
-                {item.points?.length ? (
-                  <Fold title="Key points" detail={String(item.points.length)}>
-                    <Points points={item.points} />
-                  </Fold>
-                ) : null}
-                {transcript ? (
-                  <Fold
-                    title="Transcript"
-                    detail={minutes(audio?.seconds ?? paragraphsOf(transcript).at(-1)?.seconds ?? 0)}
-                    onPress={() => {
-                      setFrom(null)
-                      onRead()
-                    }}
-                  />
-                ) : null}
-                {/* Not off a card still loading: what arrives would put the find back. */}
-                <FoundLists
-                  finds={item.found}
-                  folded={!!transcript}
-                  onRemove={isPlaceholderData ? undefined : removeFind}
-                />
-                {/* Saved before a model read pictures, which costs, so it is asked for. */}
-                {item.unread ? (
-                  <Fold
-                    title="Links and places in it"
-                    detail={item.pending || look.isPending ? 'Looking…' : 'Look'}
-                    onPress={() => item.pending || look.isPending || look.mutate()}
-                  />
-                ) : null}
-                <Highlights
-                  highlights={item.highlights ?? []}
-                  source={item.textSource}
-                  text={item.text}
-                  onJump={at => {
-                    if (!transcript) return jump.to(at)
-                    setFrom(at)
-                    onRead()
+        <PullAgain
+          on={focused && !reading && !isPlaceholderData && !item.pending}
+          scrolled={scrolled}
+          onAgain={reread.mutate}
+        >
+          {(pan, hold) => (
+            <>
+              {reading && transcript ? (
+                <Said text={transcript} from={from} marks={marks} now={now} top={top} onPlay={play} />
+              ) : (
+                <GestureScrollView
+                  ref={node => {
+                    jump.scroll.current = node
+                    hold(node)
                   }}
-                />
-                {audio && focused ? <AskItem id={id} /> : null}
-                <InSpaces id={id} />
-                {item.note || item.type === 'note' ? null : (
-                  <Fold title="Your note" detail="Add" onPress={() => setNoting(true)} />
-                )}
-              </View>
-              <Words item={item} loading={isPlaceholderData} failed={!!error} place={jump.place} cited={mark} />
-            </View>
-          </ScrollView>
-        )}
-        {video ? (
-          <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0 }, videoAt]}>
-            <Video
-              key={video}
-              id={video}
-              thumb={item.thumb}
-              title={item.title}
-              focused={focused}
-              // The second, not each part of one: the save is drawn again for it.
-              onTime={seconds => setNow(Math.floor(seconds))}
-              ref={player}
-            />
-          </Animated.View>
-        ) : null}
+                  simultaneousWith={pan}
+                  // Its top is pulled, not stretched.
+                  bounces={false}
+                  overScrollMode="never"
+                  contentContainerStyle={{ paddingTop: top, paddingBottom: (source || asks ? 0 : insets.bottom) + 32 }}
+                  showsVerticalScrollIndicator={false}
+                  scrollEventThrottle={16}
+                  onScroll={e => scrolled.set(e.nativeEvent.contentOffset.y)}
+                >
+                  {video ? null : reel ? (
+                    <Reel player={reel} title={item.title} focused={focused}>
+                      <Pictures item={item} />
+                    </Reel>
+                  ) : (
+                    <Pictures item={item} />
+                  )}
+                  <View ref={jump.column} onLayout={jump.onLayout} style={{ padding: PAGE, gap: 20 }}>
+                    <View style={{ gap: 8 }}>
+                      <From item={item} />
+                      {item.type === 'image' || (item.type === 'note' && !item.title) ? null : (
+                        <Text variant={isMediaFirst(item) ? 'title' : 'display'} accessibilityRole="header" selectable>
+                          {item.title || sourceLabel(item)}
+                        </Text>
+                      )}
+                    </View>
+                    {/* Your own words lead, and the gist sits under them. */}
+                    {item.note || item.type === 'note' ? yourNote : null}
+                    {lede ? (
+                      <Text variant="reading" tone="dim" selectable>
+                        {lede}
+                      </Text>
+                    ) : null}
+                    <Tags tags={item.tags} onSave={tags => update.mutateAsync({ tags })} />
+                    <OpenPdf item={item} />
+                    {found && !mark ? <CitedWords text={found.passage.text} /> : null}
+                    {audio ? <TranscriptState audio={audio} ask={transcribe} /> : null}
+                    <View>
+                      {item.points?.length ? (
+                        <Fold title="Key points" detail={String(item.points.length)}>
+                          <Points points={item.points} />
+                        </Fold>
+                      ) : null}
+                      {transcript ? (
+                        <Fold
+                          title="Transcript"
+                          detail={minutes(audio?.seconds ?? paragraphsOf(transcript).at(-1)?.seconds ?? 0)}
+                          onPress={() => {
+                            setFrom(null)
+                            onRead()
+                          }}
+                        />
+                      ) : null}
+                      {/* Not off a card still loading: what arrives would put the find back. */}
+                      <FoundLists
+                        finds={item.found}
+                        folded={!!transcript}
+                        onRemove={isPlaceholderData ? undefined : removeFind}
+                      />
+                      {/* An old save is read when it is opened. Its video, a download and a
+                    longer read, is only gone and seen when asked. */}
+                      {item.unread ? (
+                        <Fold
+                          title={item.glanced ? 'More in the video itself' : 'Links and places in it'}
+                          detail={item.pending || look.isPending ? 'Looking…' : 'Look'}
+                          onPress={() => item.pending || look.isPending || look.mutate()}
+                        />
+                      ) : null}
+                      <Highlights
+                        highlights={item.highlights ?? []}
+                        source={item.textSource}
+                        text={item.text}
+                        onJump={at => {
+                          if (!transcript) return jump.to(at)
+                          setFrom(at)
+                          onRead()
+                        }}
+                      />
+                      {audio && focused ? <AskItem id={id} /> : null}
+                      <InSpaces id={id} />
+                      {item.note || item.type === 'note' ? null : (
+                        <Fold title="Your note" detail="Add" onPress={() => setNoting(true)} />
+                      )}
+                    </View>
+                    <Words item={item} loading={isPlaceholderData} failed={!!error} place={jump.place} cited={mark} />
+                  </View>
+                </GestureScrollView>
+              )}
+              {video ? (
+                <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0 }, videoAt]}>
+                  <Video
+                    key={video}
+                    id={video}
+                    thumb={item.thumb}
+                    title={item.title}
+                    focused={focused}
+                    // The second, not each part of one: the save is drawn again for it.
+                    onTime={seconds => setNow(Math.floor(seconds))}
+                    ref={player}
+                  />
+                </Animated.View>
+              ) : null}
+            </>
+          )}
+        </PullAgain>
       </View>
       {asks ? <AskPill id={id} label={ASK[item.type] ?? 'Ask about this'} bottom={source ? 0 : insets.bottom} /> : null}
       {source ? (

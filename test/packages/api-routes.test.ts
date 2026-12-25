@@ -28,6 +28,7 @@ const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> 
   updateItem: () => api.updateItem('a', {}),
   deleteItem: () => api.deleteItem('a'),
   relabelItem: () => api.relabelItem('a'),
+  rereadItem: () => api.rereadItem('a'),
   transcribe: () => api.transcribe('i'),
   look: () => api.look('a'),
   loadSlides: () => api.loadSlides('a'),

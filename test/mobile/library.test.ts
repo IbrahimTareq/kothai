@@ -12,7 +12,7 @@ import {
   savedFrom,
   sourceLabel,
 } from '../../apps/mobile/src/lib/source.ts'
-import { leaves, reelPlayer, VIDEO_PAGE, videoPage } from '../../apps/mobile/src/lib/video.ts'
+import { leaves, reelPlayer, tiktokPage, VIDEO_PAGE, videoPage } from '../../apps/mobile/src/lib/video.ts'
 import { citeParams, raised, splitCites, splitSources, twoColumns } from '../../apps/mobile/src/lib/sources.ts'
 import { childrenOf, spaceLabel } from '../../apps/mobile/src/lib/spaces.ts'
 import { ago, when } from '../../apps/mobile/src/lib/when.ts'
@@ -304,16 +304,20 @@ test('saves shown as an answer fill two columns evenly, the best first', () => {
   )
 })
 
-test('only a video on Instagram has a player, at its own address', () => {
+test('only a video on Instagram or TikTok has a player, at its own address', () => {
   const at = (path: string) => `https://www.instagram.com/${path}/embed/`
   assert.equal(reelPlayer('https://www.instagram.com/reel/DSInF0VjcgG/?igsh=x', 'link'), at('reel/DSInF0VjcgG'))
   assert.equal(reelPlayer('https://instagram.com/reels/C-ckWmgSS_c', 'video'), at('reel/C-ckWmgSS_c'))
   assert.equal(reelPlayer('https://www.instagram.com/p/DSInF0VjcgG/', 'video'), at('p/DSInF0VjcgG'))
+  const tiktok = 'https://www.tiktok.com/player/v1/7280454702410517768'
+  assert.equal(reelPlayer('https://www.tiktok.com/video/7280454702410517768', 'video'), tiktok)
+  assert.equal(reelPlayer('https://www.tiktok.com/@some.one/video/7280454702410517768?lang=en', 'link'), tiktok)
   for (const [url, type] of [
     ['https://www.instagram.com/p/DSInF0VjcgG/', 'link'],
     ['https://www.instagram.com/someone/', 'video'],
     ['https://www.instagram.com.evil.example/reel/DSInF0VjcgG/', 'video'],
-    ['https://www.tiktok.com/video/7280454702410517768', 'video'],
+    ['https://www.tiktok.com/@someone', 'video'],
+    ['https://www.tiktok.com.evil.example/video/7280454702410517768', 'video'],
     [null, 'note'],
   ] as const)
     assert.equal(reelPlayer(url, type), null, String(url))
@@ -337,4 +341,10 @@ test('a card says where it was saved from, and a note only when', () => {
   assert.equal(from('https://a.example/x', 'A Blog'), 'Saved a year ago from A Blog')
   assert.equal(from('https://www.a.example/x'), 'Saved a year ago from a.example')
   assert.equal(from(null), 'Saved a year ago')
+})
+
+// By itself on a phone TikTok's player is an advert for its app.
+test("TikTok's player is framed in a page of the app's own", () => {
+  const page = tiktokPage('https://www.tiktok.com/player/v1/7280454702410517768')
+  assert.match(page, /<iframe src="https:\/\/www\.tiktok\.com\/player\/v1\/7280454702410517768\?autoplay=1/)
 })

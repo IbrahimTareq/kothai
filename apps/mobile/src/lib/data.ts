@@ -213,6 +213,15 @@ export function useItemActions(id: string) {
     onSuccess: keep,
     onError: e => say(e.message),
   })
+  // Its page or post fetched again, and read as a new save is.
+  const reread = useMutation({
+    mutationFn: async () => (await api.rereadItem(id)).item,
+    onSuccess: item => {
+      keep(item)
+      say('Reading it again')
+    },
+    onError: e => say(`Not read again. ${e.message}`),
+  })
   const transcribe = useMutation({ mutationFn: () => api.transcribe(id), onSuccess: ({ item }) => keep(item) })
   const slides = useMutation({ mutationFn: () => api.loadSlides(id), onSuccess: ({ item }) => keep(item) })
   const remove = useMutation({
@@ -270,7 +279,7 @@ export function useItemActions(id: string) {
       )
     })
   }
-  return { update, slides, transcribe, look, remove, removeFind }
+  return { update, slides, transcribe, look, reread, remove, removeFind }
 }
 
 // Whether this server can deal piles: one a release behind answers 404. Asked
@@ -426,8 +435,8 @@ export function useStanding(looking: boolean) {
     refetchInterval: ({ state: { data } }) => (data && data.waiting + data.running > 0 ? 3000 : false),
   })
   const start = useMutation({
-    mutationFn: async (what: 'retry' | 'read') => {
-      await (what === 'retry' ? api.retryJobs() : api.readSaved())
+    mutationFn: async (what: 'retry' | 'read' | 'old') => {
+      await (what === 'retry' ? api.retryJobs() : api.readSaved(what === 'old'))
     },
     onError: e => say(e.message),
     onSettled: () => client.invalidateQueries({ queryKey: ['jobs'] }),

@@ -8,6 +8,7 @@ import type { SaveInput } from '../capture.ts'
 import { boardRows, cardsFor, countPending } from '../core/db/board.ts'
 import type { BoardRow } from '../core/db/board.ts'
 import { markOpened } from '../core/db/declutter.ts'
+import { readOnOpening } from '../understand/next-step.ts'
 import { passagesOf } from '../core/db/passages.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
@@ -221,7 +222,7 @@ export async function handleItemSlides(userId: string, res: ServerResponse, id: 
   const u = userId
   const item = getItem(u, id)
   if (item && !item.slidesCheckedAt && item.url && isInstagramPost(item.url)) {
-    queue(u, id, 'fetch', { priority: PRIORITY.waitedFor, reason: 'boot' })
+    queue(u, id, 'fetch', { priority: PRIORITY.waitedFor, reason: 'opened' })
     await settled(id, 'fetch')
   }
   answer(res, getItem(u, id) ?? item)
@@ -256,7 +257,8 @@ export async function handleUpdateItem(userId: string, req: IncomingMessage, res
 
 // Label one item again, discarding its current tags: the "Re-tag" button in
 // the item's detail view.
-export const handleRelabelItem = (userId: string, res: ServerResponse, id: string) => answer(res, relabel(userId, id))
+export const handleRelabelItem = (userId: string, res: ServerResponse, id: string, afresh = false) =>
+  answer(res, relabel(userId, id, afresh))
 
 // "Transcribe": an episode too long to be transcribed without asking, one saved
 // before a speech model was connected, or one that failed.
@@ -274,6 +276,9 @@ export function handleDeleteItem(userId: string, res: ServerResponse, id: string
 
 // The person opened it. A request of its own, because fetching an item is no
 // sign of that: the web refetches one that is still being worked on, and
-// scripts read them.
+// scripts read them. `reading`: it was from before Kothai listed what a save
+// names, and is being read for that now.
 export const handleOpened = (userId: string, res: ServerResponse, id: string) =>
-  markOpened(userId, id) ? json(res, 200, { ok: true }) : fail(res, 404, 'not_found', 'item not found')
+  markOpened(userId, id)
+    ? json(res, 200, { ok: true, reading: readOnOpening(userId, id) })
+    : fail(res, 404, 'not_found', 'item not found')

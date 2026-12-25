@@ -50,6 +50,8 @@ test('the backlog counts what a model has not read, and leaves out what is under
     waiting: 1,
     running: 0,
     failed: 0,
+    old: 3, // but the one on its way
+    oldEstimate: { costUsd: null, minutes: null },
   })
   model.on = { llm: false, embed: true, vision: false, speech: false }
   assert.equal(call(handleJobs).count, 0, 'with no model to read them, nothing is owed')

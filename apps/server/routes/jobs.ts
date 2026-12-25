@@ -14,7 +14,10 @@ import { json, readBodyAs } from '../lib/http.ts'
 // not read yet: `count` items, with what reading them is likely to take.
 export function handleJobs(userId: string, res: ServerResponse): void {
   const u = userId
-  const body: Jobs = { ...backlog(u), ...progress(u) }
+  const work = progress(u)
+  // Nothing to offer with no model to read them.
+  if (!ai.roleEnabled('vision') && !ai.roleEnabled('llm')) work.old = 0
+  const body: Jobs = { ...backlog(u, work.old), ...work }
   json(res, 200, body)
 }
 
@@ -27,9 +30,9 @@ const providerDown = (res: ServerResponse): void =>
     code: 'provider_unavailable',
   })
 
-export function handleReadSaved(userId: string, res: ServerResponse) {
+export function handleReadSaved(userId: string, res: ServerResponse, old = false) {
   if (!ai.available()) return providerDown(res)
-  json(res, 200, { ok: true, ...readBacklog(userId) })
+  json(res, 200, { ok: true, ...readBacklog(userId, old) })
 }
 
 export function handleRetryFailed(userId: string, res: ServerResponse) {

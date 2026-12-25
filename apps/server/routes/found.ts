@@ -16,8 +16,7 @@ export function handleSetFound(userId: string, res: ServerResponse, id: string, 
   answer(res, item)
 }
 
-// "Look in its pictures": a save from before a model read them, which Kothai never
-// has one do by itself (queueNext). Slides already here are read as they are, a
+// "Look": a save read only by its words and cover (020), or not yet. Slides already here are read as they are, a
 // post that has since gone included; anything else on Instagram or TikTok is
 // fetched again first, for its video's frames.
 export function handleLook(userId: string, res: ServerResponse, id: string) {

@@ -108,7 +108,7 @@ A save is old when all of these hold:
 | `GET /api/v1/declutter?after=<topic>` | The next pile: `{ pile }`, or `{ "pile": null }` when nothing old is left. A pile is `{ topic, total, items }`: up to 20 items of one `category`, oldest first, and how many old saves it has in all. Categories with fewer than 8 old saves, and items with no category, share one pile whose `topic` is `null`. The topic is drawn at random, bigger ones more often. `after` is the one you were just shown, which then comes up only if it is the last; send `after=` with nothing after it for the shared pile |
 | `POST /api/v1/declutter` | Decide a pile: `{ keep, letGo }`, two lists of at most 100 ids. An id in both is kept. Answers `{ kept, letGo }`, how things now stand: the ids that are kept, and those of `letGo` that are in the trash. A save that is gone for good is in neither, and one that has gained a note, a highlight or a Space since is not let go. If the answer is lost, send it again: the second answer is the same. An id in `keep` that is already in the trash is restored |
 | `POST /api/v1/declutter/undo` | Put it back as it was: `{ keep, letGo }`, with the `kept` and `letGo` that the decision answered. Answers `{ ok: true }` |
-| `POST /api/v1/items/:id/opened` | Say that you opened an item. Fetching one does not count. Answers `{ ok: true }` |
+| `POST /api/v1/items/:id/opened` | Say that you opened an item. Fetching one does not count. One saved before Kothai listed what a save names is read for that now, once: `{ ok: true, reading: true }`, and the item is `pending` until it has been |
 
 ## Bring back
 
@@ -146,7 +146,7 @@ A podcast episode's item has its `audio`: `{ src, seconds, state, note, costUsd 
 | `GET /api/v1/items/:id` | One item in full: also its `text`, where that came from (`textSource`), `imageText`, `tagsEdited`, `importedAt`, its key `points` and its `highlights` (`{ id, quote, start, end, page }`: `start` and `end` are offsets into `text`, null when the quote is no longer in it; `page` is for PDFs), and its `audio` (below). With `?passages=1`, also its `passages`, in reading order (`{ id, kind, text, at, page, foundId }`): the pieces an answer can cite. They are sent only when asked |
 | `PATCH /api/v1/items/:id` | Change `{ tags?, note? }`. Tags changed here are yours, and never relabelled in bulk |
 | `DELETE /api/v1/items/:id` | Move it to the trash. After 30 days there it is deleted for good, with its pictures |
-| `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags |
+| `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags. With `?afresh=1`, fetch it and read all of it again as a new save, keeping tags you chose |
 | `POST /api/v1/items/:id/transcribe` | Transcribe an episode or an audio file whose `audio.state` is `ask` or `failed`. Asked twice, it is done once. Answers with the item, or `409`: `speech_off` with no speech model, `no_audio` when there is nothing to hear |
 | `POST /api/v1/items/:id/look` | Have the vision model read a save's pictures for what they name, once. Answers with the item, `pending` until it is done. `409` with `vision_off` without a vision model |
 | `POST /api/v1/items/:id/slides` | Fetch an Instagram post's slides, once. Answers with the item |

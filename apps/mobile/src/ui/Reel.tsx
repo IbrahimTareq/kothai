@@ -1,12 +1,13 @@
-// A reel, played by Instagram's own player where its picture is. As with a video
-// (Video.tsx), Instagram is asked for nothing until play is pressed.
+// A reel or a TikTok, in its own site's player where its picture is. As with a video
+// (Video.tsx), the site is asked for nothing until play is pressed.
 import { useIsFocused } from 'expo-router'
 import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { Linking, Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import { WebView } from 'react-native-webview'
+import { leaves, TIKTOK, tiktokPage, VIDEO_PAGE } from '../lib/video'
 import { Icon } from './Icon'
 
-// The player's own shape: who posted it, then the video, four wide by five tall.
+// Instagram's player: who posted it, then the video, four wide by five tall.
 const HEADER = 54
 const RATIO = 5 / 4
 // Its page names no width, so a phone drew it as for a desk, too small to read.
@@ -36,7 +37,10 @@ export function Reel({
   focused: boolean // the save in front, of those a swipe has beside it
   children: ReactNode // its picture
 }) {
-  const { width } = useWindowDimensions()
+  const { width, height } = useWindowDimensions()
+  const tiktok = player.startsWith(TIKTOK)
+  // TikTok's is all video, as tall as its picture was: the card under it stays put.
+  const tall = tiktok ? Math.min((width * 16) / 9, height * 0.7) : HEADER + width * RATIO
   const web = useRef<WebView<object>>(null)
   const [on, setOn] = useState(false)
   useEffect(() => {
@@ -45,23 +49,25 @@ export function Reel({
   // Under another screen it would talk unseen.
   const showing = useIsFocused()
   useEffect(() => {
-    if (!showing) web.current?.injectJavaScript(`document.querySelector('video')?.pause();true`)
-  }, [showing])
+    if (!showing)
+      web.current?.injectJavaScript(`${tiktok ? 'pause()' : "document.querySelector('video')?.pause()"};true`)
+  }, [showing, tiktok])
 
   if (on)
     return (
       <WebView<object>
         ref={web}
-        source={{ uri: player }}
-        style={{ width, height: HEADER + width * RATIO, flex: 0 }}
+        source={tiktok ? { html: tiktokPage(player), baseUrl: VIDEO_PAGE } : { uri: player }}
+        style={{ width, height: tall, flex: 0, backgroundColor: '#000' }}
         scrollEnabled={false}
         allowsInlineMediaPlayback
         allowsFullscreenVideo
         mediaPlaybackRequiresUserAction={false}
         setSupportMultipleWindows={false}
-        injectedJavaScript={PLAY}
+        injectedJavaScript={tiktok ? undefined : PLAY}
         onShouldStartLoadWithRequest={r => {
-          if (r.isTopFrame === false || r.url.split(/[?#]/)[0] === player || !/^https?:/.test(r.url)) return true
+          if (r.isTopFrame === false || r.url.split(/[?#]/)[0] === player || !leaves(r.url) || !/^https?:/.test(r.url))
+            return true
           Linking.openURL(r.url).catch(() => {})
           return false
         }}

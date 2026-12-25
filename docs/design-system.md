@@ -189,6 +189,9 @@ of times: a press on the words plays from them, the one being said stands out, a
 page goes along until it is scrolled. Not tabs, whose contents people miss,
 nor a sheet, which is not for reading.
 
+**A card pulled down is read afresh** (`ui/PullAgain.tsx`): the mark's loop is drawn as
+far as it is pulled, and closed, with a buzz, letting go does it.
+
 **Voice is a quiet mic inside the box, left of its button.** Listening, a line of dots
 stretches with the voice, between a cross that takes it back and a square that ends it.
 What was said waits in the box: nothing spoken is sent or saved by itself.

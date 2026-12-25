@@ -52,6 +52,7 @@ export const toDetail = (i: Item): ItemDetail => ({
   tagsEdited: i.tagsEdited,
   importedAt: i.importedAt,
   problem: i.problem,
+  glanced: i.extractedAt === null && i.glancedAt !== null,
   unread: i.extractedAt === null && extractInput(i, []).pictures.length > 0,
   points: i.points ? i.points.split('\n') : [],
   highlights: i.highlights,

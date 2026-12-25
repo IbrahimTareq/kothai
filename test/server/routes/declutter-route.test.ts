@@ -67,7 +67,7 @@ test('opening an item records it and changes neither rev nor updatedAt', async (
   const { id } = library.save()
   const before = getItem(library.u, id)
   const r = await call('POST', `/api/v1/items/${id}/opened`)
-  assert.deepEqual([r.status, r.body], [200, { ok: true }])
+  assert.deepEqual([r.status, r.body], [200, { ok: true, reading: false }])
   assert.ok(Math.abs(Date.now() - Date.parse(String(openedAt(id)))) < 60_000)
   assert.deepEqual(getItem(library.u, id), before)
 })

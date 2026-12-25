@@ -128,3 +128,15 @@ test('a save no model has read says so, and is read when asked: its slides as th
     ['fetch', 'save'],
   ])
 })
+
+test('opening an old save says it is being read, and opening it again does not', async () => {
+  await initProvider({}, { load: () => provider({ roleEnabled: () => true }) })
+  const reel = library.save({ url: 'https://www.instagram.com/reel/DYUNymcknjE/', thumb: 'c.jpg' }).id
+  const open = async () => (await call('POST', `/api/v1/items/${reel}/opened`, {})).body.reading
+  assert.deepEqual([await open(), await open()], [true, false])
+  assert.deepEqual(
+    library.jobs().map(j => [j.kind, j.reason]),
+    [['extract', 'opened']],
+  )
+  assert.equal(record((await call('GET', `/api/v1/items/${reel}`)).body.item).pending, true)
+})

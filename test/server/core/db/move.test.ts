@@ -136,6 +136,7 @@ test('every field of a note arrives', () => {
     audioSeconds: null,
     audioNote: null,
     transcribedAt: null,
+    glancedAt: null,
     highlights: [],
     found: [],
     fetchTries: 2,

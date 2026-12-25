@@ -3,7 +3,7 @@
 import { getAiConfig } from '../config.ts'
 import { getItem, listItems, patchItem, selectItems } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
-import { itemsWithWork } from '../core/db/job-progress.ts'
+import { itemsWith } from '../core/db/job-progress.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
 import type { Kind } from '../core/db/jobs.ts'
 import { forgetLabels } from '../core/db/library.ts'
@@ -30,10 +30,20 @@ function begin(userId: string, item: Item, on: Record<Role, boolean>, priority: 
 
 // "Re-tag" on one item. Its tags are replaced, a person's own included: that
 // is what was asked for, about this one item.
-export function relabel(userId: string, id: string): Item | null {
+//
+// `afresh`: everything of it, as when it was saved: fetched, looked through and
+// labelled. That is a pull on its card, which says nothing of tags, so tags a
+// person chose are kept.
+export function relabel(userId: string, id: string, afresh = false): Item | null {
   return transaction(() => {
-    const item = patchItem(userId, id, { labelledAt: null, tagsEdited: false })
-    if (item) begin(userId, item, rolesOn(), PRIORITY.now, 'retag')
+    const item = patchItem(userId, id, {
+      labelledAt: null,
+      ...(afresh ? { extractedAt: null, glancedAt: null, fetchTries: 0 } : { tagsEdited: false }),
+    })
+    if (item && afresh) {
+      const [next] = item.url ? (['fetch'] as const) : nextSteps(item, rolesOn(), { extract: true })
+      queue(userId, id, next, { priority: PRIORITY.waitedFor, reason: 'save' })
+    } else if (item) begin(userId, item, rolesOn(), PRIORITY.now, 'retag')
     return getItem(userId, id)
   })
 }
@@ -53,14 +63,16 @@ export function relabelAll(userId: string): number {
   })
 }
 
+// Work a person would see still to do.
+const READING: Kind[] = ['fetch', 'read', 'extract', 'label']
+
 // Items already saved that a model has not labelled, and nothing is going to:
 // the person is asked first, because labelling them costs money. Labels only:
-// the button that extracts old saves is piece 6, and until then the offer does
-// what it did before.
+// what they name has an offer of its own (readOld).
 function unread(userId: string): { item: Item; steps: Kind[] }[] {
   const on = rolesOn()
   if (!on.llm && !on.vision) return []
-  const busy = itemsWithWork(userId)
+  const busy = itemsWith(READING, { failed: true })
   return selectItems(userId, 'AND i.labelled_at IS NULL ORDER BY i.seq DESC')
     .filter(item => !busy.has(item.id))
     .map(item => ({ item, steps: nextSteps(item, on, { extract: false }).filter(k => k === 'label') }))
@@ -74,29 +86,50 @@ export interface Estimate {
 
 // From what this model's calls have really cost here, which is right for a
 // price nobody published as much as for one that changed yesterday.
-function estimate(userId: string, work: { steps: Kind[] }[]): Estimate {
+function estimate(userId: string, n: number, step: 'classify' | 'extract' = 'classify'): Estimate {
   const { envModels } = getAiConfig()
   const models = { ...settings.get(userId), ...envModels }
-  const n = work.length
   if (!n) return { costUsd: 0, minutes: 0 }
-  const one = averageCall(userId, 'classify', models.llm)
+  const one = averageCall(userId, step, step === 'extract' && rolesOn().vision ? models.vision : models.llm)
   const costUsd = one?.costUsd != null ? n * one.costUsd : null
   return { costUsd, minutes: one ? Math.ceil((n * one.ms) / aiLimit() / 60_000) : null }
 }
 
-export function backlog(userId: string): { count: number; estimate: Estimate } {
+// `old`: how many saves were never read for what they name (progress).
+export function backlog(userId: string, old = 0): { count: number; estimate: Estimate; oldEstimate: Estimate } {
   const work = unread(userId)
-  return { count: work.length, estimate: estimate(userId, work) }
+  return {
+    count: work.length,
+    estimate: estimate(userId, work.length),
+    oldEstimate: estimate(userId, old, 'extract'),
+  }
 }
 
-// The person said yes.
-export function readBacklog(userId: string): { queued: number; estimate: Estimate } {
+// The person said yes. `old`: to having the saves from before 011 read for what
+// they name, by their words and covers: their videos are 1,500 downloads.
+export function readBacklog(userId: string, old = false): { queued: number; estimate: Estimate } {
   return transaction(() => {
+    if (old) return readOld(userId)
     const work = unread(userId)
-    const answer = { queued: work.length, estimate: estimate(userId, work) }
+    const answer = { queued: work.length, estimate: estimate(userId, work.length) }
     for (const { item, steps } of work) queue(userId, item.id, steps[0], { priority: PRIORITY.bulk, reason: 'backlog' })
     return answer
   })
+}
+
+function readOld(userId: string) {
+  const on = rolesOn()
+  // As progress counts them. One still being fetched is a new save, and is read next.
+  const failed = itemsWith(['extract'], { failed: true })
+  const busy = itemsWith(READING)
+  const all = selectItems(userId, 'AND i.extracted_at IS NULL AND i.glanced_at IS NULL ORDER BY i.seq DESC').filter(
+    item => !busy.has(item.id) && !failed.has(item.id),
+  )
+  const work = all.filter(item => nextSteps(item, on, { extract: true }).includes('extract'))
+  // Nothing to read, ever: left as they were, the offer counted them for good.
+  for (const item of all) if (!work.includes(item)) patchItem(userId, item.id, { glancedAt: new Date().toISOString() })
+  for (const { id } of work) queue(userId, id, 'extract', { priority: PRIORITY.bulk, reason: 'backlog' })
+  return { queued: work.length, estimate: estimate(userId, work.length, 'extract') }
 }
 
 // Search vectors are made at once, unlike labels: the whole of a 2,000-item

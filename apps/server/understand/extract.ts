@@ -17,6 +17,7 @@ import { getItem, patchItem } from '../core/db/items.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { dropFoundPassages } from '../core/db/passages.ts'
 import { removeUnused } from '../core/uploads.ts'
+import { isInstagramPost, isTikTokPost } from '../lib/ytdlp.ts'
 import { extractInput } from './extract-input.ts'
 import { clearFrames, readFrames } from './frames.ts'
 import { complete } from './next-step.ts'
@@ -38,6 +39,14 @@ export async function extractJob(job: Job): Promise<void> {
   // vision model none is sent: the call reads the text alone, and writes no
   // imageText.
   const pictures = vision ? input.pictures.filter(p => existsSync(p.absPath)) : []
+  // An old post read by itself, whose video or slides were never fetched: what it
+  // names may be only in those, and Look can still go and see.
+  const more =
+    (job.reason === 'opened' || job.reason === 'backlog') &&
+    !frames.length &&
+    !item.slides.length &&
+    !!item.url &&
+    (isTikTokPost(item.url) || (isInstagramPost(item.url) && !(item.type !== 'video' && item.slidesCheckedAt)))
   const answer = await ai.extract({ ...input, pictures })
   // The files this may replace, read before anything replaces them, and the new
   // ones as they come; removeUnused keeps whichever are still in use, as fetch
@@ -73,7 +82,7 @@ export async function extractJob(job: Job): Promise<void> {
       replaceFound(userId, item.id, finds)
       patchItem(userId, item.id, {
         imageText: pictures.length ? answer.imageText : undefined,
-        extractedAt: new Date().toISOString(),
+        [more ? 'glancedAt' : 'extractedAt']: new Date().toISOString(),
       })
     })
   } finally {

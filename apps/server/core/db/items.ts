@@ -46,6 +46,7 @@ interface Columns {
   // When each step last ran. Null means "not done yet".
   fetchedAt: string | null
   extractedAt: string | null
+  glancedAt: string | null // read without its video (020)
   labelledAt: string | null
   slidesCheckedAt: string | null
   pointedAt: string | null
@@ -104,6 +105,7 @@ const COLUMN: Record<keyof Columns, string> = {
   importedAt: 'imported_at',
   fetchedAt: 'fetched_at',
   extractedAt: 'extracted_at',
+  glancedAt: 'glanced_at',
   labelledAt: 'labelled_at',
   slidesCheckedAt: 'slides_checked_at',
   pointedAt: 'pointed_at',
@@ -166,6 +168,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
     rev: Number(r.rev),
     fetchedAt: maybe(r.fetched_at),
     extractedAt: maybe(r.extracted_at),
+    glancedAt: maybe(r.glanced_at),
     labelledAt: maybe(r.labelled_at),
     slidesCheckedAt: maybe(r.slides_checked_at),
     pointedAt: maybe(r.pointed_at),

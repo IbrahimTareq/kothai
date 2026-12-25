@@ -114,7 +114,7 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
     account: item.account || page.author || undefined,
     // Until a model titles it, the page's own title beats the placeholder the
     // save made up. Not on an item that has been here for a while.
-    title: (!item.labelledAt && reason !== 'boot' && page.siteTitle) || undefined,
+    title: (!item.labelledAt && reason !== 'boot' && reason !== 'opened' && page.siteTitle) || undefined,
     imageSource: page.thumb ? null : page.thumbSrc || undefined,
     audioUrl: meta.audio?.url,
     audioSeconds: meta.audio?.seconds ?? undefined,

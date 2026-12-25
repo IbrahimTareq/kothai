@@ -82,9 +82,9 @@ Answers `{ found }`: whether an Ollama answers at either address Kothai looks at
 
 | Endpoint | Description |
 |---|---|
-| `GET /api/v1/jobs` | `{ waiting, running, failed, count, estimate }`. `count` is how many items were saved before there was a model to read them |
+| `GET /api/v1/jobs` | `{ waiting, running, failed, count, estimate, old, oldEstimate }`. `count` is how many items were saved before there was a model to read them, `old` how many were never checked for the places, links and the rest they name |
 | `POST /api/v1/jobs/retry` | Try what failed again |
 | `POST /api/v1/jobs/prioritize` | `{ ids }`: fetch these first |
-| `POST /api/v1/jobs/read-saved` | Have the models read those `count` items |
+| `POST /api/v1/jobs/read-saved` | Have the models read those `count` items, or with `?old=1` check the `old` ones |
 | `POST /api/v1/jobs/relabel-all` | Label the whole library again, except tags you edited |
 | `GET /api/v1/usage?days=30` | What the models were used for, and what it cost |

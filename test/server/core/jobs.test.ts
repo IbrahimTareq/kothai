@@ -67,6 +67,11 @@ async function mostAtOnce(kind: Kind, count: number, url?: () => string) {
   return most
 }
 
+const left = (user: string) => {
+  const { old: _, ...work } = progress(user)
+  return work
+}
+
 test('web pages are fetched four at a time, Instagram one', async () => {
   assert.equal(await mostAtOnce('fetch', 12), 4)
   await stopJobs()
@@ -164,7 +169,7 @@ test('a job that keeps taking the server down with it is given up on', () => {
   }
   assert.ok(jobs.claim('web', 1_000))
   jobs.reclaimExpired(Number.MAX_SAFE_INTEGER)
-  assert.deepEqual(progress(u), { waiting: 0, running: 0, failed: 1 })
+  assert.deepEqual(left(u), { waiting: 0, running: 0, failed: 1 })
 })
 
 test('after the computer has slept, running jobs are kept and not started twice', async () => {
@@ -217,7 +222,7 @@ test('stopJobs waits for what is running and starts nothing more', async () => {
   release()
   await stopped
   assert.equal(finished, 4)
-  assert.deepEqual(progress(u), { waiting: 4, running: 0, failed: 0 })
+  assert.deepEqual(left(u), { waiting: 4, running: 0, failed: 0 })
 })
 
 test('a long job keeps its lease while it runs', async () => {

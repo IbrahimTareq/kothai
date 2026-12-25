@@ -94,14 +94,16 @@ export default function Settings() {
             onPress={
               ai?.offer === 'retry'
                 ? () => start.mutate('retry')
-                : ai?.offer === 'read' && jobs
-                  ? () =>
+                : (ai?.offer === 'read' || ai?.offer === 'old') && jobs
+                  ? () => {
+                      const what = ai.offer === 'old' ? 'old' : 'read'
                       confirm({
-                        title: 'Read them now?',
-                        body: readingCost(jobs),
-                        confirm: 'Read them',
-                        onConfirm: () => start.mutate('read'),
+                        title: what === 'old' ? 'Check your older saves?' : 'Read them now?',
+                        body: readingCost(jobs, what === 'old'),
+                        confirm: what === 'old' ? 'Check them' : 'Read them',
+                        onConfirm: () => start.mutate(what),
                       })
+                    }
                   : () => Linking.openURL(`${at.server}/settings/ai`)
             }
           />

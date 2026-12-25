@@ -16,21 +16,18 @@ export const prioritize = (userId: string, itemIds: string[]): number =>
       .run(PRIORITY.now, userId, JSON.stringify(itemIds)).changes,
   )
 
-export function progress(userId: string): { waiting: number; running: number; failed: number } {
-  const out = { waiting: 0, running: 0, failed: 0 }
+// `old`: saves never read for what they name, and not about to be.
+export function progress(userId: string): { waiting: number; running: number; failed: number; old: number } {
+  const out = { waiting: 0, running: 0, failed: 0, old: 0 }
   for (const r of db().prepare('SELECT state, count(*) AS n FROM jobs WHERE user_id = ? GROUP BY state').all(userId))
     out[r.state as keyof typeof out] = Number(r.n)
+  const old = db().prepare(
+    `SELECT count(*) AS n FROM items i WHERE user_id = ? AND deleted_at IS NULL AND extracted_at IS NULL
+       AND glanced_at IS NULL AND NOT EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND (kind = 'extract' OR (kind IN ('fetch', 'read', 'label') AND state <> 'failed')))`,
+  )
+  out.old = Number(old.get(userId)?.n)
   return out
 }
-
-// Items with work a person would see still to do, or that has failed.
-export const itemsWithWork = (userId: string): Set<string> =>
-  new Set(
-    db()
-      .prepare("SELECT DISTINCT item_id FROM jobs WHERE user_id = ? AND kind IN ('fetch', 'read', 'extract', 'label')")
-      .all(userId)
-      .map(r => String(r.item_id)),
-  )
 
 // The kinds an item has any job for, failed ones included.
 export const jobKinds = (itemId: string): Set<Kind> =>
@@ -48,12 +45,13 @@ export const jobState = (itemId: string, kind: Kind): string | null => {
   return r ? String(r.state) : null
 }
 
-// Items whose job of this kind is still to run, for the files waiting for it.
-export const itemsWaiting = (kind: Kind): Set<string> =>
+// Items with a job of one of these kinds still to run, or with `failed`, given up on
+// too.
+export const itemsWith = (kinds: Kind[], { failed = false } = {}): Set<string> =>
   new Set(
     db()
-      .prepare("SELECT item_id FROM jobs WHERE kind = ? AND state IN ('waiting', 'running')")
-      .all(kind)
+      .prepare("SELECT item_id FROM jobs WHERE kind IN (SELECT value FROM json_each(?)) AND (state <> 'failed' OR ?)")
+      .all(JSON.stringify(kinds), Number(failed))
       .map(r => String(r.item_id)),
   )
 

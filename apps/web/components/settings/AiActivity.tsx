@@ -37,6 +37,7 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
   const [p, setP] = useState<Jobs | null>(null)
   const [tick, setTick] = useState(0)
   const [starting, setStarting] = useState(false)
+  const [asking, setAsking] = useState(false)
   const [error, setError] = useState<string | null>(null)
 
   useEffect(() => {
@@ -76,30 +77,53 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
     setStarting(false)
   }
 
+  const price = p?.oldEstimate?.costUsd
   return (
-    <SettingsRow
-      title="New saves"
-      desc={<span role="status">{p ? workStatus(p) : 'Titled, tagged and made searchable in the background.'}</span>}
-      action={
-        p &&
-        p.failed + p.count > 0 && (
-          <>
-            {p.failed > 0 && (
-              <Button onClick={() => start(API.retryJobs)} disabled={starting}>
-                Try failed again
-              </Button>
-            )}
-            {p.count > 0 && (
-              <Button onClick={() => start(API.readSaved)} disabled={starting}>
-                {starting ? 'Starting…' : 'Read them now'}
-              </Button>
-            )}
-          </>
-        )
-      }
-    >
-      {error && <RowStatus tone="error">{error}</RowStatus>}
-    </SettingsRow>
+    <>
+      <SettingsRow
+        title="New saves"
+        desc={<span role="status">{p ? workStatus(p) : 'Titled, tagged and made searchable in the background.'}</span>}
+        action={
+          p &&
+          p.failed + p.count > 0 && (
+            <>
+              {p.failed > 0 && (
+                <Button onClick={() => start(API.retryJobs)} disabled={starting}>
+                  Try failed again
+                </Button>
+              )}
+              {p.count > 0 && (
+                <Button onClick={() => start(() => API.readSaved())} disabled={starting}>
+                  {starting ? 'Starting…' : 'Read them now'}
+                </Button>
+              )}
+            </>
+          )
+        }
+      >
+        {error && <RowStatus tone="error">{error}</RowStatus>}
+      </SettingsRow>
+      {p?.old ? (
+        <SettingsRow
+          title="Older saves"
+          desc={`${p.old.toLocaleString('en')} not checked for the places, links and recipes they name. One is when you open it.`}
+          action={!asking && <Button onClick={() => setAsking(true)}>Check all…</Button>}
+        >
+          {asking && (
+            <div className="settings-row-extra">
+              <Confirm
+                question={`Your AI service reads each once, in the background.${price ? ` It should cost about $${Math.max(price, 0.01).toFixed(2)}.` : ' It may charge for this.'}`}
+                confirmLabel="Check them"
+                busyLabel="Starting…"
+                busy={starting}
+                onConfirm={() => start(() => API.readSaved(true)).then(() => setAsking(false))}
+                onCancel={() => setAsking(false)}
+              />
+            </div>
+          )}
+        </SettingsRow>
+      ) : null}
+    </>
   )
 }
 
@@ -220,6 +244,7 @@ const TRIGGERS: Record<string, string> = {
   retag: 'Re-tag one note',
   'retag-all': 'Re-tag everything',
   backlog: 'Reading saved items',
+  opened: 'Opening older saves',
   recovery: 'Outage recovery',
   boot: 'Startup',
   reembed: 'Re-embedding',

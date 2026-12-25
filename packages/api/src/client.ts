@@ -133,6 +133,8 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     deleteItem: (id: string) => call<{ ok: true }>('DELETE', `/items/${at(id)}`, { keepalive: true }),
     // Labels it again, discarding its current tags.
     relabelItem: (id: string) => post<OneItem>(`/items/${at(id)}/relabel`),
+    // Fetches it again too, and reads it as a new save. Keeps tags a person chose.
+    rereadItem: (id: string) => call<OneItem>('POST', `/items/${at(id)}/relabel`, { query: { afresh: 1 } }),
     // Transcribes an episode or an audio file that waits for a word (`audio.state`
     // is `ask` or `failed`). Asked twice, it is done once.
     transcribe: (id: string) => post<OneItem>(`/items/${at(id)}/transcribe`),
@@ -176,7 +178,8 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // and not the new one.
     hideBringBack: (week: string) => post<{ ok: true }>('/bring-back/hide', { week }),
     // The person opened it. Fetching an item does not say so.
-    markOpened: (id: string) => post<{ ok: true }>(`/items/${at(id)}/opened`),
+    // `reading`: an old save, being read now for what it names. Ask for it again.
+    markOpened: (id: string) => post<{ ok: true; reading?: boolean }>(`/items/${at(id)}/opened`),
 
     spaces: () => get<{ spaces: Space[] }>('/spaces'),
     createSpace: (req: Body<'createSpace'>) => post<OneSpace>('/spaces', req),
@@ -245,7 +248,8 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // Labels the whole library again. Unlike readSaved, it redoes work that
     // already succeeded.
     relabelAll: () => post<{ queued: number }>('/jobs/relabel-all'),
-    readSaved: () => post<{ queued: number }>('/jobs/read-saved'),
+    // `old`: lists the places, links and the rest in every save from before that.
+    readSaved: (old = false) => call<{ queued: number }>('POST', '/jobs/read-saved', old ? { query: { old: 1 } } : {}),
 
     // `source` names the importer, so the server can say what it expected.
     // `files` carries every file of one export at once: an Instagram export is

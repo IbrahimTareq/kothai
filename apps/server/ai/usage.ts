@@ -29,6 +29,7 @@ export type Trigger =
   | 'retag'
   | 'retag-all'
   | 'backlog'
+  | 'opened' // a save from before, on its first opening since
   | 'recovery'
   | 'boot'
   | 'reembed'

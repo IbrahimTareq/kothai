@@ -116,6 +116,7 @@ export interface ItemDetail extends Omit<Item, 'passages'> {
   // It has pictures no model has read: `POST /items/:id/look` has one read them.
   // Absent from an older server.
   unread?: boolean
+  glanced?: boolean // read by itself, from its words and cover: its video may name more
   points: string[] // key points; empty when there are none
   highlights: Highlight[]
   audio?: ItemAudio // absent from an older server
@@ -308,6 +309,9 @@ export interface Jobs {
   running: number
   failed: number
   estimate: { costUsd: number | null; minutes: number | null }
+  // Saves from before Kothai listed the places and links in one, never read for it.
+  old?: number
+  oldEstimate?: { costUsd: number | null; minutes: number | null }
 }
 
 // Where AI time and money went. A null count means the endpoint did not report
