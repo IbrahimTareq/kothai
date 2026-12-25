@@ -6,7 +6,7 @@ import { PRIORITY, queue } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { expiredTrash, listTrash, setKept, untrashItem } from '../core/db/trash.ts'
 import { removeItem } from '../core/remove-item.ts'
-import { extractFollows, nextSteps, rolesOn } from '../understand/next-step.ts'
+import { nextSteps, rolesOn } from '../understand/next-step.ts'
 import { writeWords } from '../understand/words.ts'
 
 const DAY_MS = 86_400_000
@@ -31,11 +31,15 @@ export function restoreItem(
     writeWords(userId, id)
     const item = getItem(userId, id)
     if (!item) throw new Error(`item ${id} is gone`)
-    const how = { priority: PRIORITY.edit, reason: 'save' } as const
+    // Not 'save': every save from before 011 has extracted_at null, and restored
+    // as a save each was read by a paid model, a video downloaded for it first,
+    // though old saves wait for the person to ask. Its chain is a save's without
+    // the extract (extractFollows); a trashed link saved again gets its extract
+    // from the save's own fetch (capture.ts).
+    const how = { priority: PRIORITY.edit, reason: 'restore' } as const
     // As if never tried: a fetch that has failed is not owed, because its own
     // job is trying again, and that job went when the item was trashed.
-    const on = rolesOn()
-    queue(userId, id, nextSteps({ ...item, fetchTries: 0 }, on, { extract: extractFollows(how.reason, on) })[0], how)
+    queue(userId, id, nextSteps({ ...item, fetchTries: 0 }, rolesOn(), { extract: false })[0], how)
     // Outside the steps above, and set only while a picture is still to come.
     if (item.imageSource && !item.thumb) queue(userId, id, 'image', how)
     return getItem(userId, id)

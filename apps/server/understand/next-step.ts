@@ -12,7 +12,8 @@ import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
 import { plainText } from '@kothai/api/markdown'
 import { isInstagramPost } from '../lib/ytdlp.ts'
-import { extractInput } from './extract.ts'
+import { extractInput } from './extract-input.ts'
+import { readFrames } from './frames.ts'
 import { writeWords } from './words.ts'
 
 // All a model is given to label an item from. A note's own text is the note:
@@ -51,10 +52,10 @@ const needsPoints = (item: Item): boolean => !item.pointedAt && longText(item) !
 // Whether an extract has anything a model that is on can read: text for the
 // language model, a picture for the vision model. Text alone goes to the
 // language model (remote.ts), so with only vision on it is not enough. Frames
-// are not asked after: they come with a fetch, and this is asked again when it
-// ends.
+// waiting from a fetch count: a video with no caption, title or cover was never
+// extracted, and its frames waited for the start-up sweep.
 function hasInput(item: Item, on: Record<Role, boolean>): boolean {
-  const { text, pictures } = extractInput(item, [])
+  const { text, pictures } = extractInput(item, on.vision ? readFrames(item.id) : [])
   return (on.llm && text !== '') || (on.vision && pictures.length > 0)
 }
 

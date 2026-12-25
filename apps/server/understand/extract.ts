@@ -1,53 +1,25 @@
 // The extract step: one call for what a save names and shows (ai/extract.ts),
 // saved as one change: its finds, imageText, extracted_at, the frames the finds
 // were read from, and their passages (complete writes the words).
+//
+// imageText, what the pictures show, is persisted because search and Ask both
+// read it: it was once folded into the labelling prompt and thrown away, and
+// the text burned into a short video's cover is often the best words there are
+// to find it by (the describe step's reason, which this step replaced).
 import { existsSync } from 'node:fs'
 import { copyFile } from 'node:fs/promises'
 import path from 'node:path'
 import * as ai from '../ai/index.ts'
-import type { ExtractArgs } from '../ai/extract.ts'
 import { UPLOAD_DIR } from '../config.ts'
 import { fileNames, setFrames } from '../core/db/files.ts'
 import { replaceFound } from '../core/db/found.ts'
 import { getItem, patchItem } from '../core/db/items.ts'
-import type { Item } from '../core/db/items.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { dropFoundPassages } from '../core/db/passages.ts'
 import { removeUnused } from '../core/uploads.ts'
-import { plainText } from '@kothai/api/markdown'
+import { extractInput } from './extract-input.ts'
 import { clearFrames, readFrames } from './frames.ts'
 import { complete } from './next-step.ts'
-
-// As key points: the opening of a long text says what it names, and a whole
-// book would be paid for by the token.
-const READ_CHARS = 12_000
-
-const uploaded = (name: string) => path.join(UPLOAD_DIR, path.basename(name))
-const clock = (at: number) => `${Math.floor(at / 60)}:${String(Math.floor(at % 60)).padStart(2, '0')}`
-
-// What the model is given to read. The person's own note on a link is not the
-// post: given it, the model would list what they wrote about it as things the
-// post names. A note's text is the note.
-export function extractInput(item: Item, frames: { file: string; at: number }[]): ExtractArgs {
-  const { source, text: body = '' } = item.content ?? {}
-  const read = (source === 'article' ? plainText(body) : body).slice(0, READ_CHARS)
-  const text = (item.type === 'note' ? [item.note, read] : [item.siteTitle, item.siteText, read])
-    .filter(Boolean)
-    .join('\n\n')
-  if (item.type === 'pdf') return { text, pictures: [] }
-  if (item.type === 'image')
-    return { text, pictures: item.original ? [{ absPath: uploaded(item.original.name), label: 'Picture' }] : [] }
-  // A deck's slides are the post; its cover is the first of them again.
-  if (item.slides.length)
-    return { text, pictures: item.slides.map((s, i) => ({ absPath: uploaded(s.name), label: `Slide ${i + 1}` })) }
-  return {
-    text,
-    pictures: [
-      ...(item.thumb ? [{ absPath: uploaded(item.thumb.name), label: 'Cover' }] : []),
-      ...frames.map((f, i) => ({ absPath: f.file, label: `Frame ${i + 1} at ${clock(f.at)}`, frame: i + 1 })),
-    ],
-  }
-}
 
 // Named after the time it was taken at, as on disk: a re-extract that keeps the
 // same frame keeps the same file.
@@ -81,7 +53,7 @@ export async function extractJob(job: Job): Promise<void> {
     for (const n of cited) {
       const { file, at } = frames[n - 1]
       const name = frameName(item.id, at)
-      await copyFile(file, uploaded(name))
+      await copyFile(file, path.join(UPLOAD_DIR, name))
       names.push(name)
       copies.push({ n, name, at })
     }

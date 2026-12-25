@@ -140,7 +140,7 @@ test('restoring brings back the same text, tags, highlights, files and spaces', 
   assert.equal(fileRows(id), 5)
   assert.deepEqual(indexed('text:ouagadougou'), [id])
   assert.deepEqual(space(s.id).itemIds, [id])
-  assert.deepEqual(jobs(), [{ item: id, kind: 'index', reason: 'save', priority: 20 }])
+  assert.deepEqual(jobs(), [{ item: id, kind: 'index', reason: 'restore', priority: 20 }])
   assert.deepEqual(trashed(), [])
   assert.deepEqual(
     itemsChangedSince(u, since).map(i => i.id),

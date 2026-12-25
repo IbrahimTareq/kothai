@@ -7,8 +7,9 @@ import { randomUUID } from 'node:crypto'
 import { existsSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import sharp from 'sharp'
-import { add, model, reset, u, UPLOADS } from '../helpers/work.ts'
+import { add, calls, get, model, NOTHING, reset, u, UPLOADS, web, work } from '../helpers/work.ts'
 import { saveCapture } from '../../apps/server/capture.ts'
+import { restoreItem } from '../../apps/server/bringback/trash.ts'
 import { addHighlight } from '../../apps/server/core/db/annotations.ts'
 import { countItems, getItem, listItems, patchItem, setContent } from '../../apps/server/core/db/items.ts'
 import { db } from '../../apps/server/core/db/open.ts'
@@ -199,6 +200,48 @@ test('saving a link that is in the trash brings that item back as new', async ()
   assert.equal(listItems(u)[0].id, old.id)
   assert.deepEqual([countItems(u), listTrash(u)], [2, []])
   assert.deepEqual([indexed('text:dough'), indexed('text:more')], [[old.id], [old.id]])
+})
+
+// Every save from before 011 has extracted_at null. Restored with reason
+// 'save', each was read by a paid model, a video downloaded for it first, though
+// old saves wait for the person to ask (spec §3: extract has two ways in).
+const OLD = { url: LINK, siteText: 'Café Noor, Madinah', createdAt: '2024-01-01T00:00:00.000Z' }
+const A_WEEK_AGO = new Date(Date.now() - 7 * 86_400_000).toISOString()
+
+test('restoring an old save from the trash never extracts it, at any step', async () => {
+  web.page = async () => ({ ...NOTHING, siteText: 'Café Noor, Madinah' })
+  for (const more of [{}, { fetchedAt: A_WEEK_AGO }]) {
+    await reset()
+    const { id } = add({ ...OLD, ...more })
+    trashItem(u, id)
+    restoreItem(u, id)
+    await work()
+    assert.equal(calls.extract.length, 0, JSON.stringify(more))
+    assert.equal(get(id).title, 'Labelled title', 'still labelled, as before')
+  }
+})
+
+test('saving a link that is in the trash extracts it once, for its own fetch', async () => {
+  web.page = async () => ({ ...NOTHING, siteText: 'Café Noor, Madinah' })
+  for (const more of [{}, { fetchedAt: A_WEEK_AGO }]) {
+    await reset()
+    const { id } = add({ ...OLD, ...more })
+    trashItem(u, id)
+    await saveCapture(u, { kind: 'link', url: LINK })
+    await work()
+    assert.equal(calls.extract.length, 1, JSON.stringify(more))
+    assert.ok(get(id).extractedAt)
+  }
+})
+
+// Shared again more than a day after it was read: the person's own save.
+test('re-sharing a link already saved extracts it', async () => {
+  web.page = async () => ({ ...NOTHING, siteText: 'Café Noor, Madinah' })
+  const { id } = add({ ...OLD, fetchedAt: A_WEEK_AGO, labelledAt: A_WEEK_AGO })
+  await saveCapture(u, { kind: 'link', url: LINK })
+  await work()
+  assert.equal(calls.extract.length, 1)
+  assert.ok(get(id).extractedAt)
 })
 
 test('a retry of a save that brought an item back answers that item and changes nothing', async () => {

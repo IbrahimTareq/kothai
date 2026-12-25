@@ -15,6 +15,7 @@ import type { UsageRow } from '../core/db/usage.ts'
 export type Step = 'classify' | 'vision' | 'embed' | 'tag-embed' | 'answer' | 'points' | 'extract' | 'rerank'
 export type Trigger =
   | 'save'
+  | 'restore'
   | 'import'
   | 'retag'
   | 'retag-all'

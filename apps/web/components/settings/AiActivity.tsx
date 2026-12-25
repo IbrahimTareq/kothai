@@ -213,6 +213,7 @@ const STEPS: Record<string, string> = {
 }
 const TRIGGERS: Record<string, string> = {
   save: 'New saves',
+  restore: 'Restored from the trash',
   import: 'Imports',
   retag: 'Re-tag one note',
   'retag-all': 'Re-tag everything',

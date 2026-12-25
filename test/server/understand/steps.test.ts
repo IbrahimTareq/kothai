@@ -656,6 +656,12 @@ test('a re-extract keeps a removed find removed, case and accents aside, and dro
     'not the frame only the removed find came from',
   )
   assert.deepEqual(framesUploaded(id), [`frame-${id}-12000.jpg`])
+  const passages = db().prepare("SELECT found_id FROM passages WHERE item_id = ? AND kind = 'found'").all(id)
+  assert.deepEqual(
+    passages.map(r => Number(r.found_id)),
+    get(id).found.map(f => f.id),
+    'no passage for the removed find',
+  )
 })
 
 test('an item deleted while its extract runs stores nothing and leaves no frame files', async () => {
@@ -697,6 +703,29 @@ test('a vanished picture is left out of the call, not a failed extract', async (
     ['Frame 1 at 0:00'],
   )
   assert.ok(get(id).extractedAt)
+})
+
+// No caption, title or cover: the frames are all there is to read.
+test('a video whose frames are all it has is extracted from them', async () => {
+  const { id } = add({ url: IG })
+  web.page = async () => {
+    frames(id, 0, 2)
+    return { ...NOTHING, frames: 2 }
+  }
+  model.extract = async () => ({ items: [], imageText: 'NOOR' })
+  queue(id, 'fetch')
+  await work()
+  assert.deepEqual(
+    calls.extract[0]?.pictures.map(p => p.label),
+    ['Frame 1 at 0:00', 'Frame 2 at 0:02'],
+  )
+  assert.equal(get(id).imageText, 'NOOR')
+})
+
+test('an import never chains into extract', async () => {
+  web.page = async (_u, id) => ({ ...NOTHING, siteText: 'Café Noor', ...picture(`meta-${id}.jpg`) })
+  const item = await process1({ url: IG }, 'fetch', 'import')
+  assert.deepEqual([calls.extract.length, item.extractedAt, item.title], [0, null, 'Labelled title'])
 })
 
 test('a picture-only Instagram post is read from its picture, then labelled', async () => {
