@@ -182,15 +182,25 @@ place (`ui/Fold.tsx`). What was said in it is read in a view of its own, under w
 plays it: twenty screens of transcript had stood between a video's key points and
 its tags. No menu: its site's name opens it there, its tags
 are words under the gist, each opening what else has it, and Delete is a muted bin in
-the bar. A pill at
+the bar. Your note is written in the
+composer's box, with its round button, and closing its sheet keeps what was typed. A pill at
 its foot asks about it. A transcript is short passages at full width, not a column
 of times: a press on the words plays from them, the one being said stands out, and the
 page goes along until it is scrolled. Not tabs, whose contents people miss,
 nor a sheet, which is not for reading.
 
+**Voice is a quiet mic inside the box, left of its button.** Listening, a line of dots
+stretches with the voice, between a cross that takes it back and a square that ends it.
+What was said waits in the box: nothing spoken is sent or saved by itself.
+
+**Sharing to Kothai is the one place with colour of its own** (`SavedView.kt`, Android):
+the mark's blue and warm paper drift over the app it came from, and the mark's loop draws
+itself round "Saved". Only once the server has it; anything else is said plainly.
+
 **Declutter is a small pile to work through.** One picture in its own shape, straight,
 with the next two leaning out from under it; its title, how long ago, and two buttons
-that look alike, so that neither is the answer expected. No page title, count or box.
+that look alike, so that neither is the answer expected. Pulled, the card fills the
+button on its way, `--ok` or `--danger`, whole at the point that decides, which is felt. No page title, count or box.
 A pile ends: what was kept, what was let go and a way back for it, the week's three
 worth another look, and the next only when asked for.
 

@@ -71,9 +71,15 @@ export default function PrivacyPage() {
             <li>
               <strong>Photos:</strong> the app gets only the ones you pick or share to it.
             </li>
+            <li>
+              <strong>Microphone and speech recognition:</strong> only while you speak a note or a question, after you
+              tap the microphone. Your phone turns it into words. Where it can do that by itself, the sound does not
+              leave the phone. Otherwise its speech service, Google’s or Apple’s, gets the sound. The app does not keep a
+              recording.
+            </li>
           </ul>
           <p>
-            The app never asks for the microphone. On Android it also uses the internet, vibrates when you tap, and
+            On Android the app also uses the internet, vibrates when you tap, and
             finishes sending waiting saves in the background.
           </p>
 

@@ -33,7 +33,6 @@
       "predictiveBackGestureEnabled": false,
       "allowBackup": false,
       "blockedPermissions": [
-        "android.permission.RECORD_AUDIO",
         "android.permission.READ_EXTERNAL_STORAGE",
         "android.permission.WRITE_EXTERNAL_STORAGE",
         "android.permission.SYSTEM_ALERT_WINDOW"
@@ -57,23 +56,30 @@
         "expo-image-picker",
         {
           "cameraPermission": "Scan the code that connects this phone to your Kothai.",
-          "microphonePermission": false
+          "microphonePermission": "Kothai listens when you tap the microphone, to write down what you say."
         }
       ],
       [
         "expo-camera",
         {
           "cameraPermission": "Scan the code that connects this phone to your Kothai.",
-          "microphonePermission": false,
+          "microphonePermission": "Kothai listens when you tap the microphone, to write down what you say.",
           "recordAudioAndroid": false
         }
       ],
       [
         "expo-audio",
         {
-          "microphonePermission": false,
+          "microphonePermission": "Kothai listens when you tap the microphone, to write down what you say.",
           "recordAudioAndroid": false,
           "enableBackgroundPlayback": true
+        }
+      ],
+      [
+        "expo-speech-recognition",
+        {
+          "microphonePermission": "Kothai listens when you tap the microphone, to write down what you say.",
+          "speechRecognitionPermission": "Your phone turns what you say into words for your notes and questions."
         }
       ],
       "@bacons/apple-targets"

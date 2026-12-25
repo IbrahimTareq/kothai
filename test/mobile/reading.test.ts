@@ -66,6 +66,8 @@ let beside = ['a']
 let params: Record<string, string> = { id: 'a' }
 let withPassages: boolean[] = []
 const deleted: string[] = []
+const notes: string[] = []
+let noteFails = false
 const links: string[] = []
 const ran: string[] = [] // in the page a video plays in
 let inFront = true
@@ -114,7 +116,8 @@ Object.assign(stubs, {
     Text: host('span'),
     ScrollView: host('section'),
     Pressable: host('button'),
-    TextInput: nothing,
+    TextInput: host('textarea'),
+    ActivityIndicator: nothing,
     BackHandler: {
       addEventListener: (_: string, back: () => boolean) => {
         goBack = back
@@ -156,7 +159,12 @@ Object.assign(stubs, {
       return { data: detail, isPlaceholderData: partly }
     },
     useItemActions: (id: string) => ({
-      update: {},
+      update: {
+        mutateAsync: async ({ note }: { note: string }) => {
+          if (noteFails) throw new Error('No network')
+          notes.push(note)
+        },
+      },
       slides: { isIdle: false },
       remove: { mutate: () => deleted.push(id) },
       removeFind: (f: { name: string }) => removedFinds.push(f.name),
@@ -217,6 +225,16 @@ Object.assign(stubs, {
     Chip: host('i'),
     IconButton: host('i'),
     Row: host('i'),
+    Round: host('i'),
+  },
+  './Wave': all('Wave'),
+  '../lib/useVoice': {
+    useVoice: ({ onText }: { onText: (text: string) => void }) => ({
+      available: true,
+      listening: false,
+      start: () => onText('For the kitchen'),
+      finish: nothing,
+    }),
   },
   '../../ui/Pager': {
     Pager: ({ children, ...props }: Omit<Props, 'children'> & typeof pager & { children: () => ReactNode }) => {
@@ -964,4 +982,38 @@ test("a reel plays in Instagram's player once play is pressed, and its links lea
     assert.equal(goes({ url: 'https://www.instagram.com/someone/', isTopFrame: true }), false)
     assert.deepEqual(links, ['https://www.instagram.com/someone/'])
   })
+})
+
+test('a note that could not be saved is still there to try again', async () => {
+  await mount({ note: '' }, async root => {
+    const box = () => hosts(root).find(h => h.props.accessibilityLabel === 'Your note')
+    const type = (words: string) =>
+      act(async () => {
+        const typed = box()?.props.onChangeText as ((t: string) => void) | undefined
+        typed?.(words)
+      })
+    await unfold(root, 'Your note')
+    assert.equal(labelled(root, 'Save note')?.props.disabled, true, 'nothing to save yet')
+    await press(root, 'Speak')
+    assert.equal(box()?.props.value, 'For the kitchen', 'said, and waiting to be saved')
+    await type('For the kitchen ')
+    noteFails = true
+    await press(root, 'Save note')
+    assert.ok(root.textContent?.includes('Not saved. No network'))
+    assert.equal(box()?.props.value, 'For the kitchen ')
+    noteFails = false
+    await press(root, 'Save note')
+    assert.deepEqual(notes, ['For the kitchen'])
+    assert.equal(box(), undefined, 'closed once saved')
+  })
+})
+
+test('a save opened from the share screen has its note open', async () => {
+  params = { id: 'a', note: '1' }
+  try {
+    await mount({ note: '' }, root => assert.ok(labelled(root, 'Save note')))
+  } finally {
+    params = { id: 'a' }
+  }
+  await mount({ note: '' }, root => assert.equal(labelled(root, 'Save note'), undefined))
 })

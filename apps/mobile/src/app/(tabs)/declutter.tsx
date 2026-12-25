@@ -1,13 +1,15 @@
 import type { Item } from '@kothai/api'
 import { useNavigationState } from 'expo-router/react-navigation'
 import { useEffect, useRef, useState } from 'react'
-import { AccessibilityInfo, Pressable, View } from 'react-native'
+import { AccessibilityInfo, Pressable, StyleSheet, View } from 'react-native'
+import Animated, { useAnimatedStyle, useSharedValue, withTiming, type SharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { usePile } from '../../lib/data'
-import { place, undecided, type Deck } from '../../lib/deck'
+import { place, undecided, type Deck, type Side } from '../../lib/deck'
+import { haptics } from '../../lib/haptics'
 import { sourceLabel } from '../../lib/source'
 import { useBringBack } from '../../lib/useBringBack'
-import { PAGE, radius, useColors } from '../../theme'
+import { fonts, PAGE, radius, useColors } from '../../theme'
 import { BringBack } from '../../ui/BringBack'
 import { Button, IconButton, Message } from '../../ui/controls'
 import { Icon } from '../../ui/Icon'
@@ -46,6 +48,10 @@ function Pile() {
   const done = useRef(POOL)
   if (top && !ended) done.current = deck.topic ?? POOL
   const next = () => setSeen(new Set(past.map(p => p.item.id)))
+
+  // How far the top card is pulled to a side, which its button shows (Choice).
+  const pull = useSharedValue(0)
+  useEffect(() => pull.set(withTiming(0, { duration: 220 })), [top?.id, pull])
 
   // Asked for with the first pile, to be there when it ends and not push it up.
   const { picks, hide } = useBringBack(!looking && !trouble)
@@ -124,12 +130,13 @@ function Pile() {
               gone={side}
               top={item === top && !ended}
               depth={side ? 0 : cards.indexOf(item)}
+              pull={pull}
               onSwipe={swipe}
             />
           ))}
       </View>
       {ended || (!top && !looking && !trouble) ? <BringBack picks={undecided(picks, past)} hide={hide} /> : null}
-      {/* Alike, so that neither is the answer expected. */}
+      {/* Alike until a card is pulled, so that neither is the answer expected. */}
       <View
         style={{
           flexDirection: 'row',
@@ -142,12 +149,64 @@ function Pile() {
       >
         {top && !ended ? (
           <>
-            <Button tone="line" label="Let go" onPress={() => swipe('letGo', top.id)} style={{ width: 132 }} />
-            <Button tone="line" label="Keep" onPress={() => swipe('keep', top.id)} style={{ width: 132 }} />
+            <Choice side="letGo" pull={pull} onPress={() => swipe('letGo', top.id)} />
+            <Choice side="keep" pull={pull} onPress={() => swipe('keep', top.id)} />
           </>
         ) : null}
       </View>
     </View>
+  )
+}
+
+const CHOICE = { width: 132, height: 46 }
+
+// One of the two answers. It fills from the middle of the screen outwards as the
+// card is pulled its way, and is full where letting go decides it.
+function Choice({ side, pull, onPress }: { side: Side; pull: SharedValue<number>; onPress: () => void }) {
+  const c = useColors()
+  const keep = side === 'keep'
+  const label = keep ? 'Keep' : 'Let go'
+  const edge = keep ? { left: 0 } : { right: 0 }
+  const fill = useAnimatedStyle(() => ({ width: CHOICE.width * Math.max(0, keep ? pull.get() : -pull.get()) }))
+  const centred = { ...CHOICE, alignItems: 'center', justifyContent: 'center' } as const
+  const said = { fontFamily: fonts.medium }
+  return (
+    <Pressable
+      onPress={() => {
+        haptics.tap()
+        onPress()
+      }}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      style={({ pressed }) => ({
+        ...centred,
+        borderRadius: radius.pill,
+        overflow: 'hidden',
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Text variant="ui" maxFontSizeMultiplier={1.4} style={said}>
+        {label}
+      </Text>
+      <View style={[StyleSheet.absoluteFill, { borderWidth: 1, borderColor: c.line, borderRadius: radius.pill }]} />
+      {/* The word again in the fill's own ink, so that it turns where the fill has reached. */}
+      <Animated.View
+        pointerEvents="none"
+        accessibilityElementsHidden
+        importantForAccessibility="no-hide-descendants"
+        style={[
+          { position: 'absolute', top: 0, bottom: 0, overflow: 'hidden', backgroundColor: keep ? c.ok : c.danger },
+          edge,
+          fill,
+        ]}
+      >
+        <View style={[{ position: 'absolute', top: 0 }, centred, edge]}>
+          <Text variant="ui" tone="onAccent" maxFontSizeMultiplier={1.4} style={said}>
+            {label}
+          </Text>
+        </View>
+      </Animated.View>
+    </Pressable>
   )
 }
 

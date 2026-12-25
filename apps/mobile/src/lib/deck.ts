@@ -69,7 +69,7 @@ export function drop(d: Deck, id: string): Deck {
   }
 }
 
-const FAR = 0.35 // of the width
+export const FAR = 0.35 // of the width
 const FAST = 800 // points a second
 // A card pulled right and put back fast ends a hair left of where it lay.
 const NEAR = 0.05

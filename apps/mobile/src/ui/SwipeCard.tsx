@@ -17,7 +17,7 @@ import Animated, {
   type SharedValue,
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
-import { sideOf, type Side } from '../lib/deck'
+import { FAR, sideOf, type Side } from '../lib/deck'
 import { haptics } from '../lib/haptics'
 import { sourceLabel, savedFrom } from '../lib/source'
 import { PAGE, radius, useColors } from '../theme'
@@ -52,12 +52,15 @@ export function SwipeCard({
   gone,
   top,
   depth,
+  pull,
   onSwipe,
 }: {
   item: Item
   gone: Side | null
   top: boolean
   depth: number // how many lie on it
+  /** How near it is held to being decided: 1 is kept, -1 let go of. The buttons fill by it. */
+  pull: SharedValue<number>
   /** Answers whether the card was decided. */
   onSwipe: (side: Side, id: string) => boolean
 }) {
@@ -102,6 +105,7 @@ export function SwipeCard({
     if (onSwipe(side, item.id)) return
     x.set(withSpring(rest.get(), SETTLE))
     y.set(withSpring(0, SETTLE))
+    pull.set(withTiming(0, FLY))
   }
   const pan = usePanGesture({
     enabled: top,
@@ -124,6 +128,7 @@ export function SwipeCard({
       'worklet'
       x.set(from.get().x + e.absoluteX)
       y.set(from.get().y + e.absoluteY)
+      pull.set(Math.max(-1, Math.min(1, x.get() / (width * FAR))))
     },
     onDeactivate: e => {
       'worklet'
@@ -133,10 +138,11 @@ export function SwipeCard({
       if (!side) {
         x.set(withSpring(rest.get(), { ...SETTLE, velocity: e.velocityX }))
         y.set(withSpring(0, { ...SETTLE, velocity: e.velocityY }))
+        pull.set(withTiming(0, FLY))
         return
       }
-      // A flick decides without having crossed the point that ticks.
-      if (!sideOf(x.get(), 0, width)) scheduleOnRN(haptics.select)
+      // A flick decides without having crossed the point that is felt.
+      if (!sideOf(x.get(), 0, width)) scheduleOnRN(haptics.arm)
       // Here and not only once React has it: the card stood still in between.
       if (!still) x.set(withTiming(awayTo(side, width), FLY))
       scheduleOnRN(decide, side)
@@ -158,7 +164,9 @@ export function SwipeCard({
   useAnimatedReaction(
     () => held.get() && sideOf(x.get(), 0, width) !== null,
     (past, before) => {
-      if (past && !before) scheduleOnRN(haptics.select)
+      if (past && !before) scheduleOnRN(haptics.arm)
+      // Not when the finger lifts, which ends the hold too.
+      if (!past && before && held.get()) scheduleOnRN(haptics.disarm)
     },
   )
 

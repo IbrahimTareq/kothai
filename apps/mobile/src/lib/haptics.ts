@@ -44,6 +44,18 @@ export const haptics = {
       () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Light),
       () => Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Context_Click),
     ),
+  /** A drag reached the point where letting go does it. A tick there was too faint to notice. */
+  arm: () =>
+    play(
+      () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Medium),
+      () => Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Toggle_On),
+    ),
+  /** And went back before it. */
+  disarm: () =>
+    play(
+      () => Haptics.impactAsync(Haptics.ImpactFeedbackStyle.Soft),
+      () => Haptics.performAndroidHapticsAsync(Haptics.AndroidHaptics.Toggle_Off),
+    ),
   /** Something was kept: bookmarking a moment. */
   mark: () =>
     play(

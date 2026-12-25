@@ -1,8 +1,10 @@
 import { useState } from 'react'
-import { Pressable, TextInput, View } from 'react-native'
-import { haptics } from '../lib/haptics'
+import { TextInput, View } from 'react-native'
+import { useVoice } from '../lib/useVoice'
 import { fonts, PAGE, radius, useColors, useDark } from '../theme'
-import { Icon } from './Icon'
+import { Round } from './controls'
+import { useNotice } from './Notice'
+import { Wave } from './Wave'
 
 export function Composer({
   onSend,
@@ -21,6 +23,9 @@ export function Composer({
   const c = useColors()
   const dark = useDark()
   const [text, setText] = useState('')
+  const say = useNotice()
+  // Put in the box and not sent: what was heard wants a look first.
+  const voice = useVoice({ text, onText: setText, onProblem: say })
   const ready = !!onStop || !!text.trim()
   return (
     <View style={{ paddingHorizontal: PAGE, paddingTop: 8, paddingBottom: bottom + 10 }}>
@@ -32,57 +37,59 @@ export function Composer({
           borderColor: c.line,
           borderWidth: 1,
           borderRadius: radius.composer,
-          paddingLeft: 18,
+          paddingLeft: voice.listening ? 6 : 18,
           paddingRight: 6,
         }}
       >
-        <TextInput
-          value={text}
-          onChangeText={setText}
-          placeholder={placeholder}
-          autoFocus={autoFocus}
-          accessibilityLabel="Question"
-          placeholderTextColor={c.mute}
-          selectionColor={c.ink}
-          cursorColor={c.ink}
-          keyboardAppearance={dark ? 'dark' : 'light'}
-          maxFontSizeMultiplier={1.4}
-          multiline
-          style={{
-            flex: 1,
-            maxHeight: 140,
-            paddingTop: 14,
-            paddingBottom: 14,
-            fontFamily: fonts.regular,
-            fontSize: 16,
-            color: c.ink,
-          }}
-        />
-        <Pressable
-          disabled={!ready}
-          onPress={() => {
-            haptics.tap()
-            if (onStop) return onStop()
-            onSend(text.trim())
-            setText('')
-          }}
-          hitSlop={8}
-          accessibilityRole="button"
-          accessibilityLabel={onStop ? 'Stop' : 'Send question'}
-          accessibilityState={{ disabled: !ready }}
-          style={({ pressed }) => ({
-            width: 38,
-            height: 38,
-            borderRadius: 19,
-            marginBottom: 6,
-            alignItems: 'center',
-            justifyContent: 'center',
-            backgroundColor: c.accent,
-            opacity: !ready ? 0.25 : pressed ? 0.6 : 1,
-          })}
-        >
-          <Icon name={onStop ? 'stop' : 'send'} size={17} color={c.onAccent} />
-        </Pressable>
+        {voice.listening ? (
+          <View style={{ flex: 1, flexDirection: 'row', alignItems: 'center', gap: 8, paddingVertical: 6 }}>
+            <Round quiet icon="close" label="Cancel" onPress={voice.cancel} />
+            <Wave level={voice.level} />
+          </View>
+        ) : (
+          <TextInput
+            value={text}
+            onChangeText={setText}
+            placeholder={placeholder}
+            autoFocus={autoFocus}
+            accessibilityLabel="Question"
+            placeholderTextColor={c.mute}
+            selectionColor={c.ink}
+            cursorColor={c.ink}
+            keyboardAppearance={dark ? 'dark' : 'light'}
+            maxFontSizeMultiplier={1.4}
+            multiline
+            style={{
+              flex: 1,
+              maxHeight: 140,
+              paddingTop: 14,
+              paddingBottom: 14,
+              fontFamily: fonts.regular,
+              fontSize: 16,
+              color: c.ink,
+            }}
+          />
+        )}
+        <View style={{ flexDirection: 'row', gap: 4, paddingBottom: 6 }}>
+          {voice.available && !onStop ? (
+            voice.listening ? (
+              <Round quiet icon="stop" label="Stop listening" onPress={voice.stop} />
+            ) : (
+              <Round quiet icon="mic" label="Speak" onPress={voice.start} />
+            )
+          ) : null}
+          <Round
+            icon={onStop ? 'stop' : 'send'}
+            label={onStop ? 'Stop' : 'Send question'}
+            disabled={!ready}
+            onPress={() => {
+              if (onStop) return onStop()
+              voice.finish()
+              onSend(text.trim())
+              setText('')
+            }}
+          />
+        </View>
       </View>
     </View>
   )

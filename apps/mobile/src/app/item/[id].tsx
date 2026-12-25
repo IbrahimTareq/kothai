@@ -4,8 +4,8 @@ import { paragraphsOf, timeAt } from '@kothai/api/transcript'
 import { youtubeVideoId } from '@kothai/api/youtube'
 import { Directory, File, Paths } from 'expo-file-system'
 import { Stack, useLocalSearchParams } from 'expo-router'
-import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
-import { BackHandler, Linking, Pressable, ScrollView, type TextInput, useWindowDimensions, View } from 'react-native'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState } from 'react'
+import { BackHandler, Linking, Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler'
 import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -18,17 +18,17 @@ import { passagesOf, saidAt } from '../../lib/said'
 import { reelPlayer } from '../../lib/video'
 import { brandOf, hostOf, isMediaFirst, opensIn, sourceLabel } from '../../lib/source'
 import { when } from '../../lib/when'
-import { PAGE, radius, useColors } from '../../theme'
+import { PAGE, useColors } from '../../theme'
 import { AskItem } from '../../ui/AskItem'
 import { AskPill } from '../../ui/AskPill'
-import { BottomSheet } from '../../ui/BottomSheet'
 import { Delete, InSpaces } from '../../ui/Filed'
 import { Fold } from '../../ui/Fold'
 import { FoundLists } from '../../ui/Found'
-import { Button, Field, Message } from '../../ui/controls'
+import { Button, Message } from '../../ui/controls'
 import { Bar } from '../../ui/Header'
 import { Icon } from '../../ui/Icon'
 import { Markdown } from '../../ui/Markdown'
+import { NoteSheet } from '../../ui/NoteSheet'
 import { useNotice } from '../../ui/Notice'
 import { Page, Pager } from '../../ui/Pager'
 import { Picture } from '../../ui/Picture'
@@ -59,7 +59,7 @@ type Cite = { id: number; text: string | null }
 // the id). The saves beside it open at the top, and so does it once swiped
 // away from: kept, coming back to it scrolled to the passage again.
 export default function ItemScreen() {
-  const opened = useLocalSearchParams<{ id: string; list?: string; passage?: string; words?: string }>()
+  const opened = useLocalSearchParams<{ id: string; list?: string; passage?: string; words?: string; note?: string }>()
   const [cite, setCite] = useState<Cite | null>(() =>
     opened.passage ? { id: Number(opened.passage), text: opened.words ?? null } : null,
   )
@@ -104,6 +104,7 @@ export default function ItemScreen() {
                   id={i}
                   focused={page === at}
                   cited={i === opened.id ? cite : null}
+                  writing={i === opened.id && !!opened.note}
                   reading={reading && page === at}
                   onRead={() => setReading(true)}
                 />
@@ -136,12 +137,14 @@ function Save({
   id,
   focused,
   cited,
+  writing,
   reading,
   onRead,
 }: {
   id: string
   focused: boolean
   cited: Cite | null
+  writing: boolean // opened to add a note, from the share screen
   reading: boolean // its transcript, not its card
   onRead: () => void
 }) {
@@ -149,7 +152,7 @@ function Save({
   const { width } = useWindowDimensions()
   const { data: item, error, refetch, isPlaceholderData } = useItem(id, !!cited)
   const { update, slides, transcribe, look, removeFind } = useItemActions(id)
-  const [noting, setNoting] = useState(false)
+  const [noting, setNoting] = useState(writing)
   const jump = useJump()
 
   // Its own request, as reading an item does not count as opening it. Nothing
@@ -363,12 +366,9 @@ function Save({
           ref={player}
         />
       ) : null}
-      <Edit
-        key={`note${noting}`}
-        title="Your note"
-        long
+      <NoteSheet
         open={noting}
-        start={item.note}
+        note={item.note}
         onClose={() => setNoting(false)}
         onSave={note => update.mutateAsync({ note })}
       />
@@ -543,62 +543,4 @@ function OpenPdf({ item }: { item: Shown }) {
     setBusy(false)
   }
   return <Button tone="line" icon="pdf" label="Open PDF" busy={busy} onPress={read} />
-}
-
-function Edit({
-  title,
-  open,
-  start,
-  long,
-  onSave,
-  onClose,
-}: {
-  title: string
-  open: boolean
-  start: string
-  long?: boolean
-  onSave: (text: string) => Promise<unknown>
-  onClose: () => void
-}) {
-  const [text, setText] = useState(start)
-  const field = useRef<ComponentRef<typeof TextInput>>(null)
-  const [busy, setBusy] = useState(false)
-  const [problem, setProblem] = useState('')
-  // Closed only once it is saved: it used to close first, and a note typed with
-  // the server out of reach was gone.
-  const save = async () => {
-    if (busy) return
-    setBusy(true)
-    setProblem('')
-    try {
-      await onSave(text)
-      onClose()
-    } catch (e) {
-      setProblem(`Not saved. ${e instanceof Error ? e.message : ''}`)
-    }
-    setBusy(false)
-  }
-  return (
-    <BottomSheet visible={open} onClose={onClose} onShown={() => field.current?.focus()}>
-      <Text variant="title" accessibilityRole="header" style={{ marginTop: 20, marginBottom: 16 }}>
-        {title}
-      </Text>
-      <Field
-        value={text}
-        onChangeText={setText}
-        accessibilityLabel={title}
-        ref={field}
-        multiline={long}
-        onSubmitEditing={long ? undefined : save}
-        returnKeyType={long ? undefined : 'done'}
-        style={long ? { height: 160, textAlignVertical: 'top', borderRadius: radius.card } : undefined}
-      />
-      {problem ? (
-        <Text tone="danger" accessibilityLiveRegion="polite" style={{ marginTop: 12 }}>
-          {problem}
-        </Text>
-      ) : null}
-      <Button label="Save" busy={busy} onPress={save} style={{ marginTop: 12 }} />
-    </BottomSheet>
-  )
 }

@@ -15,6 +15,7 @@ const light = {
   accent: '#111111',
   onAccent: '#ffffff',
   danger: '#b42318',
+  ok: '#15803d',
 }
 export type Colors = typeof light
 const dark: Colors = {
@@ -30,6 +31,7 @@ const dark: Colors = {
   accent: '#ffffff',
   onAccent: '#000000',
   danger: '#f87171',
+  ok: '#8fe3b0',
 }
 
 export const useDark = () => useColorScheme() === 'dark'

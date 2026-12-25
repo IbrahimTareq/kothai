@@ -25,6 +25,7 @@ const ICONS = {
   check: { ios: 'checkmark', android: 'check' },
   copy: { ios: 'doc.on.doc', android: 'content_copy' },
   send: { ios: 'arrow.up', android: 'arrow_upward' },
+  mic: { ios: 'mic', android: 'mic' },
   scan: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner' },
   undo: { ios: 'arrow.uturn.backward', android: 'undo' },
   stop: { ios: 'stop.fill', android: 'stop' },

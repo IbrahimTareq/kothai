@@ -77,6 +77,46 @@ export function IconButton({
   )
 }
 
+// The round button inside a box that is typed into.
+export function Round({
+  icon,
+  label,
+  quiet,
+  disabled,
+  busy,
+  onPress,
+}: {
+  icon: IconName
+  label: string
+  quiet?: boolean // beside the one that sends
+  disabled?: boolean
+  busy?: boolean
+  onPress: () => void
+}) {
+  const c = useColors()
+  const ink = quiet ? c.ink : c.onAccent
+  return (
+    <Pressable
+      disabled={disabled || busy}
+      onPress={() => {
+        haptics.tap()
+        onPress()
+      }}
+      hitSlop={quiet ? 3 : 8}
+      accessibilityRole="button"
+      accessibilityLabel={label}
+      accessibilityState={{ disabled: !!disabled, busy: !!busy }}
+      style={s => [
+        styles.round,
+        { backgroundColor: quiet ? undefined : c.accent },
+        disabled ? { opacity: 0.25 } : pressed(s.pressed),
+      ]}
+    >
+      {busy ? <ActivityIndicator size="small" color={ink} /> : <Icon name={icon} size={quiet ? 20 : 17} color={ink} />}
+    </Pressable>
+  )
+}
+
 export function Chip({
   label,
   on,
@@ -213,6 +253,7 @@ const styles = StyleSheet.create({
     gap: 8,
   },
   icon: { width: 44, height: 44, alignItems: 'center', justifyContent: 'center' },
+  round: { width: 38, height: 38, borderRadius: 19, alignItems: 'center', justifyContent: 'center' },
   chip: {
     flexDirection: 'row',
     alignItems: 'center',
