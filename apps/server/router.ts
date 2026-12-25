@@ -126,8 +126,9 @@ export const routes: Route[] = [
   ['POST', '/api/v1/ask', c => withTrigger('ask', () => handleAsk(c.userId, c.req, c.res))],
   // The connector, for an mcp key (the gate above). The token in the path is
   // read by the gate alone; the user is the one it signed in, never the segment.
-  ['POST', '/mcp', c => handleMcp(c.userId, c.req, c.res)],
-  ['POST', '/mcp/:token', c => handleMcp(c.userId, c.req, c.res)],
+  // Labelled search: its query embed and re-rank were counted under nothing.
+  ['POST', '/mcp', c => withTrigger('search', () => handleMcp(c.userId, c.req, c.res))],
+  ['POST', '/mcp/:token', c => withTrigger('search', () => handleMcp(c.userId, c.req, c.res))],
   ['GET', '/api/v1/chats', c => handleChats(c.userId, c.res, c.url.searchParams)],
   ['GET', '/api/v1/chats/:id', c => handleChat(c.userId, c.res, c.params.id)],
   ['PATCH', '/api/v1/chats/:id', c => handleRenameChat(c.userId, c.req, c.res, c.params.id)],

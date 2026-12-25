@@ -748,11 +748,11 @@ test('rerank does not retry a 5xx: someone is waiting, and search order answers 
   assert.equal(asked, 1)
 })
 
-// Re-rank failures count on the endpoint's breaker like any call's. In Ask the
-// answer that follows each re-rank resets it, so only five failures with no
-// success between them (five MCP searches in a row) open it, and Ask's answer
-// is then refused too, for the cooldown.
-test('re-rank failures open the endpoint breaker only with no success between them', async () => {
+// The breaker is shared by every role on the endpoint, and MCP makes no answer
+// call to reset it: five failed MCP re-ranks opened it, and Ask's answer,
+// classify and extract were refused for a minute. A re-rank's search order
+// fallback needs no protecting.
+test('failed re-ranks never shut out the answer', async () => {
   let failing = true
   routes['/chat/completions'] = (_req, res) => {
     if (!failing) return okJson(res, chatReply('fine'))
@@ -760,20 +760,9 @@ test('re-rank failures open the endpoint breaker only with no success between th
     res.end('{}')
   }
   const p = make()
-  const rerank = () => p.rerank('q', [{ n: 1, title: 'T', text: 'x' }]).catch(e => e)
-  const answered = async () => {
-    failing = false
-    await p.answer({ question: 'q', contextNotes: [] })
-    failing = true
-  }
-  for (let i = 0; i < 8; i++) {
-    await rerank()
-    await answered()
-  }
-  for (let i = 0; i < 5; i++) await rerank()
-  const e = await p.answer({ question: 'q', contextNotes: [] }).catch(x => x)
-  assert.ok(e instanceof FeatureDisabledError)
-  assert.equal(e.code, 'circuit_open')
+  for (let i = 0; i < 5; i++) await assert.rejects(p.rerank('q', [{ n: 1, title: 'T', text: 'x' }]))
+  failing = false
+  assert.equal(await p.answer({ question: 'q', contextNotes: [] }), 'fine')
 })
 
 // ---- extract ----------------------------------------------------------------

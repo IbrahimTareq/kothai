@@ -307,7 +307,13 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       // Its own short budget and no retries. On classify's, meant for a background
       // job, Ask waited 60 s plus three retries with backoff before it could fall
       // back to search order.
-      const raw = textOf(await call('llm', ep, () => chat(ep, req, TIMEOUTS.rerank, 0)))
+      //
+      // Not through `call`: its failures are not recorded on the breakers. The
+      // endpoint's is shared by every role, and MCP makes no answer call to reset
+      // it, so five failed MCP re-ranks opened it and Ask's answer, classify and
+      // extract were refused for a minute. guard() above still refuses a re-rank
+      // while the breaker is open, so a down endpoint costs it no wait.
+      const raw = textOf(await chat(ep, req, TIMEOUTS.rerank, 0))
       return parseRerank(raw, new Set(candidates.map(c => c.n)))
     },
 

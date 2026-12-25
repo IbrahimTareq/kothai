@@ -37,6 +37,13 @@ mock.module('../../../apps/server/routes/items.ts', {
     handleSimilar: (_userId: unknown, res: import('node:http').ServerResponse) => recorded(res),
   },
 })
+const realMcp = await import('../../../apps/server/routes/mcp.ts')
+mock.module('../../../apps/server/routes/mcp.ts', {
+  namedExports: {
+    ...realMcp,
+    handleMcp: (_userId: unknown, _req: unknown, res: import('node:http').ServerResponse) => recorded(res),
+  },
+})
 const { _useMemoryDb, db, ownerId } = await import('../../../apps/server/core/db/open.ts')
 const { createServer } = await import('../../../apps/server/router.ts')
 // Signed in, as every request past the gate must be.
@@ -70,6 +77,16 @@ test('a search’s meaning is recorded as search, and Settings names it', async 
     'utf8',
   )
   assert.match(settings, /\n {2}search: '[A-Z]/)
+})
+
+// An assistant's search embeds the query and re-ranks, and was counted under
+// no trigger at all.
+test('an assistant’s search is recorded as search, at either address', async () => {
+  for (const path of ['/mcp', '/mcp/sometoken']) {
+    _useMemoryDb()
+    await fetch(`${BASE}${path}`, { method: 'POST', body: '{}', headers: { 'content-type': 'application/json' } })
+    assert.equal(await lastTrigger(), 'search', path)
+  }
 })
 
 test('a job’s model calls are recorded under what set the job off, however much later it runs', async () => {

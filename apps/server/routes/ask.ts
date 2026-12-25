@@ -157,6 +157,9 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     const queryText = prompts.retrievalQuery(question, history)
 
     const meaning = await queryMeaning(u, queryText)
+    // Thirty, not the ten kept: an answer the model moves up from rank 6-30 is
+    // kept (find/rerank.ts). Search goes deeper for it, so this is also a
+    // slightly different order when the re-rank falls back on search's.
     const found = search({ userId: u, text: queryText, question, use: 'ask', meaning, top: CANDIDATES })
     const sources = answerContext(u, await rerank(u, queryText, found, ASK_ITEMS))
     // The cards can render while the prose is still arriving, so the sources

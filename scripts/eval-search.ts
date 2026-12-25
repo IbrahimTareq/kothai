@@ -8,7 +8,9 @@
 // --ask also needs the chat model (KOTHAI_AI_BASE_URL, KOTHAI_AI_API_KEY,
 // KOTHAI_AI_LLM_MODEL), and pays for it. With the chat model set, every run
 // re-ranks as Ask does (find/rerank.ts) and pays for that; without it, search's
-// own order is measured.
+// own order is measured. Run --margin-sweep with the chat model unset: it tunes
+// the meaning floor, and re-ranking would sit in every margin's numbers and
+// cost nine times over.
 //
 // The folder holds library.db, uploads/ and questions.json. The embedding model
 // comes from the environment:
@@ -229,11 +231,12 @@ async function confirmSpend(model: string): Promise<void> {
   }
   let chat = 0
   // Every ranking is re-ranked once the chat model is set, the sweep's once for
-  // each of its nine margins. Each at its most: the prompt and two clipped
-  // passages of every candidate in, with the question; a list of numbers out.
+  // each of its nine margins. Each: the prompt, two clipped passages of every
+  // candidate with its title and number (about 60 characters), and the question
+  // in; a list of numbers out.
   if (ai.roleEnabled('llm')) {
     const calls = used.length * (values['margin-sweep'] ? 9 : 1)
-    const each = RERANK_PROMPT.length + CANDIDATES * 2 * 280
+    const each = RERANK_PROMPT.length + CANDIDATES * 2 * (280 + 60)
     chat += charged(`re-rank ${calls} times`, Math.round((calls * each + questioned) / 4), calls * 20)
   }
   if (asked.length) {
