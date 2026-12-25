@@ -21,7 +21,7 @@ export function clearLibrary(userId: string): { items: number; spaces: number; c
     // Lifted first: a space may not be deleted while another names it as parent.
     db().prepare('UPDATE spaces SET parent_id = NULL WHERE user_id = ?').run(userId)
     // Items and chats take their tags, text, files, passages and jobs with them.
-    for (const table of ['spaces', 'chats', 'items', 'tag_vectors'])
+    for (const table of ['spaces', 'chats', 'items', 'tag_vectors', 'sorts'])
       db().prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId)
     newLibraryId()
     return cleared

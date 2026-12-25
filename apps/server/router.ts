@@ -51,7 +51,10 @@ import {
   handleCreateSpace,
   handleDeleteSpace,
   handleRemoveFromSpace,
+  handleSortSpaces,
+  handleSpaceSort,
   handleSpaces,
+  handleUndoSort,
   handleUpdateSpace,
 } from './routes/spaces.ts'
 import { handleInfo, handleStatus } from './routes/status.ts'
@@ -130,6 +133,9 @@ export const routes: Route[] = [
 
   ['GET', '/api/v1/spaces', c => handleSpaces(c.userId, c.res)],
   ['POST', '/api/v1/spaces', c => handleCreateSpace(c.userId, c.req, c.res)],
+  ['GET', '/api/v1/spaces/sort', c => handleSpaceSort(c.userId, c.res)],
+  ['POST', '/api/v1/spaces/sort', c => handleSortSpaces(c.userId, c.res)],
+  ['POST', '/api/v1/spaces/sort/undo', c => handleUndoSort(c.userId, c.res)],
   ['PATCH', '/api/v1/spaces/:id', c => handleUpdateSpace(c.userId, c.req, c.res, c.params.id)],
   ['DELETE', '/api/v1/spaces/:id', c => handleDeleteSpace(c.userId, c.res, c.params.id)],
   ['PUT', '/api/v1/spaces/:id/items/:itemId', c => handleAddToSpace(c.userId, c.res, c.params.id, c.params.itemId)],

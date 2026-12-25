@@ -24,6 +24,7 @@ import type {
   RestoreResult,
   Saved,
   Space,
+  SpaceSort,
   TrashedItem,
   Usage,
   WipeResult,
@@ -44,6 +45,7 @@ export class ApiRequestError extends Error {
 type OneItem = { item: ItemDetail }
 const saveHeaders = (clientId?: string): Record<string, string> => (clientId ? { 'x-kothai-client-id': clientId } : {})
 type OneSpace = { space: Space }
+type OneSort = { sort: SpaceSort | null }
 const at = encodeURIComponent
 
 interface CallOptions {
@@ -188,6 +190,12 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     deleteSpace: (id: string) => del<{ ok: true }>(`/spaces/${at(id)}`),
     addToSpace: (id: string, itemId: string) => call<OneSpace>('PUT', `/spaces/${at(id)}/items/${at(itemId)}`),
     removeFromSpace: (id: string, itemId: string) => del<OneSpace>(`/spaces/${at(id)}/items/${at(itemId)}`),
+
+    // Puts every save in a space, making the spaces: a minute or more, so ask how
+    // it is going. Null before the first.
+    sortSpaces: () => post<OneSort>('/spaces/sort'),
+    spaceSort: () => get<OneSort>('/spaces/sort'),
+    undoSpaceSort: () => post<OneSort>('/spaces/sort/undo'),
 
     // The answer arrives through `on` as it is written. A server that answers in
     // one piece (an empty library, a question about a picture) is heard the same

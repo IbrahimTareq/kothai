@@ -1,8 +1,10 @@
-import type { Space } from '@kothai/api'
+import type { Space, SpaceSort } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
+import * as ai from '../ai/index.ts'
 import { normalizeTags } from '../data/tags.ts'
 import { getItem } from '../core/db/items.ts'
 import * as spaces from '../core/db/spaces.ts'
+import { lastSort, startSort, undoSort } from '../core/sort-library.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
 import { sanitizeCanvas } from '../lib/canvas.ts'
 import { toSpace } from './wire.ts'
@@ -84,4 +86,23 @@ export function handleRemoveFromSpace(userId: string, res: ServerResponse, id: s
 export function handleDeleteSpace(userId: string, res: ServerResponse, id: string) {
   const ok = spaces.remove(userId, id)
   return ok ? json(res, 200, { ok }) : fail(res, 404, 'not_found', 'space not found')
+}
+
+const sendSort = (userId: string, res: ServerResponse, status = 200) =>
+  json(res, status, { sort: lastSort(userId) } satisfies { sort: SpaceSort | null })
+
+export const handleSpaceSort = (userId: string, res: ServerResponse) => sendSort(userId, res)
+
+export function handleSortSpaces(userId: string, res: ServerResponse) {
+  if (!ai.roleEnabled('llm'))
+    return fail(res, 409, 'llm_off', 'Sorting needs the language model. Connect one in Settings.')
+  const started = startSort(userId)
+  if (started === 'busy') return fail(res, 409, 'sorting', 'Your saves are being sorted already.')
+  if (started === 'too_few')
+    return fail(res, 409, 'too_few', 'There is too little here to sort yet. Save 50 things first.')
+  sendSort(userId, res, 202)
+}
+
+export function handleUndoSort(userId: string, res: ServerResponse) {
+  return undoSort(userId) ? sendSort(userId, res) : fail(res, 404, 'not_found', 'nothing to undo')
 }

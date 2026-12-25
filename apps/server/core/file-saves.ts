@@ -8,6 +8,7 @@ import * as chats from './db/chats.ts'
 import { getItem, patchItem, setTags } from './db/items.ts'
 import { PRIORITY, queue } from './db/jobs.ts'
 import { transaction } from './db/open.ts'
+import type { FiledSpace } from './db/sorts.ts'
 import * as spaces from './db/spaces.ts'
 
 export interface Filing {
@@ -72,6 +73,15 @@ export function fileSaves(userId: string, filings: Filing[]): { did: Did; items:
   })
 }
 
+// Takes saves back out of a space, and the space with them when it was made for
+// them: unless the person has since made it their own.
+export function takeBackFiled(userId: string, { id, added, wereOut, made }: FiledSpace): void {
+  const space = spaces.takeBack(userId, id, added, wereOut)
+  if (!space || !made) return
+  const changed = space.name !== made.name || (space.description ?? '') !== made.description
+  if (!changed && !space.count && !space.canvas && !space.tags.length) spaces.remove(userId, id)
+}
+
 // False when there is no such answer. Undone already, it is left as it is.
 export function undoFiling(userId: string, id: string): boolean {
   return transaction(() => {
@@ -79,11 +89,8 @@ export function undoFiling(userId: string, id: string): boolean {
     if (!show) return false
     if (show.did.undone) return true
     for (const { id: spaceId, added, wereOut } of show.items.spaces) {
-      const space = spaces.takeBack(userId, spaceId, added, wereOut)
-      const made = show.did.spaces.some(s => s.id === spaceId && s.made)
-      // One they have since made their own stays.
-      const own = !!(space?.count || space?.canvas || space?.tags.length || space?.description)
-      if (space && made && !own) spaces.remove(userId, spaceId)
+      const made = show.did.spaces.find(s => s.id === spaceId && s.made)
+      takeBackFiled(userId, { id: spaceId, added, wereOut, made: made ? { name: made.name, description: '' } : null })
     }
     for (const { id: itemId, tags, edited } of show.items.tagged) {
       const item = getItem(userId, itemId)

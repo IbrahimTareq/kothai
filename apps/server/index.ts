@@ -28,6 +28,7 @@ const { wipeExpired } = await import('./bringback/trash.ts')
 const { purgeDeleted } = await import('./core/db/changes.ts')
 const { ownerId } = await import('./core/db/open.ts')
 const settings = await import('./core/db/settings.ts')
+const { failStopped } = await import('./core/db/sorts.ts')
 const { tidyStoredThumbs } = await import('./links/fetch.ts')
 const { startWork } = await import('./understand/index.ts')
 const { indexIfNeeded } = await import('./understand/requests.ts')
@@ -74,6 +75,7 @@ await ai.initProvider(settings.get(ownerId()))
 // Before the first model call. Off until here, so tests and scripts never write
 // usage rows.
 tryTo('start the record of AI calls', startUsageLog)
+tryTo('end a sort the last run stopped in', failStopped)
 // Before the first request: a library just moved is searchable at once.
 tryTo('make the library searchable', () => writeMissingWords(ownerId()))
 // The embedding model can have changed while the server was off, by an

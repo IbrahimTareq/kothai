@@ -38,6 +38,7 @@ Every failure is `{ "error": "<message>", "code": "<code>" }`. Branch on `code`;
 | 404 | `not_found` | No such address, item, space, chat, picture or backup |
 | 405 | `method_not_allowed` | The address exists, but not for this method |
 | 409 | `llm_off`, `vision_off`, `speech_off` | The model this needs is off |
+| 409 | `sorting`, `too_few` | Saves are being sorted into spaces already, or there are under 50 |
 | 409 | `no_audio` | There is nothing on this item to transcribe |
 | 409 | `no_text` | There is no text on this item to ask about |
 | 400 | `unknown_key`, `key_refused`, `no_credit`, `model_missing`, `unreachable` | Connecting an AI service: [what each means](/docs/reference/api/api-settings) |
