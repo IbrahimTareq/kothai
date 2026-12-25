@@ -28,6 +28,7 @@ export function Wall({
   const c = useColors()
   const { width } = useWindowDimensions()
   const columns = Math.max(2, Math.floor(width / 220))
+  const from = JSON.stringify(list.query)
   const failed = list.isError && !list.items.length
   return (
     <FlashList
@@ -40,7 +41,7 @@ export function Wall({
       keyExtractor={i => i.id}
       renderItem={({ item }) => (
         <View style={{ paddingHorizontal: GAP / 2, paddingBottom: GAP }}>
-          <Card item={item} />
+          <Card item={item} list={from} />
         </View>
       )}
       contentContainerStyle={{ paddingHorizontal: PAGE - GAP / 2, paddingBottom: 24 + bottom }}

@@ -33,19 +33,38 @@ function useActive() {
   return active
 }
 
-export function useItems(query: Query) {
+function useItemPages(query: Query | undefined, enabled = true) {
   const { api } = useAccount()
-  const client = useQueryClient()
-  const key = ['items', query]
-  const list = useInfiniteQuery({
-    queryKey: key,
+  return useInfiniteQuery({
+    queryKey: ['items', query],
+    enabled,
     queryFn: ({ pageParam }) => api.items({ ...query, cursor: pageParam, limit: PAGE_SIZE }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: page => page.next ?? undefined,
     // The last results stay up while a new search is on its way.
     placeholderData: before => before,
   })
+}
 
+// The saves beside an opened one, in the order of the list it was opened from.
+// Never asks for that list, only for more of it: it is up behind the save.
+export function useBeside(id: string, list?: string) {
+  const { data, hasNextPage, isFetching, fetchNextPage } = useItemPages(list ? JSON.parse(list) : undefined, false)
+  const ids = data?.pages.flatMap(p => p.items.map(i => i.id)) ?? []
+  const at = ids.indexOf(id)
+  const more = at >= 0 && at >= ids.length - 3 && hasNextPage && !isFetching
+  useEffect(() => {
+    if (more) fetchNextPage()
+  }, [more, fetchNextPage])
+  // Opened from a link or an answer, or gone from its list: it is on its own.
+  return at < 0 ? { ids: [id], at: 0 } : { ids, at }
+}
+
+export function useItems(query: Query) {
+  const { api } = useAccount()
+  const client = useQueryClient()
+  const key = ['items', query]
+  const list = useItemPages(query)
   const focused = useIsFocused()
   const active = useActive()
   const ready = list.isSuccess && !list.isPlaceholderData
@@ -96,6 +115,7 @@ export function useItems(query: Query) {
   const [pulling, setPulling] = useState(false)
   return {
     ...list,
+    query,
     items: list.data?.pages.flatMap(p => p.items) ?? [],
     first: list.data?.pages[0]?.first,
     pulling,

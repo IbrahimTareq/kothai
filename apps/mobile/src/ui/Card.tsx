@@ -20,12 +20,12 @@ const MARK: Record<Item['type'], IconName> = {
 
 // The web's cards (apps/web/components/CardBody.tsx): led by the picture when
 // that is what was saved, by the headline otherwise.
-export const Card = memo(function Card({ item }: { item: Item }) {
+export const Card = memo(function Card({ item, list }: { item: Item; list: string }) {
   const c = useColors()
   const source = sourceLabel(item)
   return (
     <Pressable
-      onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id } })}
+      onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id, list } })}
       accessibilityRole="button"
       accessibilityLabel={`${item.title || source}, ${source}`}
       style={({ pressed }) => [

@@ -8,9 +8,14 @@ import {
   type StyleProp,
   type ViewStyle,
 } from 'react-native'
+import { ScrollView as GestureScrollView } from 'react-native-gesture-handler'
 import Animated, { useAnimatedScrollHandler, useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 
 import { useColors } from '../theme'
+
+// One the tabs' swipe knows of: on iPhone a swipe along a plain row turned the
+// page under it instead.
+const RowScrollView = Animated.createAnimatedComponent(GestureScrollView)
 
 type Props = Omit<ScrollViewProps, 'horizontal' | 'style' | 'onScroll'> & {
   ref?: Ref<Animated.ScrollView>
@@ -65,7 +70,7 @@ export function FadeScrollRow({
 
   return (
     <View style={style}>
-      <Animated.ScrollView
+      <RowScrollView
         {...scrollProps}
         ref={ref}
         horizontal
@@ -81,7 +86,7 @@ export function FadeScrollRow({
         }}
       >
         {children}
-      </Animated.ScrollView>
+      </RowScrollView>
       {fadeWidth > 0 ? (
         <>
           <Animated.View pointerEvents="none" style={[styles.edge, { left: 0, width: fadeWidth }, leftStyle]}>

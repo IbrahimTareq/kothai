@@ -57,7 +57,10 @@ const opened: string[] = []
 let piles = false
 let partly = false
 let asksForPiles: boolean[] = []
-let asked: { body?: string } = {}
+let asked: { body?: string; onConfirm?: () => void } = {}
+let beside = ['a']
+const deleted: string[] = []
+let pager: { onBegin: (page: number) => void; onTurn: (page: number) => void }
 
 const host =
   (tag: string) =>
@@ -94,7 +97,8 @@ Object.assign(stubs, {
   },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
   'expo-file-system': all('Directory', 'File', 'Paths'),
-  'expo-router': { router: {}, useLocalSearchParams: () => ({ id: 'a' }) },
+  'react-native-gesture-handler': { ScrollView: host('section') },
+  'expo-router': { router: {}, Stack: { Screen: nothing }, useLocalSearchParams: () => ({ id: 'a' }) },
   '../../../modules/kothai-share': all('openFile'),
   '../../lib/account': {
     // A new `api` each render, as the app's is.
@@ -102,7 +106,12 @@ Object.assign(stubs, {
   },
   '../../lib/data': {
     useItem: () => ({ data: detail, isPlaceholderData: partly }),
-    useItemActions: () => ({ update: {}, slides: { isIdle: false }, remove: {} }),
+    useItemActions: (id: string) => ({
+      update: {},
+      slides: { isIdle: false },
+      remove: { mutate: () => deleted.push(id) },
+    }),
+    useBeside: (id: string) => ({ ids: beside, at: beside.indexOf(id) }),
     useSpaces: () => ({ data: [] }),
     useHasPiles: (loaded: boolean) => {
       asksForPiles.push(loaded)
@@ -119,6 +128,13 @@ Object.assign(stubs, {
   '../../ui/controls': { ...all('Button', 'Chip', 'Field', 'Message'), IconButton: host('i') },
   '../../ui/Header': { Bar: ({ children }: Props) => children },
   '../../ui/Notice': { useNotice: () => nothing },
+  '../../ui/Pager': {
+    Pager: ({ children, ...props }: Omit<Props, 'children'> & typeof pager & { children: () => ReactNode }) => {
+      pager = props
+      return children()
+    },
+    Page: ({ children }: Props) => children,
+  },
   '../../ui/Picture': all('Picture'),
   './Picture': all('Picture'),
   '../../ui/Skeleton': all('Skeleton'),
@@ -285,6 +301,26 @@ test('opening a save records it once, however often the screen is drawn', async 
   for (let i = 0; i < 3; i++) await act(async () => view.render(createElement(ItemScreen)))
   await act(async () => view.unmount())
   assert.deepEqual(opened, ['a'])
+})
+
+test('a swipe opens the save it lands on, not the ones it passes, and Delete is about that one', async () => {
+  beside = ['a', 'b', 'c']
+  opened.length = 0
+  try {
+    await mount({}, async root => {
+      await act(async () => pager.onBegin(0))
+      assert.deepEqual(opened, ['a'], 'the one beside it is only drawn')
+      await act(async () => pager.onTurn(1))
+      assert.deepEqual(opened, ['a', 'b'])
+      const button = hosts(root).find(h => h.props?.label === 'Delete')
+      assert.ok(button)
+      ;(button.props.onPress as () => void)()
+      asked.onConfirm?.()
+      assert.deepEqual(deleted, ['b'])
+    })
+  } finally {
+    beside = ['a']
+  }
 })
 
 test('the delete dialog promises a restore only where the server can do one', async () => {

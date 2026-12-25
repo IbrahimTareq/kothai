@@ -1,12 +1,13 @@
 import type { Item, ItemDetail } from '@kothai/api'
 import { Directory, File, Paths } from 'expo-file-system'
-import { router, useLocalSearchParams } from 'expo-router'
-import { useEffect, useRef, useState, type ComponentRef } from 'react'
+import { router, Stack, useLocalSearchParams } from 'expo-router'
+import { useDeferredValue, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Linking, Pressable, ScrollView, type TextInput, useWindowDimensions, View } from 'react-native'
+import { ScrollView as GestureScrollView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { openFile } from '../../../modules/kothai-share'
 import { useAccount } from '../../lib/account'
-import { useHasPiles, useItem, useItemActions, useSpaces } from '../../lib/data'
+import { useBeside, useHasPiles, useItem, useItemActions, useSpaces } from '../../lib/data'
 import { pictureSource } from '../../lib/picture'
 import { fileName } from '../../lib/plain'
 import { isMediaFirst, opensIn, sourceLabel } from '../../lib/source'
@@ -19,6 +20,7 @@ import { Button, Chip, Field, IconButton, Message } from '../../ui/controls'
 import { Bar } from '../../ui/Header'
 import { Markdown } from '../../ui/Markdown'
 import { useNotice } from '../../ui/Notice'
+import { Page, Pager } from '../../ui/Pager'
 import { Picture } from '../../ui/Picture'
 import { Highlights, Section, useJump, Words } from '../../ui/Reading'
 import { Skeleton } from '../../ui/Skeleton'
@@ -28,17 +30,70 @@ import { Text } from '../../ui/Text'
 type Shown = Item & Partial<ItemDetail>
 type Sheet = 'spaces' | 'tag' | 'note' | null
 
+// The save that was tapped, and a swipe away the ones beside it in that list.
 export default function ItemScreen() {
-  const { id } = useLocalSearchParams<{ id: string }>()
+  const opened = useLocalSearchParams<{ id: string; list?: string }>()
+  const [id, setId] = useState(opened.id)
+  const { ids, at } = useBeside(id, opened.list)
+  // Not before the first swipe: most saves are opened, read and closed.
+  const [swiping, setSwiping] = useState(false)
+  // After the one landed on: built with it, a long article next door held the
+  // bar on the last save's name for most of a second.
+  const near = useDeferredValue(at)
+  return (
+    <>
+      {/* On iOS 26 a swipe right anywhere goes back, which is also the save before. */}
+      <Stack.Screen options={{ fullScreenGestureEnabled: at === 0 }} />
+      <TopBar id={id} />
+      <Pager count={ids.length} active={at} over onBegin={() => setSwiping(true)} onTurn={page => setId(ids[page])}>
+        {pages =>
+          ids.map((i, page) =>
+            page === at || (swiping && Math.abs(page - near) <= 1) ? (
+              <Page key={i} page={page} at={pages} focused={page === at}>
+                <Save id={i} focused={page === at} />
+              </Page>
+            ) : null,
+          )
+        }
+      </Pager>
+    </>
+  )
+}
+
+function TopBar({ id }: { id: string }) {
+  const confirm = useConfirm()
+  const { data: item, isPlaceholderData } = useItem(id)
+  const { remove } = useItemActions(id)
+  // The trash came to the server with the piles; before that a delete is for good.
+  // Asked once it has answered: it is asked only once a connection (data.ts).
+  const trash = useHasPiles(!!item && !isPlaceholderData)
+  if (!item) return <Bar />
+  return (
+    <Bar title={sourceLabel(item)}>
+      <IconButton
+        icon="trash"
+        size={20}
+        label="Delete"
+        onPress={() =>
+          confirm({
+            title: 'Delete this?',
+            body: `It goes from your library on every device. ${trash ? 'You can restore it on the web for 30 days.' : 'This cannot be undone.'}`,
+            confirm: 'Delete',
+            onConfirm: () => remove.mutate(undefined, { onSuccess: () => router.back() }),
+          })
+        }
+      />
+    </Bar>
+  )
+}
+
+function Save({ id, focused }: { id: string; focused: boolean }) {
   const insets = useSafeAreaInsets()
   const confirm = useConfirm()
   const say = useNotice()
   const { data: item, error, refetch, isPlaceholderData } = useItem(id)
-  const { update, slides, remove } = useItemActions(id)
+  const { update, slides } = useItemActions(id)
   const spaces = useSpaces().data ?? []
-  // The trash came to the server with the piles; before that a delete is for good.
-  // Asked once it has answered: it is asked only once a connection (data.ts).
-  const trash = useHasPiles(!!item && !isPlaceholderData)
   const [sheet, setSheet] = useState<Sheet>(null)
   const jump = useJump()
 
@@ -46,37 +101,34 @@ export default function ItemScreen() {
   // is said when it fails, as it does on a server from before it was recorded.
   const { api } = useAccount()
   useEffect(() => {
-    api.markOpened(id).catch(() => {})
+    // One only seen going past was not opened.
+    if (focused) api.markOpened(id).catch(() => {})
     // `api` is a new object each render: with it here, every render was an opening.
-  }, [id])
+  }, [id, focused])
 
   // Only its own: a slow save can finish after another sheet was opened.
   const closed = (which: Sheet) => setSheet(up => (up === which ? null : up))
 
   // A carousel's other pictures are fetched the first time it is opened.
-  const post = !!item && !isPlaceholderData && /instagram\.com\/p\//i.test(item.url ?? '') && !item.slides.length
+  const post =
+    focused && !!item && !isPlaceholderData && /instagram\.com\/p\//i.test(item.url ?? '') && !item.slides.length
   const { mutate: loadSlides, isIdle } = slides
   useEffect(() => {
     if (post && isIdle) loadSlides()
   }, [post, isIdle, loadSlides])
 
   if (!item)
-    return (
-      <>
-        <Bar />
-        {error ? (
-          <Message
-            title="Couldn't open this"
-            body={error.message}
-            action={{ label: 'Try again', onPress: () => refetch() }}
-          />
-        ) : (
-          <View style={{ padding: PAGE, gap: 16 }}>
-            <Skeleton height={260} />
-            <Skeleton height={22} width="80%" />
-          </View>
-        )}
-      </>
+    return error ? (
+      <Message
+        title="Couldn't open this"
+        body={error.message}
+        action={{ label: 'Try again', onPress: () => refetch() }}
+      />
+    ) : (
+      <View style={{ padding: PAGE, gap: 16 }}>
+        <Skeleton height={260} />
+        <Skeleton height={22} width="80%" />
+      </View>
     )
 
   // A note's title is its own first line: said once.
@@ -103,21 +155,6 @@ export default function ItemScreen() {
   )
   return (
     <>
-      <Bar title={sourceLabel(item)}>
-        <IconButton
-          icon="trash"
-          size={20}
-          label="Delete"
-          onPress={() =>
-            confirm({
-              title: 'Delete this?',
-              body: `It goes from your library on every device. ${trash ? 'You can restore it on the web for 30 days.' : 'This cannot be undone.'}`,
-              confirm: 'Delete',
-              onConfirm: () => remove.mutate(undefined, { onSuccess: () => router.back() }),
-            })
-          }
-        />
-      </Bar>
       <ScrollView
         ref={jump.scroll}
         contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
@@ -215,7 +252,8 @@ function Pictures({ item }: { item: Shown }) {
     const tall = Math.min(width / (item.thumbRatio ?? 0.8), height * 0.7)
     return (
       <View>
-        <ScrollView
+        {/* One the swipe between saves knows of, or it would turn those instead. */}
+        <GestureScrollView
           horizontal
           pagingEnabled
           showsHorizontalScrollIndicator={false}
@@ -230,7 +268,7 @@ function Pictures({ item }: { item: Shown }) {
               style={{ width, height: tall, aspectRatio: undefined }}
             />
           ))}
-        </ScrollView>
+        </GestureScrollView>
         <Text variant="label" tone="mute" style={{ textAlign: 'center', paddingTop: 10 }}>
           {page + 1} / {item.slides.length}
         </Text>

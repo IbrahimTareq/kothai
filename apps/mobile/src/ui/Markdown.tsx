@@ -1,7 +1,8 @@
 import { cut, type Mark } from '@kothai/api/highlights'
 import { parseMarkdown, type Block, type Inline, type List } from '@kothai/api/markdown'
 import { Fragment, useMemo, type ComponentRef, type ReactNode } from 'react'
-import { Linking, Text as RNText, ScrollView, View } from 'react-native'
+import { Linking, Text as RNText, View } from 'react-native'
+import { ScrollView } from 'react-native-gesture-handler'
 import { splitCites } from '../lib/sources'
 import { fonts, radius, useColors } from '../theme'
 import { Picture } from './Picture'
@@ -57,6 +58,8 @@ function Blocks({ blocks, ...drawing }: Drawing & { blocks: Block[] }) {
               <ScrollView
                 key={i}
                 horizontal
+                // Short code has nowhere to go: the swipe is for the next save.
+                alwaysBounceHorizontal={false}
                 style={{ backgroundColor: c.panel, borderRadius: radius.tile }}
                 contentContainerStyle={{ padding: 14 }}
               >

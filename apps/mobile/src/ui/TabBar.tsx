@@ -1,7 +1,7 @@
 import { Image } from 'expo-image'
 import { LinearGradient } from 'expo-linear-gradient'
 import { router, useSegments } from 'expo-router'
-import { TabList, TabSlot, Tabs, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui'
+import { TabList, Tabs, TabTrigger, type TabTriggerSlotProps } from 'expo-router/ui'
 import { useEffect, useState } from 'react'
 import { Pressable, StyleSheet, useWindowDimensions, View } from 'react-native'
 import Animated, {
@@ -15,6 +15,7 @@ import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { haptics } from '../lib/haptics'
 import { useColors } from '../theme'
 import { Icon } from './Icon'
+import { TabPages } from './TabPages'
 import { Text } from './Text'
 
 const TABS = [
@@ -89,7 +90,7 @@ export function AppTabs() {
   )
   return (
     <Tabs style={{ flex: 1, backgroundColor: c.bg }}>
-      <TabSlot />
+      <TabPages tabs={TABS} active={active} />
       <TabList style={{ display: 'none' }}>
         {TABS.map(t => (
           <TabTrigger key={t.name} name={t.name} href={t.href} />
