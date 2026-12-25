@@ -148,6 +148,8 @@ Object.assign(stubs, {
 
 const { default: ItemScreen } = await import('../../apps/mobile/src/app/item/[id].tsx')
 
+// Draws the mounted screen again, with whatever `detail` is now.
+let rerender = () => {}
 async function mount(full: object, check: (root: Element) => void | Promise<void>): Promise<void> {
   detail = {
     id: 'a',
@@ -167,7 +169,8 @@ async function mount(full: object, check: (root: Element) => void | Promise<void
   }
   const root = document.createElement('div')
   const view = createRoot(root)
-  await act(async () => view.render(createElement(ItemScreen)))
+  rerender = () => view.render(createElement(ItemScreen))
+  await act(async () => rerender())
   try {
     await check(root)
   } finally {
@@ -505,5 +508,51 @@ test('the passages are asked for only when a citation opens the save', async () 
     assert.deepEqual([...new Set(withPassages)], [true])
   } finally {
     params = { id: 'a' }
+  }
+})
+
+// The column laid out before the citation's scroll was asked for: the scroll
+// waited for a next layout, which came with a tag added or a refetch, and
+// pulled the reader back to the passage.
+test('a citation scrolls once, however often the column lays out after', async () => {
+  cite(7, 'The cited words')
+  try {
+    const passages = [passage(7, 'The cited words are here.', essay.indexOf('The cited'))]
+    // Laid out while the save is still the card from the list.
+    await mount({ textSource: 'article', text: essay, passages: [] }, async root => {
+      await layOut(root, 300)
+      scrolled.length = 0
+      // Then its passages are here.
+      detail = { ...detail, passages }
+      await act(async () => rerender())
+      assert.equal(scrolled.length, 1, 'scrolled to it')
+      await layOut(root, 300)
+      await layOut(root, 320)
+      assert.equal(scrolled.length, 1, 'and not again')
+    })
+  } finally {
+    params = { id: 'a' }
+  }
+})
+
+test('a swipe away and back opens the cited save at the top', async () => {
+  cite(7, 'The cited words')
+  beside = ['a', 'b']
+  withPassages = []
+  try {
+    const passages = [passage(7, 'The cited words are here.', essay.indexOf('The cited'))]
+    await mount({ textSource: 'article', text: essay, passages }, async root => {
+      await layOut(root, 300)
+      scrolled.length = 0
+      await act(async () => pager.onTurn(1))
+      await act(async () => pager.onTurn(0))
+      await layOut(root, 300)
+      assert.deepEqual(scrolled, [], 'no second jump')
+      assert.deepEqual(underlined(root), [], 'nor a mark')
+      assert.equal(withPassages.at(-1), false, 'and no copy with passages asked for')
+    })
+  } finally {
+    params = { id: 'a' }
+    beside = ['a']
   }
 })

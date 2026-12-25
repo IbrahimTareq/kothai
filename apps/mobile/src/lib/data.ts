@@ -75,6 +75,9 @@ export function useItems(query: Query) {
   const similar = useQuery({
     queryKey: ['similar', query],
     enabled: !!query.q,
+    // A failure settles at once, as on the web: retried, the wall held off
+    // "Nothing found" through every retry of a request that only adds to it.
+    retry: false,
     queryFn: async (): Promise<Pages> => ({
       pages: [{ ...(await api.similar(query)), next: null }],
       pageParams: [null],
@@ -164,8 +167,12 @@ export function useItem(id: string, passages = false) {
   return useQuery({
     queryKey: passages ? ['item', id, 'passages'] : ['item', id],
     queryFn: async () => (await api.item(id, passages)).item as Item & Partial<ItemDetail>,
-    // The card that was tapped, until the whole item is here.
+    // The card that was tapped, until the whole item is here. Opened at a
+    // citation, the save as last fetched whole, if it was: its text, not a
+    // skeleton, while the passages come.
     placeholderData: () => {
+      const whole = passages ? client.getQueryData<Item & Partial<ItemDetail>>(['item', id]) : undefined
+      if (whole) return whole
       for (const [, data] of client.getQueriesData<Pages>(LISTS))
         for (const p of data?.pages ?? []) for (const i of p.items) if (i.id === id) return i
     },

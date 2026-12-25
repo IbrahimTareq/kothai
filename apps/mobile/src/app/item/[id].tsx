@@ -35,10 +35,13 @@ type Cite = { id: number; text: string | null }
 // The save that was tapped, and a swipe away the ones beside it in that list.
 // Opened from a citation, at the passage it names (`passage`), which must
 // still hold the words the answer was given (`words`; a link with none trusts
-// the id). The saves beside it open at the top.
+// the id). The saves beside it open at the top, and so does it once swiped
+// away from: kept, coming back to it scrolled to the passage again.
 export default function ItemScreen() {
   const opened = useLocalSearchParams<{ id: string; list?: string; passage?: string; words?: string }>()
-  const cite = opened.passage ? { id: Number(opened.passage), text: opened.words ?? null } : null
+  const [cite, setCite] = useState<Cite | null>(() =>
+    opened.passage ? { id: Number(opened.passage), text: opened.words ?? null } : null,
+  )
   const [id, setId] = useState(opened.id)
   const { ids, at } = useBeside(id, opened.list)
   // Not before the first swipe: most saves are opened, read and closed.
@@ -50,8 +53,17 @@ export default function ItemScreen() {
     <>
       {/* On iOS 26 a swipe right anywhere goes back, which is also the save before. */}
       <Stack.Screen options={{ fullScreenGestureEnabled: at === 0 }} />
-      <TopBar id={id} passages={!!cite && id === opened.id} />
-      <Pager count={ids.length} active={at} over onBegin={() => setSwiping(true)} onTurn={page => setId(ids[page])}>
+      <TopBar id={id} passages={!!cite} />
+      <Pager
+        count={ids.length}
+        active={at}
+        over
+        onBegin={() => setSwiping(true)}
+        onTurn={page => {
+          setId(ids[page])
+          setCite(null)
+        }}
+      >
         {pages =>
           ids.map((i, page) =>
             page === at || (swiping && Math.abs(page - near) <= 1) ? (

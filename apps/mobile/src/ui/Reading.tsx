@@ -39,14 +39,19 @@ export function useJump() {
   }
   // A citation's passage is drawn with the item, under pictures, and the
   // column's place may not be known yet when it is: measured then, it landed a
-  // picture's height short. So it is gone to again once the column lays out.
+  // picture's height short. So until the column has laid out once it waits for
+  // that, and after, it goes at once: left waiting on a column already laid
+  // out, it went on the next layout instead, a tag or a refetch later, and
+  // pulled the reader back to the passage.
+  const laid = useRef(false)
   const waiting = useRef<number | null>(null)
   const open = (start: number) => {
-    waiting.current = start
-    to(start)
+    if (laid.current) to(start)
+    else waiting.current = start
   }
   const onLayout = (e: { nativeEvent: { layout: { y: number } } }) => {
     top.current = e.nativeEvent.layout.y
+    laid.current = true
     if (waiting.current !== null) to(waiting.current)
     waiting.current = null
   }
