@@ -12,7 +12,7 @@ import { fileName } from '../../lib/plain'
 import { isMediaFirst, opensIn, sourceLabel } from '../../lib/source'
 import { spaceLabel } from '../../lib/spaces'
 import { when } from '../../lib/when'
-import { PAGE, radius, useColors } from '../../theme'
+import { PAGE, radius } from '../../theme'
 import { BottomSheet } from '../../ui/BottomSheet'
 import { useConfirm } from '../../ui/Confirm'
 import { Button, Chip, Field, IconButton, Message } from '../../ui/controls'
@@ -209,7 +209,6 @@ export default function ItemScreen() {
 }
 
 function Pictures({ item }: { item: Shown }) {
-  const c = useColors()
   const { width, height } = useWindowDimensions()
   const [page, setPage] = useState(0)
   if (item.slides.length > 1) {
@@ -240,14 +239,19 @@ function Pictures({ item }: { item: Shown }) {
   }
   const path = item.type === 'image' ? (item.file ?? item.thumb) : item.thumb
   if (!path) return null
+  // The cap is on a box around the picture: on the picture itself it kept the
+  // shape by giving up width, and a Reel had a gap down its right side. A cover
+  // loses its edges to keep the title on screen; your own image is shown whole.
   return (
-    <Picture
-      path={path}
-      ratio={item.thumbRatio}
-      fit="contain"
-      alt={item.title}
-      style={{ maxHeight: height * 0.7, backgroundColor: c.panel }}
-    />
+    <View
+      style={{
+        maxHeight: item.type === 'image' ? undefined : height * 0.7,
+        justifyContent: 'center',
+        overflow: 'hidden',
+      }}
+    >
+      <Picture path={path} ratio={item.thumbRatio} fit="contain" alt={item.title} />
+    </View>
   )
 }
 
