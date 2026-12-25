@@ -398,15 +398,3 @@ for (const by of ['the poll', 'Try again'])
     }
     assert.deepEqual(similarOf(board.now()), ['s1'])
   })
-
-// Blanked on each keystroke, a search found only by meaning flickered as it was typed.
-test('what was similar stays up until the next search has its first page', async () => {
-  have = []
-  similar = () => [meant('s1')]
-  const board = await mount((p: { q: string }) => useItems(p), { q: 'past' })
-  similar = () => new Promise(() => {})
-  failNext = 1
-  await board.render({ q: 'pasta' })
-  await wait(150)
-  assert.deepEqual([board.now().ready, similarOf(board.now())], [false, ['s1']])
-})

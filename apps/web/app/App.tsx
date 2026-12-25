@@ -7,6 +7,7 @@ import { boardQuery } from '../domain/boardQuery'
 import { useSpaces } from '../data/useSpaces'
 import { useStatusPoll } from '../data/useStatusPoll'
 import { useItemWrites } from './useItemWrites'
+import { useExpandedSync } from './useExpandedSync'
 import { useDropAndPaste } from './useDropAndPaste'
 import { useChat } from '../data/useChat'
 import { useDeclutter } from '../data/useDeclutter'
@@ -17,7 +18,7 @@ import { FirstRun } from '../views/FirstRun'
 import { CaptureModal } from '../components/Capture'
 import { pathToRoute, routeToPath, chatPath, passageOf, boardOf, boardSearch } from './router'
 import { applyTheme } from './theme'
-import { SOURCE_BY_KEY, sourceGlyph } from '../domain/source'
+import { SOURCE_BY_KEY } from '../domain/source'
 import { CoreView } from '../views/Core'
 import { GalleryView } from '../views/Gallery'
 import { SpacesView } from '../views/Spaces'
@@ -49,8 +50,6 @@ export default function App() {
     removeFromSpace,
   } = useSpaces()
   const [expanded, setExpanded] = useState<UIItem | null>(null)
-  // id of the item whose Instagram carousel slides are in flight, if any
-  const [slidesLoading, setSlidesLoading] = useState<string | null>(null)
   // nav/mode are the two-part app location; seed them from the URL so deep links
   // and refreshes land on the right screen.
   const initialRoute = pathToRoute(typeof location !== 'undefined' ? location.pathname : '/')
@@ -84,7 +83,6 @@ export default function App() {
   const coreRef = useRef<HTMLDivElement>(null)
   const beforeSettings = useRef<string>('all') // view to restore when settings toggles off
   const pushedItem = useRef(false) // true while the open item owns a history entry we can pop
-  const askedSlides = useRef(new Set<string>()) // ids already checked for carousel slides this session
   const capturedTimer = useRef<number | undefined>(undefined)
   // SpaceView's own useItems pager, when a Space is open — deleteItem/
   // updateItem below reach into it too, since ExpandedView (an App-level
@@ -131,66 +129,10 @@ export default function App() {
   }
   const writes = useItemWrites(source, spaceNotesRef, nav + JSON.stringify(boardQ), expanded, setExpanded)
   const { remove: deleteItem, update: updateItem, retag: retagItem, patch: patchItem } = writes
-  // Keep the open detail modal in sync with background completions (e.g.
-  // Re-tag) that land via the pager's delta poll: ExpandedView reads from
-  // this standalone `expanded` snapshot, not live pager data, so without
-  // this nothing would ever clear its `pending` state or show the item's
-  // fresh tags once the server-side job finishes. Checks both pagers the
-  // same way deleteItem/updateItem/retagItem already dual-write to them.
-  // The interval (rather than relying solely on the effect's deps) is a
-  // safety net for the Space-pager case: SpaceView owns its own
-  // useItems poll and re-renders itself, not App, so App has no other way
-  // to notice that pager's update.
-  useEffect(() => {
-    if (!expanded?.pending) return
-    const sync = () => {
-      const fresh =
-        (notes.slots.find(s => !isPlaceholder(s) && s.id === expanded.id) as UIItem | undefined) ??
-        notes.similar.find(s => s.id === expanded.id) ??
-        (spaceNotesRef.current?.slots.find(s => !isPlaceholder(s) && s.id === expanded.id) as UIItem | undefined)
-      if (fresh && !fresh.pending) setExpanded(fresh)
-      // No board polls for a pile, so a re-tag there kept its spinner until closed.
-      if (nav === 'declutter')
-        API.item(expanded.id).then(
-          it => !it.pending && patchItem(it.id, it),
-          () => {},
-        )
-    }
-    sync()
-    const id = window.setInterval(sync, 2000)
-    return () => clearInterval(id)
-  }, [expanded, notes.slots, notes.similar])
+  const slidesLoading = useExpandedSync(expanded, setExpanded, notes, spaceNotesRef, nav, patchItem)
   // Tells Declutter when it was last looked at. A lost one only means it may be offered sooner.
   useEffect(() => {
     if (expanded) API.markOpened(expanded.id).catch(() => {})
-  }, [expanded?.id])
-  // Carousel slides are fetched the first time an Instagram post is actually
-  // opened — never swept in bulk (see handleItemSlides on the server). The single
-  // thumbnail keeps showing until they land, so the view never blanks; a post
-  // that turns out to be one image comes back unchanged and is never asked
-  // about again this session.
-  useEffect(() => {
-    const it = expanded
-    if (!it || it.slides || sourceGlyph(it) !== 'instagram') return
-    if (askedSlides.current.has(it.id)) return
-    askedSlides.current.add(it.id)
-    let stop = false
-    // The fetch can run for several seconds on a big sidecar, so the id being
-    // waited on is state, not a ref: ExpandedView shows a "Loading slides"
-    // affordance over the still-single thumbnail while it is set.
-    setSlidesLoading(it.id)
-    API.loadSlides(it.id)
-      .then(fresh => {
-        if (stop || !fresh.slides?.length) return
-        patchItem(fresh.id, { slides: fresh.slides })
-      })
-      .catch(() => {
-        askedSlides.current.delete(it.id)
-      })
-      .finally(() => setSlidesLoading(cur => (cur === it.id ? null : cur)))
-    return () => {
-      stop = true
-    }
   }, [expanded?.id])
 
   // Long enough to read the swap and see it settle, short enough that the

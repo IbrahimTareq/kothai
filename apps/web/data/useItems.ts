@@ -24,7 +24,7 @@ export interface ItemSource {
   complete: boolean
   /** What a search found by meaning and not by its words, best first: none
    *  until the exact list is all loaded and its own answer is in, and none that
-   *  is in it. The last search's stay while the next one's first page loads. */
+   *  is in it. */
   similar: UIItem[]
   /** The similar request is still out: with nothing exact, the board cannot yet
    *  say that nothing matches. */
@@ -263,13 +263,7 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
         retrySimilar()
       },
       complete: pager.current.complete,
-      // The last search's stay up with its cards until the first page lands
-      // (beginQuery), then wait for their own answer: blanked on each keystroke,
-      // a search found only by meaning flickered as it was typed.
-      similar:
-        pager.current.replacing || (pager.current.complete && !similarPending)
-          ? similar.filter(i => !hidden.has(i.id))
-          : [],
+      similar: pager.current.complete && !similarPending ? similar.filter(i => !hidden.has(i.id)) : [],
       similarPending,
       pendingTotal: pager.current.pendingTotal,
       pendingEta: pager.current.pendingEta(Date.now()),
