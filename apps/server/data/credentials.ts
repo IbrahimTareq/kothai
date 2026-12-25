@@ -1,5 +1,5 @@
 // Inference credentials — the shared endpoint's base URL and API key, and an
-// optional entry per role (embed, vision) that has an endpoint of its own.
+// optional entry per role (embed, vision, speech) that has an endpoint of its own.
 //
 // Deliberately NOT in SQLite. /api/v1/backups/now is a VACUUM INTO over the whole
 // database (apps/server/routes/backup.ts), so anything held in a table is copied
@@ -15,7 +15,7 @@ import { DATA_DIR, type RoleEndpoint } from '../config.ts'
 
 const FILE = 'credentials.json'
 
-type CredentialRole = 'embed' | 'vision'
+type CredentialRole = 'embed' | 'vision' | 'speech'
 
 interface Credentials extends RoleEndpoint {
   roles?: Partial<Record<CredentialRole, RoleEndpoint>>
@@ -41,7 +41,7 @@ export function readCredentials(dir: string = DATA_DIR): Credentials | null {
     const { baseUrl, apiKey, providerId } = readEndpoint(parsed) ?? { baseUrl: null, apiKey: null, providerId: null }
     const roles: NonNullable<Credentials['roles']> = {}
     const rawRoles = parsed.roles && typeof parsed.roles === 'object' ? (parsed.roles as Record<string, unknown>) : {}
-    for (const role of ['embed', 'vision'] as const) {
+    for (const role of ['embed', 'vision', 'speech'] as const) {
       const ep = readEndpoint(rawRoles[role])
       if (ep) roles[role] = ep
     }
@@ -64,7 +64,7 @@ export function writeCredentials(
   dir: string = DATA_DIR,
 ): Credentials {
   const file = path.join(dir, FILE)
-  // Saving the shared endpoint must not wipe a vision or embed override the
+  // Saving the shared endpoint must not wipe a role's override the
   // caller never mentioned; only an explicit roles object replaces them.
   const kept = roles ?? readCredentials(dir)?.roles
   roles = kept && Object.keys(kept).length ? kept : undefined

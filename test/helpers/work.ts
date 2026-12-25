@@ -73,7 +73,7 @@ const { startWork } = await import('../../apps/server/understand/index.ts')
 
 // What the models were asked, and what they answer.
 export const model = {
-  on: { llm: true, embed: true, vision: true } as Record<Role, boolean>,
+  on: { llm: true, embed: true, vision: true, speech: false } as Record<Role, boolean>,
   classify: (async () => ({
     type: 'link',
     category: 'Labelled',
@@ -97,7 +97,7 @@ export let u = ''
 export async function reset(): Promise<void> {
   await runner.stopJobs()
   Object.assign(web, quiet)
-  Object.assign(model, usual, { on: { llm: true, embed: true, vision: true } })
+  Object.assign(model, usual, { on: { llm: true, embed: true, vision: true, speech: false } })
   asked.length = 0
   for (const list of Object.values(calls)) list.length = 0
   open._useMemoryDb()

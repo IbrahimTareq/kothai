@@ -62,10 +62,11 @@ function fake(): Provider & { calls: Call[] } {
         llm: { state: 'ready', progress: 100, message: '', model: 'l' },
         embed: { state: 'ready', progress: 100, message: '', model: 'e' },
         vision: { state: 'ready', progress: 100, message: '', model: 'v' },
+        speech: { state: 'ready', progress: 100, message: '', model: 's' },
       },
       aggregate: { state: 'ready', progress: 100, message: '' },
     }),
-    listModels: async () => ({ llm: [{ key: 'l', label: 'l' }], embed: [], vision: [] }),
+    listModels: async () => ({ llm: [{ key: 'l', label: 'l' }], embed: [], vision: [], speech: [] }),
     applySettings: async patch => {
       calls.push(['applySettings', patch])
     },

@@ -61,6 +61,7 @@ async function remoteProvider(): Promise<Provider> {
       llm: { baseUrl: base, apiKey: null },
       embed: { baseUrl: base, apiKey: null },
       vision: { baseUrl: base, apiKey: null },
+      speech: { baseUrl: base, apiKey: null },
     },
     models: { llm: 'test-model', embed: 'test-model', vision: 'test-model' },
   })
@@ -118,10 +119,10 @@ for (const [name, build] of PROVIDERS) {
     assert.equal(out, await p.answer({ question: 'q', contextNotes: [] }))
   })
 
-  test(`${name}: statusSnapshot has roles for all three plus an aggregate`, async () => {
+  test(`${name}: statusSnapshot has roles for every one plus an aggregate`, async () => {
     const s = (await build()).statusSnapshot()
     assert.deepEqual(Object.keys(s).sort(), ['aggregate', 'roles'])
-    assert.deepEqual(Object.keys(s.roles).sort(), ['embed', 'llm', 'vision'])
+    assert.deepEqual(Object.keys(s.roles).sort(), ['embed', 'llm', 'speech', 'vision'])
     for (const r of Object.values(s.roles)) {
       assert.deepEqual(Object.keys(r).sort(), ['message', 'model', 'progress', 'state'])
     }
@@ -135,7 +136,7 @@ for (const [name, build] of PROVIDERS) {
 
   test(`${name}: listModels returns an option list per role`, async () => {
     const m = await (await build()).listModels()
-    assert.deepEqual(Object.keys(m).sort(), ['embed', 'llm', 'vision'])
+    assert.deepEqual(Object.keys(m).sort(), ['embed', 'llm', 'speech', 'vision'])
     for (const role of ROLES) assert.ok(Array.isArray(m[role]))
   })
 

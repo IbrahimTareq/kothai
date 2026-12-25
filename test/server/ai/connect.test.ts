@@ -35,24 +35,33 @@ test('a hosted service gets its built-in models, whatever it lists', () => {
   assert.deepEqual(pickModels(entry('openai'), ['gpt-9', 'dall-e-3']), entry('openai').defaults)
 })
 
+// Handed out as they are, the names a person kept on a reconnect were written
+// over the built-in ones, and every later connect was given them until a restart.
+test('a service’s built-in models are not the caller’s to change', () => {
+  pickModels(entry('openai'), []).speech = ''
+  assert.equal(entry('openai').defaults.speech, 'gpt-transcribe')
+})
+
 test('an Ollama gets the usual models if it has them, else ones it has, else none', () => {
   const ollama = entry('ollama-local')
   assert.deepEqual(pickModels(ollama, ['qwen3:8b', 'llama3.2:3b', 'nomic-embed-text:latest']), {
     llm: 'llama3.2:3b',
     embed: 'nomic-embed-text:latest',
     vision: '',
+    speech: '',
   })
   assert.deepEqual(pickModels(ollama, ['mxbai-embed-large', 'qwen3:8b', 'llava:7b']), {
     llm: 'qwen3:8b',
     embed: 'mxbai-embed-large',
     vision: 'llava:7b',
+    speech: '',
   })
   // An embedding model with nothing in its name to say so.
   assert.equal(pickModels(ollama, ['all-minilm:latest', 'qwen3:8b']).llm, 'qwen3:8b')
   assert.equal(pickModels(ollama, ['qwen3:8b', 'qwen2.5vl:7b']).vision, 'qwen2.5vl:7b')
   assert.equal(pickModels(ollama, ['gemma3:4b']).vision, 'gemma3:4b')
-  assert.deepEqual(pickModels(ollama, []), { llm: '', embed: '', vision: '' })
-  assert.deepEqual(pickModels(null, ['some-model']), { llm: 'some-model', embed: '', vision: '' })
+  assert.deepEqual(pickModels(ollama, []), { llm: '', embed: '', vision: '', speech: '' })
+  assert.deepEqual(pickModels(null, ['some-model']), { llm: 'some-model', embed: '', vision: '', speech: '' })
 })
 
 let answer: [number, unknown] = [200, {}]
@@ -61,7 +70,11 @@ const server = createServer((req, res) => {
   let b = ''
   req.on('data', c => (b += c))
   req.on('end', () => {
-    seen.push({ url: String(req.url), auth: String(req.headers.authorization), body: b ? JSON.parse(b) : {} })
+    seen.push({
+      url: String(req.url),
+      auth: String(req.headers.authorization),
+      body: b.startsWith('{') ? JSON.parse(b) : { form: b },
+    })
     res.writeHead(answer[0], { 'content-type': 'application/json' })
     res.end(JSON.stringify(answer[1]))
   })
@@ -71,7 +84,7 @@ after(() => {
   server.closeAllConnections()
   server.close()
 })
-const attempt = async (status: number, body: unknown, role: 'llm' | 'embed' = 'llm') => {
+const attempt = async (status: number, body: unknown, role: 'llm' | 'embed' | 'speech' = 'llm') => {
   answer = [status, body]
   seen.length = 0
   return tryKey({ entry: entry('openai'), baseUrl: base, apiKey: 'k', model: 'm', role })
@@ -142,4 +155,15 @@ test('Ollama is looked for at both its addresses, and the one that answers is re
   const ollama = { ...entry('ollama-local'), baseUrl: 'http://127.0.0.1:1/v1', fallbackUrl: base }
   assert.deepEqual(await findOllama(ollama), { baseUrl: base, models: ['llama3.2:3b'] })
   assert.equal(await findOllama({ ...ollama, fallbackUrl: 'http://127.0.0.1:2/v1' }), null)
+})
+
+test('a speech model is tried with a second of silence, and hearing nothing is success', async () => {
+  assert.equal(await attempt(200, { text: '' }, 'speech'), null)
+  assert.deepEqual(
+    seen.map(s => s.url),
+    ['/v1/audio/transcriptions'],
+  )
+  assert.match(String(seen[0].body.form), /filename="silence\.wav"[\s\S]*RIFF[\s\S]*WAVEfmt /)
+  assert.equal((await attempt(200, { data: [] }, 'speech'))?.code, 'unreachable')
+  assert.equal((await attempt(404, { error: { message: 'no such model' } }, 'speech'))?.code, 'model_missing')
 })

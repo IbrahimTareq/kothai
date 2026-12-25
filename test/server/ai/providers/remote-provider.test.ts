@@ -72,6 +72,7 @@ const everyRole = (baseUrl: string, apiKey: string | null = null) => ({
   llm: { baseUrl, apiKey },
   embed: { baseUrl, apiKey },
   vision: { baseUrl, apiKey },
+  speech: { baseUrl, apiKey },
 })
 
 const make = (models = { llm: 'llama3.2:3b', embed: 'nomic-embed-text', vision: 'llava' }) =>
@@ -409,7 +410,7 @@ test('no base URL at all means every role is disabled and init does not throw', 
 test('a role with no endpoint names its own variable, and Settings', async () => {
   const off = { baseUrl: '', apiKey: null }
   const p = createRemoteProvider({
-    endpoints: { llm: { baseUrl: base, apiKey: null }, embed: off, vision: off },
+    endpoints: { llm: { baseUrl: base, apiKey: null }, embed: off, vision: off, speech: off },
     models: { llm: 'm', embed: 'e', vision: 'v' },
   })
   const embed = await p.embedText('x').catch(x => x)

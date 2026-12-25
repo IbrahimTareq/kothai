@@ -7,7 +7,7 @@ import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
 import { Popover } from '../../ui/Popover'
 
-export type Role = 'llm' | 'embed' | 'vision'
+export type Role = 'llm' | 'embed' | 'vision' | 'speech'
 
 // A role-shaped example beats a generic one: the placeholder is the only hint
 // on the screen about what an id for THIS role looks like.
@@ -15,6 +15,7 @@ const ROLE_PLACEHOLDER: Record<Role, string> = {
   llm: 'e.g. gpt-6-luna',
   embed: 'e.g. text-embedding-3-small',
   vision: 'e.g. gpt-6-luna',
+  speech: 'e.g. gpt-transcribe',
 }
 
 // Model names are endpoint-defined ids, not a curated catalogue, so this is a

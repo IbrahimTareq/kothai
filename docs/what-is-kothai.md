@@ -16,7 +16,7 @@ In case you're wondering, Kothai is Bengali for "where". It's the question you e
 - **Spaces.** Collections with optional tag rules and a freeform canvas view.
 - **Declutter.** Old saves you never open, a pile at a time.
 - **Worth another look.** Three old saves a week, brought back because they are like something you just saved.
-- **Swappable models.** Three roles (language, embedding, vision), each on its own endpoint if you like, all changeable live.
+- **Swappable models.** Four roles (language, embedding, vision, speech), each on its own endpoint if you like, all changeable live.
 - **Runs on modest hardware.** About 300 MB of RAM, since inference happens on the endpoint. A Raspberry Pi 5 is plenty.
 - **Your data stays yours.** One SQLite file, JSON export in a click, hot backups with no downtime.
 

@@ -345,7 +345,11 @@ test('settings, the switch for backups and the usage record come along', () => {
     settings: { remote_llm: 'gpt', remote_embed: 'emb', remote_vision: 'vis', residency_vision: 'off', backups: 0 },
     usage: 3,
   })
-  assert.deepEqual(settings.get(u), { llm: 'gpt', embed: 'emb', vision: '' }, 'a role switched off stays off')
+  assert.deepEqual(
+    settings.get(u),
+    { llm: 'gpt', embed: 'emb', vision: '', speech: '' },
+    'a role switched off stays off',
+  )
   assert.equal(settings.isConfigured(u), true)
   assert.equal(settings.backupsOn(u), false)
   assert.equal(summariseUsage(u, 0).totals.calls, 3)

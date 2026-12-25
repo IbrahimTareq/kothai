@@ -10,8 +10,9 @@ const src = (path: string) => readFileSync(new URL(`../../apps/web/${path}`, imp
 // api.anthropic.com for embeddings", which turned embeddings off.
 test('Settings never offers a chat-only main service for search by meaning', () => {
   const panel = src('components/settings/AdvancedAi.tsx')
-  assert.match(panel, /servesEmbeddings === false/)
-  assert.match(panel, /!\(job === 'embed' && chatOnly\)/)
+  assert.match(panel, /job === 'embed' && !main\.servesEmbeddings/)
+  assert.match(panel, /job === 'speech' && !main\.servesSpeech/)
+  assert.match(panel, /!mainLacks\(job\) &&/)
 })
 
 // With KOTHAI_AI_*_BASE_URL set, every endpoint route answers 409 env_managed:

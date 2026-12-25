@@ -7,8 +7,8 @@ import type { Item, NewItem, Patch } from '../../../apps/server/core/db/items.ts
 import { setOriginal, setThumb } from '../../../apps/server/core/db/files.ts'
 import { nextSteps } from '../../../apps/server/understand/next-step.ts'
 
-const OFF = { llm: false, embed: false, vision: false }
-const ALL = { llm: true, embed: true, vision: true }
+const OFF = { llm: false, embed: false, vision: false, speech: false }
+const ALL = { llm: true, embed: true, vision: true, speech: true }
 const AT = '2026-01-01T00:00:00.000Z'
 const NO = { extract: false }
 const SAVE = { extract: true }

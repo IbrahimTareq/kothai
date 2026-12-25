@@ -24,7 +24,7 @@ test('handleStatus still carries the fields the client already reads', async () 
   }
 })
 
-const status = async (on: Partial<Record<'llm' | 'embed' | 'vision', boolean>> = {}) => {
+const status = async (on: Partial<Record<'llm' | 'embed' | 'vision' | 'speech', boolean>> = {}) => {
   _reset()
   await initProvider({}, { load: () => provider({ roleEnabled: role => on[role] ?? false }) })
   const { res, sent } = mockRes()

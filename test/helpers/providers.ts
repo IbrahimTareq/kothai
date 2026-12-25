@@ -34,10 +34,11 @@ export function provider(partial: Partial<Provider> = {}): Provider {
         llm: { state: 'idle', progress: 0, message: '', model: '' },
         embed: { state: 'idle', progress: 0, message: '', model: '' },
         vision: { state: 'idle', progress: 0, message: '', model: '' },
+        speech: { state: 'idle', progress: 0, message: '', model: '' },
       },
       aggregate: { state: 'loading', progress: 0, message: '' },
     }),
-    listModels: async () => ({ llm: [], embed: [], vision: [] }),
+    listModels: async () => ({ llm: [], embed: [], vision: [], speech: [] }),
     // `ok: true` with neither `error` nor `warning` is the empty result — "no
     // objection found" — and it is the only empty one available: `ok: false`
     // without an `error` is not a rejection any caller can render.
@@ -50,6 +51,8 @@ export function provider(partial: Partial<Provider> = {}): Provider {
     extract: async () => ({ items: [], imageText: null }),
     answer: async () => '',
     rerank: async () => null,
+    transcribe: async () => '',
+    speechPrice: () => null,
 
     // The optional member (answerStream) is deliberately left
     // absent: it is what makes the facade's streaming fallback reachable from

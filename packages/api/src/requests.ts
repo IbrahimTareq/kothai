@@ -8,9 +8,9 @@
 // does that space exist) stays with the handler, which knows how to say it.
 import { z } from 'zod'
 
-const role = z.enum(['embed', 'vision'])
+const role = z.enum(['embed', 'vision', 'speech'])
 const keyScope = z.enum(['save', 'full', 'mcp'])
-const models = z.object({ llm: z.string(), embed: z.string(), vision: z.string() }).partial()
+const models = z.object({ llm: z.string(), embed: z.string(), vision: z.string(), speech: z.string() }).partial()
 // A pile is 20; the rest is room for a client that decides several at once.
 const pileIds = z.array(z.string()).max(100)
 const upload = z.object({ name: z.string().optional(), data: z.string().optional() })

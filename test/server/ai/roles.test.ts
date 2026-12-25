@@ -3,8 +3,8 @@ import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { FeatureDisabledError, ROLES } from '../../../apps/server/ai/roles.ts'
 
-test('ROLES lists exactly the three roles', () => {
-  assert.deepEqual(ROLES, ['llm', 'embed', 'vision'])
+test('ROLES lists exactly the four roles', () => {
+  assert.deepEqual(ROLES, ['llm', 'embed', 'vision', 'speech'])
 })
 
 test('FeatureDisabledError keeps its historical default code and message', () => {

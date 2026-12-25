@@ -9,12 +9,12 @@
 // URL and key share one. Credentials arrive from config and are never persisted
 // or echoed back by any API response. Model NAMES come from settings, because
 // they are the user's choice and vary per endpoint.
-import { readFile } from 'node:fs/promises'
-import path from 'node:path'
 import { ROLES } from '../roles.ts'
 import type { Role, RoleStatus } from '../roles.ts'
 import type { RemoteEndpoint } from './remote-endpoint.ts'
 import { createGate } from './remote-gate.ts'
+import { pictureUrl } from './picture-url.ts'
+import { createSpeech } from './remote-speech.ts'
 import {
   CLASSIFY_SCHEMA,
   DESCRIBE_IMAGE_PROMPT,
@@ -28,6 +28,7 @@ import { EXTRACT_PROMPT, EXTRACT_SCHEMA, normaliseExtraction } from '../extract.
 import type { ExtractArgs, Extraction } from '../extract.ts'
 import { KEY_POINTS_PROMPT, parsePoints } from '../points.ts'
 import { normaliseClassification, stripThinking } from '../normalise.ts'
+import { suits } from '@kothai/api/models'
 import { RERANK_PROMPT, candidateList, parseRerank } from '../rerank.ts'
 import type { Candidate } from '../rerank.ts'
 import { postJson, TIMEOUTS, RemoteError } from './remote-http.ts'
@@ -53,15 +54,6 @@ function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null
 }
 
-const MIME: Record<string, string> = {
-  '.png': 'image/png',
-  '.jpg': 'image/jpeg',
-  '.jpeg': 'image/jpeg',
-  '.gif': 'image/gif',
-  '.webp': 'image/webp',
-  '.avif': 'image/avif',
-}
-
 // Factory rather than module-level state so tests can drive several
 // independent instances against a throwaway server. The one instance the
 // facade resolves lives in remote-singleton.ts.
@@ -75,7 +67,13 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
   const gate = createGate(endpoints, modelFor)
   const { endpointOf, distinct, roleCircuits, guard, recordSuccess, recordFailure, call, chat, textOf } = gate
 
+  // Only its own: OpenRouter lists its speech models apart, and four hundred
+  // chat models are no suggestion.
+  const speechModels = () => endpointOf.speech?.catalogue.filter(id => suits('speech', id))
+
   return {
+    ...createSpeech(gate, endpoints.speech, () => modelFor('speech')),
+
     roleEnabled: (role: Role) => Boolean(endpointOf[role]) && Boolean(modelFor(role)),
 
     available: () => distinct().some(ep => ep.circuit.allow()),
@@ -95,7 +93,8 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       // correct embedding id would be warned about for missing a chat list it
       // was never going to be in.
       const ep = endpointOf[role]
-      const list = (role === 'embed' && ep?.embedCatalogue.length ? ep.embedCatalogue : ep?.catalogue) || []
+      const all = role === 'speech' ? speechModels() : ep?.catalogue
+      const list = (role === 'embed' && ep?.embedCatalogue.length ? ep.embedCatalogue : all) || []
       if (list.length && !list.includes(k))
         return { ok: true, warning: `"${k}" is not listed by the endpoint — saving anyway.` }
       return { ok: true }
@@ -113,6 +112,7 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
         llm: asOpts(llm?.catalogue),
         embed: asOpts(embed?.embedCatalogue.length ? embed.embedCatalogue : embed?.catalogue),
         vision: asOpts(vision?.catalogue),
+        speech: asOpts(speechModels()),
       }
     },
 
@@ -146,6 +146,7 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
         llm: statusFor('llm'),
         embed: statusFor('embed'),
         vision: statusFor('vision'),
+        speech: statusFor('speech'),
       }
       // No endpoint configured at all is AI-free mode, not a fault.
       const anyOn = ROLES.some(r => roles[r].state !== 'off')
@@ -241,8 +242,7 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
 
     async describeImage({ absPath, prompt }: DescribeImageArgs): Promise<string> {
       const ep = guard('vision')
-      const bytes = await readFile(absPath)
-      const mime = MIME[path.extname(absPath).toLowerCase()] || 'image/png'
+      const url = await pictureUrl(absPath)
       const res = await call('vision', ep, () =>
         chat(
           ep,
@@ -254,7 +254,7 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
                 role: 'user',
                 content: [
                   { type: 'text', text: prompt || DESCRIBE_IMAGE_PROMPT },
-                  { type: 'image_url', image_url: { url: `data:${mime};base64,${bytes.toString('base64')}` } },
+                  { type: 'image_url', image_url: { url } },
                 ],
               },
             ],
@@ -326,9 +326,7 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       const sent = role === 'vision' ? pictures : []
       const content: Record<string, unknown>[] = [{ type: 'text', text: text || '(no text)' }]
       for (const pic of sent) {
-        const bytes = await readFile(pic.absPath)
-        const mime = MIME[path.extname(pic.absPath).toLowerCase()] || 'image/png'
-        const url = `data:${mime};base64,${bytes.toString('base64')}`
+        const url = await pictureUrl(pic.absPath)
         content.push({ type: 'text', text: pic.label }, { type: 'image_url', image_url: { url, detail: 'low' } })
       }
       const messages = [

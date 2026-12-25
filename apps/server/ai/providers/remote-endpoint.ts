@@ -15,6 +15,7 @@ export interface RemoteEndpoint {
   baseUrl: string
   apiKey: string | null
   embeddingsPath?: string
+  speechPrice?: { model: string; perMinute: number } // the speech role's alone
 }
 
 // Everything below the transport arrives as `unknown`: getJson hands back

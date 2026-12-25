@@ -8,7 +8,7 @@ import { resolveAiConfig } from '../../apps/server/ai/endpoint-config.ts'
 test('nothing configured anywhere is no endpoint for any role', () => {
   const c = resolveAiConfig({}, null)
   const none = { baseUrl: null, apiKey: null, providerId: null }
-  assert.deepEqual(c.roles, { llm: none, vision: none, embed: none })
+  assert.deepEqual(c.roles, { llm: none, vision: none, embed: none, speech: none })
   assert.equal(c.source, 'none')
 })
 
@@ -89,7 +89,7 @@ test('file roles override the shared entry', () => {
 test('an old single-endpoint file resolves every role to it', () => {
   const c = resolveAiConfig({}, { baseUrl: 'https://f/', apiKey: 'fk', providerId: 'openai' })
   const ep = { baseUrl: 'https://f', apiKey: 'fk', providerId: 'openai' }
-  assert.deepEqual(c.roles, { llm: ep, vision: ep, embed: ep })
+  assert.deepEqual(c.roles, { llm: ep, vision: ep, embed: ep, speech: ep })
 })
 
 test('a file with only a role entry leaves the other roles unconfigured', () => {
@@ -145,4 +145,37 @@ test('in env mode, embeddings do not borrow a shared URL that is a chat-only cat
   assert.equal(own.roles.embed.baseUrl, 'https://api.openai.com/v1')
   const openai = resolveAiConfig({ KOTHAI_AI_BASE_URL: 'https://api.openai.com/v1' }, null)
   assert.equal(openai.roles.embed.baseUrl, 'https://api.openai.com/v1')
+})
+
+// None of the three has a transcription route. Borrowed anyway, every episode
+// would be downloaded, cut and then refused.
+test('a speech role borrowing Claude, Gemini or Ollama is unconfigured; OpenAI and OpenRouter serve it', () => {
+  const at = (id: string, baseUrl: string) => {
+    const file = resolveAiConfig({}, { baseUrl, apiKey: 'k', providerId: id }).roles.speech.baseUrl
+    const env = resolveAiConfig({ KOTHAI_AI_BASE_URL: baseUrl }, null).roles.speech.baseUrl
+    assert.equal(file, env, id)
+    return file
+  }
+  assert.equal(at('claude', 'https://api.anthropic.com/v1'), null)
+  assert.equal(at('gemini', 'https://generativelanguage.googleapis.com/v1beta/openai'), null)
+  assert.equal(at('ollama-local', 'http://ollama:11434/v1'), null)
+  assert.equal(at('ollama-local', 'http://host.docker.internal:11434/v1'), null)
+  assert.equal(at('openai', 'https://api.openai.com/v1'), 'https://api.openai.com/v1')
+  assert.equal(at('openrouter', 'https://openrouter.ai/api/v1'), 'https://openrouter.ai/api/v1')
+})
+
+test('speech takes its own address, key and model from the environment', () => {
+  const c = resolveAiConfig(
+    {
+      KOTHAI_AI_BASE_URL: 'https://api.anthropic.com/v1',
+      KOTHAI_AI_API_KEY: 'k',
+      KOTHAI_AI_SPEECH_BASE_URL: 'https://api.groq.com/openai/v1/',
+      KOTHAI_AI_SPEECH_API_KEY: 'gsk',
+      KOTHAI_AI_SPEECH_MODEL: 'whisper-large-v3-turbo',
+    },
+    null,
+  )
+  assert.deepEqual(c.roles.speech, { baseUrl: 'https://api.groq.com/openai/v1', apiKey: 'gsk', providerId: null })
+  assert.equal(c.envModels.speech, 'whisper-large-v3-turbo')
+  assert.equal(resolveAiConfig({ KOTHAI_AI_SPEECH_BASE_URL: 'https://s' }, null).source, 'env')
 })

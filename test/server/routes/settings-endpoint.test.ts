@@ -36,14 +36,17 @@ const sent: { url: string; key: string | null; model: string | null }[] = []
 let listed: Record<string, string[] | null> = {} // address → its models; null when nobody is there
 let refuse: { status: number; body: unknown; only?: string } | null = null
 globalThis.fetch = (async (input: string, init?: RequestInit) => {
-  const body = init?.body ? JSON.parse(String(init.body)) : {}
+  const form = init?.body instanceof FormData ? Object.fromEntries(init.body) : null
+  const body = form ?? (init?.body ? JSON.parse(String(init.body)) : {})
   const auth = new Headers(init?.headers).get('authorization')
   sent.push({ url: input, key: auth?.replace('Bearer ', '') ?? null, model: body.model ?? null })
-  const [, base, route] = /^(.*?)(\/models|\/embeddings\/models|\/embeddings|\/chat\/completions)$/.exec(input) ?? []
+  const [, base, route] =
+    /^(.*?)(\/models|\/embeddings\/models|\/embeddings|\/chat\/completions|\/audio\/transcriptions)$/.exec(input) ?? []
   if (base === undefined || listed[base] === null) throw new TypeError('fetch failed')
   if (route.endsWith('/models')) return Response.json({ data: (listed[base] ?? []).map(id => ({ id })) })
   if (refuse && (!refuse.only || refuse.only === body.model))
     return Response.json(refuse.body, { status: refuse.status })
+  if (form) return Response.json({ text: '' })
   return Response.json(
     route === '/embeddings' ? { data: [{ embedding: [1] }] } : { choices: [{ message: { content: 'ok' } }] },
   )
@@ -133,7 +136,12 @@ test('pasting a key connects its service, names the models and ends first run', 
   assert.deepEqual(tried(), [{ url: `${OPENAI}/chat/completions`, key: 'sk-proj-abc', model: 'gpt-6-luna' }])
   assert.deepEqual(readCredentials(d), { baseUrl: OPENAI, apiKey: 'sk-proj-abc', providerId: 'openai' })
   assert.equal(getAiConfig().roles.llm.baseUrl, OPENAI, 'the running process uses it now')
-  assert.deepEqual(settings.get(u), { llm: 'gpt-6-luna', embed: 'text-embedding-3-small', vision: 'gpt-6-luna' })
+  assert.deepEqual(settings.get(u), {
+    llm: 'gpt-6-luna',
+    embed: 'text-embedding-3-small',
+    vision: 'gpt-6-luna',
+    speech: 'gpt-transcribe',
+  })
   assert.equal(settings.isConfigured(u), true)
   assert.equal(statSync(path.join(d, 'credentials.json')).mode & 0o777, 0o600)
 })
@@ -167,7 +175,7 @@ test('skipping ends first run with every role off', async () => {
   const r = await send(handleSaveSettings, { configured: true }, dir())
   assert.equal(r.status, 200)
   assert.equal(settings.isConfigured(u), true)
-  assert.deepEqual(settings.get(u), { llm: '', embed: '', vision: '' })
+  assert.deepEqual(settings.get(u), { llm: '', embed: '', vision: '', speech: '' })
   assert.deepEqual(sent, [])
 })
 
@@ -178,12 +186,12 @@ test('an endpoint set by the environment that is down is picked for later, and s
   listed[MINE] = null
   await initProvider({}, { load })
   const r = await send(handleSaveSettings, { configured: true }, dir())
-  assert.deepEqual(r.body.models, { llm: '', embed: '', vision: '' }, 'first run can see that AI is off')
+  assert.deepEqual(r.body.models, { llm: '', embed: '', vision: '', speech: '' }, 'first run can see that AI is off')
   // At the next start it is asked again.
   listed[MINE] = ['qwen3:8b']
-  assert.deepEqual(await modelsForEnv(settings.get(u)), { llm: 'qwen3:8b', embed: '', vision: '' })
+  assert.deepEqual(await modelsForEnv(settings.get(u)), { llm: 'qwen3:8b', embed: '', vision: '', speech: '' })
   // Not once anything is named: a blank beside a name is a role switched off.
-  assert.deepEqual(await modelsForEnv({ llm: 'x', embed: '', vision: '' }), {})
+  assert.deepEqual(await modelsForEnv({ llm: 'x', embed: '', vision: '', speech: '' }), {})
 })
 
 // The installer's --endpoint, with no model names. The first-run pickers named
@@ -194,7 +202,7 @@ test('an endpoint set by the environment gets models when first run ends', async
   listed[MINE] = ['qwen3:8b', 'bge-m3']
   await initProvider({}, { load })
   await send(handleSaveSettings, { configured: true }, dir())
-  assert.deepEqual(settings.get(u), { llm: 'qwen3:8b', embed: 'bge-m3', vision: '' })
+  assert.deepEqual(settings.get(u), { llm: 'qwen3:8b', embed: 'bge-m3', vision: '', speech: '' })
 })
 
 test('what was saved before there was a model is indexed once one is connected', async () => {
@@ -343,7 +351,7 @@ test('a custom address is used as typed, with the models it lists', async () => 
   const r = await connect({ baseUrl: `${MINE}/`, key: 'k' }, d)
   assert.deepEqual([r.status, r.body.provider], [200, '10.0.0.5'])
   assert.deepEqual(readCredentials(d), { baseUrl: MINE, apiKey: 'k', providerId: null })
-  assert.deepEqual(settings.get(u), { llm: 'mistral-small', embed: '', vision: '' })
+  assert.deepEqual(settings.get(u), { llm: 'mistral-small', embed: '', vision: '', speech: '' })
 })
 
 test('an address that is not one is refused and the working service survives', async () => {
@@ -375,7 +383,7 @@ test('a new key for the same service keeps the models chosen since', async () =>
   await drain()
   assert.equal(tried()[0].model, 'gpt-6.2-sol', 'tried with the model in use')
   assert.equal(readCredentials(d)?.apiKey, 'sk-proj-new')
-  assert.deepEqual(settings.get(u), { llm: 'gpt-6.2-sol', embed: 'text-embedding-3-small', vision: '' })
+  assert.deepEqual(settings.get(u), { llm: 'gpt-6.2-sol', embed: 'text-embedding-3-small', vision: '', speech: '' })
   assert.equal(embeds, 0, 'a new key is not a new vector space')
 })
 
@@ -409,6 +417,7 @@ test('changing the shared service leaves a role with its own service alone', asy
     llm: 'openai/gpt-6-luna',
     embed: 'nomic-embed-text',
     vision: 'openai/gpt-6-luna',
+    speech: 'openai/gpt-transcribe',
   })
   assert.equal(embeds, 0, 'embeddings did not move, so nothing is re-embedded')
 })
@@ -514,4 +523,28 @@ test('GET /settings names the catalogue entry each endpoint is', async () => {
   assert.equal(record(record(got.json().endpoints).llm).providerId, 'claude')
   assert.equal(record(record(got.json().endpoints).embed).providerId, null, 'embeddings have no endpoint at all')
   assert.equal(roleEnabled('embed'), false)
+})
+
+// ---- speech --------------------------------------------------------------------
+
+test('Claude cannot turn audio into text, so another service is asked for', async () => {
+  const d = await onClaude()
+  assert.equal(getAiConfig().roles.speech.baseUrl, null)
+  const no = await connect({ key: 'sk-ant-2', role: 'speech' }, d)
+  assert.deepEqual([no.status, no.body.code], [400, 'invalid_input'])
+  assert.match(String(no.body.error), /Claude cannot turn audio into text/)
+  assert.deepEqual(sent, [])
+  assert.equal((await connect({ key: 'sk-proj-abc', role: 'speech' }, d)).status, 200)
+  assert.deepEqual(tried(), [{ url: `${OPENAI}/audio/transcriptions`, key: 'sk-proj-abc', model: 'gpt-transcribe' }])
+  assert.equal(settings.get(u).speech, 'gpt-transcribe')
+  assert.equal(settings.get(u).llm, 'claude-haiku-5-5', 'the rest stays where it was')
+})
+
+test('Groq is typed as an address, for speech alone', async () => {
+  const d = await onClaude()
+  const groq = 'https://api.groq.com/openai/v1'
+  listed[groq] = ['llama-4', 'whisper-large-v3-turbo']
+  assert.equal((await connect({ baseUrl: groq, key: 'gsk', role: 'speech' }, d)).status, 200)
+  assert.equal(settings.get(u).speech, 'whisper-large-v3-turbo')
+  assert.deepEqual(readCredentials(d)?.roles?.speech, { baseUrl: groq, apiKey: 'gsk', providerId: null })
 })

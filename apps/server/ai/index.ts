@@ -1,6 +1,6 @@
 // Inference facade — the single module the rest of the app imports.
 //
-// Every role (llm / embed / vision) is served by the remote provider, each on
+// Every role (llm / embed / vision / speech) is served by the remote provider, each on
 // its own endpoint (providers/remote.ts). The facade adds the usage step label
 // around each call and the streaming fallback, and holds the one seam tests
 // use to swap the provider for a fake.
@@ -21,7 +21,6 @@ import type {
 } from './providers/types.ts'
 
 export { FeatureDisabledError } from './roles.ts'
-export { normaliseClassification, isJunkTag, heuristicType, deriveTitle, isLikelyUrl } from './normalise.ts'
 
 // The test seam: `load()` hands back a fake provider instead of the real one.
 interface InitOptions {
@@ -86,6 +85,9 @@ export const extract = (...a: Parameters<Provider['extract']>): ReturnType<Provi
   withStep('extract', () => R().extract(...a))
 export const rerank = (...a: Parameters<Provider['rerank']>): ReturnType<Provider['rerank']> =>
   withStep('rerank', () => R().rerank(...a))
+export const transcribe = (...a: Parameters<Provider['transcribe']>): ReturnType<Provider['transcribe']> =>
+  withStep('transcribe', () => R().transcribe(...a))
+export const speechPrice = (): number | null => R().speechPrice()
 // Streaming answers, with a fallback for any provider that doesn't implement
 // them: the whole answer arrives as one delta, so callers never branch on
 // whether the provider can stream.

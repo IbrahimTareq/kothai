@@ -110,3 +110,10 @@ test('saving the shared endpoint keeps role entries already stored', () => {
   assert.deepEqual(readCredentials(d)?.roles, { embed: ep })
   assert.equal(readCredentials(d)?.baseUrl, 'https://s/v1')
 })
+
+test('speech can have a service of its own', () => {
+  const d = dir()
+  const ep = { baseUrl: 'https://api.groq.com/openai/v1', apiKey: 'gsk', providerId: null }
+  writeRoleCredentials('speech', ep, d)
+  assert.deepEqual(readCredentials(d)?.roles, { speech: ep })
+})

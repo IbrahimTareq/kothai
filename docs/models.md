@@ -2,31 +2,32 @@
 
 Kothai runs no models itself. Every role calls an OpenAI-compatible endpoint: a hosted one (OpenAI, Gemini, OpenRouter, Claude) or one you run (Ollama, llama.cpp, vLLM).
 
-## The three roles
+## The four roles
 
 | Role | Powers | When it's off |
 |---|---|---|
 | **Language** | Classification, titles, tags, Ask answers | Notes keep their heuristic title; Ask is disabled |
 | **Embedding** | Finding by meaning in Ask | Ask finds by words only |
 | **Vision** | Reading the pictures and video frames of new saves, questions about a picture in Ask | Pictures are saved but not read |
+| **Speech** | Turning podcasts, audio files and videos without captions into text | Podcasts keep their show notes, with no transcript |
 
-All three are optional. With every role off, Kothai is a working bookmark manager on about 300 MB.
+All four are optional. With every role off, Kothai is a working bookmark manager on about 300 MB.
 
 ## Connecting an endpoint
 
 Paste a key on the first screen, or later in **Settings → AI**. Kothai knows whose key it is by how it starts, makes one small test call, picks the models and says what works:
 
-| Key starts with | Service | Search by meaning |
-|---|---|---|
-| `sk-proj-`, `sk-svcacct-` | OpenAI | Yes |
-| `AIza`, `AQ.` | Google Gemini | Yes |
-| `sk-or-` | OpenRouter | Yes |
-| `sk-ant-` | Claude | No, see [Claude](#claude) |
-| anything else | Kothai asks which service | |
+| Key starts with | Service | Search by meaning | Speech |
+|---|---|---|---|
+| `sk-proj-`, `sk-svcacct-` | OpenAI | Yes | Yes |
+| `AIza`, `AQ.` | Google Gemini | Yes | No |
+| `sk-or-` | OpenRouter | Yes | Yes |
+| `sk-ant-` | Claude | No, see [Claude](#claude) | No |
+| anything else | Kothai asks which service | | |
 
 A key Kothai doesn't recognise is sent nowhere until you say whose it is. If a key is refused or its account is out of credit, nothing is saved and the service you had keeps working.
 
-**Settings → AI → Advanced** has the rest: an address of your own (llama.cpp, vLLM, LM Studio), a separate service for search or pictures, and the model names. Clear a name to switch that role off. A new key for the same service keeps the names you chose.
+**Settings → AI → Advanced** has the rest: an address of your own (llama.cpp, vLLM, LM Studio), a separate service for search, pictures or speech, and the model names. Clear a name to switch that role off. A new key for the same service keeps the names you chose.
 
 A key entered in the app is kept in `data/credentials.json`, outside the database but in plain text, so any backup of `data/` carries it.
 
@@ -39,14 +40,15 @@ KOTHAI_AI_API_KEY=…        # not needed for Ollama
 
 ## Per-role endpoints
 
-By default one endpoint serves every role. Vision and embedding can each point somewhere else, for example chat on Claude and embeddings on OpenAI:
+By default one endpoint serves every role. Vision, embedding and speech can each point somewhere else, for example chat on Claude and embeddings on OpenAI:
 
 | Variable | Role |
 |---|---|
-| `KOTHAI_AI_BASE_URL`, `KOTHAI_AI_API_KEY` | Language, and the other two unless they have their own |
+| `KOTHAI_AI_BASE_URL`, `KOTHAI_AI_API_KEY` | Language, and the others unless they have their own |
 | `KOTHAI_AI_VISION_BASE_URL`, `KOTHAI_AI_VISION_API_KEY` | Vision |
 | `KOTHAI_AI_EMBED_BASE_URL`, `KOTHAI_AI_EMBED_API_KEY` | Embedding |
-| `KOTHAI_AI_LLM_MODEL`, `KOTHAI_AI_VISION_MODEL`, `KOTHAI_AI_EMBED_MODEL` | Model names, instead of picking them in Settings |
+| `KOTHAI_AI_SPEECH_BASE_URL`, `KOTHAI_AI_SPEECH_API_KEY` | Speech |
+| `KOTHAI_AI_LLM_MODEL`, `KOTHAI_AI_VISION_MODEL`, `KOTHAI_AI_EMBED_MODEL`, `KOTHAI_AI_SPEECH_MODEL` | Model names, instead of picking them in Settings |
 
 Three rules, each there so a key never reaches a host you didn't choose:
 
@@ -55,6 +57,12 @@ Three rules, each there so a key never reaches a host you didn't choose:
 - A model name set by environment wins over Settings, and Settings shows it read-only.
 
 When the environment sets the endpoint, Settings shows it but can't change it. Change the variables and restart instead.
+
+## Speech
+
+OpenAI and OpenRouter turn speech into text, so a key from either switches it on. Claude, Gemini and Ollama have no such endpoint: with one of those, add a key for speech alone under **Settings → AI → Advanced**.
+
+OpenAI's `gpt-transcribe` costs $0.0045 a minute, about $0.27 an hour of audio. Groq's `whisper-large-v3-turbo` costs about $0.04 an hour: choose **Change** beside Speech and enter `https://api.groq.com/openai/v1` with a Groq key. Any endpoint that answers `POST /audio/transcriptions` works. Every call is listed in **Settings → AI → Usage**.
 
 ## Claude
 
@@ -66,13 +74,13 @@ Claude Max, Ultra and Team plans include monthly API credits, which a key can us
 
 The models Kothai picks for each service. You can change them in **Settings → AI → Advanced**.
 
-| Provider | Language | Embedding | Vision |
-|---|---|---|---|
-| **OpenAI** | gpt-6-luna | text-embedding-3-small | gpt-6-luna |
-| **OpenRouter** | openai/gpt-6-luna | openai/text-embedding-3-small | openai/gpt-6-luna |
-| **Google Gemini** | gemini-3.5-flash-lite | gemini-embedding-2 | gemini-3.5-flash-lite |
-| **Claude** | claude-haiku-5-5 | none | claude-haiku-5-5 |
-| **Ollama** | llama3.2:3b | nomic-embed-text | llama3.2-vision |
+| Provider | Language | Embedding | Vision | Speech |
+|---|---|---|---|---|
+| **OpenAI** | gpt-6-luna | text-embedding-3-small | gpt-6-luna | gpt-transcribe |
+| **OpenRouter** | openai/gpt-6-luna | openai/text-embedding-3-small | openai/gpt-6-luna | openai/gpt-transcribe |
+| **Google Gemini** | gemini-3.5-flash-lite | gemini-embedding-2 | gemini-3.5-flash-lite | none |
+| **Claude** | claude-haiku-5-5 | none | claude-haiku-5-5 | none |
+| **Ollama** | llama3.2:3b | nomic-embed-text | llama3.2-vision | none |
 
 Each is a small, cheap model of its service. With an Ollama that doesn't have these, Kothai uses suitable models it does have, and names the `ollama pull` command for what is missing.
 

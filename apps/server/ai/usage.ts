@@ -12,7 +12,16 @@ import { ownerId } from '../core/db/open.ts'
 import * as store from '../core/db/usage.ts'
 import type { UsageRow } from '../core/db/usage.ts'
 
-export type Step = 'classify' | 'vision' | 'embed' | 'tag-embed' | 'answer' | 'points' | 'extract' | 'rerank'
+export type Step =
+  | 'classify'
+  | 'vision'
+  | 'embed'
+  | 'tag-embed'
+  | 'answer'
+  | 'points'
+  | 'extract'
+  | 'rerank'
+  | 'transcribe'
 export type Trigger =
   | 'save'
   | 'restore'
@@ -26,6 +35,7 @@ export type Trigger =
   | 'tag-edit'
   | 'ask'
   | 'search'
+  | 'transcribe' // asked for with the item's button
 export type UsageCall = Omit<UsageRow, 'at' | 'step' | 'trigger'>
 
 const labels = new AsyncLocalStorage<{ step?: Step; trigger?: Trigger }>()

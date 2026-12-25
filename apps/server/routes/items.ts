@@ -1,7 +1,7 @@
 import type { ItemDetail, ItemsPage, Saved, SimilarPage } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
-import * as ai from '../ai/index.ts'
+import { isLikelyUrl } from '../ai/normalise.ts'
 import type { Who } from '../accounts/index.ts'
 import { saveCapture } from '../capture.ts'
 import type { SaveInput } from '../capture.ts'
@@ -118,7 +118,7 @@ export async function handleSimilar(userId: string, res: ServerResponse, url: UR
   const view = viewOf(userId, p)
   if (!view) return fail(res, 404, 'not_found', 'space not found')
   const q = p.get('q')?.trim()
-  const meaning = q && !ai.isLikelyUrl(q) ? await queryMeaning(userId, q) : null
+  const meaning = q && !isLikelyUrl(q) ? await queryMeaning(userId, q) : null
   let ids: string[] = []
   if (q && meaning) {
     const within = new Set(query.applyFilters(view.rows, chips(p)).map(i => i.id))
@@ -172,7 +172,7 @@ async function jsonOf(req: IncomingMessage): Promise<SaveInput | keyof typeof RE
   const body = await readBodyAs(req, bodies.saveItem)
   if ('text' in body) return body.text.trim() ? { kind: 'note', text: body.text } : 'empty'
   const url = body.url.trim()
-  return ai.isLikelyUrl(url) ? { kind: 'link', url, note: body.note ?? '' } : 'links_only'
+  return isLikelyUrl(url) ? { kind: 'link', url, note: body.note ?? '' } : 'links_only'
 }
 
 async function fileOf(req: IncomingMessage): Promise<SaveInput> {

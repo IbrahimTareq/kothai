@@ -6,7 +6,10 @@ import type { Connected } from '@kothai/api'
 import type { Body } from '@kothai/api/requests'
 import { API, apiError } from './api'
 
-export function useConnectAi(onConnected: (c: Connected) => void | Promise<void>, role?: 'embed' | 'vision') {
+export function useConnectAi(
+  onConnected: (c: Connected) => void | Promise<void>,
+  role?: 'embed' | 'vision' | 'speech',
+) {
   const [key, setKey] = useState('')
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState<string | null>(null)

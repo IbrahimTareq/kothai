@@ -18,7 +18,8 @@ const row = (userId: string) => db().prepare('SELECT * FROM settings WHERE user_
 
 export function get(userId: string): Record<Role, string> {
   const r = row(userId)
-  return { llm: String(r?.llm ?? ''), embed: String(r?.embed ?? ''), vision: String(r?.vision ?? '') }
+  const name = (role: Role) => String(r?.[role] ?? '')
+  return { llm: name('llm'), embed: name('embed'), vision: name('vision'), speech: name('speech') }
 }
 
 export const isConfigured = (userId: string): boolean => row(userId)?.configured === 1
@@ -77,6 +78,14 @@ export function replaceRetired(userId: string, on: Record<Role, RoleEndpoint>): 
   for (const role of ROLES)
     if (stored[role] in RETIRED && endpointAt(on[role].baseUrl)) models[role] = RETIRED[stored[role]]
   if (Object.keys(models).length) save(userId, { models })
+}
+
+// At start, with replaceRetired: an install connected before there was a speech
+// role has it on, with its service's own model, and no visit to Settings.
+export function nameSpeech(userId: string, on: Record<Role, RoleEndpoint>): void {
+  const r = row(userId)
+  const model = endpointAt(on.speech.baseUrl)?.defaults.speech
+  if (r && r.speech === null && model) save(userId, { models: { speech: model } })
 }
 
 // The library came from an install whose AI ran on the device, which has since

@@ -5,7 +5,7 @@
 import { randomUUID } from 'node:crypto'
 import { readFile, rename, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
-import * as ai from './ai/index.ts'
+import { deriveTitle, heuristicType } from './ai/normalise.ts'
 import { restoreItem } from './bringback/trash.ts'
 import { UPLOAD_DIR } from './config.ts'
 import { setOriginal, setThumb } from './core/db/files.ts'
@@ -19,7 +19,7 @@ import { shrinkThumb } from './links/fetch.ts'
 import { extractFollows, nextSteps, rolesOn } from './understand/next-step.ts'
 import { writeWords } from './understand/words.ts'
 
-// `url` has already passed ai.isLikelyUrl: the caller refuses anything else
+// `url` has already passed isLikelyUrl: the caller refuses anything else
 // in its own words (a 400 on POST /items). A file's
 // `type` and `ext` have been decided from its bytes by the caller.
 export type SaveInput =
@@ -36,7 +36,7 @@ const UNTITLED = { image: 'Untitled image', pdf: 'Untitled PDF' }
 function columnsOf(input: SaveInput): Pick<NewItem, 'type' | 'title' | 'url' | 'note'> {
   if (input.kind === 'link') {
     const { url, note = '' } = input
-    return { type: ai.heuristicType(url), title: ai.deriveTitle(url), url, note: note.slice(0, 4000) }
+    return { type: heuristicType(url), title: deriveTitle(url), url, note: note.slice(0, 4000) }
   }
   if (input.kind === 'note') {
     const note = input.text.trim().slice(0, 100_000)

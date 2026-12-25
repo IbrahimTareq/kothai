@@ -69,6 +69,7 @@ tryTo('remove the Telegram bot token', () => rmSync(path.join(DATA_DIR, 'telegra
 // init, so loading the credential later would boot every role with none.
 setAiCredentials(readCredentials())
 settings.replaceRetired(ownerId(), getAiConfig().roles)
+settings.nameSpeech(ownerId(), getAiConfig().roles)
 await ai.initProvider(settings.get(ownerId()))
 // Before the first model call. Off until here, so tests and scripts never write
 // usage rows.

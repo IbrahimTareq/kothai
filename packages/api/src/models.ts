@@ -3,7 +3,7 @@
 // /v1/models is a catalogue of everything the provider sells — OpenAI returns
 // about seventy ids, of which roughly four are sensible for any one role. The
 // rest are image, audio, moderation and legacy completion models. Offering all
-// of them for all three roles is noise, and it is what made the old datalist
+// of them for every role is noise, and it is what made the old datalist
 // useless in practice.
 //
 // Matching is on NAME, which is unavoidable: /v1/models reports no
@@ -12,9 +12,9 @@
 // `rest`, and a catalogue it recognises nothing in returns everything as
 // `matched` rather than an empty list. It narrows; it never hides.
 
-type Role = 'llm' | 'embed' | 'vision'
+type Role = 'llm' | 'embed' | 'vision' | 'speech'
 
-// Never a sensible answer for any of our three roles, whatever the provider.
+// Never a sensible answer for a role that reads or writes, whatever the provider.
 const NEVER = [
   /(^|[-/])dall-e/i,
   /(^|[-/])tts(-|$)/i,
@@ -55,11 +55,15 @@ const VISION = [
   /gemma-?3(?!:(1b|270m))/i, // its two smallest read text only
 ]
 
+// The live ones answer over a socket, not to a file.
+const SPEECH = /^(?!.*realtime).*(whisper|transcribe)/i
+
 const anyOf = (patterns: RegExp[], id: string) => patterns.some(re => re.test(id))
 
 // Whether a name looks right for a role. The server picks from an Ollama's
 // models with it (ai/connect.ts); Settings narrows its suggestions with it.
 export function suits(role: Role, id: string): boolean {
+  if (role === 'speech') return SPEECH.test(id)
   if (anyOf(NEVER, id)) return false
   const embedding = anyOf(EMBED, id)
   if (role === 'embed') return embedding

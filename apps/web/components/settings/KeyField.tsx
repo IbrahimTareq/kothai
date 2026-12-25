@@ -16,13 +16,14 @@ export function KeyField({
 }: {
   services: EndpointOption[]
   /** Only this job goes to the service. Left out, everything does. */
-  job?: 'embed' | 'vision'
+  job?: 'embed' | 'vision' | 'speech'
   onConnected: (c: Connected) => void | Promise<void>
 }) {
   const { key, setKey, busy, error, asking, connect } = useConnectAi(onConnected, job)
   const [ollama, setOllama] = useState(false)
   const id = useId()
-  const withKeys = services.filter(s => s.needsKey && (job !== 'embed' || s.servesEmbeddings))
+  const does = (s: EndpointOption) => (job === 'embed' ? s.servesEmbeddings : job === 'speech' ? s.servesSpeech : true)
+  const withKeys = services.filter(s => s.needsKey && does(s))
 
   useEffect(() => {
     let gone = false
@@ -104,7 +105,7 @@ export function KeyField({
           {error}
         </p>
       )}
-      {ollama && (
+      {ollama && job !== 'speech' && (
         <div className="key-ollama">
           {/* With a job, everything else still goes to the main service. */}
           <span>Ollama is running on this machine.{!job && ' With it, nothing you save goes to an AI company.'}</span>

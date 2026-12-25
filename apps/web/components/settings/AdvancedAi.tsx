@@ -1,5 +1,5 @@
 // ADVANCED — what most people never need: an address of their own, a separate
-// service for search or pictures, and the model names. Closed until opened.
+// service for search, pictures or speech, and the model names. Closed until opened.
 import { useState } from 'react'
 import type { Settings } from '@kothai/api'
 import { SettingsFold, SettingsRow, RowStatus } from './SettingsRow'
@@ -14,14 +14,15 @@ const ROLE_META: Record<Role, { title: string; sub: string }> = {
   llm: { title: 'Language', sub: 'Classifies what you save and answers your questions.' },
   embed: { title: 'Embedding', sub: 'Lets Ask find by meaning. Switching re-indexes every note in the background.' },
   vision: { title: 'Vision', sub: 'Describes images so they become searchable.' },
+  speech: { title: 'Speech', sub: 'Turns podcasts into text you can read and search.' },
 }
 
-const JOBS = { embed: 'Search by meaning', vision: 'Pictures' } as const
+const JOBS = { embed: 'Search by meaning', vision: 'Pictures', speech: 'Speech' } as const
 type Job = keyof typeof JOBS
 
-function AddressForm({ onConnected }: { onConnected: () => Promise<void> }) {
+function AddressForm({ job, onConnected }: { job?: Job; onConnected: () => Promise<void> }) {
   const [url, setUrl] = useState('')
-  const { key, setKey, busy, error, connect } = useConnectAi(onConnected)
+  const { key, setKey, busy, error, connect } = useConnectAi(onConnected, job)
   return (
     <form
       className="settings-row-extra keys-new"
@@ -33,7 +34,7 @@ function AddressForm({ onConnected }: { onConnected: () => Promise<void> }) {
       <Input
         className="settings-input mono"
         aria-label="Address"
-        placeholder="http://192.168.1.20:8000/v1"
+        placeholder={job === 'speech' ? 'https://api.groq.com/openai/v1' : 'http://192.168.1.20:8000/v1'}
         value={url}
         onChange={e => setUrl(e.target.value)}
       />
@@ -93,7 +94,10 @@ export function AdvancedAi({
     })
 
   // Claude for everything else: "use the main service" for search would turn it off.
-  const chatOnly = cfg.catalogue.find(e => e.id === cfg.endpoint.providerId)?.servesEmbeddings === false
+  // The same for speech, which most services lack.
+  const main = cfg.catalogue.find(e => e.id === cfg.endpoint.providerId)
+  const mainLacks = (job: Job) =>
+    main !== undefined && ((job === 'embed' && !main.servesEmbeddings) || (job === 'speech' && !main.servesSpeech))
   const where = (job: Job) => {
     const { configured, host, inherited } = cfg.endpoints[job]
     if (!configured) return 'Off.'
@@ -101,7 +105,10 @@ export function AdvancedAi({
   }
 
   return (
-    <SettingsFold title="Advanced" desc="Your own address, a separate service for search or pictures, and model names.">
+    <SettingsFold
+      title="Advanced"
+      desc="Your own address, a separate service for search, pictures or speech, and model names."
+    >
       {err && <RowStatus tone="error">{err}</RowStatus>}
       {!env && (
         <>
@@ -126,7 +133,7 @@ export function AdvancedAi({
                 desc={where(job)}
                 action={
                   <>
-                    {!cfg.endpoints[job].inherited && !(job === 'embed' && chatOnly) && (
+                    {!cfg.endpoints[job].inherited && !mainLacks(job) && (
                       <Button tone="ghost" disabled={busy} onClick={() => run(() => API.disconnectAi({ role: job }))}>
                         Use the main service
                       </Button>
@@ -144,6 +151,9 @@ export function AdvancedAi({
                 {open === job && (
                   <div className="settings-row-extra">
                     <KeyField services={cfg.catalogue} job={job} onConnected={adopt} />
+                    {/* Groq turns speech into text for a tenth of the price, and is no service
+                        Kothai knows. */}
+                    {job === 'speech' && <AddressForm job={job} onConnected={adopt} />}
                   </div>
                 )}
               </SettingsRow>

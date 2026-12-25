@@ -90,3 +90,14 @@ test('a provider reachable without a key is marked so', () => {
   assert.equal(ollama.needsKey, false)
   assert.equal(ollama.servesEmbeddings, true)
 })
+
+test('a service has a speech model, and its price, exactly when it serves speech', () => {
+  assert.deepEqual(
+    ENDPOINTS.filter(e => e.servesSpeech).map(e => [e.id, e.defaults.speech, e.speechPerMinute]),
+    [
+      ['openai', 'gpt-transcribe', 0.0045],
+      ['openrouter', 'openai/gpt-transcribe', 0.0045],
+    ],
+  )
+  for (const e of ENDPOINTS.filter(x => !x.servesSpeech)) assert.equal(e.defaults.speech, '', e.id)
+})

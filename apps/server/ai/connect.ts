@@ -5,7 +5,8 @@ import { getAiConfig } from '../config.ts'
 import { ENDPOINTS, endpointAt } from './endpoints.ts'
 import type { Endpoint } from './endpoints.ts'
 import { listModels } from './providers/remote-endpoint.ts'
-import { postJson, RemoteError, TIMEOUTS } from './providers/remote-http.ts'
+import { postForm, postJson, RemoteError, TIMEOUTS } from './providers/remote-http.ts'
+import { heard, speechForm } from './providers/remote-speech.ts'
 import type { ModelSelection } from './providers/types.ts'
 import { ROLES } from './roles.ts'
 import type { Role } from './roles.ts'
@@ -22,13 +23,18 @@ export function providerOf(key: string): Endpoint | null {
 // An Ollama, or an address someone typed, has only what is there, so a role
 // nothing there suits is left off rather than pointed at a model it lacks.
 export function pickModels(entry: Endpoint | null, listed: string[]): Record<Role, string> {
-  if (entry?.needsKey) return entry.defaults
+  if (entry?.needsKey) return { ...entry.defaults }
   const pick = (role: Role) => {
     const usual = entry?.defaults[role]
     // Ollama lists a model pulled without a tag as `name:latest`.
     return listed.find(id => usual && (id === usual || id === `${usual}:latest`)) ?? listed.find(id => suits(role, id))
   }
-  return { llm: pick('llm') ?? '', embed: pick('embed') ?? '', vision: pick('vision') ?? '' }
+  return {
+    llm: pick('llm') ?? '',
+    embed: pick('embed') ?? '',
+    vision: pick('vision') ?? '',
+    speech: pick('speech') ?? '',
+  }
 }
 
 // Models for an endpoint set by environment, when nothing at all has been named:
@@ -88,14 +94,42 @@ export async function tryKey(t: {
           { model: t.model, messages: [{ role: 'user', content: 'Reply with: ok' }], reasoning_effort: 'none' },
           'choices',
         ]
+  const notAi = {
+    code: 'unreachable' as const,
+    error: `${nameOf(t.entry)} answered, but not the way an AI service does.`,
+  }
   try {
+    if (t.role === 'speech') {
+      const form = speechForm(silence(), 'silence.wav', t.model)
+      const opts = { apiKey: t.apiKey, timeoutMs: TIMEOUTS.speech, retries: 0 }
+      return heard(await postForm(t.baseUrl, '/audio/transcriptions', form, opts)) === null ? notAi : null
+    }
     // As long as a real read gets: an Ollama loads the model on its first call.
     const res = await postJson(t.baseUrl, path, body, { apiKey: t.apiKey, timeoutMs: TIMEOUTS.classify, retries: 0 })
     if (typeof res === 'object' && res !== null && Array.isArray((res as Record<string, unknown>)[field])) return null
-    return { code: 'unreachable', error: `${nameOf(t.entry)} answered, but not the way an AI service does.` }
+    return notAi
   } catch (e) {
     return refusalOf(e, t)
   }
+}
+
+// A second of nothing, as a WAV: a speech model can be tried only on sound.
+function silence(): Blob {
+  const bytes = 16_000 * 2 // 16 kHz, 16 bits, one channel
+  const wav = Buffer.alloc(44 + bytes)
+  wav.write('RIFF', 0)
+  wav.writeUInt32LE(36 + bytes, 4)
+  wav.write('WAVEfmt ', 8)
+  wav.writeUInt32LE(16, 16) // the length of the format that follows
+  wav.writeUInt16LE(1, 20) // plain samples
+  wav.writeUInt16LE(1, 22)
+  wav.writeUInt32LE(16_000, 24)
+  wav.writeUInt32LE(bytes, 28)
+  wav.writeUInt16LE(2, 32)
+  wav.writeUInt16LE(16, 34)
+  wav.write('data', 36)
+  wav.writeUInt32LE(bytes, 40)
+  return new Blob([wav], { type: 'audio/wav' })
 }
 
 const nameOf = (entry: Endpoint | null) => entry?.label ?? 'That address'

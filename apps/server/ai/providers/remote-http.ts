@@ -74,6 +74,7 @@ export const TIMEOUTS = {
   answer: 120_000,
   vision: 120_000,
   rerank: 15_000,
+  speech: 120_000, // a piece is at most a minute of audio (lib/audio.ts)
   probe: 5_000,
 }
 
@@ -126,13 +127,33 @@ export async function postJson(
   const send = (b: unknown) =>
     withRetry(
       () =>
-        metered(path, b, () => request(baseUrl, path, { method: 'POST', body: JSON.stringify(b), apiKey, timeoutMs })),
+        metered(path, modelOf(b), () =>
+          request(baseUrl, path, { method: 'POST', body: JSON.stringify(b), apiKey, timeoutMs }),
+        ),
       retries,
       sleep,
     )
   return typeof body === 'object' && body !== null && 'reasoning_effort' in body
     ? withLeastReasoning(baseUrl, body, send)
     : send(body)
+}
+
+// A file goes as a form. `costUsd` is what the call should cost, for a service
+// that does not say (OpenAI).
+export async function postForm(
+  baseUrl: string,
+  path: string,
+  form: FormData,
+  {
+    apiKey = null,
+    timeoutMs = 60_000,
+    retries = RETRIES,
+    sleep = realSleep,
+    costUsd = null,
+  }: RequestOptions & { costUsd?: number | null } = {},
+): Promise<unknown> {
+  const attempt = () => request(baseUrl, path, { method: 'POST', body: form, apiKey, timeoutMs })
+  return withRetry(() => metered(path, String(form.get('model')), attempt, costUsd), retries, sleep)
 }
 
 // A body asking for `reasoning_effort` is asking for as little reasoning as
@@ -172,7 +193,7 @@ async function withLeastReasoning(baseUrl: string, body: object, send: (b: unkno
 // attempt rather than per call, so the attempts nobody otherwise sees land as
 // failed rows: 429/5xx retries, and the rejected rungs of the reasoning
 // step-down above. /models probes are not model calls and are left out.
-const METERED = new Set(['/chat/completions', '/embeddings'])
+const METERED = new Set(['/chat/completions', '/embeddings', '/audio/transcriptions'])
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null
 // A count the endpoint did not send, or sent as something other than a
@@ -195,13 +216,21 @@ function usageOf(res: unknown) {
 
 const UNREPORTED = { inputTokens: null, outputTokens: null, cachedTokens: null, reasoningTokens: null, costUsd: null }
 
-async function metered(path: string, body: unknown, attempt: () => Promise<unknown>): Promise<unknown> {
+const modelOf = (body: unknown): string => (isRecord(body) && typeof body.model === 'string' ? body.model : '')
+
+async function metered(
+  path: string,
+  model: string,
+  attempt: () => Promise<unknown>,
+  expected: number | null = null,
+): Promise<unknown> {
   if (!METERED.has(path)) return attempt()
-  const model = isRecord(body) && typeof body.model === 'string' ? body.model : ''
   const started = Date.now()
   try {
     const res = await attempt()
-    recordUsage({ provider: 'remote', model, ok: true, status: 200, ...usageOf(res), ms: Date.now() - started })
+    const usage = usageOf(res)
+    const costUsd = usage.costUsd ?? expected
+    recordUsage({ provider: 'remote', model, ok: true, status: 200, ...usage, costUsd, ms: Date.now() - started })
     return res
   } catch (e) {
     const status = e instanceof RemoteError && e.status ? e.status : null
@@ -243,7 +272,7 @@ const versionFor = (baseUrl: string) =>
 
 interface Attempt {
   method: 'GET' | 'POST'
-  body?: string
+  body?: string | FormData
   apiKey: string | null
   timeoutMs: number
 }
@@ -256,7 +285,8 @@ async function request(baseUrl: string, path: string, { method, body, apiKey, ti
     res = await fetch(baseUrl + path, {
       method,
       headers: {
-        ...(body ? { 'content-type': 'application/json' } : {}),
+        // fetch writes a form's own type, with the boundary in it.
+        ...(typeof body === 'string' ? { 'content-type': 'application/json' } : {}),
         ...(apiKey ? { authorization: `Bearer ${apiKey}` } : {}),
         ...versionFor(baseUrl),
       },

@@ -2,3 +2,12 @@ export * from './types.ts'
 export * from './client.ts'
 export type { Found, FoundDetails, FoundKind } from './found.ts'
 export type { BringBack, BringBackPick } from './bring-back.ts'
+export type {
+  Connected,
+  EndpointInfo,
+  EndpointOption,
+  ModelOption,
+  RoleStatus,
+  Settings,
+  Status,
+} from './ai.ts'

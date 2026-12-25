@@ -16,10 +16,10 @@ Returns the current model selection and endpoints.
   type={{
     models: {
       description: 'The model name each role uses. Empty turns the role off.',
-      type: '{ llm, embed, vision }',
+      type: '{ llm, embed, vision, speech }',
     },
     endpoints: {
-      description: 'Per role (llm, vision, embed): { configured, host, inherited, providerId }. inherited is true when the role uses the shared endpoint, and also when it has no URL at all. providerId is the catalogue entry, or null.',
+      description: 'Per role (llm, vision, embed, speech): { configured, host, inherited, providerId }. inherited is true when the role uses the shared endpoint, and also when it has no URL at all. providerId is the catalogue entry, or null.',
       type: 'Record<role, object>',
     },
     endpoint: {
@@ -56,7 +56,7 @@ Connects a service. Finds out whose key it is, picks the models, makes one small
 | `{ providerId: "ollama-local" }` | Ollama |
 | `{ baseUrl, key? }` | An OpenAI-compatible address of your own |
 
-Add `role` (`embed` or `vision`) to give that role a service of its own; leave it out for the shared one.
+Add `role` (`embed`, `vision` or `speech`) to give that role a service of its own; leave it out for the shared one.
 
 Answers `{ provider, pictures, search, missing }`: whether pictures are described, whether Ask can search by meaning, and the models an Ollama lacks. Or `400`, with nothing saved:
 

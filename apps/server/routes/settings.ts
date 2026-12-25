@@ -56,7 +56,12 @@ const envManaged = (res: ServerResponse) =>
   fail(res, 409, 'env_managed', 'The endpoint is set by environment variables on this install.')
 
 export async function handleGetSettings(userId: string, res: ServerResponse): Promise<void> {
-  const endpoints = { llm: endpointInfo('llm'), embed: endpointInfo('embed'), vision: endpointInfo('vision') }
+  const endpoints = {
+    llm: endpointInfo('llm'),
+    embed: endpointInfo('embed'),
+    vision: endpointInfo('vision'),
+    speech: endpointInfo('speech'),
+  }
   const body: Settings = {
     models: settings.get(userId),
     presets: await ai.listModels(),
@@ -135,7 +140,7 @@ export async function handleConnectAi(
     pictures: !off.includes('vision'),
     search: !off.includes('embed'),
     // What an Ollama could be given to do the rest.
-    missing: entry && !entry.needsKey ? off.map(r => entry.defaults[r]) : [],
+    missing: entry && !entry.needsKey ? off.map(r => entry.defaults[r]).filter(Boolean) : [],
   }
   json(res, 200, body)
 }
@@ -146,7 +151,7 @@ type Target = { entry: Endpoint | null; baseUrl: string; apiKey: string | null; 
 
 async function locate(
   fields: Omit<Body<'connectAi'>, 'role'>,
-  role?: 'embed' | 'vision',
+  role?: Exclude<Role, 'llm'>,
 ): Promise<Target | { code: string; error: string }> {
   const invalid = (error: string) => ({ code: 'invalid_input', error })
   const apiKey = fields.key?.trim() || null
@@ -171,6 +176,8 @@ async function locate(
   if (!entry || (entry.needsKey && !apiKey)) return invalid('Paste an API key.')
   if (role === 'embed' && !entry.servesEmbeddings)
     return invalid(`${entry.label} cannot do search by meaning. Paste a key from another service for it.`)
+  if (role === 'speech' && !entry.servesSpeech)
+    return invalid(`${entry.label} cannot turn audio into text. Paste a key from another service for it.`)
   if (entry.needsKey) return { entry, baseUrl: entry.baseUrl, apiKey, listed: [] }
   const found = await findOllama(entry)
   if (!found) return { code: 'unreachable', error: 'Ollama did not answer. Start it, then try again.' }
@@ -227,7 +234,7 @@ export async function handleSaveSettings(userId: string, req: IncomingMessage, r
 
   const patch = fields.configured ? { ...(await modelsForEnv(settings.get(userId))), ...models.remote } : models.remote
   settings.save(userId, { models: patch, configured: fields.configured })
-  // Role-keyed { llm, embed, vision }, the shape the provider takes.
+  // Role-keyed { llm, embed, vision, speech }, the shape the provider takes.
   await ai.applySettings(settings.get(userId))
   // A new embedding model needs the library indexed with it: left on the old
   // model's vectors, search would compare two that have nothing in common.

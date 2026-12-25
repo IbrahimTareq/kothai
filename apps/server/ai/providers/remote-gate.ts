@@ -44,7 +44,7 @@ export function createGate(endpoints: Record<Role, RemoteEndpoint>, modelFor: (r
   // a role can have an endpoint of its own, these and the per-endpoint breakers
   // together are also what keep one bad endpoint from stopping the roles that
   // are not on it.
-  const roleCircuits: Record<Role, Circuit> = { llm: breaker(), embed: breaker(), vision: breaker() }
+  const roleCircuits: Record<Role, Circuit> = { llm: breaker(), embed: breaker(), vision: breaker(), speech: breaker() }
 
   // Returns the role's endpoint, so every caller past this point holds one
   // rather than re-proving the role has it.

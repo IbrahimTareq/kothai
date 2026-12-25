@@ -3,7 +3,7 @@
 // file stays the provider itself — tests drive independent instances of it
 // and never touch this one.
 import { getAiConfig } from '../../config.ts'
-import { findEndpoint } from '../endpoints.ts'
+import { endpointAt, findEndpoint } from '../endpoints.ts'
 import type { RoleEndpoint } from '../endpoint-config.ts'
 import type { Role } from '../roles.ts'
 import { createRemoteProvider } from './remote.ts'
@@ -30,6 +30,8 @@ export const remoteProvider = {
   keyPoints: (...a: Parameters<Provider['keyPoints']>) => current().keyPoints(...a),
   extract: (...a: Parameters<Provider['extract']>) => current().extract(...a),
   rerank: (...a: Parameters<Provider['rerank']>) => current().rerank(...a),
+  transcribe: (...a: Parameters<Provider['transcribe']>) => current().transcribe(...a),
+  speechPrice: () => current().speechPrice(),
   shutdown: async () => {
     if (singleton) await singleton.shutdown()
   },
@@ -50,11 +52,20 @@ function boot(models: ModelSelection): Provider {
     apiKey,
     embeddingsPath: findEndpoint(providerId)?.embeddingsPath || '',
   })
+  const speaks = endpointAt(roles.speech.baseUrl)
+  const speechPrice = speaks?.speechPerMinute
+    ? { model: speaks.defaults.speech, perMinute: speaks.speechPerMinute }
+    : undefined
   const pinned = withEnvModels(models)
   const model = (role: Role) => pinned[role] || ''
   singleton = createRemoteProvider({
-    endpoints: { llm: endpoint(roles.llm), embed: endpoint(roles.embed), vision: endpoint(roles.vision) },
-    models: { llm: model('llm'), embed: model('embed'), vision: model('vision') },
+    endpoints: {
+      llm: endpoint(roles.llm),
+      embed: endpoint(roles.embed),
+      vision: endpoint(roles.vision),
+      speech: { ...endpoint(roles.speech), speechPrice },
+    },
+    models: { llm: model('llm'), embed: model('embed'), vision: model('vision'), speech: model('speech') },
   })
   return singleton
 }

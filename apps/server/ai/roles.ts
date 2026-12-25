@@ -1,6 +1,6 @@
 // The AI roles and the status and error shapes every provider reports them in.
 
-export const ROLES = ['llm', 'embed', 'vision'] as const
+export const ROLES = ['llm', 'embed', 'vision', 'speech'] as const
 
 // Derived from the list above rather than written out beside it: a second
 // spelling of the role set is a second thing to forget. This module owns the

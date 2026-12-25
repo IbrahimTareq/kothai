@@ -83,7 +83,7 @@ test('a new link ends up fetched, labelled, indexed, and no longer pending', asy
 })
 
 test('with AI off a link is still fetched, titled from its page, and found by its words', async () => {
-  model.on = { llm: false, embed: false, vision: false }
+  model.on = { llm: false, embed: false, vision: false, speech: false }
   web.page = async () => ({ ...NOTHING, siteTitle: 'A real title' })
   const item = await process1()
   assert.equal(item.title, 'A real title', 'not the placeholder the save made up')
@@ -335,7 +335,7 @@ test('a run whose first write fails can still record why', async t => {
 // ---- pictures ---------------------------------------------------------------------
 
 test('a picture that was only rate-limited is fetched again later, without the page', async () => {
-  model.on = { llm: false, embed: false, vision: false }
+  model.on = { llm: false, embed: false, vision: false, speech: false }
   web.page = async () => ({ ...NOTHING, siteTitle: 't', thumbSrc: 'https://cdn.example/p.png' })
   const { id } = await process1()
   assert.equal(get(id).imageSource, 'https://cdn.example/p.png')
@@ -483,7 +483,7 @@ test('a saved Instagram reel is fetched with video; an opened old one is not', a
 })
 
 test('a fetch that brings a new caption clears extracted_at; one that brings the same does not', async () => {
-  model.on = { llm: false, embed: false, vision: false }
+  model.on = { llm: false, embed: false, vision: false, speech: false }
   const { id } = add({ url: IG, siteText: 'old caption' })
   const extracted = () => patchItem(u, id, { extractedAt: '2026-12-01T00:00:00.000Z' })
   extracted()
@@ -500,14 +500,14 @@ test('a fetch that brings a new caption clears extracted_at; one that brings the
 test('a save fetch that brings frames clears extracted_at, even for the same video', async () => {
   const { id } = add({ url: IG, siteText: 'same caption', extractedAt: '2026-12-01T00:00:00.000Z' })
   web.page = async () => ({ ...NOTHING, siteText: 'same caption', frames: 3 })
-  model.on = { llm: false, embed: false, vision: false }
+  model.on = { llm: false, embed: false, vision: false, speech: false }
   queue(id, 'fetch')
   await work()
   assert.equal(get(id).extractedAt, null)
 })
 
 test('a fetch that brings a new deck clears extracted_at; the same deck read again does not', async () => {
-  model.on = { llm: false, embed: false, vision: false }
+  model.on = { llm: false, embed: false, vision: false, speech: false }
   web.page = post(['a.jpg', 'b.jpg'])
   const { id } = await process1({ url: IG })
   patchItem(u, id, { extractedAt: '2026-12-01T00:00:00.000Z' })
@@ -871,7 +871,7 @@ test('a model that is down costs the item nothing: it is found by its words, and
 })
 
 test('a role switched off after its job was queued runs nothing and leaves nothing behind', async () => {
-  model.on = { llm: false, embed: false, vision: false }
+  model.on = { llm: false, embed: false, vision: false, speech: false }
   const { id } = add()
   queue(id, 'label')
   queue(id, 'extract')
@@ -883,7 +883,7 @@ test('a role switched off after its job was queued runs nothing and leaves nothi
 // ---- YouTube -------------------------------------------------------------------------
 
 test('a video’s transcript is its text, not the page around it, and needs no model', async () => {
-  model.on = { llm: false, embed: false, vision: false }
+  model.on = { llm: false, embed: false, vision: false, speech: false }
   web.page = async () => ({ ...NOTHING, siteTitle: 'A talk', article: article('player chrome') })
   web.captions = async () => ({ text: 'never gonna give you up', done: true })
   const item = await process1({ url: YT })
@@ -1037,7 +1037,7 @@ test('work Kothai starts by itself never has a model read what was saved before'
 test('with the embedding model out of reach, a whole moved library is still found by its words', async () => {
   // More items than run at once: put off together, the same first four were
   // tried every minute and the rest were never reached.
-  model.on = { llm: false, embed: true, vision: false }
+  model.on = { llm: false, embed: true, vision: false, speech: false }
   model.embed = async () => Promise.reject(new FeatureDisabledError('embed', { code: 'circuit_open' }))
   const ids = Array.from({ length: 30 }, (_, i) => add({ url: `https://x/${i}`, title: 'Zanzibar', fetchedAt: 'x' }).id)
   for (const id of ids) queue(id, 'index', 'boot')

@@ -1,4 +1,5 @@
-import { ENDPOINTS, findEndpoint } from './endpoints.ts'
+import { endpointAt, findEndpoint } from './endpoints.ts'
+import type { Endpoint } from './endpoints.ts'
 import { ROLES, type Role } from './roles.ts'
 
 // ---- inference endpoint resolution ----------------------------------------
@@ -29,6 +30,13 @@ export interface AiConfig {
   source: 'env' | 'file' | 'none'
 }
 
+// Borrowing an endpoint that lacks the route is no endpoint at all for that
+// role: with Claude, embeddings and every re-embed went to its URL and failed on
+// every note. Decided here, so boot, roleEnabled and the settings route's
+// re-embed check cannot disagree. An address Kothai does not know is trusted.
+const lends = (known: Endpoint | null, role: Exclude<Role, 'llm'>): boolean =>
+  !known || (role === 'embed' ? known.servesEmbeddings : role === 'speech' ? known.servesSpeech : true)
+
 const NO_ENDPOINT: RoleEndpoint = { baseUrl: null, apiKey: null, providerId: null }
 
 export function resolveAiConfig(env: NodeJS.ProcessEnv = process.env, creds: AiCredentials | null = null): AiConfig {
@@ -37,8 +45,14 @@ export function resolveAiConfig(env: NodeJS.ProcessEnv = process.env, creds: AiC
   if (env.KOTHAI_AI_LLM_MODEL) envModels.llm = env.KOTHAI_AI_LLM_MODEL
   if (env.KOTHAI_AI_VISION_MODEL) envModels.vision = env.KOTHAI_AI_VISION_MODEL
   if (env.KOTHAI_AI_EMBED_MODEL) envModels.embed = env.KOTHAI_AI_EMBED_MODEL
+  if (env.KOTHAI_AI_SPEECH_MODEL) envModels.speech = env.KOTHAI_AI_SPEECH_MODEL
 
-  const envMode = !!(env.KOTHAI_AI_BASE_URL || env.KOTHAI_AI_VISION_BASE_URL || env.KOTHAI_AI_EMBED_BASE_URL)
+  const envMode = !!(
+    env.KOTHAI_AI_BASE_URL ||
+    env.KOTHAI_AI_VISION_BASE_URL ||
+    env.KOTHAI_AI_EMBED_BASE_URL ||
+    env.KOTHAI_AI_SPEECH_BASE_URL
+  )
   let roles: Record<Role, RoleEndpoint>
   let source: AiConfig['source']
   if (envMode) {
@@ -47,18 +61,17 @@ export function resolveAiConfig(env: NodeJS.ProcessEnv = process.env, creds: AiC
     const pair = (url: string | undefined, key: string | undefined): RoleEndpoint =>
       url ? { baseUrl: strip(url), apiKey: key || null, providerId: null } : NO_ENDPOINT
     const llm = pair(env.KOTHAI_AI_BASE_URL, env.KOTHAI_AI_API_KEY)
-    // The chat-only rule below, matched on the URL since env names no entry:
+    // Matched on the URL, since env names no entry:
     // KOTHAI_AI_BASE_URL=https://api.anthropic.com/v1 gave embeddings Claude's
     // URL, every embed 404'd, and each boot's sweep stopped at the first note.
-    const chatOnly = ENDPOINTS.some(e => !e.servesEmbeddings && e.baseUrl === llm.baseUrl)
+    const known = endpointAt(llm.baseUrl)
+    const own = (role: Exclude<Role, 'llm'>, url: string | undefined, key: string | undefined) =>
+      url ? pair(url, key) : lends(known, role) ? llm : NO_ENDPOINT
     roles = {
       llm,
-      vision: env.KOTHAI_AI_VISION_BASE_URL ? pair(env.KOTHAI_AI_VISION_BASE_URL, env.KOTHAI_AI_VISION_API_KEY) : llm,
-      embed: env.KOTHAI_AI_EMBED_BASE_URL
-        ? pair(env.KOTHAI_AI_EMBED_BASE_URL, env.KOTHAI_AI_EMBED_API_KEY)
-        : chatOnly
-          ? NO_ENDPOINT
-          : llm,
+      vision: own('vision', env.KOTHAI_AI_VISION_BASE_URL, env.KOTHAI_AI_VISION_API_KEY),
+      embed: own('embed', env.KOTHAI_AI_EMBED_BASE_URL, env.KOTHAI_AI_EMBED_API_KEY),
+      speech: own('speech', env.KOTHAI_AI_SPEECH_BASE_URL, env.KOTHAI_AI_SPEECH_API_KEY),
     }
     source = 'env'
   } else {
@@ -67,18 +80,13 @@ export function resolveAiConfig(env: NodeJS.ProcessEnv = process.env, creds: AiC
         ? { baseUrl: strip(e.baseUrl), apiKey: e.apiKey || null, providerId: e.providerId || null }
         : NO_ENDPOINT
     const shared = entry(creds ?? undefined)
-    // Borrowing an endpoint that serves no embeddings (Claude) is no endpoint
-    // at all for that role: embeddings and every re-embed went to Claude's
-    // URL and failed on every note. Decided here, so boot, roleEnabled and the
-    // settings route's re-embed check cannot disagree. Env mode applies the
-    // same rule by URL, above.
-    const chatOnly = findEndpoint(shared.providerId)?.servesEmbeddings === false
-    const roleEntry = (role: 'vision' | 'embed'): RoleEndpoint => {
+    const known = findEndpoint(shared.providerId)
+    const roleEntry = (role: Exclude<Role, 'llm'>): RoleEndpoint => {
       const own = entry(creds?.roles?.[role])
       if (own.baseUrl) return own
-      return role === 'embed' && chatOnly ? NO_ENDPOINT : shared
+      return lends(known, role) ? shared : NO_ENDPOINT
     }
-    roles = { llm: shared, vision: roleEntry('vision'), embed: roleEntry('embed') }
+    roles = { llm: shared, vision: roleEntry('vision'), embed: roleEntry('embed'), speech: roleEntry('speech') }
     const any = ROLES.some(r => roles[r].baseUrl)
     source = any ? 'file' : 'none'
   }

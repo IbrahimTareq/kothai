@@ -63,6 +63,11 @@ export interface DescribeImageArgs {
   prompt?: string
 }
 
+export interface TranscribeArgs {
+  file: string
+  seconds: number // how long it is, which is what most services bill by
+}
+
 // One entry of an endpoint's model catalogue.
 export interface ModelOption {
   key: string
@@ -97,6 +102,9 @@ export interface Provider {
   extract(args: ExtractArgs): Promise<Extraction>
   // Best first; [] when the model said none help, null when its answer was unreadable.
   rerank(question: string, candidates: Candidate[]): Promise<number[] | null>
+
+  transcribe(args: TranscribeArgs): Promise<string> // '' when nobody speaks
+  speechPrice(): number | null // dollars a minute for the model in use, where it is known
 
   // Optional. The endpoint is a plain request/response JSON API with no token
   // channel to forward, so apps/server/ai/index.ts falls back to emitting the

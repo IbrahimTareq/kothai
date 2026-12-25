@@ -32,6 +32,13 @@ export interface Endpoint {
   fallbackUrl?: string
   needsKey: boolean
   servesEmbeddings: boolean
+  // Whether it has /audio/transcriptions. A speech role borrowing one that does
+  // not is no endpoint, as with embeddings. Dollars a minute, for the default
+  // model alone: OpenAI reports no cost, and an episode's is said before it is
+  // spent. Checked 2026-12-25: OpenAI's model page, and OpenRouter's
+  // /audio/transcriptions/models.
+  servesSpeech: boolean
+  speechPerMinute?: number
   // How its keys start. Only prefixes that belong to nobody else: a plain `sk-`
   // is OpenAI's old form and DeepSeek's too, so it is left out and the person asked.
   keyPrefixes: string[]
@@ -66,9 +73,10 @@ export const ENDPOINTS: Endpoint[] = [
     fallbackUrl: 'http://host.docker.internal:11434/v1',
     needsKey: false,
     servesEmbeddings: true,
+    servesSpeech: false,
     keyPrefixes: [],
     note: 'Nothing leaves your machine, and you manage the models in Ollama.',
-    defaults: { llm: 'llama3.2:3b', embed: 'nomic-embed-text', vision: 'llama3.2-vision' },
+    defaults: { llm: 'llama3.2:3b', embed: 'nomic-embed-text', vision: 'llama3.2-vision', speech: '' },
   },
   {
     id: 'openai',
@@ -76,6 +84,8 @@ export const ENDPOINTS: Endpoint[] = [
     baseUrl: 'https://api.openai.com/v1',
     needsKey: true,
     servesEmbeddings: true,
+    servesSpeech: true,
+    speechPerMinute: 0.0045,
     keyPrefixes: ['sk-proj-', 'sk-svcacct-'],
     note: 'Needs API credit — a ChatGPT subscription is a different thing.',
     keyUrl: 'https://platform.openai.com/api-keys',
@@ -84,7 +94,7 @@ export const ENDPOINTS: Endpoint[] = [
     // Instagram import spent ~$4 of a $5 cap on cover frames alone. It and
     // gpt-4.1-mini, the defaults until 2.0, are switched off on 2027-01-14;
     // OpenAI names gpt-6-luna as the replacement for both (core/db/settings.ts moves installs over).
-    defaults: { llm: 'gpt-6-luna', embed: 'text-embedding-3-small', vision: 'gpt-6-luna' },
+    defaults: { llm: 'gpt-6-luna', embed: 'text-embedding-3-small', vision: 'gpt-6-luna', speech: 'gpt-transcribe' },
   },
   {
     id: 'openrouter',
@@ -92,6 +102,8 @@ export const ENDPOINTS: Endpoint[] = [
     baseUrl: 'https://openrouter.ai/api/v1',
     needsKey: true,
     servesEmbeddings: true,
+    servesSpeech: true,
+    speechPerMinute: 0.0045,
     keyPrefixes: ['sk-or-'],
     note: 'One key for models from many companies, billed in one place.',
     keyUrl: 'https://openrouter.ai/settings/keys',
@@ -101,7 +113,12 @@ export const ENDPOINTS: Endpoint[] = [
     // four hundred wrong ones. Verify with:
     //   curl -s https://openrouter.ai/api/v1/embeddings/models | jq '.data[].id'
     embeddingsPath: '/embeddings/models',
-    defaults: { llm: 'openai/gpt-6-luna', embed: 'openai/text-embedding-3-small', vision: 'openai/gpt-6-luna' },
+    defaults: {
+      llm: 'openai/gpt-6-luna',
+      embed: 'openai/text-embedding-3-small',
+      vision: 'openai/gpt-6-luna',
+      speech: 'openai/gpt-transcribe',
+    },
   },
   {
     id: 'gemini',
@@ -109,12 +126,18 @@ export const ENDPOINTS: Endpoint[] = [
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta/openai',
     needsKey: true,
     servesEmbeddings: true,
+    servesSpeech: false,
     // AI Studio has made only the second kind since 2026-05-28. Google's page
     // does not give its prefix; its users' reports do.
     keyPrefixes: ['AIza', 'AQ.'],
     note: 'Has a free allowance.',
     keyUrl: 'https://aistudio.google.com/api-keys',
-    defaults: { llm: 'gemini-3.5-flash-lite', embed: 'gemini-embedding-2', vision: 'gemini-3.5-flash-lite' },
+    defaults: {
+      llm: 'gemini-3.5-flash-lite',
+      embed: 'gemini-embedding-2',
+      vision: 'gemini-3.5-flash-lite',
+      speech: '',
+    },
   },
   {
     id: 'claude',
@@ -122,10 +145,11 @@ export const ENDPOINTS: Endpoint[] = [
     baseUrl: 'https://api.anthropic.com/v1',
     needsKey: true,
     servesEmbeddings: false,
+    servesSpeech: false,
     keyUrl: 'https://console.anthropic.com/settings/keys',
     keyPrefixes: ['sk-ant-'],
     note: 'Max, Ultra and Team plans include monthly API credits. Claim them on claude.ai, in Settings, Billing.',
-    defaults: { llm: 'claude-haiku-5-5', vision: 'claude-haiku-5-5', embed: '' },
+    defaults: { llm: 'claude-haiku-5-5', vision: 'claude-haiku-5-5', embed: '', speech: '' },
   },
 ]
 

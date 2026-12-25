@@ -5,7 +5,7 @@
 // what made the old datalist useless.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { relevantModels } from '@kothai/api/models'
+import { relevantModels, suits } from '@kothai/api/models'
 
 // A realistic slice of what OpenAI actually lists.
 const OPENAI = [
@@ -87,4 +87,14 @@ test('an empty catalogue is empty, not a crash', () => {
 test('the models Kothai picks for pictures are among those suggested for them', () => {
   const { matched } = relevantModels('vision', ['gpt-6-luna', 'claude-haiku-5-5', 'gemini-3.5-flash-lite', 'qwen3:8b'])
   assert.deepEqual(matched, ['gpt-6-luna', 'claude-haiku-5-5', 'gemini-3.5-flash-lite'])
+})
+
+test('speech takes the models that write down what was said, and no other role does', () => {
+  const speech = ['gpt-transcribe', 'whisper-large-v3-turbo', 'voxtral-mini-transcribe']
+  for (const id of speech) {
+    assert.ok(suits('speech', id), id)
+    for (const role of ['llm', 'embed', 'vision'] as const) assert.ok(!suits(role, id), `${role} ${id}`)
+  }
+  for (const id of ['gpt-6-luna', 'tts-1', 'text-embedding-3-small', 'gpt-realtime-transcribe'])
+    assert.ok(!suits('speech', id), id)
 })

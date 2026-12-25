@@ -13,6 +13,7 @@ import {
   answer,
   answerStream,
   rerank,
+  transcribe,
 } from '../../../apps/server/ai/index.ts'
 import { matchTags } from '../../../apps/server/understand/tag-match.ts'
 import { provider } from '../../helpers/providers.ts'
@@ -54,6 +55,10 @@ const recording = provider({
     recordUsage(CALL)
     return []
   },
+  transcribe: async () => {
+    recordUsage(CALL)
+    return 'words'
+  },
 })
 
 async function steps() {
@@ -77,7 +82,8 @@ test('each facade method records under its own step', async () => {
   await answer({ question: 'q', contextNotes: [] })
   await answerStream({ question: 'q', contextNotes: [] })
   await rerank('q', [])
-  assert.deepEqual(await steps(), ['classify', 'embed', 'vision', 'answer', 'answer', 'rerank'])
+  await transcribe({ file: '/tmp/x.mp3', seconds: 1 })
+  assert.deepEqual(await steps(), ['classify', 'embed', 'vision', 'answer', 'answer', 'rerank', 'transcribe'])
 })
 
 test("tag matching's embeds are tag-embed, not plain embed", async () => {

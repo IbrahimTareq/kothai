@@ -39,7 +39,7 @@ const json =
 // The same endpoint, and the same catalogue entry, for every role.
 const everyRole = (baseUrl: string, embeddingsPath = '') => {
   const one = { baseUrl, apiKey: null, embeddingsPath }
-  return { llm: one, embed: one, vision: one }
+  return { llm: one, embed: one, vision: one, speech: one }
 }
 const ids = (list: string[]) => ({ data: list.map(id => ({ id })) })
 

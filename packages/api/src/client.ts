@@ -10,7 +10,6 @@ import type {
   Chat,
   ChatsPage,
   ChatSummary,
-  Connected,
   ImportResult,
   Info,
   ItemDetail,
@@ -24,13 +23,12 @@ import type {
   Pile,
   RestoreResult,
   Saved,
-  Settings,
   Space,
-  Status,
   TrashedItem,
   Usage,
   WipeResult,
 } from './types.ts'
+import type { Connected, Settings, Status } from './ai.ts'
 
 export class ApiRequestError extends Error {
   status: number

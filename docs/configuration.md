@@ -13,7 +13,8 @@ All settings are optional. The defaults are what the image ships with.
 | `KOTHAI_AI_API_KEY` | *(unset)* | Bearer token for that endpoint. Not needed for Ollama. |
 | `KOTHAI_AI_VISION_BASE_URL`, `KOTHAI_AI_VISION_API_KEY` | *(unset)* | A separate endpoint and key for vision. |
 | `KOTHAI_AI_EMBED_BASE_URL`, `KOTHAI_AI_EMBED_API_KEY` | *(unset)* | A separate endpoint and key for embeddings. |
-| `KOTHAI_AI_LLM_MODEL`, `KOTHAI_AI_VISION_MODEL`, `KOTHAI_AI_EMBED_MODEL` | *(unset)* | Pin a role's model name. Wins over Settings. |
+| `KOTHAI_AI_SPEECH_BASE_URL`, `KOTHAI_AI_SPEECH_API_KEY` | *(unset)* | A separate endpoint and key for turning audio into text. |
+| `KOTHAI_AI_LLM_MODEL`, `KOTHAI_AI_VISION_MODEL`, `KOTHAI_AI_EMBED_MODEL`, `KOTHAI_AI_SPEECH_MODEL` | *(unset)* | Pin a role's model name. Wins over Settings. |
 | `KOTHAI_SETUP_CODE` | *(made at each start)* | The code that creates the account on a new install. The installer sets one. Without it, a code is made at each start and printed in the log. Does nothing once the account exists. |
 | `KOTHAI_PASSWORD` | *(unset)* | Retired. On an install that set it before 2.0, it takes the place of the setup code: enter an email and this password. After that it is ignored. |
 | `KOTHAI_RESET_PASSWORD` | *(unset)* | `1` prints a one-time link to set a new password in the log at every start. For hosts with no shell; remove it once used. |

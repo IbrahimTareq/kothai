@@ -86,6 +86,7 @@ export const rolesOn = (): Record<Role, boolean> => ({
   llm: ai.roleEnabled('llm'),
   embed: ai.roleEnabled('embed'),
   vision: ai.roleEnabled('vision'),
+  speech: ai.roleEnabled('speech'),
 })
 
 // Queues the step after `job`. One that already has a job is passed over: it

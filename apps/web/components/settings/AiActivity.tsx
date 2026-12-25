@@ -210,6 +210,7 @@ const STEPS: Record<string, string> = {
   answer: 'Ask answers',
   points: 'Key points',
   rerank: 'Ranking results',
+  transcribe: 'Transcripts',
   other: 'Other',
 }
 const TRIGGERS: Record<string, string> = {
@@ -225,6 +226,7 @@ const TRIGGERS: Record<string, string> = {
   'tag-edit': 'Tag edits',
   ask: 'Ask',
   search: 'Search',
+  transcribe: 'Transcribe button',
   other: 'Other',
 }
 
