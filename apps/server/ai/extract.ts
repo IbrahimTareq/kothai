@@ -26,6 +26,10 @@ export interface Extraction {
   imageText: string | null
 }
 
+// imageText asks for the visible text first, word for word: short-form covers
+// are built around burned-in hook text ("3 ingredients", "DON'T do this in
+// Tokyo"), usually the best words there are to find the video by, and a model
+// asked only to describe paraphrased it away (the old describe step's prompt).
 export const EXTRACT_PROMPT = [
   'You read a post a person saved: its text (caption, article, captions or note) and any pictures (a cover, slides, or numbered frames from a video). Each picture follows its text label: "Cover", "Slide 3" or "Frame 4 at 0:08".',
   'List the things it names or shows, of five kinds:',

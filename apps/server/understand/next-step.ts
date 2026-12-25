@@ -1,5 +1,5 @@
 // What an item needs next: one answer, from what it already carries and which
-// AI roles are on. A save runs fetch (or read, for a PDF), label,
+// AI roles are on. A save runs fetch (or read, for a PDF), extract, label,
 // points (a long read's), index, each queued when the one before it ends.
 import * as ai from '../ai/index.ts'
 import type { Role } from '../ai/roles.ts'
@@ -12,6 +12,7 @@ import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
 import { plainText } from '@kothai/api/markdown'
 import { isInstagramPost } from '../lib/ytdlp.ts'
+import { extractInput } from './extract.ts'
 import { writeWords } from './words.ts'
 
 // All a model is given to label an item from. A note's own text is the note:
@@ -47,18 +48,28 @@ export function longText({ content }: Item): string | null {
 
 const needsPoints = (item: Item): boolean => !item.pointedAt && longText(item) !== null
 
+// Whether an extract has anything a model that is on can read: text for the
+// language model, a picture for the vision model. Text alone goes to the
+// language model (remote.ts), so with only vision on it is not enough. Frames
+// are not asked after: they come with a fetch, and this is asked again when it
+// ends.
+function hasInput(item: Item, on: Record<Role, boolean>): boolean {
+  const { text, pictures } = extractInput(item, [])
+  return (on.llm && text !== '') || (on.vision && pictures.length > 0)
+}
+
 // Every step still owed, in order. A fetch that has been tried and failed is
 // not owed: its own job is trying again, and the rest goes on without it. A
 // PDF's read is its fetch: `fetchedAt` says its text has been got.
+// Extract only when `opts.extract` says so (extractFollows): 011 left
+// extracted_at null on every save, and a re-tag or an import must not have a
+// model read them all again.
 // Indexing is always owed, because this is asked when something has changed.
-export function nextSteps(item: Item, on: Record<Role, boolean>): Kind[] {
+export function nextSteps(item: Item, on: Record<Role, boolean>, opts: { extract: boolean }): Kind[] {
   const steps: Kind[] = []
   if (item.url && !item.fetchedAt && !item.fetchTries) steps.push('fetch')
   if (item.type === 'pdf' && !item.fetchedAt && !item.fetchTries) steps.push('read')
-  // No 'extract' until the extraction job is built: its handler is still the old
-  // thumbnail description, which sets extractedAt. 011 left that null on every
-  // item, so any re-tag or edit would mark old saves as extracted when nothing
-  // in them had been looked for.
+  if (opts.extract && !item.extractedAt && hasInput(item, on)) steps.push('extract')
   if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
   if (on.llm && needsPoints(item)) steps.push('points')
   steps.push('index')
@@ -94,7 +105,7 @@ export function queueNext(job: Job): void {
   const { priority, reason } = job
   const has = jobKinds(job.itemId)
   const on = rolesOn()
-  const owed: Kind[] = reason === 'boot' ? ['index'] : nextSteps(item, on)
+  const owed: Kind[] = reason === 'boot' ? ['index'] : nextSteps(item, on, { extract: extractFollows(reason, on) })
   // With nothing to label it from, a post keeps the tags its import gave it and
   // gets the one thing that is known for certain.
   if (job.kind === 'fetch' && reason !== 'boot' && on.llm && !hasEvidence(item) && !item.tagsEdited)

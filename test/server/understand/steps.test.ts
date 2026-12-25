@@ -4,7 +4,7 @@
 // and thumbnails (git show 98b8979:test/server/ai/).
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, writeFileSync } from 'node:fs'
+import { existsSync, mkdirSync, readdirSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
 import {
   add,
@@ -24,11 +24,13 @@ import {
   work,
 } from '../../helpers/work.ts'
 import { nextSteps } from '../../../apps/server/understand/next-step.ts'
-import { relabel } from '../../../apps/server/understand/requests.ts'
+import { backlog, relabel, relabelAll } from '../../../apps/server/understand/requests.ts'
+import { framesDir } from '../../../apps/server/understand/frames.ts'
 import { writeMissingWords, writeWords } from '../../../apps/server/understand/words.ts'
 import { deleteItem, getItem, patchItem, setContent, setTags } from '../../../apps/server/core/db/items.ts'
 import type { NewItem } from '../../../apps/server/core/db/items.ts'
-import { setThumb } from '../../../apps/server/core/db/files.ts'
+import type { Extracted } from '../../../apps/server/ai/extract.ts'
+import { setOriginal, setThumb } from '../../../apps/server/core/db/files.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { claim, fail, reclaimExpired } from '../../../apps/server/core/db/jobs.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
@@ -481,6 +483,7 @@ test('a saved Instagram reel is fetched with video; an opened old one is not', a
 })
 
 test('a fetch that brings a new caption clears extracted_at; one that brings the same does not', async () => {
+  model.on = { llm: false, embed: false, vision: false }
   const { id } = add({ url: IG, siteText: 'old caption' })
   const extracted = () => patchItem(u, id, { extractedAt: '2026-12-01T00:00:00.000Z' })
   extracted()
@@ -494,16 +497,249 @@ test('a fetch that brings a new caption clears extracted_at; one that brings the
   assert.equal(get(id).extractedAt, null)
 })
 
+test('a save fetch that brings frames clears extracted_at, even for the same video', async () => {
+  const { id } = add({ url: IG, siteText: 'same caption', extractedAt: '2026-12-01T00:00:00.000Z' })
+  web.page = async () => ({ ...NOTHING, siteText: 'same caption', frames: 3 })
+  model.on = { llm: false, embed: false, vision: false }
+  queue(id, 'fetch')
+  await work()
+  assert.equal(get(id).extractedAt, null)
+})
+
+test('a fetch that brings a new deck clears extracted_at; the same deck read again does not', async () => {
+  model.on = { llm: false, embed: false, vision: false }
+  web.page = post(['a.jpg', 'b.jpg'])
+  const { id } = await process1({ url: IG })
+  patchItem(u, id, { extractedAt: '2026-12-01T00:00:00.000Z' })
+  queue(id, 'fetch')
+  await work()
+  assert.equal(get(id).extractedAt, '2026-12-01T00:00:00.000Z')
+  web.page = post(['c.jpg', 'd.jpg'])
+  queue(id, 'fetch')
+  await work()
+  assert.equal(get(id).extractedAt, null)
+})
+
 // ---- extract ----------------------------------------------------------------------
 
-test('a thinly captioned picture is not marked as extracted, by its save or by a later edit', async () => {
-  web.page = async (_u, id) => ({ ...NOTHING, siteText: 'Follow for more #fyp', ...picture(`meta-${id}.jpg`) })
-  const { id } = await process1()
-  queue(id, 'label')
+// Frames as a save's fetch leaves them, f-<ms>.jpg, at these seconds.
+const frames = (id: string, ...at: number[]) => {
+  mkdirSync(framesDir(id), { recursive: true })
+  for (const s of at) writeFileSync(path.join(framesDir(id), `f-${String(s * 1000).padStart(5, '0')}.jpg`), `${s}`)
+}
+const find = (name: string, more: Partial<Extracted> = {}): Extracted => ({
+  kind: 'place',
+  name,
+  city: 'Madinah',
+  details: {},
+  seenIn: 'caption',
+  frame: null,
+  ...more,
+})
+const frameRows = (id: string) =>
+  db()
+    .prepare("SELECT id, name FROM files WHERE item_id = ? AND role = 'frame' ORDER BY pos")
+    .all(id)
+    .map(r => ({ id: String(r.id), name: String(r.name) }))
+const framesUploaded = (id: string) =>
+  readdirSync(UPLOADS)
+    .filter(n => n.startsWith(`frame-${id}-`))
+    .sort()
+const READY = { url: IG, fetchedAt: 'x', siteText: 'Three cafés in Madinah' }
+
+test('a saved reel runs fetch, extract, label, index, and label sees the imageText extract wrote', async () => {
+  const order: string[] = []
+  web.page = async (_u, id) => {
+    order.push('fetch')
+    return { ...NOTHING, siteText: 'Watch to the end', ...picture(`meta-${id}.jpg`) }
+  }
+  model.extract = async () => {
+    order.push('extract')
+    return { items: [], imageText: 'SIGN: CAFÉ NOOR' }
+  }
+  model.classify = async () => {
+    order.push('label')
+    return { type: 'video', category: 'C', title: 'T', summary: 'S', tags: [] }
+  }
+  model.embed = async () => {
+    if (order.at(-1) !== 'index') order.push('index')
+    return [1, 0, 0]
+  }
+  const item = await process1({ url: IG })
+  assert.deepEqual(order, ['fetch', 'extract', 'label', 'index'])
+  assert.match(calls.classify[0].text, /CAFÉ NOOR/)
+  assert.equal(item.imageText, 'SIGN: CAFÉ NOOR')
+  assert.deepEqual(
+    calls.extract[0].pictures.map(p => p.label),
+    ['Cover'],
+  )
+})
+
+test('extract stores finds, imageText and extracted_at in one change, then its passages', async () => {
+  const { id } = add(READY)
+  setThumb(u, id, { name: picture('cover.jpg').thumb, ratio: 1 })
+  model.extract = async () => ({ items: [find('Café Noor'), find('Bakery Zaid')], imageText: 'three cups' })
+  queue(id, 'extract')
   await work()
-  assert.equal(calls.describe.length, 0)
-  assert.equal(get(id).extractedAt, null)
+  const item = get(id)
+  assert.deepEqual(
+    item.found.map(f => f.name),
+    ['Café Noor', 'Bakery Zaid'],
+  )
+  assert.deepEqual([item.imageText, Boolean(item.extractedAt)], ['three cups', true])
+  const found = db().prepare("SELECT found_id FROM passages WHERE item_id = ? AND kind = 'found'").all(id)
+  assert.deepEqual(found.map(r => Number(r.found_id)).sort(), item.found.map(f => f.id).sort())
+  assert.deepEqual(words('Zaid'), [id])
+  assert.deepEqual(words('cups'), [id], 'imageText is searchable, by its image passage')
+})
+
+test('only frames that produced a find are kept, as frame files', async () => {
+  const { id } = add(READY)
+  frames(id, 0, 2, 4, 6, 8)
+  model.extract = async () => ({
+    items: [
+      find('Café Noor', { seenIn: 'video', frame: 2 }),
+      find('Noor Sweets', { seenIn: 'video', frame: 2 }),
+      find('Bakery Zaid', { seenIn: 'video', frame: 4 }),
+      find('From the caption'),
+    ],
+    imageText: null,
+  })
+  queue(id, 'extract')
+  await work()
+  assert.deepEqual(
+    calls.extract[0].pictures.map(p => [p.label, p.frame]),
+    [1, 2, 3, 4, 5].map(n => [`Frame ${n} at 0:0${(n - 1) * 2}`, n]),
+  )
+  const rows = frameRows(id)
+  assert.deepEqual(
+    rows.map(r => r.name),
+    [`frame-${id}-2000.jpg`, `frame-${id}-6000.jpg`],
+  )
+  assert.deepEqual(framesUploaded(id), [`frame-${id}-2000.jpg`, `frame-${id}-6000.jpg`])
+  assert.deepEqual(
+    get(id).found.map(f => [f.name, f.frameAt, f.frameFile]),
+    [
+      ['Café Noor', 2, rows[0].id],
+      ['Noor Sweets', 2, rows[0].id],
+      ['Bakery Zaid', 6, rows[1].id],
+      ['From the caption', null, null],
+    ],
+  )
+  assert.equal(existsSync(framesDir(id)), false)
+})
+
+test('a re-extract keeps a removed find removed, case and accents aside, and drops the old frame files nothing points at', async () => {
+  const { id } = add(READY)
+  frames(id, 0, 2)
+  model.extract = async () => ({
+    items: [find('Café Noor', { seenIn: 'video', frame: 1 }), find('Bakery Zaid', { seenIn: 'video', frame: 2 })],
+    imageText: null,
+  })
+  queue(id, 'extract')
+  await work()
+  db().prepare("UPDATE found SET removed_at = 'x' WHERE name = 'Café Noor'").run()
+  frames(id, 10, 12)
+  model.extract = async () => ({
+    items: [find('CAFE NOOR', { seenIn: 'video', frame: 1 }), find('Bakery Zaid', { seenIn: 'video', frame: 2 })],
+    imageText: null,
+  })
+  queue(id, 'extract')
+  await work()
+  assert.deepEqual(
+    get(id).found.map(f => f.name),
+    ['Bakery Zaid'],
+  )
+  assert.deepEqual(
+    frameRows(id).map(r => r.name),
+    [`frame-${id}-12000.jpg`],
+    'not the frame only the removed find came from',
+  )
+  assert.deepEqual(framesUploaded(id), [`frame-${id}-12000.jpg`])
+})
+
+test('an item deleted while its extract runs stores nothing and leaves no frame files', async () => {
+  const { id } = add(READY)
+  frames(id, 0)
+  model.extract = async () => {
+    deleteItem(u, id)
+    return { items: [find('Café Noor', { seenIn: 'video', frame: 1 })], imageText: 'late' }
+  }
+  queue(id, 'extract')
+  await work()
+  assert.equal(getItem(u, id), null)
+  assert.deepEqual(db().prepare('SELECT name FROM found WHERE item_id = ?').all(id), [])
+  assert.deepEqual([frameRows(id), framesUploaded(id), existsSync(framesDir(id))], [[], [], false])
+})
+
+test('a failed extract keeps its frames for the retry and does not hold up the label', async () => {
+  const { id } = add(READY)
+  frames(id, 0)
+  model.extract = async () => Promise.reject(httpError(500))
+  queue(id, 'extract')
+  await work()
   assert.equal(get(id).title, 'Labelled title')
+  assert.equal(get(id).extractedAt, null)
+  assert.ok(existsSync(framesDir(id)))
+})
+
+// A picture's file can be gone by the time the call reads it: a frame taken by
+// the start-up sweep, a cover lost to a restore.
+test('a vanished picture is left out of the call, not a failed extract', async () => {
+  const { id } = add(READY)
+  frames(id, 0)
+  setThumb(u, id, { name: 'never-written.jpg', ratio: 1 })
+  model.extract = async () => ({ items: [find('Café Noor')], imageText: null })
+  queue(id, 'extract')
+  await work()
+  assert.deepEqual(
+    calls.extract[0].pictures.map(p => p.label),
+    ['Frame 1 at 0:00'],
+  )
+  assert.ok(get(id).extractedAt)
+})
+
+test('a picture-only Instagram post is read from its picture, then labelled', async () => {
+  web.page = async (_u, id) => ({ ...NOTHING, ...picture(`meta-${id}.jpg`) })
+  model.extract = async () => ({ items: [], imageText: 'DON’T do this in Tokyo' })
+  const item = await process1({ url: IG })
+  assert.equal(item.imageText, 'DON’T do this in Tokyo')
+  assert.match(calls.classify[0]?.text ?? '', /Tokyo/)
+})
+
+test('with vision off and llm on, extract runs on text and writes no imageText', async () => {
+  model.on.vision = false
+  const { id } = add({ ...READY, imageText: 'kept from before' })
+  setThumb(u, id, { name: picture('cover.jpg').thumb, ratio: 1 })
+  model.extract = async () => ({ items: [find('Café Noor')], imageText: 'made up' })
+  queue(id, 'extract')
+  await work()
+  assert.deepEqual(calls.extract[0].pictures, [])
+  assert.deepEqual(
+    [get(id).imageText, get(id).found.length, Boolean(get(id).extractedAt)],
+    ['kept from before', 1, true],
+  )
+})
+
+test('Re-tag queues label, never extract, and Re-tag everything likewise', async () => {
+  const { id } = add({ ...READY, labelledAt: 'x' })
+  setThumb(u, id, { name: picture('cover.jpg').thumb, ratio: 1 })
+  const image = add({ type: 'image', url: null, imageText: 'a sign', labelledAt: 'x' }).id
+  setOriginal(u, image, picture('orig.png').thumb)
+  relabel(u, id)
+  relabel(u, image)
+  await work()
+  relabelAll(u)
+  await work()
+  assert.equal(calls.extract.length, 0)
+  assert.equal(calls.classify.length, 4)
+})
+
+test('the backlog offer counts saves owed a label, and no longer reads extracted_at', () => {
+  add({ ...READY, id: 'labelled', labelledAt: 'x' })
+  setThumb(u, 'labelled', { name: 'cover.jpg', ratio: 1 })
+  add({ ...READY, id: 'unlabelled', url: 'https://x/1' })
+  assert.equal(backlog(u).count, 1)
 })
 
 // ---- label ------------------------------------------------------------------------
@@ -530,8 +766,9 @@ test('an Instagram post is never labelled from its address alone', async () => {
   }
 })
 
-// Until extract reads pictures, nothing does, and its address says nothing.
+// Its address says nothing, and with no vision model nothing reads its picture.
 test('an Instagram post with only a picture is not labelled from its address', async () => {
+  model.on.vision = false
   web.page = async (_u, id) => ({ ...NOTHING, ...picture(`meta-${id}.jpg`) })
   const item = await process1({ url: IG })
   assert.deepEqual([calls.classify.length, item.labelledAt], [0, null])
@@ -610,7 +847,7 @@ test('a role switched off after its job was queued runs nothing and leaves nothi
   queue(id, 'label')
   queue(id, 'extract')
   await work()
-  assert.deepEqual([calls.classify.length, calls.describe.length, get(id).labelledAt], [0, 0, null])
+  assert.deepEqual([calls.classify.length, calls.extract.length, get(id).labelledAt], [0, 0, null])
   assert.deepEqual(jobsLeft(), [])
 })
 
@@ -755,11 +992,12 @@ test('one passage the endpoint refuses does not cost the others their vectors', 
   assert.deepEqual(jobsLeft(), ['index failed 1'])
 })
 
+// 'boot' is also the fetch an open of an old post sets off (routes/items.ts).
 test('work Kothai starts by itself never has a model read what was saved before', async () => {
   web.page = async (_u, id) => ({ ...NOTHING, siteText: 'hi', ...picture(`meta-${id}.jpg`) })
-  const item = await process1({ title: 'Saved long ago' }, 'fetch', 'boot')
+  const item = await process1({ title: 'Saved long ago', url: IG }, 'fetch', 'boot')
   assert.ok(item.fetchedAt)
-  assert.deepEqual([calls.classify.length, calls.describe.length], [0, 0])
+  assert.deepEqual([calls.classify.length, calls.extract.length, item.extractedAt], [0, 0, null])
   assert.equal(item.title, 'Saved long ago')
   assert.equal(item.siteText, 'hi')
   assert.equal(vectors(), 1)
@@ -831,7 +1069,7 @@ const reading = async (source: 'article' | 'file' | 'captions', text: string, mo
   await work()
   return id
 }
-const owed = (id: string) => nextSteps(get(id), model.on)
+const owed = (id: string) => nextSteps(get(id), model.on, { extract: false })
 
 test('a 3,000-character article is owed points after its label', async () => {
   const { id } = add({ fetchedAt: 'x' })

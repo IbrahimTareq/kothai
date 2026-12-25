@@ -19,8 +19,10 @@ import { nextSteps, rolesOn } from './next-step.ts'
 
 // Starts an item off at the first step it is owed. False when there is nothing
 // a fetch or a model could add.
+// Never an extract: Re-tag asks for new labels, not for a model to read the
+// save again.
 function begin(userId: string, item: Item, on: Record<Role, boolean>, priority: number, reason: Trigger): boolean {
-  const [first] = nextSteps(item, on)
+  const [first] = nextSteps(item, on, { extract: false })
   if (first === 'index') return false
   queue(userId, item.id, first, { priority, reason })
   return true
@@ -51,16 +53,17 @@ export function relabelAll(userId: string): number {
   })
 }
 
-// Items already saved that a model has not read, and nothing is going to: the
-// person is asked first, because reading them costs money.
+// Items already saved that a model has not labelled, and nothing is going to:
+// the person is asked first, because labelling them costs money. Labels only:
+// the button that extracts old saves is piece 6, and until then the offer does
+// what it did before.
 function unread(userId: string): { item: Item; steps: Kind[] }[] {
   const on = rolesOn()
   if (!on.llm && !on.vision) return []
   const busy = itemsWithWork(userId)
-  const maybe = 'AND (i.labelled_at IS NULL OR (i.extracted_at IS NULL AND t.id IS NOT NULL)) ORDER BY i.seq DESC'
-  return selectItems(userId, maybe)
+  return selectItems(userId, 'AND i.labelled_at IS NULL ORDER BY i.seq DESC')
     .filter(item => !busy.has(item.id))
-    .map(item => ({ item, steps: nextSteps(item, on).filter(k => k === 'label' || k === 'extract') }))
+    .map(item => ({ item, steps: nextSteps(item, on, { extract: false }).filter(k => k === 'label') }))
     .filter(x => x.steps.length)
 }
 
@@ -74,19 +77,11 @@ export interface Estimate {
 function estimate(userId: string, work: { steps: Kind[] }[]): Estimate {
   const { envModels } = getAiConfig()
   const models = { ...settings.get(userId), ...envModels }
-  let costUsd: number | null = 0
-  let ms: number | null = 0
-  for (const [kind, step, role] of [
-    ['label', 'classify', 'llm'],
-    ['extract', 'vision', 'vision'],
-  ] as const) {
-    const n = work.filter(w => w.steps.includes(kind)).length
-    if (!n) continue
-    const one = averageCall(userId, step, models[role])
-    costUsd = costUsd !== null && one?.costUsd != null ? costUsd + n * one.costUsd : null
-    ms = ms !== null && one ? ms + n * one.ms : null
-  }
-  return { costUsd, minutes: ms === null ? null : Math.ceil(ms / aiLimit() / 60_000) }
+  const n = work.length
+  if (!n) return { costUsd: 0, minutes: 0 }
+  const one = averageCall(userId, 'classify', models.llm)
+  const costUsd = one?.costUsd != null ? n * one.costUsd : null
+  return { costUsd, minutes: one ? Math.ceil((n * one.ms) / aiLimit() / 60_000) : null }
 }
 
 export function backlog(userId: string): { count: number; estimate: Estimate } {

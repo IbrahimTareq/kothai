@@ -395,6 +395,11 @@ test('a missing ffmpeg fails the fetch, naming it', async () => {
     message: new realFrames.FramesFailed('missing').message,
   })
   pull = usual
+  assert.deepEqual(
+    readdirSync(path.dirname(framesDir('v5'))).filter(n => n.startsWith('tmp-')),
+    [],
+    'the download folder is gone',
+  )
 })
 
 test("the download runs inside TikTok's turn", async () => {

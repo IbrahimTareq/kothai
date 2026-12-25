@@ -44,21 +44,6 @@ export const CLASSIFY_SCHEMA = {
 export const DESCRIBE_IMAGE_PROMPT =
   'Describe this image in 2-3 sentences for search: visible text, people, objects, UI elements, overall context.'
 
-// The cover frame of a saved video (any platform — a reel, a TikTok, a
-// YouTube thumbnail, an og:image). Transcription comes FIRST and is asked for
-// explicitly, because short-form covers are built around burned-in hook text
-// ("3 ingredients", "DON'T do this in Tokyo") that is usually the single best
-// retrieval key the video has, and a model asked only to "describe" will
-// paraphrase it away. Chrome is named generically rather than per-platform:
-// this used to run only on Instagram thumbnails and now runs on any note that
-// has one.
-export const DESCRIBE_THUMB_PROMPT = [
-  'This is the cover frame of a saved video or link.',
-  'First, transcribe any text visible on the image exactly as written — overlay captions, titles, on-screen labels, signs, packaging.',
-  'Then describe the frame in 1-2 sentences for search: setting, people, objects, activity.',
-  'Ignore player and app chrome: play buttons, usernames, follow buttons, view/like/comment counts, progress bars, watermarks.',
-].join(' ')
-
 export function classifySystemPrompt({
   now,
   knownTags = [],

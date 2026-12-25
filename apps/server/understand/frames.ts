@@ -7,8 +7,12 @@ import { DATA_DIR } from '../config.ts'
 
 const ROOT = path.join(DATA_DIR, 'frames')
 
-// basename: an id is never a path, and this one is removed whole.
-export const framesDir = (itemId: string): string => path.join(ROOT, path.basename(itemId))
+// An id is never a path, and this folder is removed whole. basename alone let
+// '..' through, and clearFrames would have removed the whole data folder.
+export function framesDir(itemId: string): string {
+  if (!/^[\w-]+$/.test(itemId)) throw new Error(`not an item id: ${JSON.stringify(itemId)}`)
+  return path.join(ROOT, itemId)
+}
 
 // Named f-<ms>.jpg, so the time each was taken at outlives the run that took it.
 export function readFrames(itemId: string): { file: string; at: number }[] {

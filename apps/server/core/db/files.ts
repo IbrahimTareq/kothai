@@ -8,7 +8,7 @@ import type { StoredFile } from './items.ts'
 const insert = (
   userId: string,
   itemId: string,
-  role: 'thumb' | 'slide' | 'original' | 'inline',
+  role: 'thumb' | 'slide' | 'original' | 'inline' | 'frame',
   pos: number,
   name: string,
   ratio: number | null = null,
@@ -55,6 +55,16 @@ export function setInline(userId: string, itemId: string, names: string[]): stri
     if (!touchItem(userId, itemId)) return []
     db().prepare("DELETE FROM files WHERE item_id = ? AND role = 'inline'").run(itemId)
     return names.map((name, pos) => insert(userId, itemId, 'inline', pos, name))
+  })
+}
+
+// The video frames an item's finds were read from, replaced with its finds.
+// Their ids, in the order given, are what the finds point at.
+export function setFrames(userId: string, itemId: string, names: string[]): string[] {
+  return transaction(() => {
+    if (!touchItem(userId, itemId)) return []
+    db().prepare("DELETE FROM files WHERE item_id = ? AND role = 'frame'").run(itemId)
+    return names.map((name, pos) => insert(userId, itemId, 'frame', pos, name))
   })
 }
 

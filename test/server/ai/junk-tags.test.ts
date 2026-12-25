@@ -34,7 +34,7 @@ test('isJunkTag: frame-description words and echoed prompt labels are junk', () 
   // "man" (200), "white" (193), "wooden" (152), "activity" (99), "object" (73).
   // They came from the thumbnail vision description, which classify reads
   // alongside the caption — and whose "Setting: / People: / Objects: /
-  // Activity:" headings (DESCRIBE_THUMB_PROMPT asks for exactly those) the
+  // Activity:" headings (the old describe step's prompt asked for those) the
   // model copied straight into tags. None says what a save is about.
   for (const t of [
     'setting',

@@ -2,7 +2,7 @@
 import { extractsWaiting } from '../core/db/job-progress.ts'
 import { startJobs } from '../core/jobs.ts'
 import type { Handlers } from '../core/jobs.ts'
-import { describe } from './describe.ts'
+import { extractJob } from './extract.ts'
 import { fetchImage, fetchPage } from './fetch.ts'
 import { sweepFrames } from './frames.ts'
 import { indexItem } from './index-item.ts'
@@ -14,7 +14,7 @@ import { readPdfJob } from './read.ts'
 const handlers: Handlers = {
   fetch: fetchPage,
   image: fetchImage,
-  extract: describe,
+  extract: extractJob,
   label,
   index: indexItem,
   read: readPdfJob,

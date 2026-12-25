@@ -134,7 +134,9 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   if (item.labelledAt && saidNothing && (meta.siteTitle || meta.siteText || meta.article))
     patchItem(userId, itemId, { labelledAt: null })
   // Extracted from the caption, slides and frames it had. New ones are owed an
-  // extract of their own; the same caption read again is not.
+  // extract of their own; the same caption read again is not. Frames are new
+  // every time, even of a video that has not changed: they are pulled only on a
+  // save's fetch, and a save is new reading (spec §3).
   if ((page.siteText && page.siteText !== item.siteText) || newSlides || meta.frames)
     patchItem(userId, itemId, { extractedAt: null })
 }

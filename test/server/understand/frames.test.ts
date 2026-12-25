@@ -30,3 +30,9 @@ test('sweepFrames removes folders of items keep rejects, and leaves the rest', a
   await sweepFrames(id => id === 'kept')
   assert.deepEqual([existsSync(framesDir('kept')), existsSync(framesDir('dropped'))], [true, false])
 })
+
+// basename let '..' through, and clearFrames would have removed DATA_DIR whole.
+test('framesDir refuses anything that is not an item id', () => {
+  for (const id of ['', '.', '..', '../x', 'a/b', 'a.b']) assert.throws(() => framesDir(id), /not an item id/, id)
+  assert.equal(framesDir('3f2a-b_1'), path.join(process.env.KOTHAI_DATA_DIR ?? '', 'frames', '3f2a-b_1'))
+})

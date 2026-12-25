@@ -6,7 +6,7 @@ import { PRIORITY, queue } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { expiredTrash, listTrash, setKept, untrashItem } from '../core/db/trash.ts'
 import { removeItem } from '../core/remove-item.ts'
-import { nextSteps, rolesOn } from '../understand/next-step.ts'
+import { extractFollows, nextSteps, rolesOn } from '../understand/next-step.ts'
 import { writeWords } from '../understand/words.ts'
 
 const DAY_MS = 86_400_000
@@ -34,7 +34,8 @@ export function restoreItem(
     const how = { priority: PRIORITY.edit, reason: 'save' } as const
     // As if never tried: a fetch that has failed is not owed, because its own
     // job is trying again, and that job went when the item was trashed.
-    queue(userId, id, nextSteps({ ...item, fetchTries: 0 }, rolesOn())[0], how)
+    const on = rolesOn()
+    queue(userId, id, nextSteps({ ...item, fetchTries: 0 }, on, { extract: extractFollows(how.reason, on) })[0], how)
     // Outside the steps above, and set only while a picture is still to come.
     if (item.imageSource && !item.thumb) queue(userId, id, 'image', how)
     return getItem(userId, id)

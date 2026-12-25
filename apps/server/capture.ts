@@ -16,7 +16,7 @@ import { findByCanonicalUrl, trashedAtLink } from './core/db/links.ts'
 import { transaction } from './core/db/open.ts'
 import { refused } from './lib/upload.ts'
 import { shrinkThumb } from './links/fetch.ts'
-import { nextSteps, rolesOn } from './understand/next-step.ts'
+import { extractFollows, nextSteps, rolesOn } from './understand/next-step.ts'
 import { writeWords } from './understand/words.ts'
 
 // `url` has already passed ai.isLikelyUrl: the caller refuses anything else
@@ -107,7 +107,8 @@ export async function saveCapture(
       addItem(u, { id, ...columnsOf(input), clientId: clientId ?? null })
       if (files) setOriginal(u, id, files.original)
       if (files?.thumb) setThumb(u, id, files.thumb)
-      const [first] = nextSteps(found(u, id), rolesOn())
+      const on = rolesOn()
+      const [first] = nextSteps(found(u, id), on, { extract: extractFollows('save', on) })
       // Labelled here rather than in the route, so a save by any way in counts
       // as a save: the chat bot's did too, through this function.
       queue(u, id, first, { priority: PRIORITY.now, reason: 'save' })

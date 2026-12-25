@@ -60,10 +60,10 @@ test('it can be found by its address and its note before any work has run', asyn
   assert.deepEqual([indexed('text:ouagadougou'), indexed('text:later')], [[id], [id]])
 })
 
-test('a note is saved with its first line as the title and goes straight to labelling', async () => {
+test('a note is saved with its first line as the title and goes straight to extract', async () => {
   const note = await save(u, { kind: 'note', text: '  Shopping\n- eggs\n' })
   assert.deepEqual([note.type, note.title, note.note, note.url], ['note', 'Shopping', 'Shopping\n- eggs', null])
-  assert.deepEqual(kinds(note.id), ['label'])
+  assert.deepEqual(kinds(note.id), ['extract'])
   model.on.llm = false
   assert.deepEqual(kinds((await save(u, { kind: 'note', text: 'Shopping' })).id), ['index'])
 })
@@ -78,7 +78,7 @@ test('a note keeps 100,000 characters; a link’s note still stops at 4,000', as
   assert.equal(link.note.length, 4000)
 })
 
-test('an image is moved into uploads as its original, gets a thumb, and is indexed next', async () => {
+test('an image is moved into uploads as its original, gets a thumb, and is extracted next', async () => {
   const file = upload(await png())
   const item = await save(u, { kind: 'file', type: 'image', ext: 'png', path: file, name: 'Beach day.png' })
   assert.equal(existsSync(file), false)
@@ -88,7 +88,7 @@ test('an image is moved into uploads as its original, gets a thumb, and is index
   assert.ok(item.thumb && existsSync(path.join(UPLOADS, item.thumb.name)))
   assert.equal(item.thumb.ratio, 1)
   assert.equal(toItem(item).file, `/api/v1/files/${item.original.id}`)
-  assert.deepEqual(kinds(item.id), ['index'])
+  assert.deepEqual(kinds(item.id), ['extract'])
 })
 
 test('a PDF is kept as its original and titled from its file name', async () => {
