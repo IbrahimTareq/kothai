@@ -83,12 +83,12 @@ test('a body past the cap is cut off while it streams, and its temp file removed
   const body = Readable.from(
     (function* () {
       yield bytes('%PDF-1.7\n')
-      for (; read < 80; read++) yield chunk
+      for (; read < 240; read++) yield chunk
     })(),
   )
   await assert.rejects(receiveFile(body), { code: 'too_large' })
-  // Stopped soon after the 50 MB a PDF may have, not at the end of the body.
-  assert.ok(read * chunk.length < 50 * MB + 4 * chunk.length, `read ${read} MB`)
+  // Stopped soon after the 200 MB a PDF may have, not at the end of the body.
+  assert.ok(read * chunk.length < 200 * MB + 4 * chunk.length, `read ${read} MB`)
   assert.deepEqual(readdirSync(UPLOADS), [])
 })
 
@@ -161,7 +161,7 @@ test('a client that hangs up mid-upload leaves no temp file', async t => {
   assert.deepEqual(readdirSync(UPLOADS), kept)
 })
 
-test('audio may be 200 MB, and nothing else may', async () => {
+test('audio and a PDF may be 200 MB, and no more', async () => {
   const kept = readdirSync(UPLOADS)
   const of = (head: Buffer, mb: number) =>
     receiveFile(
@@ -172,10 +172,12 @@ test('audio may be 200 MB, and nothing else may', async () => {
         })(),
       ),
     )
-  const { path: file } = await of(bytes('ID3', [4, 0], 'and enough to tell'), 60)
-  rmSync(file)
+  for (const head of [bytes('ID3', [4, 0], 'and enough to tell'), bytes('%PDF-1.7\n and enough to tell')]) {
+    const { path: file } = await of(head, 60)
+    rmSync(file)
+  }
   await assert.rejects(of(bytes('ID3', [4, 0], 'and enough to tell'), 201), { code: 'too_large' })
-  await assert.rejects(of(bytes('%PDF-1.7\n and enough to tell'), 60), { code: 'too_large' })
+  await assert.rejects(of(bytes('%PDF-1.7\n and enough to tell'), 201), { code: 'too_large' })
   assert.deepEqual(readdirSync(UPLOADS), kept)
 })
 

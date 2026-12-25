@@ -20,7 +20,7 @@ export const kindOf = ({ mime }: Attached): Kind | null =>
         : null
 
 // The server's own (apps/server/lib/upload.ts), said before a long upload and not after.
-const MOST: Record<Kind, number> = { photo: 25, PDF: 50, recording: 200 }
+const MOST: Record<Kind, number> = { photo: 25, PDF: 200, recording: 200 }
 export function whyNotAttach(file: Attached): string | null {
   const kind = kindOf(file)
   if (!kind) return `Kothai can't keep “${file.name}”. It takes photos, PDFs and recordings`

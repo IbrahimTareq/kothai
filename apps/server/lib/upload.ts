@@ -15,7 +15,8 @@ import { UPLOAD_DIR } from '../config.ts'
 import { type AudioKind, audioKind, isFilm } from './audio.ts'
 import { BadBody } from './http.ts'
 
-const LIMITS = { image: 25 * 1024 * 1024, pdf: 50 * 1024 * 1024, audio: 200 * 1024 * 1024 }
+// A PDF had 50 MB, and a 25-page picture book was refused (2026-12-26).
+const LIMITS = { image: 25 * 1024 * 1024, pdf: 200 * 1024 * 1024, audio: 200 * 1024 * 1024 }
 
 // Bytes cap a file, not what it decodes to: a 1 MB PNG of 16000×16000 took
 // 4.2 s and 1.2 GB of memory to make its thumb, on the save request. Checked
@@ -45,7 +46,7 @@ function sniff(head: Buffer): Sniffed {
 }
 
 const refuse = {
-  too_large: 'That file is too big. Images can be up to 25 MB, PDFs up to 50 MB and audio up to 200 MB.',
+  too_large: 'That file is too big. Images can be up to 25 MB, PDFs and audio up to 200 MB.',
   heic: "Kothai can't read HEIC photos yet. Save it as JPEG first.",
   unsupported_file: 'Kothai saves images (JPEG, PNG, WebP, GIF), PDFs and audio (MP3, M4A, WAV, OGG).',
   empty: "There's nothing in that file.",

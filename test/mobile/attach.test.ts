@@ -16,7 +16,8 @@ test('the sheet says what saving would do', () => {
 
 test('what the server would refuse is said before it is sent', () => {
   assert.equal(whyNotAttach(photo), null)
-  assert.match(whyNotAttach(file('big.pdf', 'application/pdf', 51)) ?? '', /too big.*50 MB/)
+  assert.equal(whyNotAttach(file('book.pdf', 'application/pdf', 200)), null)
+  assert.match(whyNotAttach(file('big.pdf', 'application/pdf', 201)) ?? '', /too big.*200 MB/)
   assert.match(whyNotAttach(file('x.zip', 'application/zip')) ?? '', /photos, PDFs and recordings/)
 })
 

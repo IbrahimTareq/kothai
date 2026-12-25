@@ -203,7 +203,7 @@ test('a HEIC photo, a ZIP and a 26 MB image are refused with their own messages'
   const big = await send(Buffer.concat([await png(), Buffer.alloc(26 * 1024 * 1024)]))
   assert.deepEqual(
     [big.status, big.body.code, big.body.error],
-    [413, 'too_large', 'That file is too big. Images can be up to 25 MB, PDFs up to 50 MB and audio up to 200 MB.'],
+    [413, 'too_large', 'That file is too big. Images can be up to 25 MB, PDFs and audio up to 200 MB.'],
   )
   assert.equal(countItems(library.u), 0)
   assert.deepEqual(left(), [])
@@ -212,7 +212,7 @@ test('a HEIC photo, a ZIP and a 26 MB image are refused with their own messages'
 test('an upload cut off by the cap leaves no file and no item', async () => {
   fresh()
   const before = readdirSync(UPLOADS)
-  const r = await send(Buffer.concat([Buffer.from('%PDF-1.7\n'), Buffer.alloc(51 * 1024 * 1024)]))
+  const r = await send(Buffer.concat([Buffer.from('GIF89a'), Buffer.alloc(26 * 1024 * 1024)]))
   assert.deepEqual([r.status, r.body.code], [413, 'too_large'])
   assert.equal(countItems(library.u), 0)
   assert.deepEqual(readdirSync(UPLOADS), before)
