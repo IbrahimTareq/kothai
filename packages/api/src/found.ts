@@ -16,6 +16,11 @@ export interface FoundDetails {
   author?: string
   brand?: string
   url?: string // a link's, only when the post shows it
+  // A film's, where the server could look it up.
+  imdb?: string // tt…
+  rating?: string // out of ten
+  plot?: string
+  poster?: string // a picture on the server
 }
 
 export interface Found {
@@ -52,7 +57,7 @@ export function aboutFind({ kind, city, details: d }: Found): string {
     // Nobody needs telling that Paris is in France.
     place: [d.what, d.area, city, city || d.area ? null : d.country],
     recipe: [],
-    film: [d.year, d.director],
+    film: [d.year, d.director, d.rating && `IMDb ${d.rating}`],
     book: [d.author],
     product: [d.brand, d.what],
     link: [d.what],
@@ -65,8 +70,13 @@ export const mapsUrl = ({ name, city, details: d }: Found): string =>
   `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: once([name, d.area, city, d.country]).join(', ') })}`
 
 /** Where a link goes: the address the post showed, or a search for it by name.
- * One is never made up: a guessed address can be somebody else's. */
-export function linkOf({ name, details: d }: Found): { url: string; host: string | null } {
+ * One is never made up: a guessed address can be somebody else's. A film goes to
+ * its page on IMDb, or a search there when it was not looked up. */
+export function linkOf({ kind, name, details: d }: Found): { url: string; host: string | null } {
+  if (kind === 'film') {
+    const path = d.imdb ? `title/${d.imdb}/` : `find/?${new URLSearchParams({ q: once([name, d.year]).join(' ') })}`
+    return { url: `https://www.imdb.com/${path}`, host: 'IMDb' }
+  }
   const at = d.url && URL.parse(d.url)
   if (at && /^https?:$/.test(at.protocol)) return { url: at.href, host: at.hostname.replace(/^www\./, '') }
   const q = [name, d.what].filter(Boolean).join(' ')

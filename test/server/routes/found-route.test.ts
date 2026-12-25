@@ -111,7 +111,7 @@ test('put back after the save was read again, it takes a place of its own', asyn
 
 test('a save no model has read says so, and is read when asked: its slides as they are, a reel fetched first', async () => {
   let vision = false
-  await initProvider({}, { load: () => provider({ roleEnabled: () => vision }) })
+  await initProvider({}, { load: () => provider({ roleEnabled: () => vision, rerank: async () => [1] }) })
   const jobs = () => library.jobs().map(j => [j.kind, j.reason])
   const deck = library.save({ url: 'https://www.instagram.com/p/DYUNymcknjE/', slides: ['a.jpg', 'b.jpg'] }).id
   const reel = library.save({ url: 'https://www.instagram.com/reel/DYUNymcknjE/', thumb: 'c.jpg' }).id
@@ -127,6 +127,12 @@ test('a save no model has read says so, and is read when asked: its slides as th
     ['extract', 'save'],
     ['fetch', 'save'],
   ])
+})
+
+test('a film’s poster leaves as an address', async () => {
+  replaceFound(library.u, id, [place('Fences', { kind: 'film', city: null, details: { poster: 'f1' } })])
+  const { found } = record((await call('GET', `/api/v1/items/${id}`)).body.item)
+  assert.deepEqual((found as { details: object }[])[0].details, { poster: '/api/v1/files/f1' })
 })
 
 test('opening an old save says it is being read, and opening it again does not', async () => {

@@ -106,7 +106,7 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
       {p?.old ? (
         <SettingsRow
           title="Older saves"
-          desc={`${p.old.toLocaleString('en')} not checked for the places, links and recipes they name. One is when you open it.`}
+          desc={`${p.old.toLocaleString('en')} not checked for the places, links and recipes they name. One that looks to name some is when you open it.`}
           action={!asking && <Button onClick={() => setAsking(true)}>Check all…</Button>}
         >
           {asking && (

@@ -144,7 +144,7 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   // every time, even of a video that has not changed: they are pulled only on a
   // save's fetch, and a save is new reading (spec §3).
   if ((page.siteText && page.siteText !== item.siteText) || newSlides || meta.frames)
-    patchItem(userId, itemId, { extractedAt: null })
+    patchItem(userId, itemId, { extractedAt: null, likely: null })
 }
 
 // The article and its pictures, asked again of the item as it is now: it may

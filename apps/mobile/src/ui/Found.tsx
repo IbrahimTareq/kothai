@@ -5,11 +5,12 @@ import type { Found } from '@kothai/api'
 import { aboutFind, findsByKind, linkOf, mapsUrl } from '@kothai/api/found'
 import { useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
-import { useColors } from '../theme'
+import { radius, useColors } from '../theme'
 import { IconButton } from './controls'
 import { Fold } from './Fold'
 import { Icon } from './Icon'
 import { useNotice } from './Notice'
+import { Picture } from './Picture'
 import { Text } from './Text'
 
 // More of one kind than this is a list to open, not to scroll past.
@@ -71,29 +72,38 @@ function Line({ find, onRemove }: { find: Found; onRemove?: (find: Found) => voi
           {about}
         </Text>
       ) : null}
+      {find.details.plot ? (
+        <Text variant="meta" tone="dim" numberOfLines={3}>
+          {find.details.plot}
+        </Text>
+      ) : null}
     </>
   )
-  if (find.kind !== 'place' && find.kind !== 'link') return <View style={{ gap: 2, paddingVertical: 10 }}>{words}</View>
-  const link = find.kind === 'link' ? linkOf(find) : null
+  if (find.kind !== 'place' && find.kind !== 'link' && find.kind !== 'film')
+    return <View style={{ gap: 2, paddingVertical: 10 }}>{words}</View>
+  const { url, host: at } = find.kind === 'place' ? { url: mapsUrl(find), host: 'Maps' } : linkOf(find)
+  // Links come without a ×: held, one is removed.
+  const link = find.kind === 'link'
   return (
     <Pressable
       onLongPress={link && onRemove ? () => onRemove(find) : undefined}
       accessibilityActions={link && onRemove ? [{ name: 'remove', label: 'Remove' }] : undefined}
       onAccessibilityAction={() => onRemove?.(find)}
       accessibilityRole="link"
-      accessibilityLabel={`${[find.name, about].filter(Boolean).join(', ')}. ${link ? (link.host ? `Open ${link.host}` : 'Search the web') : 'Open in Google Maps'}`}
-      onPress={() =>
-        Linking.openURL(link?.url ?? mapsUrl(find)).catch(() => say('Nothing on this phone opens that link'))
-      }
+      accessibilityLabel={`${[find.name, about].filter(Boolean).join(', ')}. ${at ? `Open ${at === 'Maps' ? 'in Google Maps' : at}` : 'Search the web'}`}
+      onPress={() => Linking.openURL(url).catch(() => say('Nothing on this phone opens that link'))}
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
     >
+      {find.details.poster ? (
+        <Picture path={find.details.poster} ratio={2 / 3} style={{ width: 56, borderRadius: radius.tile }} />
+      ) : null}
       <View style={{ flex: 1, gap: 2 }}>{words}</View>
-      {link?.host || !link ? (
+      {at ? (
         <Text variant="meta" tone="mute" numberOfLines={1} style={{ maxWidth: '40%' }}>
-          {link?.host ?? 'Maps'}
+          {at}
         </Text>
       ) : null}
-      <Icon name={link && !link.host ? 'search' : 'open'} size={13} color={c.mute} />
+      <Icon name={at ? 'open' : 'search'} size={13} color={c.mute} />
     </Pressable>
   )
 }

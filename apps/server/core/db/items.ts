@@ -47,6 +47,7 @@ interface Columns {
   fetchedAt: string | null
   extractedAt: string | null
   glancedAt: string | null // read without its video (020)
+  likely: boolean | null // looks to name something worth reading it for (021)
   labelledAt: string | null
   slidesCheckedAt: string | null
   pointedAt: string | null
@@ -106,6 +107,7 @@ const COLUMN: Record<keyof Columns, string> = {
   fetchedAt: 'fetched_at',
   extractedAt: 'extracted_at',
   glancedAt: 'glanced_at',
+  likely: 'likely',
   labelledAt: 'labelled_at',
   slidesCheckedAt: 'slides_checked_at',
   pointedAt: 'pointed_at',
@@ -169,6 +171,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
     fetchedAt: maybe(r.fetched_at),
     extractedAt: maybe(r.extracted_at),
     glancedAt: maybe(r.glanced_at),
+    likely: r.likely === null ? null : r.likely === 1,
     labelledAt: maybe(r.labelled_at),
     slidesCheckedAt: maybe(r.slides_checked_at),
     pointedAt: maybe(r.pointed_at),
@@ -284,7 +287,9 @@ export function patchItem(userId: string, id: string, patch: Patch): Item | null
           "DELETE FROM vectors WHERE user_id = ? AND passage_id IN (SELECT id FROM passages WHERE item_id = ? AND kind = 'body')",
         )
         .run(userId, id)
-    touchItem(userId, id)
+    // Nothing a client is sent: touched for it, a sort of the old saves had every
+    // device fetch the whole library again.
+    if (set.some(([column]) => column !== 'likely')) touchItem(userId, id)
     return existing(userId, id)
   })
 }

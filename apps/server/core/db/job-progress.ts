@@ -16,14 +16,15 @@ export const prioritize = (userId: string, itemIds: string[]): number =>
       .run(PRIORITY.now, userId, JSON.stringify(itemIds)).changes,
   )
 
-// `old`: saves never read for what they name, and not about to be.
+// `old`: saves never read for what they name, not about to be, and not sorted out
+// as naming nothing.
 export function progress(userId: string): { waiting: number; running: number; failed: number; old: number } {
   const out = { waiting: 0, running: 0, failed: 0, old: 0 }
   for (const r of db().prepare('SELECT state, count(*) AS n FROM jobs WHERE user_id = ? GROUP BY state').all(userId))
     out[r.state as keyof typeof out] = Number(r.n)
   const old = db().prepare(
     `SELECT count(*) AS n FROM items i WHERE user_id = ? AND deleted_at IS NULL AND extracted_at IS NULL
-       AND glanced_at IS NULL AND NOT EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND (kind = 'extract' OR (kind IN ('fetch', 'read', 'label') AND state <> 'failed')))`,
+       AND glanced_at IS NULL AND likely IS NOT 0 AND NOT EXISTS (SELECT 1 FROM jobs WHERE item_id = i.id AND (kind = 'extract' OR (kind IN ('fetch', 'read', 'label') AND state <> 'failed')))`,
   )
   out.old = Number(old.get(userId)?.n)
   return out

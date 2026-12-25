@@ -631,6 +631,76 @@ test('only frames that produced a find are kept, as frame files', async () => {
   assert.equal(existsSync(framesDir(id)), false)
 })
 
+// OMDb, as it answered on 2026-12-26's documentation. No key is kept in the tests.
+const films = (rows: object[], detail: object = {}) => {
+  process.env.KOTHAI_OMDB_KEY = 'a-key'
+  const asks: string[] = []
+  web.net = async url => {
+    const q = new URL(url).searchParams
+    asks.push(q.get('s') ?? q.get('i') ?? '')
+    return Response.json(q.has('s') ? { Search: rows } : detail)
+  }
+  web.image = async (url, key) => {
+    writeFileSync(path.join(UPLOADS, `meta-${key}.jpg`), url)
+    return { thumb: `meta-${key}.jpg`, thumbRatio: 0.67 }
+  }
+  model.extract = async () => ({
+    items: [find('Fences', { kind: 'film', city: null, details: { year: '2016' } }), find('Café Noor')],
+    imageText: null,
+  })
+  return asks
+}
+const FENCES = { Title: 'Fences', Year: '2016', imdbID: 'tt2671706', Type: 'movie' }
+
+test('a film found gets its IMDb rating, plot and poster, kept with the save', async t => {
+  t.after(() => delete process.env.KOTHAI_OMDB_KEY)
+  const asks = films([FENCES, { ...FENCES, Title: 'Fences and Walls', imdbID: 'tt1' }], {
+    Year: 'N/A',
+    Director: 'Denzel Washington',
+    imdbRating: '7.2',
+    Plot: 'A father.',
+    Poster: 'https://pics.example/f.jpg',
+  })
+  const { id } = add({ ...READY })
+  queue(id, 'extract')
+  await work()
+  const [film, café] = get(id).found
+  const [row] = frameRows(id)
+  assert.deepEqual(film.details, {
+    imdb: 'tt2671706',
+    year: '2016',
+    director: 'Denzel Washington',
+    rating: '7.2',
+    plot: 'A father.',
+    poster: row.id,
+  })
+  assert.deepEqual([asks, café.details], [['Fences', 'tt2671706'], {}])
+  assert.ok(existsSync(path.join(UPLOADS, row.name)))
+})
+
+test('a film that could be two, has no key, or cannot be looked up keeps what the post says', async t => {
+  t.after(() => delete process.env.KOTHAI_OMDB_KEY)
+  const kept = async () => {
+    const { id } = add({ ...READY })
+    queue(id, 'extract')
+    await work()
+    return get(id).found.map(f => [f.name, f.details])
+  }
+  const asPosted = [
+    ['Fences', { year: '2016' }],
+    ['Café Noor', {}],
+  ]
+  films([FENCES, { ...FENCES, imdbID: 'tt9' }])
+  assert.deepEqual(await kept(), asPosted)
+  films([FENCES])
+  web.net = async () => Promise.reject(httpError(401))
+  assert.deepEqual(await kept(), asPosted)
+  assert.equal(films([FENCES]).length, 0)
+  delete process.env.KOTHAI_OMDB_KEY
+  web.net = async () => assert.fail('asked without a key')
+  assert.deepEqual(await kept(), asPosted)
+})
+
 test('a re-extract keeps a removed find removed, case and accents aside, and drops the old frame files nothing points at', async () => {
   const { id } = add(READY)
   frames(id, 0, 2)
@@ -785,8 +855,8 @@ const old = (more: object = {}) => {
 test('an old save is read when it is opened, once, and Look can still see its video', async () => {
   model.extract = async () => ({ items: [find('Café Noor')], imageText: 'a sign' })
   const id = old()
-  assert.equal(readOnOpening(u, id), true)
-  assert.equal(readOnOpening(u, id), false, 'it is on its way')
+  assert.equal(await readOnOpening(u, id), true)
+  assert.equal(await readOnOpening(u, id), false, 'it is on its way')
   await work()
   const item = get(id)
   assert.deepEqual(
@@ -795,20 +865,55 @@ test('an old save is read when it is opened, once, and Look can still see its vi
   )
   assert.deepEqual([Boolean(item.glancedAt), item.extractedAt, item.title], [true, null, 'As it was'])
   assert.equal(calls.classify.length, 0, 'nobody asked for new labels')
-  assert.equal(readOnOpening(u, id), false)
+  assert.equal(await readOnOpening(u, id), false)
   assert.equal(calls.extract.length, 1)
+})
+
+// Every old save was read on its first opening, whatever it was: a story, a joke.
+test('an old save that names nothing is not read when opened, and is not asked of twice', async () => {
+  const id = old({ title: 'A joke' })
+  const other = old({ url: 'https://www.instagram.com/reel/CCC333/', title: 'Ten cafés' })
+  model.rerank = async (_q, all) => all.filter(c => c.title === 'Ten cafés').map(c => c.n)
+  const before = get(id)
+  assert.equal(await readOnOpening(u, id), false)
+  assert.deepEqual([get(id).likely, get(other).likely, calls.rerank.length], [false, true, 1])
+  assert.deepEqual([get(id).rev, get(id).updatedAt], [before.rev, before.updatedAt], 'no device fetches it again')
+  assert.equal(progress(u).old, 1, 'nor is it offered in Settings')
+  assert.equal(await readOnOpening(u, id), false)
+  assert.equal(await readOnOpening(u, other), true)
+  assert.equal(calls.rerank.length, 1)
+  await work()
+  assert.equal(calls.extract.length, 1)
+})
+
+test('the rest are sorted after the one opened, thirty at a time', async () => {
+  const ids = Array.from({ length: 70 }, (_, i) => old({ url: `https://a.example/${i}`, type: 'link' }))
+  await readOnOpening(u, ids[0])
+  assert.ok(calls.rerank[0].length === 30 && get(ids[0]).likely, 'the one opened is among the first')
+  while (ids.some(id => get(id).likely === null)) await new Promise(r => setTimeout(r, 2))
+  assert.deepEqual(
+    calls.rerank.map(c => c.length),
+    [30, 30, 10],
+  )
+})
+
+test('a sort that fails reads nothing, and is asked again at the next opening', async () => {
+  const id = old()
+  const answers = [Promise.reject(httpError(500)), Promise.resolve(null), Promise.resolve([1])]
+  model.rerank = () => answers.shift() ?? Promise.resolve([])
+  for (const read of [false, false, true]) assert.equal(await readOnOpening(u, id), read)
 })
 
 test('one with nothing more to fetch is read for good', async () => {
   const id = old({ url: 'https://a.example/post', type: 'link' })
-  readOnOpening(u, id)
+  await readOnOpening(u, id)
   await work()
   assert.deepEqual([Boolean(get(id).extractedAt), get(id).glancedAt], [true, null])
 })
 
 test('an old carousel is read by its slides, once they have come', async () => {
   const id = old({ url: IG, type: 'link' })
-  assert.equal(readOnOpening(u, id), false, 'its cover is not the post')
+  assert.equal(await readOnOpening(u, id), false, 'its cover is not the post')
   web.page = async () => ({ ...NOTHING, slides: [picture('s1.jpg').thumb, picture('s2.jpg').thumb] })
   queue(id, 'fetch', 'opened')
   await work()

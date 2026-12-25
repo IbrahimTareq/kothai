@@ -62,13 +62,14 @@ export function replaceFound(userId: string, itemId: string, finds: NewFound[]):
     const kept = finds.filter(f => !removed.some(r => sameFind(r, f)))
     for (const [pos, f] of kept.entries())
       add.run(userId, itemId, f.kind, pos, f.name, f.city, JSON.stringify(f.details), f.seenIn, f.frameAt, f.frameFile)
-    // A frame is kept only for a live find. One that only a removed find was
+    // A frame, or a film's poster, is kept only for a live find. One that only a removed find was
     // read from would otherwise stay in uploads for good, a picture of nothing
     // the person still has; its row goes, and removeUnused takes the file.
     db()
       .prepare(
         `DELETE FROM files WHERE item_id = ?1 AND role = 'frame' AND id NOT IN
-           (SELECT frame_file FROM found WHERE item_id = ?1 AND removed_at IS NULL AND frame_file IS NOT NULL)`,
+           (SELECT f.id FROM files f JOIN found ON f.id IN (found.frame_file, json_extract(found.details, '$.poster'))
+             WHERE found.item_id = ?1 AND removed_at IS NULL)`,
       )
       .run(itemId)
     return liveFound(itemId)

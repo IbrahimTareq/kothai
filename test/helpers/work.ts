@@ -101,7 +101,17 @@ mock.module('../../apps/server/links/youtube.ts', {
   namedExports: { ...youtube, fetchYouTubeCaptions: (url: string) => web.captions(url) },
 })
 mock.module('../../apps/server/links/fetch.ts', {
-  namedExports: { ...links, saveThumb: (url: string, key: string) => web.image(url, key) },
+  namedExports: {
+    ...links,
+    saveThumb: (url: string, key: string) => web.image(url, key),
+    // Loaded with the real guard before the stand-in above: a film's lookup
+    // left for the real service.
+    get: async (url: string) => {
+      const res = await web.net(url)
+      if (!res.ok) throw httpError(res.status)
+      return res
+    },
+  },
 })
 
 const open = await import('../../apps/server/core/db/open.ts')
@@ -126,6 +136,7 @@ export const model = {
   look: (async () => 'What the picture says.') as Provider['describeImage'],
   points: (async () => ['One.', 'Two.', 'Three.']) as Provider['keyPoints'],
   extract: (async () => ({ items: [], imageText: null })) as Provider['extract'],
+  rerank: (async (_question, all) => all.map(c => c.n)) as Provider['rerank'],
   transcribe: (async ({ file }) => `Said in ${path.basename(file, '.mp3')}.`) as Provider['transcribe'],
   perMinute: null as number | null,
 }
@@ -137,6 +148,7 @@ export const calls = {
   points: [] as string[],
   transcribe: [] as string[],
   extract: [] as Parameters<Provider['extract']>[0][],
+  rerank: [] as Parameters<Provider['rerank']>[1][],
 }
 
 export let u = ''
@@ -182,6 +194,10 @@ export async function reset(): Promise<void> {
           extract: args => {
             calls.extract.push(args)
             return model.extract(args)
+          },
+          rerank: (question, all) => {
+            calls.rerank.push(all)
+            return model.rerank(question, all)
           },
         }),
     },

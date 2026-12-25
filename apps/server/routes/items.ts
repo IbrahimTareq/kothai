@@ -287,7 +287,7 @@ export function handleDeleteItem(userId: string, res: ServerResponse, id: string
 // sign of that: the web refetches one that is still being worked on, and
 // scripts read them. `reading`: it was from before Kothai listed what a save
 // names, and is being read for that now.
-export const handleOpened = (userId: string, res: ServerResponse, id: string) =>
+export const handleOpened = async (userId: string, res: ServerResponse, id: string) =>
   markOpened(userId, id)
-    ? json(res, 200, { ok: true, reading: readOnOpening(userId, id) })
+    ? json(res, 200, { ok: true, reading: await readOnOpening(userId, id) })
     : fail(res, 404, 'not_found', 'item not found')

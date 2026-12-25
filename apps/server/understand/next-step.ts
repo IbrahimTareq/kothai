@@ -2,12 +2,15 @@
 // AI roles are on. A save runs fetch (or read, for a PDF), transcribe
 // (audio), extract, label, points (a long read's), index, each queued when the one before it ends.
 import * as ai from '../ai/index.ts'
+import { clip } from '../ai/prompts.ts'
 import type { Role } from '../ai/roles.ts'
+import { withTrigger } from '../ai/usage.ts'
 import type { Trigger } from '../ai/usage.ts'
-import { getItem, patchItem, setTags } from '../core/db/items.ts'
+import { getItem, patchItem, selectItems, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
-import { jobKinds } from '../core/db/job-progress.ts'
+import { itemsWith, jobKinds } from '../core/db/job-progress.ts'
 import { finish, PRIORITY, queue } from '../core/db/jobs.ts'
+import { transaction } from '../core/db/open.ts'
 import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
 import { isMarkdown, plainText } from '@kothai/api/markdown'
@@ -108,21 +111,82 @@ export const rolesOn = (): Record<Role, boolean> => ({
 // Whether a save from before 011 is still to be read for what it names. A deck
 // whose slides have come since is, though its cover was: they are the post.
 const owesGlance = (item: Item, on: Record<Role, boolean>): boolean =>
-  !item.extractedAt && (!item.glancedAt || item.slides.length > 0) && hasInput(item, on)
+  !item.extractedAt && item.likely !== false && (!item.glancedAt || item.slides.length > 0) && hasInput(item, on)
 
-// The person opened it: an old save is read then, once. One whose slides are still
-// to come is read when they have (queueNext). A read that failed is not tried
-// again by every opening. Answers whether it is being read.
-export function readOnOpening(userId: string, id: string): boolean {
-  const item = getItem(userId, id)
-  if (!item || !owesGlance(item, rolesOn())) return false
-  const has = jobKinds(id)
-  if (has.has('extract') || has.has('fetch') || awaitsSlides(item)) return false
+// The person opened it: an old save that looks to name something is read then,
+// once. One whose slides are still to come is read when they have (queueNext). A
+// read that failed is not tried again by every opening. Answers whether it is
+// being read.
+export async function readOnOpening(userId: string, id: string): Promise<boolean> {
+  const owed = () => {
+    const item = getItem(userId, id)
+    const has = jobKinds(id)
+    return item && owesGlance(item, rolesOn()) && !has.has('extract') && !has.has('fetch') ? item : null
+  }
+  const before = owed()
+  if (before?.likely === null && ai.roleEnabled('llm'))
+    if (!(await withTrigger('opened', () => sortOld(userId, before)))) return false
+  const item = owed()
+  if (!item || awaitsSlides(item)) return false
   queue(userId, id, 'extract', { priority: PRIORITY.waitedFor, reason: 'opened' })
   return true
 }
 const awaitsSlides = (item: Item): boolean =>
   /instagram\.com\/p\//i.test(item.url ?? '') && !item.slides.length && !item.slidesCheckedAt
+
+// Asked as a re-rank is: which of these numbered saves. On 60 old saves picked
+// at random it kept 20 of the 22 a full read found something in, and passed over
+// 28 of the 38 it found nothing in (2026-12-26).
+const NAMES = `Which of these saves name something a person could look up: a particular place to visit, a recipe, a film or series, a book, a product, or an app, website or online tool? One that only teaches, preaches, jokes or shows something nameless does not count.`
+const AT_ONCE = 30
+const SORT_CHARS = 500
+// One still being fetched or labelled has little to judge it by yet.
+const COMING: Kind[] = ['fetch', 'read', 'extract', 'label']
+
+async function sortSome(userId: string, first?: Item): Promise<number> {
+  const busy = itemsWith(COMING)
+  const rest = selectItems(
+    userId,
+    'AND i.extracted_at IS NULL AND i.glanced_at IS NULL AND i.likely IS NULL ORDER BY i.seq DESC',
+  ).filter(i => i.id !== first?.id && !busy.has(i.id))
+  const some = [...(first ? [first] : []), ...rest].slice(0, AT_ONCE)
+  if (!some.length) return 0
+  const about = (i: Item) => [i.summary, readable(i)].join(' ')
+  const picked = await ai.rerank(
+    NAMES,
+    some.map((i, n) => ({ n: n + 1, title: i.title, text: clip(about(i), SORT_CHARS) })),
+  )
+  if (!picked) throw new Error('the answer was not numbers')
+  transaction(() => {
+    for (const [n, i] of some.entries()) patchItem(userId, i.id, { likely: picked.includes(n + 1) })
+  })
+  return some.length
+}
+
+// The one opened, with others beside it, then all the rest behind the person's
+// back: about three cents for 1,800, and the next one opened is not waited for.
+// False when it could not be asked: tried again at the next opening.
+let sorting = false
+async function sortOld(userId: string, first: Item): Promise<boolean> {
+  const failed = (e: unknown) => console.error('[sort] could not sort the old saves:', e)
+  try {
+    await sortSome(userId, first)
+  } catch (e) {
+    failed(e)
+    return false
+  }
+  if (sorting) return true
+  sorting = true
+  const others = async () => {
+    while (await sortSome(userId));
+  }
+  others()
+    .catch(failed)
+    .finally(() => {
+      sorting = false
+    })
+  return true
+}
 
 // Queues the step after `job`. One that already has a job is passed over: it
 // is waiting to be tried again, or has failed, and must not hold up the rest.

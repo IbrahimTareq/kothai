@@ -52,7 +52,7 @@ A page of the library, newest first. Every parameter is optional.
 }
 ```
 
-An item's `found` lists what the save names, in the post's order: `{ id, kind, name, city, details }`, where `kind` is `place`, `recipe`, `film`, `book` or `product`. `details` holds what is known of it, such as `what`, `area` and `country` for a place, or `ingredients` and `steps` for a recipe.
+An item's `found` lists what the save names, in the post's order: `{ id, kind, name, city, details }`, where `kind` is `place`, `recipe`, `film`, `book` or `product`. `details` holds what is known of it, such as `what`, `area` and `country` for a place, or `ingredients` and `steps` for a recipe. A film that could be looked up also has `imdb` (its id there), `rating`, `plot` and `poster`, a picture's address.
 
 Two more narrow it: `when`, a year or a month (`2025`, `2025-03`), and `tag`, one or several with commas, of which a save has all. With `choices=1`, `first.choices` counts what every filter could be set to with the others as they are: `types`, `sources`, `when` and the 12 commonest `tags`, or with `find` those that contain it.
 

@@ -38,7 +38,7 @@ export function relabel(userId: string, id: string, afresh = false): Item | null
   return transaction(() => {
     const item = patchItem(userId, id, {
       labelledAt: null,
-      ...(afresh ? { extractedAt: null, glancedAt: null, fetchTries: 0 } : { tagsEdited: false }),
+      ...(afresh ? { extractedAt: null, glancedAt: null, likely: null, fetchTries: 0 } : { tagsEdited: false }),
       // A PDF's read is its fetch, owed only until it has been.
       ...(afresh && getItem(userId, id)?.type === 'pdf' ? { fetchedAt: null } : {}),
     })
@@ -124,9 +124,10 @@ function readOld(userId: string) {
   // As progress counts them. One still being fetched is a new save, and is read next.
   const failed = itemsWith(['extract'], { failed: true })
   const busy = itemsWith(READING)
-  const all = selectItems(userId, 'AND i.extracted_at IS NULL AND i.glanced_at IS NULL ORDER BY i.seq DESC').filter(
-    item => !busy.has(item.id) && !failed.has(item.id),
-  )
+  const all = selectItems(
+    userId,
+    'AND i.extracted_at IS NULL AND i.glanced_at IS NULL AND i.likely IS NOT 0 ORDER BY i.seq DESC',
+  ).filter(item => !busy.has(item.id) && !failed.has(item.id))
   const work = all.filter(item => nextSteps(item, on, { extract: true }).includes('extract'))
   // Nothing to read, ever: left as they were, the offer counted them for good.
   for (const item of all) if (!work.includes(item)) patchItem(userId, item.id, { glancedAt: new Date().toISOString() })

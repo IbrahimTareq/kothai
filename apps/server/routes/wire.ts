@@ -37,7 +37,13 @@ const quoted = (i: Source): WireItem => ({
 export const toItem = (i: ItemCard): WireItem => ({
   ...quoted(i),
   file: fileAt(i.original),
-  found: i.found.map(({ id, kind, name, city, details }) => ({ id, kind, name, city, details })),
+  found: i.found.map(({ id, kind, name, city, details: { poster, ...details } }) => ({
+    id,
+    kind,
+    name,
+    city,
+    details: poster ? { ...details, poster: `/api/v1/files/${poster}` } : details,
+  })),
   pending: i.pending,
   // "Attempted", not "succeeded": it is what tells a card there is nothing
   // more to wait for.

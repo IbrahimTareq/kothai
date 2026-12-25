@@ -65,6 +65,13 @@ test('the open item lists its finds above its tags, a place with its way to Goog
   assert.match(html, /The post doesn’t show the steps\./)
 })
 
+test('a film shows its poster and plot, with its way to IMDb', async () => {
+  const details = { year: '2016', rating: '7.2', plot: 'A father.', imdb: 'tt2671706', poster: '/api/v1/files/p' }
+  const html = await expanded({ found: [{ id: 3, kind: 'film', name: 'Fences', city: null, details }] })
+  for (const w of ['2016 · IMDb 7.2', 'A father.', 'src="/api/v1/files/p"', 'https://www.imdb.com/title/tt2671706/'])
+    assert.ok(html.includes(w), w)
+})
+
 test('a save that names nothing has no heading for it', async () => {
   for (const found of [[], undefined]) assert.doesNotMatch(await expanded({ found }), /exp-find/)
 })

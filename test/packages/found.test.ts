@@ -42,6 +42,18 @@ test('a line says what a find is, each thing once', () => {
   assert.equal(aboutFind(find('recipe', 'Nabidh', { details: { steps: ['Soak'] } })), '')
 })
 
+test('a film opens on its own IMDb page, or a search there', () => {
+  const known = find('film', 'Fences', { details: { year: '2016', rating: '7.2', imdb: 'tt2671706' } })
+  assert.deepEqual(
+    [aboutFind(known), Object.values(linkOf(known))],
+    ['2016 · IMDb 7.2', ['https://www.imdb.com/title/tt2671706/', 'IMDb']],
+  )
+  assert.equal(
+    linkOf(find('film', 'Tom & Jerry', { details: { year: '2021' } })).url,
+    'https://www.imdb.com/find/?q=Tom+%26+Jerry+2021',
+  )
+})
+
 test('a place opens in Google Maps by what is known of it', () => {
   const url = new URL(
     mapsUrl(find('place', 'Café & Co', { city: 'Shanghai', details: { area: "Jing'an", country: 'China' } })),

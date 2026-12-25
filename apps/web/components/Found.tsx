@@ -27,8 +27,9 @@ export function FoundSection({
       <ul className="exp-finds">
         {g.finds.map(f => (
           <li className="exp-find" key={f.id}>
+            {f.details.poster && <img className="exp-find-poster" src={f.details.poster} alt="" />}
             {f.kind === 'recipe' ? <Recipe find={f} /> : <Line find={f} />}
-            {f.kind === 'link' && (
+            {(f.kind === 'link' || f.kind === 'film') && (
               <a className="exp-find-map" href={linkOf(f).url} target="_blank" rel="noopener noreferrer">
                 {linkOf(f).host ?? 'Search'}
                 <span className="sr-only"> for {f.name}</span> <Icon name="external" size={11} />
@@ -61,6 +62,7 @@ function Line({ find }: { find: Found }): ReactElement {
     <div className="exp-find-main">
       <div>{find.name}</div>
       {about && <div className="exp-find-about">{about}</div>}
+      {find.details.plot && <p className="exp-find-about">{find.details.plot}</p>}
     </div>
   )
 }
