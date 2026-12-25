@@ -3,12 +3,19 @@
 import test from 'node:test'
 import assert from 'node:assert/strict'
 import { execFile } from 'node:child_process'
-import { chmodSync, existsSync, mkdtempSync, readFileSync, writeFileSync } from 'node:fs'
+import { chmodSync, existsSync, mkdtempSync, readdirSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { isInstagramPost, isTikTokPost, postUrl, runYtDlp, YtDlpFailed } from '../../../apps/server/lib/ytdlp.ts'
+import {
+  downloadVideo,
+  isInstagramPost,
+  isTikTokPost,
+  postUrl,
+  runYtDlp,
+  YtDlpFailed,
+} from '../../../apps/server/lib/ytdlp.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'kothai-ytdlp-'))
 const fixture = fileURLToPath(new URL('../../fixtures/fake-yt-dlp.ts', import.meta.url))
@@ -252,6 +259,49 @@ test('the server environment is not passed on', async () => {
     seen().env.filter(k => !added.includes(k)),
     [],
   )
+})
+
+test('downloadVideo passes -f worst, --max-filesize and -o inside dir, and never --skip-download', async () => {
+  const into = mkdtempSync(join(dir, 'video-'))
+  assert.equal(await downloadVideo(REEL, into, { bin: fake('write:10'), maxBytes: 1000 }), join(into, 'video.mp4'))
+  assert.equal(args()[args().indexOf('-f') + 1], 'worst[ext=mp4]/worst')
+  assert.equal(args()[args().indexOf('--max-filesize') + 1], '1000')
+  assert.equal(args()[args().indexOf('-o') + 1], join(into, 'video.%(ext)s'))
+  assert.equal(args()[args().indexOf('--use-extractors') + 1], 'Instagram,TikTok')
+  assert.ok(!args().includes('--skip-download'))
+  assert.equal(args().at(-1), REEL)
+})
+
+// --max-filesize trusts the size the server announces, and a file that
+// announces none is downloaded whole.
+test('a video over maxBytes is refused as too-big even when yt-dlp wrote it', async () => {
+  const into = mkdtempSync(join(dir, 'video-'))
+  await assert.rejects(downloadVideo(REEL, into, { bin: fake('write:2000'), maxBytes: 1000 }), failed('too-big', false))
+  assert.deepEqual(readdirSync(into), [])
+})
+
+test('a clean exit that wrote no video is a failure', async () => {
+  const into = mkdtempSync(join(dir, 'video-'))
+  await assert.rejects(downloadVideo(REEL, into, { bin: fake('ok') }), failed('failed', true))
+})
+
+test('downloadVideo kills the run at its deadline', async () => {
+  const started = Date.now()
+  const into = mkdtempSync(join(dir, 'video-'))
+  await assert.rejects(downloadVideo(REEL, into, { bin: fake('fork'), deadlineMs: KILL_AT }), failed('timeout', true))
+  assert.ok(Date.now() - started < KILL_AT + 2_000)
+  const { pid, child, tmp } = seen()
+  await new Promise(r => setTimeout(r, 100))
+  assert.deepEqual([alive(pid), alive(child), existsSync(tmp)], [false, false, false])
+})
+
+test('downloadVideo refuses anything but a post URL', async () => {
+  const into = mkdtempSync(join(dir, 'video-'))
+  for (const url of ['https://example.com/a.mp4', 'https://vm.tiktok.com/ZMabc123/', 'file:///etc/passwd']) {
+    const bin = fake('write:10')
+    await assert.rejects(downloadVideo(url, into, { bin }), failed('refused', false), url)
+    assert.equal(ran(), false, url)
+  }
 })
 
 // yt-dlp's extractors know only these hosts and shapes.

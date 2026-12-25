@@ -69,4 +69,4 @@ pnpm install
 pnpm start
 ```
 
-Install [yt-dlp](https://github.com/yt-dlp/yt-dlp) too, on your PATH, if you save Instagram or TikTok posts, and keep it updated.
+Install [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org) too, on your PATH, if you save Instagram or TikTok posts, and keep yt-dlp updated. ffmpeg reads the frames of a post's video.

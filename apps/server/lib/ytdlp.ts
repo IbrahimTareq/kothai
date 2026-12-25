@@ -6,7 +6,7 @@
 // yt-dlp may use only their extractors. Its generic one follows redirects
 // anywhere, and l.instagram.com/p/x/?u=… is a link that redirects anywhere.
 import { spawn } from 'node:child_process'
-import { mkdtempSync, rmSync } from 'node:fs'
+import { mkdtempSync, readdirSync, rmSync, statSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -113,11 +113,11 @@ process.on('exit', () => {
 // Resolves with what `yt-dlp -J` printed, parsed and otherwise unchecked: it
 // describes someone else's post, so the caller checks its shape. `bin` exists
 // for tests.
-export function runYtDlp(
+export async function runYtDlp(
   url: string,
   opts: { bin?: string; deadlineMs?: number; maxBytes?: number } = {},
 ): Promise<unknown> {
-  if (!isInstagramPost(url) && !isTikTokPost(url)) return Promise.reject(new YtDlpFailed('refused'))
+  if (!isInstagramPost(url) && !isTikTokPost(url)) throw new YtDlpFailed('refused')
   const flags = [
     '-J',
     '--ignore-config',
@@ -132,7 +132,43 @@ export function runYtDlp(
   flags.push('--ignore-no-formats-error')
   // Never the generic extractor: see the top of this file.
   flags.push('--use-extractors', 'Instagram,TikTok')
-  const maxBytes = opts.maxBytes ?? 5_000_000
+  const stdout = await run([...flags, postUrl(url)], opts.bin, opts.deadlineMs ?? 60_000, opts.maxBytes ?? 5_000_000)
+  try {
+    return JSON.parse(stdout)
+  } catch {
+    throw new YtDlpFailed('failed')
+  }
+}
+
+// Downloads a post's video into `dir`, the smallest yt-dlp offers, and
+// resolves with its path. The caller owns `dir` and removes it.
+export async function downloadVideo(
+  url: string,
+  dir: string,
+  opts: { bin?: string; deadlineMs?: number; maxBytes?: number } = {},
+): Promise<string> {
+  if (!isInstagramPost(url) && !isTikTokPost(url)) throw new YtDlpFailed('refused')
+  const maxBytes = opts.maxBytes ?? 100_000_000
+  const flags = ['--ignore-config', '--no-cache-dir', '--no-warnings', '--socket-timeout', '20']
+  // Never the generic extractor: see the top of this file.
+  flags.push('--use-extractors', 'Instagram,TikTok', '--no-playlist')
+  flags.push('-f', 'worst[ext=mp4]/worst', '--max-filesize', String(maxBytes), '-o', join(dir, 'video.%(ext)s'))
+  await run([...flags, postUrl(url)], opts.bin, opts.deadlineMs ?? 180_000, 5_000_000)
+  const name = readdirSync(dir).find(n => n.startsWith('video.'))
+  if (!name) throw new YtDlpFailed('failed')
+  const file = join(dir, name)
+  // --max-filesize trusts the size the server announces, and a file that
+  // announces none is downloaded whole. So the size is checked once it is here.
+  if (statSync(file).size > maxBytes) {
+    rmSync(file, { force: true })
+    throw new YtDlpFailed('too-big')
+  }
+  return file
+}
+
+// Resolves with what yt-dlp printed. Past `outCap` characters of either stream
+// the run is killed as too-big: what it prints is about someone else's post.
+function run(args: string[], bin: string | undefined, deadlineMs: number, outCap: number): Promise<string> {
   // yt-dlp's Linux builds are one-file: a loader unpacks into $TMPDIR/_MEI…,
   // runs the real program as its child and deletes the folder once it exits.
   // Killing only the loader left that child running, reading Instagram outside
@@ -140,7 +176,7 @@ export function runYtDlp(
   // removed whatever happens, and a process group of its own, killed whole.
   const tmp = mkdtempSync(join(tmpdir(), 'kothai-ytdlp-'))
   return new Promise((resolve, reject) => {
-    const child = spawn(opts.bin ?? 'yt-dlp', [...flags, postUrl(url)], {
+    const child = spawn(bin ?? 'yt-dlp', args, {
       detached: true,
       // Only PATH and the run's folder, as in child.ts: the server's
       // environment holds its secrets, and what yt-dlp reads is untrusted.
@@ -163,12 +199,12 @@ export function runYtDlp(
           // The group is gone already.
         }
     }
-    const timer = setTimeout(() => kill('timeout'), opts.deadlineMs ?? 60_000)
+    const timer = setTimeout(() => kill('timeout'), deadlineMs)
     for (const name of ['stdout', 'stderr'] as const)
       child[name].setEncoding('utf8').on('data', (chunk: string) => {
         if (cut) return
         out[name] += chunk
-        if (out[name].length > maxBytes) kill('too-big')
+        if (out[name].length > outCap) kill('too-big')
       })
     let settled = false
     const settle = (reason: Reason | null) => {
@@ -177,12 +213,8 @@ export function runYtDlp(
       clearTimeout(timer)
       if (child.pid) live.delete(child.pid)
       rmSync(tmp, { recursive: true, force: true })
-      if (reason) return reject(new YtDlpFailed(reason))
-      try {
-        resolve(JSON.parse(out.stdout))
-      } catch {
-        reject(new YtDlpFailed('failed'))
-      }
+      if (reason) reject(new YtDlpFailed(reason))
+      else resolve(out.stdout)
     }
     child.on('error', (e: NodeJS.ErrnoException) => settle(e.code === 'ENOENT' ? 'missing' : 'failed'))
     child.on('close', code => settle(cut ?? (code === 0 ? null : reasonFor(out.stderr))))

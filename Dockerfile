@@ -73,6 +73,10 @@ RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
  && install -m 755 /tmp/yt-dlp /usr/local/bin/yt-dlp \
  && rm /tmp/yt-dlp
 
+# ffmpeg pulls the frames extract reads from a post's video (lib/frames.ts).
+# Debian's build, approved 2026-12-23. No recommends: they pull an X stack.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+
 # Runtime deps only (--prod) — react/vite/typescript were build-time only and
 # are already baked into ./dist. No native deps to compile here, so nothing
 # these install can SIGILL on a Pi (yt-dlp above is picked per architecture).

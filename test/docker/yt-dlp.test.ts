@@ -25,3 +25,10 @@ test('the runtime stage installs a pinned yt-dlp for both architectures, checked
 test('yt-dlp is not added to the client stage', () => {
   assert.doesNotMatch(clientStage, /yt-dlp/)
 })
+
+// ffmpeg pulls the frames extract reads (lib/frames.ts). Its recommends pull an
+// X stack into the image.
+test("the runtime stage installs Debian's ffmpeg without recommends", () => {
+  assert.match(runtime, /apt-get install -y --no-install-recommends ffmpeg/)
+  assert.doesNotMatch(clientStage, /ffmpeg/)
+})

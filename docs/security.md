@@ -34,7 +34,9 @@ Every URL Kothai fetches for a link preview is attacker-influenced. The SSRF gua
 
 ## yt-dlp
 
-Instagram and TikTok posts are read by [yt-dlp](https://github.com/yt-dlp/yt-dlp), which makes its own requests, outside the SSRF guard. So it runs only for the URL of an Instagram or TikTok post, with only those sites' extractors, no environment but `PATH`, no config files and no downloads. The pictures it names are fetched by Kothai, through the guard.
+Instagram and TikTok posts are read by [yt-dlp](https://github.com/yt-dlp/yt-dlp), which makes its own requests, outside the SSRF guard. So it runs only for the URL of an Instagram or TikTok post, with only those sites' extractors, no environment but `PATH` and no config files. Reading a post downloads nothing: the pictures it names are fetched by Kothai, through the guard. A post's video is downloaded only to read its frames, at most 100 MB (measured again once written, since a server can announce a smaller size or none at all) and for at most 3 minutes.
+
+Those frames are pulled by [ffmpeg](https://ffmpeg.org), from a file someone else posted. ffmpeg reads a playlist, an HLS or concat file, by opening whatever it names, local files included. So Kothai tells it the format from the file's extension (only `.mp4`, `.mov` and `.webm`), never lets it guess from the contents, and lets it open files only, never the network.
 
 ## Secrets handling
 

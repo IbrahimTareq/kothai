@@ -16,6 +16,9 @@ if (mode === 'ok') console.log('{"id":"x"}')
 else if (mode === 'sleep' || mode === 'fork') setTimeout(() => {}, 10_000)
 else if (mode === 'huge') process.stdout.write('x'.repeat(6_000_000))
 else if (mode === 'garbage') console.log('not json')
+// As a download does: a file of that many bytes where `-o` says.
+else if (mode.startsWith('write:'))
+  writeFileSync(args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4'), Buffer.alloc(Number(mode.slice(6))))
 else if (mode.startsWith('err:')) {
   console.error(mode.slice(4))
   process.exitCode = 1
