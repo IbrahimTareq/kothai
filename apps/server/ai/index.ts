@@ -84,6 +84,8 @@ export const keyPoints = (...a: Parameters<Provider['keyPoints']>): ReturnType<P
   withStep('points', () => R().keyPoints(...a))
 export const extract = (...a: Parameters<Provider['extract']>): ReturnType<Provider['extract']> =>
   withStep('extract', () => R().extract(...a))
+export const rerank = (...a: Parameters<Provider['rerank']>): ReturnType<Provider['rerank']> =>
+  withStep('rerank', () => R().rerank(...a))
 // Streaming answers, with a fallback for any provider that doesn't implement
 // them: the whole answer arrives as one delta, so callers never branch on
 // whether the provider can stream.

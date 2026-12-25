@@ -28,6 +28,8 @@ import { EXTRACT_PROMPT, EXTRACT_SCHEMA, normaliseExtraction } from '../extract.
 import type { ExtractArgs, Extraction } from '../extract.ts'
 import { KEY_POINTS_PROMPT, parsePoints } from '../points.ts'
 import { normaliseClassification, stripThinking } from '../normalise.ts'
+import { RERANK_PROMPT, candidateList, parseRerank } from '../rerank.ts'
+import type { Candidate } from '../rerank.ts'
 import { postJson, TIMEOUTS, RemoteError } from './remote-http.ts'
 import type {
   Aggregate,
@@ -292,6 +294,21 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       // As little reasoning as the model allows, as classify asks.
       const req = { model: modelFor('llm'), messages, reasoning_effort: 'none' }
       return parsePoints(textOf(await call('llm', ep, () => chat(ep, req, TIMEOUTS.classify))))
+    },
+
+    async rerank(question: string, candidates: Candidate[]): Promise<number[] | null> {
+      const ep = guard('llm')
+      const messages = [
+        { role: 'system', content: RERANK_PROMPT },
+        { role: 'user', content: `Question: ${question}\n\nPassages:\n${candidateList(candidates)}` },
+      ]
+      // As little reasoning as the model allows, as classify asks.
+      const req = { model: modelFor('llm'), messages, reasoning_effort: 'none' }
+      // Its own short budget and no retries. On classify's, meant for a background
+      // job, Ask waited 60 s plus three retries with backoff before it could fall
+      // back to search order.
+      const raw = textOf(await call('llm', ep, () => chat(ep, req, TIMEOUTS.rerank, 0)))
+      return parseRerank(raw, new Set(candidates.map(c => c.n)))
     },
 
     // One call for what a save names and shows. Without a vision model it reads

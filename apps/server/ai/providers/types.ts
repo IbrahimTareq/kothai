@@ -12,6 +12,7 @@
 // contract restated by hand would be a second thing to keep in step.
 import type { ExtractArgs, Extraction } from '../extract.ts'
 import type { normaliseClassification } from '../normalise.ts'
+import type { Candidate } from '../rerank.ts'
 import type { answerUserPrompt, classifySystemPrompt, classifyUserPrompt } from '../prompts.ts'
 import type { Role, RoleStatus } from '../roles.ts'
 
@@ -94,6 +95,8 @@ export interface Provider {
   answer(args: AnswerArgs): Promise<string>
   keyPoints(text: string): Promise<string[]> // [] when the model gave fewer than 3
   extract(args: ExtractArgs): Promise<Extraction>
+  // Best first; [] when the model said none help, null when its answer was unreadable.
+  rerank(question: string, candidates: Candidate[]): Promise<number[] | null>
 
   // Optional. The endpoint is a plain request/response JSON API with no token
   // channel to forward, so apps/server/ai/index.ts falls back to emitting the

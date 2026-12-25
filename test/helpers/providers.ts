@@ -49,6 +49,7 @@ export function provider(partial: Partial<Provider> = {}): Provider {
     keyPoints: async () => [],
     extract: async () => ({ items: [], imageText: null }),
     answer: async () => '',
+    rerank: async () => null,
 
     // The optional member (answerStream) is deliberately left
     // absent: it is what makes the facade's streaming fallback reachable from

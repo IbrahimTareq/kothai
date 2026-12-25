@@ -208,6 +208,7 @@ const STEPS: Record<string, string> = {
   'tag-embed': 'Tag matching',
   answer: 'Ask answers',
   points: 'Key points',
+  rerank: 'Ranking results',
   other: 'Other',
 }
 const TRIGGERS: Record<string, string> = {

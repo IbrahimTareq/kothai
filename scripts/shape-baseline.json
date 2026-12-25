@@ -1,7 +1,7 @@
 {
   "apps/server/ai/index.ts": {
-    "lines": 94,
-    "exports": 18
+    "lines": 100,
+    "exports": 20
   },
   "apps/server/ai/prompts.ts": {
     "lines": 295,
@@ -31,6 +31,6 @@
     "claudeMdLines": 45,
     "cleanCodeRulesLines": 40,
     "baselineEntries": 7,
-    "exportTotal": 749
+    "exportTotal": 753
   }
 }

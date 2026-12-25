@@ -29,6 +29,7 @@ export const remoteProvider = {
   answer: (...a: Parameters<Provider['answer']>) => current().answer(...a),
   keyPoints: (...a: Parameters<Provider['keyPoints']>) => current().keyPoints(...a),
   extract: (...a: Parameters<Provider['extract']>) => current().extract(...a),
+  rerank: (...a: Parameters<Provider['rerank']>) => current().rerank(...a),
   shutdown: async () => {
     if (singleton) await singleton.shutdown()
   },

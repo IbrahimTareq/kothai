@@ -32,6 +32,7 @@ mock.module('../../../../apps/server/ai/providers/remote-http.ts', {
 const { createRemoteProvider } = await import('../../../../apps/server/ai/providers/remote.ts')
 const { KEY_POINTS_PROMPT } = await import('../../../../apps/server/ai/points.ts')
 const { EXTRACT_PROMPT } = await import('../../../../apps/server/ai/extract.ts')
+const { RERANK_PROMPT } = await import('../../../../apps/server/ai/rerank.ts')
 
 type Route = (req: IncomingMessage, res: ServerResponse, body: unknown) => void
 let routes: Record<string, Route> = {}
@@ -706,6 +707,45 @@ test('keyPoints asks the language model with as little reasoning as it allows, a
       ],
     ],
   )
+})
+
+test('rerank sends the prompt, the question and the numbered list, with reasoning off', async () => {
+  let seen: Record<string, unknown> = {}
+  routes['/chat/completions'] = (_req, res, body) => {
+    seen = record(body)
+    okJson(res, chatReply('2, 9, 1')) // 9 was never listed
+  }
+  const p = make()
+  const candidates = [
+    { n: 1, title: 'Bread', text: 'Proof overnight.' },
+    { n: 2, title: 'Pasta', text: 'Brown the butter.' },
+  ]
+  assert.deepEqual(await p.rerank('butter?', candidates), [2, 1])
+  assert.deepEqual(
+    [seen.model, seen.reasoning_effort, seen.messages],
+    [
+      'llama3.2:3b',
+      'none',
+      [
+        { role: 'system', content: RERANK_PROMPT },
+        {
+          role: 'user',
+          content: 'Question: butter?\n\nPassages:\n[1] Bread: Proof overnight.\n[2] Pasta: Brown the butter.',
+        },
+      ],
+    ],
+  )
+})
+
+test('rerank does not retry a 5xx: someone is waiting, and search order answers instead', async () => {
+  let asked = 0
+  routes['/chat/completions'] = (_req, res) => {
+    asked++
+    res.writeHead(503, { 'content-type': 'application/json' })
+    res.end('{}')
+  }
+  await assert.rejects(make().rerank('butter?', [{ n: 1, title: 'Pasta', text: 'Brown the butter.' }]))
+  assert.equal(asked, 1)
 })
 
 // ---- extract ----------------------------------------------------------------

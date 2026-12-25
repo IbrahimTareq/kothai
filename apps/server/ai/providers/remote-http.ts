@@ -68,7 +68,14 @@ function classify(status: number, body: unknown): RemoteError {
 // Default budgets differ per call: an embedding should be quick, an answer
 // over a dozen notes legitimately is not. Local inference is in-process and
 // unbounded, so this is a concern only remote has.
-export const TIMEOUTS = { embed: 15_000, classify: 60_000, answer: 120_000, vision: 120_000, probe: 5_000 }
+export const TIMEOUTS = {
+  embed: 15_000,
+  classify: 60_000,
+  answer: 120_000,
+  vision: 120_000,
+  rerank: 15_000,
+  probe: 5_000,
+}
 
 // Retry policy for the transient failures — 429 and 5xx.
 //
