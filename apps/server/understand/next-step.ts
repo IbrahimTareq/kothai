@@ -1,6 +1,6 @@
 // What an item needs next: one answer, from what it already carries and which
 // AI roles are on. A save runs fetch (or read, for a PDF), transcribe
-// (audio), extract, label, points (a long read's), index, each queued when the one before it ends.
+// (audio), extract, label, sort, points (a long read's), index, each queued when the one before it ends.
 import * as ai from '../ai/index.ts'
 import { clip } from '../ai/prompts.ts'
 import type { Role } from '../ai/roles.ts'
@@ -11,6 +11,7 @@ import type { Item } from '../core/db/items.ts'
 import { itemsWith, jobKinds } from '../core/db/job-progress.ts'
 import { finish, PRIORITY, queue } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
+import * as spaces from '../core/db/spaces.ts'
 import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
 import { isMarkdown, plainText } from '@kothai/api/markdown'
@@ -80,7 +81,7 @@ const isLongRead = ({ content }: Item): boolean =>
 export function nextSteps(
   item: Item,
   on: Record<Role, boolean>,
-  opts: { extract: boolean; transcribe?: boolean },
+  opts: { extract: boolean; transcribe?: boolean; sort?: boolean },
 ): Kind[] {
   const steps: Kind[] = []
   if (item.url && !item.fetchedAt && !item.fetchTries) steps.push('fetch')
@@ -91,6 +92,8 @@ export function nextSteps(
   if (wanted && (item.audioSeconds ?? 0) <= ASK_PAST) steps.push('transcribe')
   if (opts.extract && !item.extractedAt && hasInput(item, on)) steps.push('extract')
   if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
+  // By its label, which says what it is about in a line.
+  if (opts.sort && on.llm && item.labelledAt && !item.sortedAt) steps.push('sort')
   if (on.llm && needsPoints(item)) steps.push('points')
   steps.push('index')
   return steps
@@ -100,6 +103,12 @@ export function nextSteps(
 // starts by itself never has a model read what was saved before (queueNext).
 export const extractFollows = (reason: Trigger, on: Record<Role, boolean>): boolean =>
   reason === 'save' && (on.vision || on.llm)
+
+// Whether a save that has been labelled goes on to a space. Only one that has
+// just arrived: a press of "Sort my saves" has judged the rest, and a re-tag is
+// not asking for them to be judged again.
+const sortFollows = (userId: string, reason: Trigger): boolean =>
+  (reason === 'save' || reason === 'import') && spaces.all(userId).some(s => s.auto)
 
 export const rolesOn = (): Record<Role, boolean> => ({
   llm: ai.roleEnabled('llm'),
@@ -210,7 +219,11 @@ export function queueNext(job: Job): void {
   const owed: Kind[] =
     reason === 'boot' || reason === 'opened'
       ? [...(reason === 'opened' && owesGlance(item, on) ? (['extract'] as const) : []), 'index']
-      : nextSteps(item, on, { extract: extractFollows(reason, on), transcribe: reason === 'save' })
+      : nextSteps(item, on, {
+          extract: extractFollows(reason, on),
+          transcribe: reason === 'save',
+          sort: sortFollows(job.userId, reason),
+        })
   // With nothing to label it from, a post keeps the tags its import gave it and
   // gets the one thing that is known for certain.
   if (

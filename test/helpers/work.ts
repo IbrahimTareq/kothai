@@ -137,6 +137,7 @@ export const model = {
   points: (async () => ['One.', 'Two.', 'Three.']) as Provider['keyPoints'],
   extract: (async () => ({ items: [], imageText: null })) as Provider['extract'],
   rerank: (async (_question, all) => all.map(c => c.n)) as Provider['rerank'],
+  sort: (async (_spaces, saves) => saves.map(() => [])) as Provider['sortSaves'],
   transcribe: (async ({ file }) => `Said in ${path.basename(file, '.mp3')}.`) as Provider['transcribe'],
   perMinute: null as number | null,
 }
@@ -149,6 +150,7 @@ export const calls = {
   transcribe: [] as string[],
   extract: [] as Parameters<Provider['extract']>[0][],
   rerank: [] as Parameters<Provider['rerank']>[1][],
+  sort: [] as Parameters<Provider['sortSaves']>[],
 }
 
 export let u = ''
@@ -194,6 +196,10 @@ export async function reset(): Promise<void> {
           extract: args => {
             calls.extract.push(args)
             return model.extract(args)
+          },
+          sortSaves: (...args) => {
+            calls.sort.push(args)
+            return model.sort(...args)
           },
           rerank: (question, all) => {
             calls.rerank.push(all)

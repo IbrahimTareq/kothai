@@ -11,6 +11,7 @@ import { label } from './label.ts'
 import { queueNext } from './next-step.ts'
 import { pointsJob } from './points.ts'
 import { readPdfJob } from './read.ts'
+import { sortJob } from './sort.ts'
 import { transcribeJob } from './transcribe.ts'
 
 const handlers: Handlers = {
@@ -22,6 +23,7 @@ const handlers: Handlers = {
   read: readPdfJob,
   points: pointsJob,
   transcribe: transcribeJob,
+  sort: sortJob,
 }
 
 // A step that fails still lets the item go on: a link whose page is gone is
