@@ -26,7 +26,7 @@ function run(args: string[], extra: Record<string, string> = {}) {
   let out = ''
   child.stdout?.on('data', c => (out += c))
   child.stderr?.on('data', c => (out += c))
-  const gone = new Promise<number | null>(resolve => child.on('exit', resolve))
+  const gone = new Promise<number | null>(resolve => child.on('close', resolve)) // all it said has arrived
   const says = async (what: string) => {
     for (let i = 0; i < 1500 && child.exitCode === null; i++) {
       if (out.includes(what)) return
@@ -225,12 +225,13 @@ test('the setup link is in the log while unclaimed, and a reset link only on req
     const server = serve(dir, extra)
     try {
       await server.says('running at')
-      await new Promise(r => setTimeout(r, 50))
-      return server.text()
     } finally {
       server.child.kill()
       await server.gone
     }
+    // Read once it has stopped: the link comes after "running at", and 50 ms was
+    // not always enough for it on CI.
+    return server.text()
   }
   const setup = /\/#setup=(\S+)/
   const made = setup.exec(await log())?.[1]

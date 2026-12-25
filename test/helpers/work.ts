@@ -224,8 +224,11 @@ export async function work({ now = Date.now }: { now?: () => number } = {}): Pro
         .prepare("SELECT count(*) AS n FROM jobs WHERE state = 'running' OR (state = 'waiting' AND run_after <= ?)")
         .get(now())?.n,
     )
-  for (let i = 0; due(); i++) {
-    assert.ok(i < 2_000, `work never ended: ${JSON.stringify(progress(u))}`)
+  // By the clock and generous: 2,000 turns were about 4 s, and CI needs longer than
+  // that to draw the 40 pages of a scan.
+  const giveUp = performance.now() + 30_000
+  while (due()) {
+    assert.ok(performance.now() < giveUp, `work never ended: ${JSON.stringify(progress(u))}`)
     await new Promise(r => setTimeout(r, 2))
   }
   await runner.stopJobs()
