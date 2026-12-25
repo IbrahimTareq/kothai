@@ -2,6 +2,7 @@
 // against a real throwaway http server.
 import { test, after, beforeEach, mock } from 'node:test'
 import type { TestContext } from 'node:test'
+import { answerSystemPrompt } from '../../../../apps/server/ai/prompts.ts'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -369,7 +370,7 @@ test('answer posts the shared system prompt and returns trimmed text', async () 
   const out = await p.answer({ question: 'q', contextNotes: [] })
   assert.equal(out, 'the answer')
   const messages = records(seen.messages)
-  assert.match(text(messages[0].content), /personal notes app/)
+  assert.equal(messages[0].content, answerSystemPrompt())
   assert.match(text(messages[1].content), /QUESTION: q/)
 })
 

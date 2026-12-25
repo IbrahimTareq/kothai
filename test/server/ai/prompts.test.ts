@@ -133,7 +133,9 @@ test('answerUserPrompt says the title and the address once, however they are wri
 
 test('answerUserPrompt handles an empty note set', () => {
   const p = answerUserPrompt({ question: 'q', contextNotes: [] })
-  assert.ok(p.includes('(no saved notes yet)'))
+  // Not "no saved notes yet": asked for the capital of Peru, it told someone
+  // with 1,884 saves that they had none.
+  assert.match(p, /none of their saves match/)
 })
 
 test('answerSystemPrompt demands bracket citations of passages', () => {

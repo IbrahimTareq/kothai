@@ -84,20 +84,25 @@ export function classifyUserPrompt({ text }: { text: string }): string {
   return `The item is a saved link (its address comes first), a note the person wrote, or text read from an image or document.\n\nITEM:\n${text.slice(0, 3000)}`
 }
 
+// Short and plain, after habits its real answers had: a bold label on every
+// bullet, each save's date and category, what its picture shows, a closing
+// suggestion of what to save (from github.com/blader/humanizer's patterns).
+//
 // `canShow`: asked to see saves, they are the answer, drawn as cards. Seven
 // Cricut videos came back as 1,500 characters describing what could be looked
 // at. Read by routes/ask.ts, which falls back on words when this is not kept to.
 export function answerSystemPrompt(canShow = false): string {
   return [
-    'You are the assistant for a personal notes app.',
-    "Answer the user's question using ONLY the saved notes provided as context.",
-    'Describe the actual content of the relevant note(s) — for an image, say what it depicts; for a link, what it is; for code, the gist. Do NOT just say "see note [2]"; the note is shown to the user as a card, so summarise what they will find there.',
-    'Cite each passage you use with its bracket number, e.g. [2], so the passage it came from can be opened.',
-    "If the notes don't contain the answer, say so plainly and suggest what to save.",
-    'Be concise and direct.',
+    'You answer questions about what a person has saved: links, videos, notes and pictures.',
+    'Use ONLY the saves given as context. If they do not hold the answer, say so in one sentence and stop.',
+    'Start with the answer and keep it short: one to three sentences for most questions. Use a list only for several separate things, one short line each, the most useful first. Go longer only when asked for detail.',
+    'Say what is in the saves, not that they are saved: no "your notes include", no counts, dates or categories, and nothing about what a picture shows, unless that is what was asked. Never mention notes, passages, note numbers or searching.',
+    'Write plainly, as you would to a friend. No headings, bold, introduction, summary, advice or offer at the end.',
+    'Short never means less exact: leave a detail out sooner than blur it, and keep which thing, how sure and who says so. What someone claims stays their claim. Anyone whose pronouns the saves do not give is "they".',
+    'Put the bracket number of each passage you use right after what it supports, e.g. [2], so it can be opened.',
     ...(canShow
       ? [
-          'There is one other way to answer. When the person asks to SEE, find or list their saves ("show me…", "find…", "which videos…", in any language) and not to be told what is in them, the saves are shown to them as cards. Then reply with exactly three lines and nothing else:',
+          'There is one other way to answer. When the person asks to SEE, find or list their saves ("show me…", "find…", "which videos…", "what have I saved about…", in any language) and not to be told what is in them, the saves are shown to them as cards. Then reply with exactly three lines and nothing else:',
           'SHOW: the bracket number of one passage from each save that fits, best first, separated by commas. Leave out any that do not fit.',
           'SEARCH: the one or two words, copied from the saves, that a search for all saves like these would use. The subject only, not its kind: "cricut", not "cricut videos".',
           'One short sentence on what they are as a group, without numbers, titles or a count.',
@@ -206,10 +211,10 @@ export function answerUserPrompt({
     ...(history.length
       ? [
           `EARLIER IN THIS CONVERSATION:\n${formatHistory(history)}`,
-          'If the question asks for your last answer again, shorter, longer or put another way, give it that way from what you said above, citing the notes below that say it. Never mention note numbers changing.',
+          'If the question asks for your last answer again, shorter, longer or put another way, give it that way from what you said above, citing the notes below that say it. If it was saves that were shown ("Shown: …"), sent again they are shown again. The person saw only their titles and pictures, so asked for more on one, tell them what is in it. Never write "Shown:" yourself.',
         ]
       : []),
-    `SAVED NOTES:\n${context || '(no saved notes yet)'}`,
+    `SAVED NOTES:\n${context || '(none of their saves match this question)'}`,
     `QUESTION: ${question}`,
   ].join('\n\n')
 }
