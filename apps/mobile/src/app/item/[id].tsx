@@ -10,7 +10,7 @@ import { useAccount } from '../../lib/account'
 import { useBeside, useHasPiles, useItem, useItemActions, useSpaces } from '../../lib/data'
 import { pictureSource } from '../../lib/picture'
 import { fileName } from '../../lib/plain'
-import { isMediaFirst, opensIn, sourceLabel } from '../../lib/source'
+import { brandOf, isMediaFirst, opensIn, sourceLabel } from '../../lib/source'
 import { spaceLabel } from '../../lib/spaces'
 import { when } from '../../lib/when'
 import { PAGE, radius } from '../../theme'
@@ -301,7 +301,7 @@ function Open({ item }: { item: Shown }) {
   if (url)
     return (
       <Button
-        icon="open"
+        icon={brandOf(item) ?? 'open'}
         label={`Open ${opensIn(item)}`}
         onPress={() => Linking.openURL(url).catch(() => say('Nothing on this phone opens that link'))}
       />

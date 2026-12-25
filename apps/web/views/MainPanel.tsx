@@ -28,7 +28,7 @@ function GithubPanel({ item }: { item: UIItem }): ReactElement {
       {(owner || item.siteName) && <Field label="Owner" value={owner || item.siteName || ''} />}
       <Button asChild size="lg">
         <a href={item.url ?? undefined} target="_blank" rel="noopener noreferrer">
-          <Icon name="github" size={14} /> View on GitHub
+          <Icon name="open-github" /> View on GitHub
         </a>
       </Button>
     </div>
@@ -47,7 +47,7 @@ function RedditPanel({ item }: { item: UIItem }): ReactElement {
         {item.url && (
           <Button asChild size="lg">
             <a href={item.url} target="_blank" rel="noopener noreferrer">
-              <Icon name="reddit" size={14} /> View on Reddit
+              <Icon name="open-reddit" /> View on Reddit
             </a>
           </Button>
         )}

@@ -151,7 +151,7 @@ test('the sidebar has one way out, and only where the stage has none', async () 
   const reel = { type: 'video', url: 'https://www.instagram.com/reel/x/', host: 'instagram.com' }
   assert.match(
     await actions(reel),
-    /<a[^>]*href="https:\/\/www\.instagram\.com\/reel\/x\/"[^>]*>Open on Instagram<\/a>/,
+    /<a[^>]*href="https:\/\/www\.instagram\.com\/reel\/x\/"[^>]*><svg [^>]*aria-hidden="true".*?<\/svg>Open on Instagram<\/a>/,
   )
   assert.match(await actions({ type: 'image', file: '/files/a.png' }), /href="\/files\/a\.png"[^>]*>Open image<\/a>/)
   for (const more of [

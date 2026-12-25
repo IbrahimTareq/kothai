@@ -17,6 +17,32 @@ interface IconProps {
   stroke?: number
 }
 
+// The site a button opens, by its brand's name after "open-": Icon Monks' regular
+// weight, on its 256 grid (https://www.iconmonks.co, MIT, © 2026 Design Monks),
+// as the phone draws it (apps/mobile/src/ui/Icon.tsx). The small badges on cards
+// keep the solid logos below: an outline this thin fades at 13px over a picture.
+// The strokes, then what is filled.
+const OPENS: Record<string, [string, string?]> = {
+  'open-github': [
+    'M104 216V182C70.05 177.37 52.88 155.9 53 122 52.88 104.39 57.17 91.51 66 83L70 40 109 61H152L190 40 195 83C203.12 91.51 207.42 104.39 207 122 207.42 155.9 190.25 177.37 156 182V216ZM104 199C78.63 203.12 70.05 173.07 49 173',
+  ],
+  'open-x': ['M40 40 96 40 216 216 160 216ZM208 40 158 95M48 216 98 161'],
+  'open-youtube': [
+    'M72 60H184a40 40 0 0 1 40 40v56a40 40 0 0 1-40 40H72a40 40 0 0 1-40-40V100a40 40 0 0 1 40-40ZM108 96 164 128 108 160Z',
+  ],
+  'open-reddit': [
+    'M48 158a80 60 0 1 0 160 0a80 60 0 1 0-160 0M57 131A18 18 0 1 1 81 109M199 131A18 18 0 1 0 175 109M128 98 140 58 160 56M160 54a16 16 0 1 0 32 0a16 16 0 1 0-32 0M100 182A48 48 0 0 0 156 182',
+    'M86 150a14 14 0 1 0 28 0a14 14 0 1 0-28 0M142 150a14 14 0 1 0 28 0a14 14 0 1 0-28 0',
+  ],
+  'open-instagram': [
+    'M88 40h80a48 48 0 0 1 48 48v80a48 48 0 0 1-48 48H88a48 48 0 0 1-48-48V88a48 48 0 0 1 48-48ZM88 128a40 40 0 1 0 80 0a40 40 0 1 0-80 0',
+    'M162 80a14 14 0 1 0 28 0a14 14 0 1 0-28 0',
+  ],
+  'open-tiktok': [
+    'M124 36H164C164 68 188 88 212 88V128C192 128 176 122 164 112V156A64 64 0 1 1 100 92V132A24 24 0 1 0 124 156Z',
+  ],
+}
+
 export function Icon({ name, size = 18, stroke = 1.6 }: IconProps): ReactElement | null {
   const p: SVGProps<SVGSVGElement> = {
     width: size,
@@ -349,7 +375,12 @@ export function Icon({ name, size = 18, stroke = 1.6 }: IconProps): ReactElement
         </svg>
       )
     default:
-      return null
+      return OPENS[name] ? (
+        <svg {...p} aria-hidden="true" viewBox="0 0 256 256" strokeWidth={16}>
+          <path d={OPENS[name][0]} />
+          <path d={OPENS[name][1]} fill="currentColor" stroke="none" />
+        </svg>
+      ) : null
   }
 }
 

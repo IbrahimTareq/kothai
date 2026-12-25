@@ -50,7 +50,7 @@ export function ArticlePanel({ item, passage }: { item: UIItem; passage?: Citati
       {item.url && (
         <Button asChild size="lg">
           <a href={item.url} target="_blank" rel="noopener noreferrer">
-            <Icon name="article" size={14} /> Read the original
+            <Icon name={brand ? `open-${brand}` : 'article'} size={brand ? 18 : 14} /> Read the original
           </a>
         </Button>
       )}

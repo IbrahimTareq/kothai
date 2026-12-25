@@ -350,6 +350,7 @@ export function ExpandedView({
           {original && (
             <Button asChild>
               <a href={original} target="_blank" rel="noopener noreferrer">
+                {brand && <Icon name={`open-${brand}`} />}
                 {!item.url ? 'Open image' : brand ? `Open on ${sourceLabel(item)}` : 'Open original'}
               </a>
             </Button>

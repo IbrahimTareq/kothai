@@ -1,6 +1,7 @@
 // Where a save came from and which card it gets: the web's rules
 // (apps/web/domain/source.ts), for the parts a phone shows.
 import type { Item, ItemType } from '@kothai/api'
+import type { Brand } from '../ui/Icon'
 
 export const TYPES: { key: ItemType; one: string; many: string }[] = [
   { key: 'link', one: 'Link', many: 'Links' },
@@ -36,7 +37,7 @@ export function filters(facets: { types: Record<string, number>; sources: Record
   return list
 }
 
-const BRANDS: [RegExp, string][] = [
+const BRANDS: [RegExp, Brand][] = [
   [/(^|\.)github\.com$/, 'GitHub'],
   [/(^|\.)(twitter|x)\.com$/, 'X'],
   [/(^|\.)(youtube\.com|youtu\.be)$/, 'YouTube'],
@@ -44,7 +45,7 @@ const BRANDS: [RegExp, string][] = [
   [/(^|\.)instagram\.com$/, 'Instagram'],
   [/(^|\.)tiktok\.com$/, 'TikTok'],
 ]
-const MEDIA = ['YouTube', 'Instagram', 'TikTok']
+const MEDIA: (Brand | undefined)[] = ['YouTube', 'Instagram', 'TikTok']
 
 export function hostOf(url: string | null): string {
   return (
@@ -54,7 +55,7 @@ export function hostOf(url: string | null): string {
       .replace(/^www\./, '') ?? ''
   )
 }
-const brandOf = (item: Item) => BRANDS.find(([re]) => re.test(hostOf(item.url)))?.[1]
+export const brandOf = (item: Item) => BRANDS.find(([re]) => re.test(hostOf(item.url)))?.[1]
 
 export function sourceLabel(item: Item): string {
   if (!item.url) return TYPES.find(t => t.key === item.type)?.one ?? 'Saved'
@@ -63,7 +64,7 @@ export function sourceLabel(item: Item): string {
 
 // Its picture is the thing saved, and its title only a caption.
 export const isMediaFirst = (item: Item) =>
-  item.type === 'video' || item.type === 'image' || MEDIA.includes(brandOf(item) ?? '')
+  item.type === 'video' || item.type === 'image' || MEDIA.includes(brandOf(item))
 
 // `pending` alone is not the test: a link with no picture stays pending until a
 // model has read it, and would look as if it were loading for good.
