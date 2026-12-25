@@ -20,9 +20,10 @@ import { Text } from '../../ui/Text'
 const openItem = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: item.id } })
 
 export default function Chat() {
-  const { id, q } = useLocalSearchParams<{ id: string; q?: string }>()
+  // `item`: a new chat about that save alone.
+  const { id, q, item } = useLocalSearchParams<{ id: string; q?: string; item?: string }>()
   const insets = useSafeAreaInsets()
-  const chat = useChat(id)
+  const chat = useChat(id, item)
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   // Follows the answer down until the reader scrolls up to read.
   const follow = useRef(true)
@@ -37,7 +38,7 @@ export default function Chat() {
 
   return (
     <KeyboardAvoider>
-      <Bar title={chat.title} />
+      <Bar title={chat.title ?? (item ? 'Ask about this' : undefined)} />
       <ScrollView
         ref={scroll}
         style={{ flex: 1 }}
@@ -59,10 +60,12 @@ export default function Chat() {
         ) : chat.saved.isLoading ? (
           <Waiting />
         ) : (
-          chat.turns.map(t => <TurnView key={t.key} turn={t} retry={() => ask(t.question)} />)
+          chat.turns.map(t => <TurnView key={t.key} turn={t} sources={!chat.aboutOne} retry={() => ask(t.question)} />)
         )}
       </ScrollView>
       <Composer
+        placeholder={chat.aboutOne ? 'Ask about this' : undefined}
+        autoFocus={!!item}
         bottom={insets.bottom}
         onStop={chat.stop}
         onSend={question => {
@@ -84,11 +87,11 @@ function Waiting() {
   )
 }
 
-function TurnView({ turn, retry }: { turn: Turn; retry: () => void }) {
+function TurnView({ turn, sources, retry }: { turn: Turn; sources: boolean; retry: () => void }) {
   const [showOthers, setShowOthers] = useState(false)
   const { cited, others } = splitSources(turn.answer, turn.sources)
   const table = citeTable(turn.sources)
-  const settled = turn.state !== 'waiting' && turn.state !== 'writing'
+  const settled = sources && turn.state !== 'waiting' && turn.state !== 'writing'
   return (
     <View style={{ gap: 18 }}>
       <Text variant="title" selectable accessibilityRole="header">

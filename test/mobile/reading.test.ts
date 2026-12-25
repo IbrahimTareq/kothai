@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { parseHTML } from 'linkedom'
 import type { createElement as CreateElement, ReactNode, Ref } from 'react'
 import ts from 'typescript'
+import { transcriptOf } from '@kothai/api/transcript'
 
 type Props = Record<string, unknown> & { children?: ReactNode; ref?: Ref<unknown>; style?: unknown }
 type Host = Element & { props: Props; y?: number }
@@ -47,7 +48,7 @@ registerHooks({
 
 const { document } = parseHTML('<div id="root"></div>')
 Object.assign(globalThis, { window: globalThis, document, IS_REACT_ACT_ENVIRONMENT: true })
-const { act, createElement } = await import('react')
+const { act, createElement, useMemo } = await import('react')
 const { createRoot } = await import('react-dom/client')
 
 let scheme: 'light' | 'dark' = 'dark'
@@ -86,6 +87,18 @@ const host =
       children,
     )
 const nothing = () => null
+// The phone's audio, as expo-audio hands it over: a new player for each source.
+interface FakePlayer {
+  source: { uri: string } | null
+  did: string[]
+}
+let players: FakePlayer[] = []
+let status = { currentTime: 0, duration: 0, playing: false, error: null as string | null }
+const pushed: object[] = []
+let pastChats: object[] = []
+const modes: object[] = []
+const transcribed: string[] = []
+const refusal: Error | null = null
 const all = (...names: string[]) => Object.fromEntries(names.map(n => [n, nothing]))
 
 Object.assign(stubs, {
@@ -102,11 +115,18 @@ Object.assign(stubs, {
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
   'expo-file-system': all('Directory', 'File', 'Paths'),
   'react-native-gesture-handler': { ScrollView: host('section') },
-  'expo-router': { router: {}, Stack: { Screen: nothing }, useLocalSearchParams: () => params },
+  'expo-router': {
+    router: { push: (to: object) => pushed.push(to) },
+    Stack: { Screen: nothing },
+    useLocalSearchParams: () => params,
+  },
   '../../../modules/kothai-share': all('openFile'),
   '../../lib/account': {
     // A new `api` each render, as the app's is.
-    useAccount: () => ({ at: null, api: { markOpened: async (id: string) => opened.push(id) } }),
+    useAccount: () => ({
+      at: { server: 'https://my.kothai', token: 'k' },
+      api: { markOpened: async (id: string) => opened.push(id) },
+    }),
   },
   '../../lib/data': {
     useItem: (_id: string, passages = false) => {
@@ -118,6 +138,11 @@ Object.assign(stubs, {
       slides: { isIdle: false },
       remove: { mutate: () => deleted.push(id) },
       removeFind: (f: { name: string }) => removedFinds.push(f.name),
+      transcribe: {
+        isPending: false,
+        error: refusal,
+        mutate: () => transcribed.push(id),
+      },
     }),
     useBeside: (id: string) => ({ ids: beside, at: beside.indexOf(id) }),
     useSpaces: () => ({ data: [] }),
@@ -126,18 +151,41 @@ Object.assign(stubs, {
       return piles
     },
   },
-  '../../lib/picture': all('pictureSource'),
+  '../../lib/picture': {
+    pictureSource: (_at: unknown, path: string) =>
+      path.startsWith('/') ? { uri: `https://my.kothai${path}` } : undefined,
+  },
+  '../lib/picture': all('pictureSource'),
+  'expo-audio': {
+    useAudioPlayer: (source: FakePlayer['source']) => {
+      const player = useMemo(() => {
+        const made: FakePlayer = { source, did: [] }
+        if (source) players.push(made)
+        return Object.assign(made, {
+          play: () => made.did.push('play'),
+          pause: () => made.did.push('pause'),
+          seekTo: async (s: number) => void made.did.push(`seek ${s}`),
+          setActiveForLockScreen: (on: boolean, about: { title: string }) => made.did.push(`lock ${on} ${about.title}`),
+        })
+      }, [source?.uri])
+      return player
+    },
+    useAudioPlayerStatus: () => status,
+    setAudioModeAsync: async (mode: object) => void modes.push(mode),
+  },
+  './ChatRow': { ChatRow: ({ chat }: { chat: { title: string } }) => createElement('p', null, chat.title) },
+  '../lib/data': { useChats: () => ({ data: { pages: [{ chats: pastChats }] } }) },
   '../../ui/BottomSheet': all('BottomSheet'),
   '../../ui/Confirm': {
     useConfirm: () => (question: typeof asked) => {
       asked = question
     },
   },
-  '../../ui/controls': { ...all('Button', 'Chip', 'Field', 'Message'), IconButton: host('i') },
+  '../../ui/controls': { ...all('Chip', 'Field', 'Message'), Button: host('i'), IconButton: host('i') },
   '../../ui/Header': { Bar: ({ children }: Props) => children },
   '../../ui/Notice': { useNotice: () => nothing },
   './Notice': { useNotice: () => nothing },
-  './controls': { IconButton: host('i') },
+  './controls': { Button: host('i'), IconButton: host('i') },
   '../../ui/Pager': {
     Pager: ({ children, ...props }: Omit<Props, 'children'> & typeof pager & { children: () => ReactNode }) => {
       pager = props
@@ -594,5 +642,166 @@ test('a find has no × until the save is here in full, and a bare place reads cl
   await mount({ found }, root => {
     assert.ok(hosts(root).some(h => h.props.label === 'Remove Al Baik'))
     assert.ok(hosts(root).some(h => h.props.accessibilityLabel === 'Al Baik. Open in Google Maps'))
+  })
+})
+
+// ---- transcripts and audio -------------------------------------------------------
+
+const TALK = transcriptOf([
+  { at: 0, text: 'Welcome back.' },
+  { at: 754, text: 'She said [sleep] is what matters.' },
+])
+const AUDIO = { src: 'https://cdn.example/a.mp3', seconds: 900, state: 'done', note: null, costUsd: null }
+const talk = { text: TALK, textSource: 'transcript', audio: AUDIO }
+const video = { type: 'video', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }
+const labelled = (root: Element, label: string) =>
+  hosts(root).find(h => h.props?.label === label || h.props?.accessibilityLabel === label)
+const press = async (root: Element, label: string) => {
+  const it = labelled(root, label)
+  assert.ok(it, `nothing called ${label}`)
+  await act(async () => (it.props.onPress as () => void)())
+}
+const starting = () => {
+  players = []
+  status = { currentTime: 0, duration: 0, playing: false, error: null }
+  pushed.length = 0
+  links.length = 0
+  modes.length = 0
+  transcribed.length = 0
+}
+
+test('a transcript is read under its times, and a time plays the episode from there', async () => {
+  starting()
+  await mount(talk, async root => {
+    inOrder(root, ['0:00', 'Welcome back.', '12:34', 'She said [sleep] is what matters.'])
+    assert.ok(!root.textContent?.includes('[12:34]'), 'the time once, and not as it is stored')
+    assert.deepEqual(players, [], 'nothing is loaded until it is asked for')
+    await press(root, 'Play from 12:34')
+    assert.equal(players[0].source?.uri, AUDIO.src)
+    assert.deepEqual(players[0].did, ['seek 754', 'play', 'lock true Title'])
+    await press(root, 'Play from 0:00')
+    assert.deepEqual([players.length, players[0].did.slice(3)], [1, ['seek 0', 'play', 'lock true Title']])
+  })
+  assert.deepEqual(modes[0], { playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' })
+})
+
+test('the paragraph being played is marked', async () => {
+  starting()
+  await mount(talk, async root => {
+    await press(root, 'Play from 0:00')
+    status = { ...status, currentTime: 760, duration: 900, playing: true }
+    await act(async () => rerender())
+    const on = hosts(root).filter(h => (h.props.accessibilityState as { selected?: boolean } | undefined)?.selected)
+    assert.deepEqual(
+      on.map(h => h.props.accessibilityLabel),
+      ['Play from 12:34'],
+    )
+    assert.ok(root.textContent?.includes('12:40 / 15:00'))
+    await press(root, 'Pause')
+    assert.equal(players[0].did.at(-1), 'pause')
+  })
+})
+
+test('on a video a time opens YouTube at that second', async () => {
+  starting()
+  await mount({ ...talk, ...video, audio: { ...AUDIO, src: null } }, async root => {
+    await press(root, 'Play from 12:34')
+    assert.deepEqual(links, ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=754s'])
+    assert.equal(labelled(root, 'Play'), undefined, 'no player of our own')
+  })
+})
+
+test('a citation into a transcript goes there, and starts nothing', async () => {
+  starting()
+  cite(7, '[12:34] She said')
+  try {
+    const passages = [passage(7, '[12:34] She said [sleep] is what matters.', TALK.indexOf('[12:34]'))]
+    await mount({ ...talk, passages }, async root => {
+      assert.ok(underlined(root).join('').startsWith('She said '))
+      assert.deepEqual(players, [])
+      assert.ok(root.textContent?.includes('12:34 / 15:00'), 'the player is at that moment')
+      await press(root, 'Play')
+      assert.equal(players[0].did[0], 'seek 754')
+    })
+  } finally {
+    params = { id: 'a' }
+  }
+})
+
+test('an episode that has gone says so, and its transcript still reads', async () => {
+  starting()
+  await mount(talk, async root => {
+    await press(root, 'Play')
+    status = { ...status, error: 'Source error' }
+    await act(async () => rerender())
+    assert.ok(root.textContent?.includes("The episode can't be played any more. Its transcript is still here."))
+    assert.ok(root.textContent?.includes('Welcome back.'))
+  })
+})
+
+test('opening another save stops the one that is playing', async () => {
+  starting()
+  await mount(talk, async root => {
+    await press(root, 'Play')
+    const { silence } = await import('../../apps/mobile/src/ui/Player.tsx')
+    silence('a')
+    assert.ok(!players[0].did.includes('pause'), 'not by its own')
+    silence('b')
+    assert.equal(players[0].did.at(-1), 'pause')
+  })
+})
+
+test('an uploaded recording plays from this server, with the key it needs', async () => {
+  starting()
+  const src = '/api/v1/files/f1'
+  await mount({ ...talk, type: 'audio', url: null, audio: { ...AUDIO, src } }, async root => {
+    await press(root, 'Play')
+    assert.equal(players[0].source?.uri, `https://my.kothai${src}`)
+  })
+})
+
+test('how far the transcript is, in words, and the button that asks for it', async () => {
+  starting()
+  const says = (audio: object, check: (root: Element) => void | Promise<void>) =>
+    mount({ audio: { ...AUDIO, ...audio } }, check)
+  await says({ state: 'waiting' }, root => assert.ok(root.textContent?.includes('Transcribing…')))
+  await says({ state: 'off' }, root =>
+    assert.ok(root.textContent?.includes('Connect a speech model in Settings to get a transcript.')),
+  )
+  await says({ state: 'none', src: null, note: "Spotify doesn't let" }, root =>
+    assert.ok(root.textContent?.includes("Spotify doesn't let")),
+  )
+  await says({ state: 'ask', costUsd: null }, root => assert.ok(labelled(root, 'Transcribe')))
+  await says({ state: 'failed', costUsd: 0.27 }, root => {
+    assert.ok(root.textContent?.includes("This couldn't be transcribed."))
+    assert.ok(labelled(root, 'Try again (about $0.27)'))
+  })
+  await says({ state: 'ask', costUsd: 0.68 }, async root => {
+    await press(root, 'Transcribe (about $0.68)')
+    assert.deepEqual(transcribed, ['a'])
+  })
+})
+
+test('Ask about this opens a chat carrying the save, and its past chats are listed', async () => {
+  starting()
+  pastChats = [{ id: 'c', title: 'What about sleep?' }]
+  await mount(talk, async root => {
+    await press(root, 'Ask about this')
+    assert.deepEqual(pushed, [{ pathname: '/chat/[id]', params: { id: 'new', item: 'a' } }])
+    inOrder(root, ['Chats about this', 'What about sleep?'])
+  })
+  pastChats = []
+  await mount({ audio: { ...AUDIO, state: 'none', src: null } }, root => {
+    assert.equal(labelled(root, 'Ask about this'), undefined, 'nothing to ask about')
+    assert.ok(!root.textContent?.includes('Chats about this'))
+  })
+})
+
+test('an older server, with no word of audio, draws the page as before', async () => {
+  starting()
+  await mount({ text: 'The article.', textSource: 'article' }, root => {
+    assert.equal(labelled(root, 'Ask about this'), undefined, 'it would answer from everything')
+    assert.equal(labelled(root, 'Play'), undefined)
+    assert.ok(root.textContent?.includes('The article.'))
   })
 })

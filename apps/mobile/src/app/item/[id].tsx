@@ -1,8 +1,10 @@
 import type { Item, ItemDetail } from '@kothai/api'
 import { citedPassage } from '@kothai/api/highlights'
+import { timeAt } from '@kothai/api/transcript'
+import { youtubeVideoId } from '@kothai/api/youtube'
 import { Directory, File, Paths } from 'expo-file-system'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
-import { useDeferredValue, useEffect, useRef, useState, type ComponentRef } from 'react'
+import { useCallback, useDeferredValue, useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Linking, Pressable, ScrollView, type TextInput, useWindowDimensions, View } from 'react-native'
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -15,6 +17,7 @@ import { brandOf, isMediaFirst, opensIn, sourceLabel } from '../../lib/source'
 import { spaceLabel } from '../../lib/spaces'
 import { when } from '../../lib/when'
 import { PAGE, radius } from '../../theme'
+import { AskItem } from '../../ui/AskItem'
 import { BottomSheet } from '../../ui/BottomSheet'
 import { useConfirm } from '../../ui/Confirm'
 import { FoundLists } from '../../ui/Found'
@@ -24,7 +27,8 @@ import { Markdown } from '../../ui/Markdown'
 import { useNotice } from '../../ui/Notice'
 import { Page, Pager } from '../../ui/Pager'
 import { Picture } from '../../ui/Picture'
-import { CitedWords, Highlights, Section, useJump, Words } from '../../ui/Reading'
+import { Player, type PlayerHandle, silence } from '../../ui/Player'
+import { CitedWords, Highlights, Section, TranscriptState, useJump, Words } from '../../ui/Reading'
 import { Skeleton } from '../../ui/Skeleton'
 import { SpacePicker } from '../../ui/Spaces'
 import { Text } from '../../ui/Text'
@@ -112,17 +116,19 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
   const confirm = useConfirm()
   const say = useNotice()
   const { data: item, error, refetch, isPlaceholderData } = useItem(id, !!cited)
-  const { update, slides, removeFind } = useItemActions(id)
+  const { update, slides, transcribe, removeFind } = useItemActions(id)
   const spaces = useSpaces().data ?? []
   const [sheet, setSheet] = useState<Sheet>(null)
   const jump = useJump()
 
   // Its own request, as reading an item does not count as opening it. Nothing
   // is said when it fails, as it does on a server from before it was recorded.
-  const { api } = useAccount()
+  const { api, at } = useAccount()
   useEffect(() => {
     // One only seen going past was not opened.
-    if (focused) api.markOpened(id).catch(() => {})
+    if (!focused) return
+    api.markOpened(id).catch(() => {})
+    silence(id)
     // `api` is a new object each render: with it here, every render was an opening.
   }, [id, focused])
 
@@ -146,6 +152,27 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
     // `jump` is a new object each render: with it here, every render scrolled back.
   }, [start])
 
+  // A citation into a transcript opens the moment, and starts nothing.
+  const player = useRef<PlayerHandle>(null)
+  const [now, setNow] = useState<number | null>(null)
+  const { audio } = item ?? {}
+  const transcript = item?.textSource === 'transcript' ? item.text : null
+  const moment = transcript && start !== undefined ? timeAt(transcript, start) : null
+  useEffect(() => {
+    if (moment !== null) player.current?.seek(moment)
+  }, [moment])
+  const video = item && youtubeVideoId(item.url ?? '')
+  const play = useCallback(
+    (seconds: number) => {
+      if (video)
+        Linking.openURL(`https://www.youtube.com/watch?v=${video}&t=${seconds}s`).catch(() =>
+          say('Nothing on this phone opens that link'),
+        )
+      else player.current?.seek(seconds, true)
+    },
+    [video, say],
+  )
+
   if (!item)
     return error ? (
       <Message
@@ -160,6 +187,9 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
       </View>
     )
 
+  // On this server a recording needs the key; an episode's own host must not have it.
+  const src = audio?.src
+  const source = src ? (at && pictureSource(at, src)) || (/^https:/.test(src) ? { uri: src } : null) : null
   // A note's title is its own first line: said once.
   const note =
     item.type === 'note' && item.note.startsWith(item.title) ? item.note.slice(item.title.length).trim() : item.note
@@ -186,7 +216,7 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
     <>
       <ScrollView
         ref={jump.scroll}
-        contentContainerStyle={{ paddingBottom: insets.bottom + 32 }}
+        contentContainerStyle={{ paddingBottom: (source ? 0 : insets.bottom) + 32 }}
         showsVerticalScrollIndicator={false}
       >
         <Pictures item={item} />
@@ -203,13 +233,33 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
           </View>
 
           <Open item={item} />
+          {/* Only from a server that keeps an answer to one save: an older one says
+              nothing of audio, and would answer from the whole library. */}
+          {audio && item.text?.trim() ? (
+            <Button
+              tone="line"
+              label="Ask about this"
+              onPress={() => router.push({ pathname: '/chat/[id]', params: { id: 'new', item: id } })}
+            />
+          ) : null}
+          {audio ? <TranscriptState audio={audio} ask={transcribe} /> : null}
           {found && !mark ? <CitedWords text={found.passage.text} /> : null}
           {/* Not off a card still loading: what arrives would put the find back. */}
           <FoundLists finds={item.found} onRemove={isPlaceholderData ? undefined : removeFind} />
           {/* Your note leads and the gist sits under it; with none, the gist leads. */}
           {item.note ? yours : null}
-          <Words item={item} loading={isPlaceholderData} failed={!!error} place={jump.place} cited={mark} />
+          <Words
+            item={item}
+            loading={isPlaceholderData}
+            failed={!!error}
+            place={jump.place}
+            cited={mark}
+            now={now}
+            onPlay={play}
+          />
           {item.note ? null : yours}
+
+          {audio && focused ? <AskItem id={id} /> : null}
 
           <Section title="Tags">
             <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
@@ -252,6 +302,18 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
           </Section>
         </View>
       </ScrollView>
+      {source ? (
+        <Player
+          id={id}
+          source={source}
+          title={item.title}
+          length={audio?.seconds ?? null}
+          focused={focused}
+          read={!!transcript}
+          onTime={setNow}
+          ref={player}
+        />
+      ) : null}
       <SpacePicker item={id} open={sheet === 'spaces'} onClose={() => setSheet(null)} />
       <Edit
         key={`${sheet === 'tag'}`}

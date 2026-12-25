@@ -86,7 +86,7 @@ Object.assign(stubs, {
   },
   './Card': { Card: ({ item }: { item: { id: string } }) => h('b', null, `card ${item.id}`) },
   './Picture': { Picture: nothing },
-  './controls': { Message: ({ title }: { title: string }) => h('p', null, title) },
+  './controls': { Button: nothing, Message: ({ title }: { title: string }) => h('p', null, title) },
   './Skeleton': { Skeleton: () => h('i', null, 'Loading') },
 })
 

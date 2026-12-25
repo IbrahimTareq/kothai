@@ -1,12 +1,14 @@
 // What a saved page or PDF reads as on the phone: the gist, its key points, its
 // text with your highlights drawn in it, and the list of them. Highlights are
 // made and removed on the web; here they are only shown.
-import type { Item, ItemDetail } from '@kothai/api'
+import type { Item, ItemAudio, ItemDetail } from '@kothai/api'
 import { highlightWords, type Mark, pdfParagraphs } from '@kothai/api/highlights'
-import { isMarkdown } from '@kothai/api/markdown'
-import { Fragment, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react'
+import { isMarkdown, parseMarkdown } from '@kothai/api/markdown'
+import { paragraphsOf, stamp } from '@kothai/api/transcript'
+import { Fragment, memo, useMemo, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react'
 import { Pressable, Text as RNText, type ScrollView, useWindowDimensions, View } from 'react-native'
 import { useColors } from '../theme'
+import { Button } from './controls'
 import { Markdown, Marked } from './Markdown'
 import { Text } from './Text'
 
@@ -132,18 +134,128 @@ export function Highlights({
   )
 }
 
+// What was said, each stretch of it under its time, which plays it. The words are
+// placed as an article's are, by where they stand in the stored text. Memoised:
+// the screen draws again each second an episode plays.
+export const Transcript = memo(function Transcript({
+  text,
+  marks,
+  now,
+  place,
+  onPlay,
+}: {
+  text: string
+  marks: Mark[]
+  now: number | null // the second being played
+  place: Place
+  onPlay: (seconds: number) => void
+}) {
+  const c = useColors()
+  const times = useMemo(() => paragraphsOf(text), [text])
+  const blocks = useMemo(() => parseMarkdown(text), [text])
+  const current = now === null ? undefined : times.filter(t => t.seconds <= now).pop()
+  return (
+    <View style={{ gap: 14 }}>
+      {blocks.map((b, i) => {
+        if (b.kind !== 'p') return null // nothing else is ever written in one
+        const [first] = b.spans
+        const time = first?.kind === 'text' ? times.find(t => t.at === first.at) : undefined
+        const said = time ? stamp(time.seconds) : ''
+        const skip = time ? said.length + 1 : 0 // the time, and the space after it
+        const words = b.spans.map((s, j) =>
+          s.kind === 'text' ? (
+            <Marked key={j} text={j ? s.text : s.text.slice(skip)} at={j ? s.at : s.at + skip} marks={marks} />
+          ) : null,
+        )
+        const clock = said.slice(1, -1)
+        const on = time !== undefined && time === current
+        return (
+          <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
+            {time ? (
+              <Pressable
+                onPress={() => onPlay(time.seconds)}
+                hitSlop={10}
+                accessibilityRole="button"
+                accessibilityLabel={`Play from ${clock}`}
+                accessibilityState={{ selected: on }}
+                style={{ width: 52, paddingTop: 5 }}
+              >
+                <Text variant="label" style={{ color: on ? c.ink : c.mute }}>
+                  {clock}
+                </Text>
+              </Pressable>
+            ) : null}
+            <Text
+              variant="reading"
+              tone="dim"
+              selectable
+              style={{ flex: 1 }}
+              ref={first?.kind === 'text' ? place(first.at) : undefined}
+            >
+              {words}
+            </Text>
+          </View>
+        )
+      })}
+    </View>
+  )
+})
+
+const price = (usd: number | null) => (usd === null ? '' : ` (about $${usd.toFixed(2)})`)
+
+// How far an episode's transcript is. Nothing for one that is done, unless there
+// is something to say of it.
+export function TranscriptState({
+  audio,
+  ask,
+}: {
+  audio: ItemAudio
+  ask: { mutate: () => void; isPending: boolean; error: Error | null }
+}) {
+  const { state, note, costUsd } = audio
+  const said =
+    note ??
+    (state === 'waiting'
+      ? 'Transcribing…'
+      : state === 'off'
+        ? 'Connect a speech model in Settings to get a transcript.'
+        : state === 'failed'
+          ? "This couldn't be transcribed."
+          : null)
+  const waits = state === 'ask' || state === 'failed'
+  if (!said && !waits) return null
+  return (
+    <View style={{ gap: 12 }}>
+      {said ? <Text tone="mute">{said}</Text> : null}
+      {waits ? (
+        <Button
+          tone="line"
+          label={`${state === 'ask' ? 'Transcribe' : 'Try again'}${price(costUsd)}`}
+          busy={ask.isPending}
+          onPress={() => ask.mutate()}
+        />
+      ) : null}
+      {ask.error ? <Text tone="danger">{ask.error.message}</Text> : null}
+    </View>
+  )
+}
+
 export function Words({
   item,
   loading,
   failed,
   place,
   cited,
+  now,
+  onPlay,
 }: {
   item: Item & Partial<ItemDetail>
   loading: boolean
   failed: boolean
   place: Place
   cited: Mark | null // the passage a citation opened, where it is in the text
+  now: number | null // the second of it being played
+  onPlay: (seconds: number) => void
 }) {
   const lede = item.summary || item.siteText
   // The reader's own first: where the two meet, theirs is what shows.
@@ -173,7 +285,11 @@ export function Words({
         </View>
       ) : null}
       {item.problem ? <Text tone="mute">{item.problem}</Text> : null}
-      {isMarkdown(item.textSource) && item.text ? <Markdown text={item.text} marks={marks} place={place} /> : null}
+      {item.textSource === 'transcript' && item.text ? (
+        <Transcript text={item.text} marks={marks} now={now} place={place} onPlay={onPlay} />
+      ) : isMarkdown(item.textSource) && item.text ? (
+        <Markdown text={item.text} marks={marks} place={place} />
+      ) : null}
       {item.textSource === 'file' && item.text
         ? pdfParagraphs(item.text).map((p, i, all) => (
             <Fragment key={p.at}>

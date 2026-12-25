@@ -14,6 +14,7 @@ const ICONS = {
   more: { ios: 'ellipsis', android: 'more_horiz' },
   open: { ios: 'arrow.up.right', android: 'arrow_outward' },
   play: { ios: 'play.fill', android: 'play_arrow' },
+  pause: { ios: 'pause.fill', android: 'pause' },
   photo: { ios: 'photo', android: 'image' },
   link: { ios: 'link', android: 'link' },
   note: { ios: 'text.alignleft', android: 'notes' },

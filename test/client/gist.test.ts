@@ -141,7 +141,7 @@ test("an answer's sources wait for its last word, and come in citation order", a
 test('the phone shows the gist for every type, under the note', () => {
   const screen = src('mobile/src/app/item/[id].tsx')
   assert.match(src('mobile/src/ui/Reading.tsx'), /const lede = item\.summary \|\| item\.siteText/)
-  assert.match(screen, /\{item\.note \? yours : null\}\s*<Words [^>]*\/>\s*\{item\.note \? null : yours\}/)
+  assert.match(screen, /\{item\.note \? yours : null\}\s*<Words\s[^>]*\/>\s*\{item\.note \? null : yours\}/)
 })
 
 // The sidebar was three titled boxes and four bare glyphs, one of them a second

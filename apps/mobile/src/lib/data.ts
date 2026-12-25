@@ -180,7 +180,8 @@ export function useItem(id: string, passages = false) {
       for (const [, data] of client.getQueriesData<Pages>(LISTS))
         for (const p of data?.pages ?? []) for (const i of p.items) if (i.id === id) return i
     },
-    refetchInterval: q => (q.state.data?.pending ? 3000 : false),
+    // Transcribing takes minutes, and changes nothing on the card meanwhile.
+    refetchInterval: ({ state: { data } }) => (data?.pending || data?.audio?.state === 'waiting' ? 3000 : false),
   })
 }
 
@@ -204,6 +205,7 @@ export function useItemActions(id: string) {
       client.invalidateQueries({ queryKey: ['spaces'] })
     },
   })
+  const transcribe = useMutation({ mutationFn: () => api.transcribe(id), onSuccess: ({ item }) => keep(item) })
   const slides = useMutation({ mutationFn: () => api.loadSlides(id), onSuccess: ({ item }) => keep(item) })
   const remove = useMutation({
     mutationKey: [DELETE, id],
@@ -260,7 +262,7 @@ export function useItemActions(id: string) {
       )
     })
   }
-  return { update, slides, remove, removeFind }
+  return { update, slides, transcribe, remove, removeFind }
 }
 
 // Whether this server can deal piles: one a release behind answers 404. Asked
@@ -356,11 +358,12 @@ export function useSpaceActions() {
   return { membership, create }
 }
 
-export function useChats() {
+// `item`: only the chats about that save.
+export function useChats(item?: string) {
   const { api } = useAccount()
   return useInfiniteQuery({
-    queryKey: ['chats'],
-    queryFn: ({ pageParam }) => api.chats({ cursor: pageParam, limit: 30 }),
+    queryKey: item ? ['chats', item] : ['chats'],
+    queryFn: ({ pageParam }) => api.chats({ cursor: pageParam, limit: 30, item }),
     initialPageParam: undefined as string | undefined,
     getNextPageParam: page => page.next ?? undefined,
   })

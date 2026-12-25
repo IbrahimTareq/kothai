@@ -15,8 +15,9 @@ export interface Turn {
 // of times for a single answer.
 const FLUSH_MS = 60
 
-// One conversation. `id` is 'new' until its first answer is recorded.
-export function useChat(id: string) {
+// One conversation. `id` is 'new' until its first answer is recorded. `item`: the
+// one save it is about.
+export function useChat(id: string, item?: string) {
   const { api } = useAccount()
   const client = useQueryClient()
   const [asked, setAsked] = useState<Turn[]>([])
@@ -41,7 +42,7 @@ export function useChat(id: string) {
           if (turn) Object.assign(turn, { answer: m.text, sources: m.sources })
         }
       })
-      return { title: chat.title, turns }
+      return { title: chat.title, turns, about: chat.item }
     },
   })
 
@@ -60,7 +61,7 @@ export function useChat(id: string) {
     let timer: ReturnType<typeof setTimeout> | undefined
     try {
       const done = await api.ask(
-        { question, chatId: chatId.current },
+        { question, chatId: chatId.current, ...(item && { itemId: item }) },
         {
           onSources: sources => patch({ sources }),
           onDelta: text => {
@@ -92,6 +93,8 @@ export function useChat(id: string) {
   return {
     saved,
     title: saved.data?.title ?? asked[0]?.question,
+    // Every answer is from it, so none says what it is from.
+    aboutOne: !!(item || saved.data?.about),
     turns,
     ask,
     // Only the button stops it. Leaving the screen does not: the answer goes on

@@ -9,6 +9,7 @@ export function ChatRow({ chat, first }: { chat: ChatSummary; first?: boolean })
     <Row
       first={first}
       label={chat.title}
+      detail={chat.item?.title}
       trailing={
         <Text variant="label" tone="mute">
           {when(chat.updatedAt)}

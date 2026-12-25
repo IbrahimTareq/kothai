@@ -8,11 +8,15 @@ export function Composer({
   onSend,
   onStop,
   bottom = 0,
+  placeholder = 'Ask your library',
+  autoFocus,
 }: {
   onSend: (question: string) => void
   // Given while an answer is being written: the button stops it.
   onStop?: () => void
   bottom?: number
+  placeholder?: string
+  autoFocus?: boolean
 }) {
   const c = useColors()
   const dark = useDark()
@@ -35,7 +39,8 @@ export function Composer({
         <TextInput
           value={text}
           onChangeText={setText}
-          placeholder="Ask your library"
+          placeholder={placeholder}
+          autoFocus={autoFocus}
           accessibilityLabel="Question"
           placeholderTextColor={c.mute}
           selectionColor={c.ink}
