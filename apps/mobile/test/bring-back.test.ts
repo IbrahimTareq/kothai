@@ -108,6 +108,9 @@ Object.assign(stubs, {
   './Picture': { Picture: () => null },
 })
 const { BringBack } = await import('../src/ui/BringBack.tsx')
+const { useBringBack } = await import('../src/lib/useBringBack.ts')
+// As the end of a pile draws it (declutter.tsx).
+const Row = ({ loaded }: { loaded: boolean }) => h(BringBack, useBringBack(loaded))
 
 async function mount(loaded: boolean, check: (root: Element) => Promise<void>) {
   asked = 0
@@ -116,7 +119,7 @@ async function mount(loaded: boolean, check: (root: Element) => Promise<void>) {
   const client = new QueryClient()
   const root = document.createElement('div')
   const view = createRoot(root)
-  await act(async () => view.render(h(QueryClientProvider, { client }, h(BringBack, { loaded }))))
+  await act(async () => view.render(h(QueryClientProvider, { client }, h(Row, { loaded }))))
   await settle()
   try {
     await check(root)

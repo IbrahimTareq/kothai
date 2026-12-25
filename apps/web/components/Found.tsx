@@ -1,9 +1,9 @@
 // Found.tsx — what a save names, on its card: places that open in Google Maps,
-// recipes that unfold, films, books and products. How each reads is in
+// links, recipes that unfold, films, books and products. How each reads is in
 // packages/api/src/found.ts, shared with the phone.
 import type { ReactElement } from 'react'
 import type { Found } from '@kothai/api'
-import { aboutFind, findsByKind, findsLine, mapsUrl } from '@kothai/api/found'
+import { aboutFind, findsByKind, findsLine, linkOf, mapsUrl } from '@kothai/api/found'
 import type { UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { Icon } from './icons'
@@ -28,6 +28,12 @@ export function FoundSection({
         {g.finds.map(f => (
           <li className="exp-find" key={f.id}>
             {f.kind === 'recipe' ? <Recipe find={f} /> : <Line find={f} />}
+            {f.kind === 'link' && (
+              <a className="exp-find-map" href={linkOf(f).url} target="_blank" rel="noopener noreferrer">
+                {linkOf(f).host ?? 'Search'}
+                <span className="sr-only"> for {f.name}</span> <Icon name="external" size={11} />
+              </a>
+            )}
             {f.kind === 'place' && (
               <a className="exp-find-map" href={mapsUrl(f)} target="_blank" rel="noopener noreferrer">
                 Maps<span className="sr-only"> for {f.name}</span> <Icon name="external" size={11} />

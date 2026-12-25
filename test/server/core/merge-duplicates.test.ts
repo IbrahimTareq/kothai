@@ -41,7 +41,7 @@ mock.module('../../../apps/server/core/db/files.ts', {
   },
 })
 
-const { setInline, setThumb } = await import('../../../apps/server/core/db/files.ts')
+const { setPictures, setThumb } = await import('../../../apps/server/core/db/files.ts')
 const items = await import('../../../apps/server/core/db/items.ts')
 const { addHighlight } = await import('../../../apps/server/core/db/annotations.ts')
 const spaces = await import('../../../apps/server/core/db/spaces.ts')
@@ -85,7 +85,7 @@ const node = (id: string, itemId: string) => ({ id, type: 'item' as const, itemI
 // An article whose two pictures are files of its own, linked from its Markdown.
 function withArticle(id: string, words: string): string[] {
   const names = [onDisk(`inline-${id}-0.jpg`), onDisk(`inline-${id}-1.jpg`)]
-  const ids = setInline(lib.u, id, names)
+  const ids = setPictures(lib.u, id, 'inline', names)
   items.setContent(lib.u, id, 'article', `${words}\n\n![a](/api/v1/files/${ids[0]})\n\n![b](/api/v1/files/${ids[1]})`)
   return ids
 }

@@ -3,12 +3,14 @@
 // made and removed on the web; here they are only shown.
 import type { Item, ItemAudio, ItemDetail } from '@kothai/api'
 import { highlightWords, type Mark, pdfParagraphs } from '@kothai/api/highlights'
-import { isMarkdown, parseMarkdown } from '@kothai/api/markdown'
-import { paragraphsOf, stamp } from '@kothai/api/transcript'
-import { Fragment, memo, useMemo, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react'
+import { isMarkdown } from '@kothai/api/markdown'
+import { stamp } from '@kothai/api/transcript'
+import { Fragment, memo, useCallback, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react'
 import { Pressable, Text as RNText, type ScrollView, useWindowDimensions, View } from 'react-native'
+import type { Passage } from '../lib/said'
 import { useColors } from '../theme'
 import { Button } from './controls'
+import { Fold } from './Fold'
 import { Markdown, Marked } from './Markdown'
 import { Text } from './Text'
 
@@ -24,13 +26,17 @@ export function useJump() {
   const column = useRef<ComponentRef<typeof View>>(null)
   const top = useRef(0) // of the column, under the pictures
   const blocks = useRef(new Map<number, Measured>())
-  const place: Place = at => node => {
-    if (!node) return
-    blocks.current.set(at, node)
-    return () => {
-      blocks.current.delete(at)
-    }
-  }
+  // The same one each render, or every passage of a transcript is drawn again.
+  const place: Place = useCallback(
+    at => node => {
+      if (!node) return
+      blocks.current.set(at, node)
+      return () => {
+        blocks.current.delete(at)
+      }
+    },
+    [],
+  )
   // The block holding offset `start` is the last one starting at or before it.
   const to = (start: number) => {
     const at = Math.max(...[...blocks.current.keys()].filter(k => k <= start))
@@ -104,102 +110,135 @@ export function Highlights({
   const article = highlightWords(text ?? '')
   const rule = { borderLeftWidth: 2, borderLeftColor: c.line, paddingLeft: 14 }
   return (
-    <Section title={`Highlights ${highlights.length}`}>
-      {highlights.map(h => {
-        const { id, quote, start } = h
-        const words = (
-          <Text key="quote" tone="dim" numberOfLines={2}>
-            {/* An article's quote is stored as Markdown: as it is, brackets
+    <Fold title="Highlights" detail={String(highlights.length)}>
+      <View style={{ gap: 10 }}>
+        {highlights.map(h => {
+          const { id, quote, start } = h
+          const words = (
+            <Text key="quote" tone="dim" numberOfLines={2}>
+              {/* An article's quote is stored as Markdown: as it is, brackets
                 showed their backslashes and a link its address. Its words
                 are read from the whole article: a quote is a raw slice, and
                 half a link kept its "[" once the quote was parsed. */}
-            {isMarkdown(source) ? article(h) : quote}
-          </Text>
-        )
-        // The page was fetched again and the words went: listed, going nowhere.
-        return start === null ? (
-          <View key={id} style={rule}>
-            {words}
-            <Text variant="meta" tone="mute">
-              No longer in the saved copy
+              {isMarkdown(source) ? article(h) : quote}
             </Text>
-          </View>
-        ) : (
-          <Pressable key={id} accessibilityRole="button" onPress={() => onJump(start)} style={rule}>
-            {words}
-          </Pressable>
-        )
-      })}
-    </Section>
+          )
+          // The page was fetched again and the words went: listed, going nowhere.
+          return start === null ? (
+            <View key={id} style={rule}>
+              {words}
+              <Text variant="meta" tone="mute">
+                No longer in the saved copy
+              </Text>
+            </View>
+          ) : (
+            <Pressable key={id} accessibilityRole="button" onPress={() => onJump(start)} style={rule}>
+              {words}
+            </Pressable>
+          )
+        })}
+      </View>
+    </Fold>
   )
 }
 
-// What was said, each stretch of it under its time, which plays it. The words are
-// placed as an article's are, by where they stand in the stored text. Memoised:
-// the screen draws again each second an episode plays.
-export const Transcript = memo(function Transcript({
-  text,
+// What was said, in short passages: a press on the words plays from them. Once
+// it plays, the one being said stands out from the rest. The words are placed as
+// an article's are, by where they stand in the stored text.
+export function Transcript({
+  passages,
   marks,
   now,
   place,
   onPlay,
 }: {
-  text: string
+  passages: Passage[]
   marks: Mark[]
-  now: number | null // the second being played
+  now: Passage | undefined // the one being said
   place: Place
   onPlay: (seconds: number) => void
 }) {
-  const c = useColors()
-  const times = useMemo(() => paragraphsOf(text), [text])
-  const blocks = useMemo(() => parseMarkdown(text), [text])
-  const current = now === null ? undefined : times.filter(t => t.seconds <= now).pop()
   return (
-    <View style={{ gap: 14 }}>
-      {blocks.map((b, i) => {
-        if (b.kind !== 'p') return null // nothing else is ever written in one
-        const [first] = b.spans
-        const time = first?.kind === 'text' ? times.find(t => t.at === first.at) : undefined
-        const said = time ? stamp(time.seconds) : ''
-        const skip = time ? said.length + 1 : 0 // the time, and the space after it
-        const words = b.spans.map((s, j) =>
-          s.kind === 'text' ? (
-            <Marked key={j} text={j ? s.text : s.text.slice(skip)} at={j ? s.at : s.at + skip} marks={marks} />
-          ) : null,
-        )
-        const clock = said.slice(1, -1)
-        const on = time !== undefined && time === current
-        return (
-          <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
-            {time ? (
-              <Pressable
-                onPress={() => onPlay(time.seconds)}
-                hitSlop={10}
-                accessibilityRole="button"
-                accessibilityLabel={`Play from ${clock}`}
-                accessibilityState={{ selected: on }}
-                style={{ width: 52, paddingTop: 5 }}
-              >
-                <Text variant="label" style={{ color: on ? c.ink : c.mute }}>
-                  {clock}
-                </Text>
-              </Pressable>
-            ) : null}
-            <Text
-              variant="reading"
-              tone="dim"
-              selectable
-              style={{ flex: 1 }}
-              ref={first?.kind === 'text' ? place(first.at) : undefined}
-            >
-              {words}
-            </Text>
-          </View>
-        )
-      })}
+    <View>
+      {passages.map(p => (
+        <Said
+          key={p.at}
+          passage={p}
+          marks={marks}
+          tone={!now ? 'dim' : p === now ? 'ink' : 'mute'}
+          place={place}
+          onPlay={onPlay}
+        />
+      ))}
+    </View>
+  )
+}
+
+// Memoised: an hour is hundreds of them, and the screen draws again each second
+// it plays.
+const Said = memo(function Said({
+  passage: { at, parts, seconds, opens },
+  marks,
+  tone,
+  place,
+  onPlay,
+}: {
+  passage: Passage
+  marks: Mark[]
+  tone: 'ink' | 'dim' | 'mute'
+  place: Place
+  onPlay: (seconds: number) => void
+}) {
+  const clock = seconds === null ? '' : stamp(seconds).slice(1, -1)
+  const play = seconds === null ? undefined : () => onPlay(seconds)
+  return (
+    <View style={{ paddingTop: opens ? 28 : 14 }}>
+      {opens ? (
+        <Pressable
+          onPress={play}
+          hitSlop={10}
+          accessibilityRole="button"
+          accessibilityLabel={`Play from ${clock}`}
+          style={{ alignSelf: 'flex-start', paddingBottom: 6 }}
+        >
+          <Text variant="label" tone="mute">
+            {clock}
+          </Text>
+        </Pressable>
+      ) : null}
+      <Text
+        variant="reading"
+        tone={tone}
+        selectable
+        ref={place(at)}
+        onPress={play}
+        accessibilityHint={play ? `Plays from ${clock}` : undefined}
+        accessibilityState={{ selected: tone === 'ink' }}
+      >
+        {parts.map(p => (
+          <Marked key={p.at} text={p.text} at={p.at} marks={marks} />
+        ))}
+      </Text>
     </View>
   )
 })
+
+export function Points({ points }: { points: string[] }) {
+  return (
+    <View style={{ gap: 12 }}>
+      {points.map((point, i) => (
+        <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
+          <Text variant="reading" tone="mute" style={{ minWidth: 14 }}>
+            •
+          </Text>
+          <Text variant="reading" tone="dim" selectable style={{ flex: 1 }}>
+            {point}
+          </Text>
+        </View>
+      ))}
+    </View>
+  )
+}
 
 const price = (usd: number | null) => (usd === null ? '' : ` (about $${usd.toFixed(2)})`)
 
@@ -240,54 +279,33 @@ export function TranscriptState({
   )
 }
 
+/** What is drawn marked: the highlights, then the passage a citation opened.
+ * The reader's own first: where the two meet, theirs is what shows. */
+export const marksOf = (highlights: ItemDetail['highlights'] = [], cited: Mark | null): Mark[] => [
+  ...highlights.flatMap(({ id, start, end }) => (start === null || end === null ? [] : [{ id, start, end }])),
+  ...(cited ? [cited] : []),
+]
+
+// What a save says, to be read where it is. What was said in it has a view of
+// its own (Transcript).
 export function Words({
   item,
   loading,
   failed,
   place,
   cited,
-  now,
-  onPlay,
 }: {
   item: Item & Partial<ItemDetail>
   loading: boolean
   failed: boolean
   place: Place
   cited: Mark | null // the passage a citation opened, where it is in the text
-  now: number | null // the second of it being played
-  onPlay: (seconds: number) => void
 }) {
-  const lede = item.summary || item.siteText
-  // The reader's own first: where the two meet, theirs is what shows.
-  const marks = (item.highlights ?? []).flatMap(({ id, start, end }) =>
-    start === null || end === null ? [] : [{ id, start, end }],
-  )
-  if (cited) marks.push(cited)
+  const marks = marksOf(item.highlights, cited)
   return (
     <>
-      {lede ? (
-        <Text variant="reading" tone="dim" selectable>
-          {lede}
-        </Text>
-      ) : null}
-      {item.points?.length ? (
-        <View style={{ gap: 8 }}>
-          {item.points.map((point, i) => (
-            <View key={i} style={{ flexDirection: 'row', gap: 10 }}>
-              <Text variant="reading" tone="mute" style={{ minWidth: 14 }}>
-                •
-              </Text>
-              <Text variant="reading" tone="dim" selectable style={{ flex: 1 }}>
-                {point}
-              </Text>
-            </View>
-          ))}
-        </View>
-      ) : null}
       {item.problem ? <Text tone="mute">{item.problem}</Text> : null}
-      {item.textSource === 'transcript' && item.text ? (
-        <Transcript text={item.text} marks={marks} now={now} place={place} onPlay={onPlay} />
-      ) : isMarkdown(item.textSource) && item.text ? (
+      {item.textSource !== 'transcript' && isMarkdown(item.textSource) && item.text ? (
         <Markdown text={item.text} marks={marks} place={place} />
       ) : null}
       {item.textSource === 'file' && item.text

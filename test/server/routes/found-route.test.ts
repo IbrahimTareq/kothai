@@ -2,6 +2,7 @@
 // it is wrong, and put back by Undo.
 import { beforeEach, test } from 'node:test'
 import assert from 'node:assert/strict'
+import { initProvider } from '../../../apps/server/ai/index.ts'
 import { liveFound, replaceFound } from '../../../apps/server/core/db/found.ts'
 import type { NewFound } from '../../../apps/server/core/db/found.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
@@ -10,6 +11,7 @@ import { writeWords } from '../../../apps/server/understand/words.ts'
 import { call } from '../../helpers/call.ts'
 import { record, records } from '../../helpers/http.ts'
 import * as library from '../../helpers/library.ts'
+import { provider } from '../../helpers/providers.ts'
 
 const place = (name: string, more: Partial<NewFound> = {}): NewFound => ({
   kind: 'place',
@@ -105,4 +107,24 @@ test('put back after the save was read again, it takes a place of its own', asyn
   assert.deepEqual(names(body.item), ['Quba Mosque', 'Tibah Coffee', 'Al Baik'])
   const places = liveFound(id).map(f => f.pos)
   assert.equal(new Set(places).size, 3)
+})
+
+test('a save no model has read says so, and is read when asked: its slides as they are, a reel fetched first', async () => {
+  let vision = false
+  await initProvider({}, { load: () => provider({ roleEnabled: () => vision }) })
+  const jobs = () => library.jobs().map(j => [j.kind, j.reason])
+  const deck = library.save({ url: 'https://www.instagram.com/p/DYUNymcknjE/', slides: ['a.jpg', 'b.jpg'] }).id
+  const reel = library.save({ url: 'https://www.instagram.com/reel/DYUNymcknjE/', thumb: 'c.jpg' }).id
+  assert.equal(record((await call('GET', `/api/v1/items/${deck}`)).body.item).unread, true)
+  assert.equal(record((await call('GET', `/api/v1/items/${id}`)).body.item).unread, false, 'it has no pictures')
+
+  assert.equal((await call('POST', `/api/v1/items/${deck}/look`, {})).body.code, 'vision_off')
+  assert.deepEqual(jobs(), [])
+  vision = true
+  assert.equal((await call('POST', `/api/v1/items/${deck}/look`, {})).status, 200)
+  await call('POST', `/api/v1/items/${reel}/look`, {})
+  assert.deepEqual(jobs(), [
+    ['extract', 'save'],
+    ['fetch', 'save'],
+  ])
 })

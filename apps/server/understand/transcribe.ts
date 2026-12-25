@@ -7,7 +7,7 @@ import path from 'node:path'
 import { transcriptOf } from '@kothai/api/transcript'
 import * as ai from '../ai/index.ts'
 import { UPLOAD_DIR } from '../config.ts'
-import { fileNames, setInline } from '../core/db/files.ts'
+import { fileNames, setPictures } from '../core/db/files.ts'
 import { getItem, patchItem, setContent, touchItem } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { PRIORITY, queue, renew } from '../core/db/jobs.ts'
@@ -118,7 +118,7 @@ export async function transcribeJob(job: Job): Promise<void> {
     if (text) {
       setContent(userId, itemId, 'transcript', text)
       // The article a show's page held until now, and with it its pictures.
-      setInline(userId, itemId, [])
+      setPictures(userId, itemId, 'inline', [])
     }
     const labelled = getItem(userId, itemId)?.labelledAt
     patchItem(userId, itemId, {

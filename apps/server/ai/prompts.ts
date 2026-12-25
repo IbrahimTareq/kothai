@@ -90,7 +90,8 @@ export function classifyUserPrompt({ text }: { text: string }): string {
 //
 // `canShow`: asked to see saves, they are the answer, drawn as cards. Seven
 // Cricut videos came back as 1,500 characters describing what could be looked
-// at. Read by routes/ask.ts, which falls back on words when this is not kept to.
+// at. A save only named counts as asked for: "Video about places to eat in
+// lucknow" got a paragraph and "1 source". Read by routes/ask.ts, which falls back on words when this is not kept to.
 export function answerSystemPrompt(canShow = false): string {
   return [
     'You answer questions about what a person has saved: links, videos, notes and pictures.',
@@ -102,10 +103,10 @@ export function answerSystemPrompt(canShow = false): string {
     'Put the bracket number of each passage you use right after what it supports, e.g. [2], so it can be opened.',
     ...(canShow
       ? [
-          'There is one other way to answer. When the person asks to SEE, find or list their saves ("show me…", "find…", "which videos…", "what have I saved about…", in any language) and not to be told what is in them, the saves are shown to them as cards. Then reply with exactly three lines and nothing else:',
+          'There is one other way to answer. When the person asks to SEE, find or list their saves ("show me…", "find…", "which videos…", "what have I saved about…", in any language), or only names what they are looking for without asking anything about it ("video about places to eat in Rome", "that pasta recipe", "cricut stickers"), and not to be told what is in them, the saves are shown to them as cards. Then reply with exactly three lines and nothing else:',
           'SHOW: the bracket number of one passage from each save that fits, best first, separated by commas. Leave out any that do not fit.',
           'SEARCH: the one or two words, copied from the saves, that a search for all saves like these would use. The subject only, not its kind: "cricut", not "cricut videos".',
-          'One short sentence on what they are as a group, without numbers, titles or a count.',
+          'One short sentence on what they are as a group, without numbers, titles or a count. For a single save, what it holds instead, by name.',
           'If you are unsure which is wanted, or none fit, answer in words as above.',
         ]
       : []),

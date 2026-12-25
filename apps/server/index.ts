@@ -28,7 +28,7 @@ const { wipeExpired } = await import('./bringback/trash.ts')
 const { purgeDeleted } = await import('./core/db/changes.ts')
 const { ownerId } = await import('./core/db/open.ts')
 const settings = await import('./core/db/settings.ts')
-const { shrinkStoredThumbs } = await import('./links/fetch.ts')
+const { tidyStoredThumbs } = await import('./links/fetch.ts')
 const { startWork } = await import('./understand/index.ts')
 const { indexIfNeeded } = await import('./understand/requests.ts')
 const { writeMissingWords } = await import('./understand/words.ts')
@@ -92,7 +92,7 @@ modelsForEnv(settings.get(ownerId()))
   })
   .catch(e => console.error('[ai] could not pick models:', e))
 // In the background, one file at a time: a first run on a big library takes a while.
-shrinkStoredThumbs().catch(e => console.error('[thumb] stored-thumbnail sweep failed:', e))
+tidyStoredThumbs().catch(e => console.error('[thumb] stored-thumbnail sweep failed:', e))
 // Daily backups into data/backups (apps/server/backups.ts): checked hourly, the
 // first time a minute after boot rather than while the server is still starting.
 const { backupIfDue } = await import('./backups.ts')

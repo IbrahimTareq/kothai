@@ -2,6 +2,7 @@
 // (apps/web/domain/source.ts), for the parts a phone shows.
 import type { Item, ItemType } from '@kothai/api'
 import type { Brand } from '../ui/Icon'
+import { ago } from './when.ts'
 
 export const TYPES: { key: ItemType; one: string; many: string }[] = [
   { key: 'link', one: 'Link', many: 'Links' },
@@ -62,6 +63,10 @@ export function sourceLabel(item: Item): string {
   if (!item.url) return TYPES.find(t => t.key === item.type)?.one ?? 'Saved'
   return brandOf(item) ?? item.siteName ?? hostOf(item.url)
 }
+
+// "Saved a year ago from Instagram". What was made here is from nowhere.
+export const savedFrom = (item: Item, now?: number) =>
+  `Saved ${ago(item.createdAt, now)}${item.url ? ` from ${sourceLabel(item)}` : ''}`
 
 // Its picture is the thing saved, and its title only a caption.
 export const isMediaFirst = (item: Item) =>

@@ -9,7 +9,7 @@ import { findByCanonicalUrl, trashedAtLink } from '../core/db/links.ts'
 import { PRIORITY, queue } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { fileIntoSpaces } from '../import/spaces.ts'
-import { findImporter, getImporter, importerNames } from '../import/index.ts'
+import { IMPORTERS, findImporter } from '../import/index.ts'
 import type { Importer, ParsedExport } from '../import/index.ts'
 import { readZip, MAX_TOTAL_BYTES } from '../lib/zip.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
@@ -86,9 +86,9 @@ export async function handleImport(userId: string, req: IncomingMessage, res: Se
   // untagged single-file API.
   let importer: Importer | null
   if (body.source != null) {
-    importer = getImporter(body.source)
+    importer = IMPORTERS.find(i => i.name === body.source) ?? null
     if (!importer) {
-      return bad(`Unknown import source. Expected one of: ${importerNames().join(', ')}.`)
+      return bad(`Unknown import source. Expected one of: ${IMPORTERS.map(i => i.name).join(', ')}.`)
     }
     let matches = false
     try {
@@ -105,7 +105,7 @@ export async function handleImport(userId: string, req: IncomingMessage, res: Se
   } else {
     importer = findImporter(files)
     if (!importer) {
-      return bad(`Not a recognized export. Expected one of: ${importerNames().join(', ')}.`)
+      return bad(`Not a recognized export. Expected one of: ${IMPORTERS.map(i => i.name).join(', ')}.`)
     }
   }
 

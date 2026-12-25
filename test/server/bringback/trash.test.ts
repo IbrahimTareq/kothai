@@ -11,7 +11,7 @@ import { reset, UPLOADS } from '../../helpers/work.ts'
 import { emptyTrash, restoreItem, wipeExpired } from '../../../apps/server/bringback/trash.ts'
 import { addHighlight } from '../../../apps/server/core/db/annotations.ts'
 import { canAnswerFrom, deletedSince, itemsChangedSince, purgeDeleted } from '../../../apps/server/core/db/changes.ts'
-import { setInline, setOriginal } from '../../../apps/server/core/db/files.ts'
+import { setPictures, setOriginal } from '../../../apps/server/core/db/files.ts'
 import { addItem, countItems, getItem, listItems, setContent } from '../../../apps/server/core/db/items.ts'
 import type { Item } from '../../../apps/server/core/db/items.ts'
 import { queue } from '../../../apps/server/core/db/jobs.ts'
@@ -119,7 +119,7 @@ test('restoring brings back the same text, tags, highlights, files and spaces', 
     slides: ['one.png', 'two.png'],
   })
   setOriginal(u, id, 'orig.png')
-  setInline(u, id, ['inline.png'])
+  setPictures(u, id, 'inline', ['inline.png'])
   setContent(u, id, 'article', 'Brown the butter in ouagadougou.')
   assert.ok(typeof addHighlight(u, id, 0, 5) === 'object')
   writeWords(u, id)

@@ -1,15 +1,19 @@
 import { useQueryClient } from '@tanstack/react-query'
 import Constants from 'expo-constants'
-import { useFocusEffect } from 'expo-router'
+import { router, useFocusEffect } from 'expo-router'
+import { useIsFocused } from 'expo-router/react-navigation'
 import { useCallback, useState } from 'react'
 import { Linking, ScrollView, View } from 'react-native'
 import { adopt, drain, elsewhere, pending, recent, type Outcome } from '../../../modules/kothai-share'
 import { useAccount } from '../../lib/account'
+import { setTheme, theme, THEMES, type Theme } from '../../lib/appearance'
+import { useStanding, useTrash } from '../../lib/data'
 import { forgetLibrary } from '../../lib/forget'
 import { hostOf } from '../../lib/source'
+import { aiLine, backupsLine, readingCost, saves } from '../../lib/standing'
 import { PAGE, useColors } from '../../theme'
 import { useConfirm } from '../../ui/Confirm'
-import { Row } from '../../ui/controls'
+import { Chip, Row } from '../../ui/controls'
 import { Title } from '../../ui/Header'
 import { Icon } from '../../ui/Icon'
 import { useNotice } from '../../ui/Notice'
@@ -38,7 +42,12 @@ export default function Settings() {
       look()
     }, [look]),
   )
+  const looking = useIsFocused()
+  const { data: trash } = useTrash(looking)
+  const { settings, jobs, backups, start } = useStanding(looking)
   if (!at) return null
+  const ai = settings && aiLine(settings, jobs)
+  const out = <Icon name="open" size={16} color={c.mute} />
 
   const send = async () => {
     setSending(true)
@@ -71,24 +80,47 @@ export default function Settings() {
       <Title>Settings</Title>
       <View style={{ paddingHorizontal: PAGE, gap: 28 }}>
         <View>
-          <Row first label={hostOf(at.server)} detail={`Connected as ${at.keyName}`} />
           <Row
-            label="Kothai on the web"
-            detail="AI, imports, backups and canvases"
-            trailing={<Icon name="open" size={16} color={c.mute} />}
-            onPress={() => Linking.openURL(at.server)}
+            first
+            label="Trash"
+            detail={trash && (trash.length ? saves(trash.length) : 'Empty')}
+            trailing={<Icon name="forward" size={16} color={c.mute} />}
+            onPress={() => router.push('/trash')}
           />
           <Row
-            label="Waiting to send"
-            detail={
-              waiting
-                ? sending
-                  ? 'Sending…'
-                  : `${waiting} saved on this phone. Tap to try now`
-                : 'Everything has been sent'
+            label="AI"
+            detail={ai?.text}
+            trailing={ai?.offer ? undefined : out}
+            onPress={
+              ai?.offer === 'retry'
+                ? () => start.mutate('retry')
+                : ai?.offer === 'read' && jobs
+                  ? () =>
+                      confirm({
+                        title: 'Read them now?',
+                        body: readingCost(jobs),
+                        confirm: 'Read them',
+                        onConfirm: () => start.mutate('read'),
+                      })
+                  : () => Linking.openURL(`${at.server}/settings/ai`)
             }
-            onPress={waiting && !sending ? send : undefined}
           />
+          <Row
+            label="Backups"
+            detail={backups && backupsLine(backups)}
+            trailing={out}
+            onPress={() => Linking.openURL(`${at.server}/settings/backups`)}
+          />
+        </View>
+        <View>
+          <Row first label="Theme" trailing={<ThemeChoice />} />
+          {waiting ? (
+            <Row
+              label="Waiting to send"
+              detail={sending ? 'Sending…' : `${waiting} saved on this phone. Tap to try now`}
+              onPress={sending ? undefined : send}
+            />
+          ) : null}
           {held.length ? (
             <Row
               label={`${held.length} saved for ${[...new Set(held.map(hostOf))].join(', ')}`}
@@ -106,11 +138,6 @@ export default function Settings() {
               }
             />
           ) : null}
-          <Row
-            label="Privacy"
-            trailing={<Icon name="open" size={16} color={c.mute} />}
-            onPress={() => Linking.openURL('https://getkothai.com/privacy')}
-          />
         </View>
         {refused.length ? (
           <View style={{ gap: 6 }}>
@@ -127,8 +154,16 @@ export default function Settings() {
         <View>
           <Row
             first
+            label={hostOf(at.server)}
+            detail="Imports, keys and the rest of Settings"
+            trailing={out}
+            onPress={() => Linking.openURL(at.server)}
+          />
+          <Row label="Privacy" trailing={out} onPress={() => Linking.openURL('https://getkothai.com/privacy')} />
+          <Row
             danger
             label="Disconnect"
+            detail={`Connected as ${at.keyName}`}
             onPress={() =>
               confirm({
                 title: 'Disconnect this phone?',
@@ -146,5 +181,26 @@ export default function Settings() {
         </Text>
       </View>
     </ScrollView>
+  )
+}
+
+const THEME_NAMES: Record<Theme, string> = { auto: 'Auto', light: 'Light', dark: 'Dark' }
+
+function ThemeChoice() {
+  const [now, setNow] = useState(theme)
+  return (
+    <View style={{ flexDirection: 'row', gap: 6 }}>
+      {THEMES.map(t => (
+        <Chip
+          key={t}
+          label={THEME_NAMES[t]}
+          on={t === now}
+          onPress={() => {
+            setTheme(t)
+            setNow(t)
+          }}
+        />
+      ))}
+    </View>
   )
 }

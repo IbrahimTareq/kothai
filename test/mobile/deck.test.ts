@@ -3,6 +3,7 @@ import { readFileSync } from 'node:fs'
 import { afterEach, test } from 'node:test'
 import { ApiRequestError, type Item, type Pile } from '@kothai/api'
 import {
+  undecided,
   deal,
   drop,
   failed,
@@ -549,7 +550,7 @@ test('what could not be taken back on leaving is said, for it may be in the tras
   await w.settle()
   await w.s.leave()
   assert.equal(w.at.get('a'), 'trash')
-  assert.equal(w.said.at(-1), 'A save that came back may be in the trash. Restore it on the web')
+  assert.equal(w.said.at(-1), 'A save that came back may be in the trash. Restore it in Settings')
 })
 
 test('a save deleted from its own screen is not brought back on leaving', async () => {
@@ -855,4 +856,35 @@ test('one decided again since is left as decided', async t => {
   await w.s.leave()
   assert.deepEqual(w.sent, [])
   assert.equal(w.at.get('a'), 'trash')
+})
+
+test('one let go of earlier is brought back from the end of its pile, and put back there if that fails', async () => {
+  const p = await dealt('ab')
+  p.swipe('letGo')
+  await p.answer(gone('a'))
+  p.swipe('keep')
+  await p.answer(kept('b'))
+  await p.answer({ pile: pile('Travel', 'xy') })
+  p.sent.length = 0
+
+  p.s.restore('a')
+  await p.settle()
+  assert.deepEqual(p.sent, ['undo {"keep":[],"letGo":["a"]}'])
+  assert.deepEqual(
+    p.now().deck.past.map(d => d.item.id),
+    ['b'],
+  )
+  assert.deepEqual(p.top(), 'xy', 'not dealt into the pile that has come since')
+  await p.fail()
+  assert.deepEqual(
+    p.now().deck.past.map(d => d.item.id),
+    ['a', 'b'],
+  )
+  assert.match(p.said.at(-1) ?? '', /^Not brought back\./)
+})
+
+test('what was just decided is not offered as worth another look', () => {
+  const pick = (id: string) => ({ item: { id } })
+  const decided = [{ item: { id: 'a' }, side: 'letGo' }] as unknown as Deck['past']
+  assert.deepEqual(undecided([pick('a'), pick('b')], decided), [pick('b')])
 })

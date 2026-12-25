@@ -1,4 +1,5 @@
-// The week's three old saves, above Everything. An extra: a server from before
+// The week's three old saves, where a pile of Declutter ends. They were above
+// Everything, where one goes to find something. An extra: a server from before
 // it answers 404, one out of reach nothing, and either way there is no row and
 // nothing is said.
 import type { BringBack } from '@kothai/api'

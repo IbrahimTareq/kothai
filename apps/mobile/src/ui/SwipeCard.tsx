@@ -1,6 +1,6 @@
 import type { Item } from '@kothai/api'
 import { router } from 'expo-router'
-import { useEffect } from 'react'
+import { useEffect, useState, type ComponentProps, type ReactNode } from 'react'
 import { StyleSheet, useWindowDimensions, View } from 'react-native'
 import { GestureDetector, useCompetingGestures, usePanGesture, useTapGesture } from 'react-native-gesture-handler'
 import Animated, {
@@ -19,8 +19,7 @@ import Animated, {
 import { scheduleOnRN } from 'react-native-worklets'
 import { sideOf, type Side } from '../lib/deck'
 import { haptics } from '../lib/haptics'
-import { sourceLabel } from '../lib/source'
-import { when } from '../lib/when'
+import { sourceLabel, savedFrom } from '../lib/source'
 import { PAGE, radius, useColors } from '../theme'
 import { Icon } from './Icon'
 import { Picture } from './Picture'
@@ -40,6 +39,11 @@ const EDGE = 32
 
 const nameOf = (item: Item) => item.title || sourceLabel(item)
 
+// How far a card leans while it waits: its own always, so it does not turn over
+// in the pile. The one on top lies straight.
+const LEANS = [-6, 5, -3, 7, -5, 4]
+const leanOf = (id: string) => LEANS[[...id].reduce((sum, ch) => sum + ch.charCodeAt(0), 0) % LEANS.length]
+
 // One card of the deck: on top, waiting beneath, or gone to a side. It stays
 // mounted while it flies off and for a while after, so that Undo brings back
 // the same card with its picture in place.
@@ -47,21 +51,30 @@ export function SwipeCard({
   item,
   gone,
   top,
+  depth,
   onSwipe,
 }: {
   item: Item
   gone: Side | null
   top: boolean
+  depth: number // how many lie on it
   /** Answers whether the card was decided. */
   onSwipe: (side: Side, id: string) => boolean
 }) {
-  const c = useColors()
   const { width } = useWindowDimensions()
   const still = useReducedMotion()
   const off = gone ? awayTo(gone, width) : 0
   const x = useSharedValue(still ? 0 : off)
   const y = useSharedValue(0)
   const seen = useSharedValue(gone && still ? 0 : 1)
+  // One joins the bottom of the pile unseen, and comes up through it.
+  const joined = useSharedValue(top || gone ? 1 : 0)
+  const under = useSharedValue(depth)
+  useEffect(() => {
+    joined.set(withTiming(1, FADE))
+    under.set(still ? depth : withSpring(depth, SETTLE))
+  }, [depth, still, joined, under])
+  const lean = leanOf(item.id)
   const from = useSharedValue({ x: 0, y: 0 })
   const held = useSharedValue(false)
   // Where it goes when let go of undecided. Not always the middle: held under
@@ -150,7 +163,7 @@ export function SwipeCard({
   )
 
   const moved = useAnimatedStyle(() => ({
-    opacity: seen.get(),
+    opacity: seen.get() * joined.get(),
     transform: [
       { translateX: x.get() },
       { translateY: y.get() },
@@ -158,13 +171,23 @@ export function SwipeCard({
     ],
   }))
 
+  const lying = useAnimatedStyle(() => ({
+    transform: [
+      { translateY: under.get() * -4 },
+      { rotateZ: `${Math.min(1, under.get()) * lean}deg` },
+      { scale: 1 - under.get() * 0.03 },
+    ],
+  }))
+  // Only what is on top is named: three titles would be read through each other.
+  const named = useAnimatedStyle(() => ({ opacity: Math.max(0, 1 - under.get() * 2) }))
+
   return (
     <GestureDetector gesture={gesture}>
       <Animated.View
         pointerEvents={top ? 'auto' : 'none'}
         accessibilityElementsHidden={!top}
         importantForAccessibility={top ? 'auto' : 'no-hide-descendants'}
-        style={[styles.card, { backgroundColor: c.raise, borderColor: c.line }, moved]}
+        style={[StyleSheet.absoluteFill, moved]}
       >
         <View
           accessible={top}
@@ -182,55 +205,66 @@ export function SwipeCard({
           onAccessibilityTap={open}
           style={{ flex: 1 }}
         >
-          <Face item={item} />
+          <Face item={item} lying={lying} named={named}>
+            <Stamp x={x} side="keep" />
+            <Stamp x={x} side="letGo" />
+          </Face>
         </View>
-        <Stamp x={x} side="keep" />
-        <Stamp x={x} side="letGo" />
       </Animated.View>
     </GestureDetector>
   )
 }
 
-function Face({ item }: { item: Item }) {
+type Moving = ComponentProps<typeof Animated.View>['style']
+
+// The picture in its own shape with room around it, and what it is under it. A
+// save with none is a card of its words.
+function Face({ item, lying, named, children }: { item: Item; lying: Moving; named: Moving; children: ReactNode }) {
   const c = useColors()
+  const [room, setRoom] = useState({ width: 0, height: 0 })
   const picture = item.thumb ?? (item.type === 'image' ? item.file : null)
-  const wide = (item.thumbRatio ?? 1) > 1
-  const meta = (
-    <Text variant="meta" tone="mute" numberOfLines={1}>
-      {sourceLabel(item)} · {when(item.createdAt)}
-    </Text>
-  )
-  // As on the wall, a saved picture is all picture. Any other wide one leaves
-  // most of a tall card empty, or loses its sides filling it: words go there.
-  if (!picture || (wide && item.type !== 'image'))
-    return (
-      <>
-        {picture ? <Picture path={picture} ratio={item.thumbRatio} /> : null}
-        <View style={styles.words}>
-          <Text variant={picture ? 'title' : 'display'} numberOfLines={picture ? 5 : 7}>
-            {nameOf(item)}
-          </Text>
-          {item.summary ? (
-            <Text tone="dim" numberOfLines={6}>
-              {item.summary}
-            </Text>
-          ) : null}
-          {meta}
-        </View>
-      </>
-    )
+  const ratio = picture ? (item.thumbRatio ?? 3 / 4) : 3 / 4
+  const width = Math.min(room.width * (ratio > 1 ? 0.9 : 0.72), room.height * ratio)
   return (
-    <>
-      <Picture path={picture} fit={wide ? 'contain' : 'cover'} style={{ flex: 1, aspectRatio: undefined }} />
-      <View style={[styles.caption, { borderTopColor: c.line2 }]}>
-        {item.type === 'image' ? null : (
-          <Text variant="titleSm" numberOfLines={3}>
+    <View style={{ flex: 1, gap: 22 }}>
+      {/* One middle for every shape, so that they lie on one another. */}
+      <View
+        style={{ flex: 1, marginTop: 16, alignItems: 'center', justifyContent: 'center' }}
+        onLayout={e => setRoom(e.nativeEvent.layout)}
+      >
+        {width ? (
+          // The page's colour round each is what tells one from the next.
+          <Animated.View style={[{ borderRadius: radius.tile + 2, borderWidth: 2, borderColor: c.bg }, lying]}>
+            {picture ? (
+              <Picture path={picture} ratio={ratio} style={{ width, borderRadius: radius.tile }} />
+            ) : (
+              <View style={[styles.words, { width, backgroundColor: c.raise, borderColor: c.line }]}>
+                <Text variant="title" numberOfLines={5}>
+                  {nameOf(item)}
+                </Text>
+                {item.summary ? (
+                  <Text tone="dim" numberOfLines={6}>
+                    {item.summary}
+                  </Text>
+                ) : null}
+              </View>
+            )}
+            {children}
+          </Animated.View>
+        ) : null}
+      </View>
+      {/* Two lines' room whatever the title, or the pile moved between cards. */}
+      <Animated.View style={[{ minHeight: 72, paddingHorizontal: 24, gap: 6 }, named]}>
+        {picture && item.type !== 'image' ? (
+          <Text variant="lead" numberOfLines={2} style={{ textAlign: 'center' }}>
             {nameOf(item)}
           </Text>
-        )}
-        {meta}
-      </View>
-    </>
+        ) : null}
+        <Text variant="meta" tone="mute" style={{ textAlign: 'center' }}>
+          {savedFrom(item)}
+        </Text>
+      </Animated.View>
+    </View>
   )
 }
 
@@ -247,8 +281,7 @@ function Stamp({ x, side }: { x: SharedValue<number>; side: Side }) {
       pointerEvents="none"
       accessibilityElementsHidden
       importantForAccessibility="no-hide-descendants"
-      // At the edge that leaves the screen last.
-      style={[styles.stamp, keep ? { left: 16 } : { right: 16 }, { backgroundColor: c.accent }, shown]}
+      style={[styles.stamp, { backgroundColor: c.accent }, shown]}
     >
       <Icon name={keep ? 'check' : 'trash'} size={16} color={c.onAccent} />
       <Text variant="lead" tone="onAccent" maxFontSizeMultiplier={1.4}>
@@ -259,17 +292,18 @@ function Stamp({ x, side }: { x: SharedValue<number>; side: Side }) {
 }
 
 const styles = StyleSheet.create({
-  card: {
-    ...StyleSheet.absoluteFill,
-    borderRadius: radius.card,
+  words: {
+    aspectRatio: 3 / 4,
+    justifyContent: 'center',
+    padding: 20,
+    gap: 14,
+    borderRadius: radius.tile,
     borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
   },
-  words: { flex: 1, justifyContent: 'center', padding: 24, gap: 16 },
-  caption: { padding: 16, gap: 6, borderTopWidth: StyleSheet.hairlineWidth },
   stamp: {
     position: 'absolute',
     top: 16,
+    alignSelf: 'center',
     flexDirection: 'row',
     alignItems: 'center',
     gap: 8,

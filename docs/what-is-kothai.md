@@ -39,6 +39,6 @@ Everything you delete goes to the trash, from a pile or anywhere else. **Setting
 
 ## Worth another look
 
-Above **Everything**, up to three old saves come back each week, each with the recent save it is like. They are ones you saved over six months ago and have not opened since. If too few fit, some may be from the last few months.
+Above **Everything** on the web, and where a **Declutter** pile ends on the phone, up to three old saves come back each week, each with the recent save it is like. They are ones you saved over six months ago and have not opened since. If too few fit, some may be from the last few months.
 
 They are matched by the tags they share with your newest saves, so no AI is asked and nothing is sent anywhere. The same three stay until Monday, and none returns for a year. **Hide** puts the row away until Monday, on every device. A library of 30 saves or fewer has no row yet.

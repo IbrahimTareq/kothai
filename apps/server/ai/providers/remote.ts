@@ -327,7 +327,9 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       const content: Record<string, unknown>[] = [{ type: 'text', text: text || '(no text)' }]
       for (const pic of sent) {
         const url = await pictureUrl(pic.absPath)
-        content.push({ type: 'text', text: pic.label }, { type: 'image_url', image_url: { url, detail: 'low' } })
+        // A slide is often small print: at 'low', fifteen projects were a grey blur.
+        const detail = pic.label.startsWith('Slide') ? 'high' : 'low'
+        content.push({ type: 'text', text: pic.label }, { type: 'image_url', image_url: { url, detail } })
       }
       const messages = [
         { role: 'system', content: EXTRACT_PROMPT },
@@ -370,10 +372,8 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       } catch {
         parsed = null
       }
-      const out = normaliseExtraction(
-        parsed,
-        sent.flatMap(p => (p.frame === undefined ? [] : [p.frame])),
-      )
+      const frames = sent.flatMap(p => p.frame ?? [])
+      const out = normaliseExtraction(parsed, frames, text)
       // A text-only read writes no imageText (spec §3): whatever a model says
       // the pictures show, it was shown none.
       return sent.length ? out : { ...out, imageText: null }

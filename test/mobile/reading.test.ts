@@ -25,7 +25,10 @@ registerHooks({
     const stub = stubs[specifier]
     if (stub) {
       const source = Object.keys(stub)
-        .map(name => `export const ${name} = globalThis.stubs[${JSON.stringify(specifier)}].${name}`)
+        .map(name => {
+          const from = `globalThis.stubs[${JSON.stringify(specifier)}].${name}`
+          return name === 'default' ? `export default ${from}` : `export const ${name} = ${from}`
+        })
         .join('\n')
       return { url: `data:text/javascript,${encodeURIComponent(source)}`, shortCircuit: true }
     }
@@ -66,6 +69,7 @@ const deleted: string[] = []
 const links: string[] = []
 const ran: string[] = [] // in the page a video plays in
 let inFront = true
+let goBack = () => false // the phone's own Back
 const removedFinds: string[] = []
 let pager: { onBegin: (page: number) => void; onTurn: (page: number) => void }
 
@@ -111,11 +115,24 @@ Object.assign(stubs, {
     ScrollView: host('section'),
     Pressable: host('button'),
     TextInput: nothing,
+    BackHandler: {
+      addEventListener: (_: string, back: () => boolean) => {
+        goBack = back
+        return { remove: () => {} }
+      },
+    },
+    Platform: { OS: 'android' },
+    StyleSheet: { hairlineWidth: 1, absoluteFill: {} },
     Linking: { openURL: async (url: string) => links.push(url) },
     useColorScheme: () => scheme,
     useWindowDimensions: () => ({ width: 400, height: 900 }),
   },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+  'react-native-reanimated': {
+    default: { View: host('div') },
+    useSharedValue: (value: unknown) => ({ get: () => value, set: () => {} }),
+    useAnimatedStyle: () => ({}),
+  },
   'react-native-webview': { WebView: host('main') },
   'expo-file-system': all('Directory', 'File', 'Paths'),
   'react-native-gesture-handler': { ScrollView: host('section') },
@@ -181,16 +198,26 @@ Object.assign(stubs, {
   './ChatRow': { ChatRow: ({ chat }: { chat: { title: string } }) => createElement('p', null, chat.title) },
   '../lib/data': { useChats: () => ({ data: { pages: [{ chats: pastChats }] } }) },
   '../../ui/BottomSheet': all('BottomSheet'),
-  '../../ui/Confirm': {
+  './BottomSheet': { BottomSheet: ({ visible, children }: Props) => (visible ? children : null) },
+  './Confirm': {
     useConfirm: () => (question: typeof asked) => {
       asked = question
     },
   },
-  '../../ui/controls': { ...all('Chip', 'Field', 'Message'), Button: host('i'), IconButton: host('i') },
-  '../../ui/Header': { Bar: ({ children }: Props) => children },
+  '../../ui/controls': { ...all('Field', 'Message'), Button: host('i') },
+  '../../ui/Header': {
+    Bar: ({ children, title, onBack }: Props & { title?: string }) =>
+      createElement('header', null, title, onBack ? 'back to the card' : null, children),
+  },
   '../../ui/Notice': { useNotice: () => nothing },
   './Notice': { useNotice: () => nothing },
-  './controls': { Button: host('i'), IconButton: host('i') },
+  './controls': {
+    Field: nothing,
+    Button: host('i'),
+    Chip: host('i'),
+    IconButton: host('i'),
+    Row: host('i'),
+  },
   '../../ui/Pager': {
     Pager: ({ children, ...props }: Omit<Props, 'children'> & typeof pager & { children: () => ReactNode }) => {
       pager = props
@@ -201,9 +228,12 @@ Object.assign(stubs, {
   '../../ui/Picture': all('Picture'),
   './Picture': all('Picture'),
   './Icon': all('Icon'),
+  '../../ui/Icon': all('Icon'),
   '../../ui/Skeleton': all('Skeleton'),
-  '../../ui/Spaces': all('SpacePicker'),
+  './Spaces': all('SpacePicker'),
 })
+// The same, as the components ask for it.
+Object.assign(stubs['../lib/data'], stubs['../../lib/data'])
 
 const { default: ItemScreen } = await import('../../apps/mobile/src/app/item/[id].tsx')
 
@@ -237,7 +267,7 @@ async function mount(full: object, check: (root: Element) => void | Promise<void
   }
 }
 
-const hosts = (root: Element) => [...root.querySelectorAll('*')] as Host[]
+const hosts = (root: Element) => ([...root.querySelectorAll('*')] as Host[]).filter(h => h.props)
 const style = (of: unknown): Record<string, unknown> =>
   Array.isArray(of) ? Object.assign({}, ...of.map(style)) : ((of as Record<string, unknown>) ?? {})
 const marked = (root: Element, colour: string) =>
@@ -262,12 +292,29 @@ const hl = (id: string, quote: string, start: number | null) => ({
   page: null,
 })
 
+const labelled = (root: Element, label: string) =>
+  hosts(root).find(h => h.props?.label === label || h.props?.accessibilityLabel === label)
+const press = async (root: Element, label: string) => {
+  const it = labelled(root, label)
+  assert.ok(it, `nothing called ${label}`)
+  await act(async () => (it.props.onPress as () => void)())
+}
+// Opens a line of the card, whatever it says it holds: "Key points, 2".
+const unfold = async (root: Element, title: string) => {
+  const line = hosts(root).find(h => String(h.props.accessibilityLabel ?? '').split(', ')[0] === title)
+  assert.ok(line, `no line called ${title}`)
+  await act(async () => (line.props.onPress as () => void)())
+}
+
 const article =
   'First paragraph.\n\nSome **bold words** and `some code` in [a link](https://b.example).\n\n- a list item'
 const range = (quote: string) => hl(quote, quote, article.indexOf(quote))
 
 test('key points show under the gist', async () => {
-  await mount({ points: ['Point one', 'Point two'], textSource: 'article', text: 'Body.' }, root => {
+  await mount({ points: ['Point one', 'Point two'], textSource: 'article', text: 'Body.' }, async root => {
+    inOrder(root, ['The gist.', 'Key points', '2', 'Body.'])
+    assert.ok(!root.textContent?.includes('Point one'), 'a line until it is opened')
+    await unfold(root, 'Key points')
     inOrder(root, ['The gist.', 'Point one', 'Point two', 'Body.'])
   })
 })
@@ -307,12 +354,22 @@ test('highlighted words are drawn with the highlight colour', async () => {
 test("the note section is followed by the item's highlights", async () => {
   const highlights = [hl('1', 'kept words', 0), hl('2', 'gone words', null)]
   const text = { textSource: 'article', text: 'kept words stay.' }
-  await mount({ ...text, note: 'My own note', highlights }, root => {
-    inOrder(root, ['Your note', 'My own note', 'Highlights', 'kept words', 'gone words', 'No longer', 'The gist.'])
+  await mount({ ...text, note: 'My own note', highlights }, async root => {
+    await unfold(root, 'Highlights')
+    inOrder(root, [
+      'Your note',
+      'My own note',
+      'The gist.',
+      'Highlights',
+      'gone words',
+      'No longer',
+      'kept words stay.',
+    ])
   })
-  // With no note the section sits under the words, and the highlights with it.
-  await mount({ ...text, highlights }, root => {
-    inOrder(root, ['The gist.', 'kept words stay.', 'Add a note', 'Highlights', 'gone words'])
+  // With no note there is a line to add one.
+  await mount({ ...text, highlights, tags: ['reading'] }, async root => {
+    await unfold(root, 'Highlights')
+    inOrder(root, ['The gist.', 'Highlights', 'gone words', 'Your note', 'kept words stay.'])
   })
   await mount(text, root => assert.doesNotMatch(root.textContent ?? '', /Highlights/))
 })
@@ -320,13 +377,15 @@ test("the note section is followed by the item's highlights", async () => {
 test('a listed quote reads as words, not as Markdown', async () => {
   const text = 'Read [the words](https://b.example) \\(see below\\).'
   const highlights = [hl('1', text.slice(text.indexOf('['), -1), text.indexOf('['))]
-  await mount({ textSource: 'article', text, highlights }, root => {
+  await mount({ textSource: 'article', text, highlights }, async root => {
+    await unfold(root, 'Highlights')
     const row = hosts(root).find(h => h.localName === 'button' && h.textContent?.includes('the words'))
     assert.equal(row?.textContent, 'the words (see below)')
   })
   // A PDF's quote is plain text already: nothing in it is taken for Markdown.
   const pdf = { type: 'pdf', url: null, textSource: 'file', text: '**kwargs** pass.' }
-  await mount({ ...pdf, highlights: [hl('1', '**kwargs**', 0)] }, root => {
+  await mount({ ...pdf, highlights: [hl('1', '**kwargs**', 0)] }, async root => {
+    await unfold(root, 'Highlights')
     const row = hosts(root).find(h => h.localName === 'button' && h.textContent?.includes('kwargs'))
     assert.equal(row?.textContent, '**kwargs**')
   })
@@ -336,7 +395,8 @@ test('a listed quote reads as words, not as Markdown', async () => {
 test('a listed quote off a link’s edge reads as the words seen', async () => {
   const text = 'See [the words](https://b.example/x) and more'
   const highlights = [hl('1', text.slice(0, text.indexOf('](')), 0)]
-  await mount({ textSource: 'article', text, highlights }, root => {
+  await mount({ textSource: 'article', text, highlights }, async root => {
+    await unfold(root, 'Highlights')
     const row = hosts(root).find(h => h.localName === 'button' && h.textContent?.includes('the words'))
     assert.equal(row?.textContent, 'See the words')
   })
@@ -347,6 +407,7 @@ test('a listed quote scrolls to its paragraph', async () => {
   const text = 'Top.\n\n> - deep words here\n\nAfter.'
   const highlights = [hl('1', 'words', text.indexOf('words')), hl('2', 'gone', null)]
   await mount({ textSource: 'article', text, highlights }, async root => {
+    await unfold(root, 'Highlights')
     const all = hosts(root)
     const paragraph = all.filter(h => h.localName === 'span' && h.textContent === 'deep words here')[0]
     paragraph.y = 2000
@@ -379,9 +440,7 @@ test('a swipe opens the save it lands on, not the ones it passes, and Delete is 
       assert.deepEqual(opened, ['a'], 'the one beside it is only drawn')
       await act(async () => pager.onTurn(1))
       assert.deepEqual(opened, ['a', 'b'])
-      const button = hosts(root).find(h => h.props?.label === 'Delete')
-      assert.ok(button)
-      ;(button.props.onPress as () => void)()
+      await press(root, 'Delete')
       asked.onConfirm?.()
       assert.deepEqual(deleted, ['b'])
     })
@@ -392,14 +451,12 @@ test('a swipe opens the save it lands on, not the ones it passes, and Delete is 
 
 test('the delete dialog promises a restore only where the server can do one', async () => {
   for (const [can, body] of [
-    [true, 'It goes from your library on every device. You can restore it on the web for 30 days.'],
+    [true, 'It goes from your library on every device. You can restore it in Settings for 30 days.'],
     [false, 'It goes from your library on every device. This cannot be undone.'],
   ] as const) {
     piles = can
-    await mount({}, root => {
-      const button = hosts(root).find(h => h.props?.label === 'Delete')
-      assert.ok(button)
-      ;(button.props.onPress as () => void)()
+    await mount({}, async root => {
+      await press(root, 'Delete')
       assert.equal(asked.body, body)
     })
   }
@@ -616,17 +673,17 @@ test('a swipe away and back opens the cited save at the top', async () => {
   }
 })
 
-test('what a save names is listed above its words, and a place opens in Google Maps', async () => {
+test('what a save names is listed under its gist, and a place opens in Google Maps', async () => {
   const found = [
     { id: 1, kind: 'place', name: 'Al Baik', city: 'Madinah', details: { what: 'fast food' } },
     { id: 2, kind: 'recipe', name: 'Nabidh', city: null, details: { ingredients: ['7 dates'], steps: ['Soak'] } },
   ]
   await mount({ found }, async root => {
-    inOrder(root, ['1 place', 'Al Baik', 'fast food · Madinah', '1 recipe', 'Nabidh', 'The gist.', 'Tags'])
+    inOrder(root, ['The gist.', '1 place', 'Al Baik', 'fast food · Madinah', '1 recipe', 'Nabidh', 'Your note'])
     assert.doesNotMatch(root.textContent ?? '', /7 dates/)
     const press = (test: (h: Host) => boolean) =>
       act(async () => (hosts(root).find(test) as Host & { props: { onPress: () => void } }).props.onPress())
-    await press(h => h.props.accessibilityRole === 'link')
+    await press(h => !!h.props.accessibilityLabel?.toString().endsWith('Open in Google Maps'))
     assert.deepEqual(links, ['https://www.google.com/maps/search/?api=1&query=Al+Baik%2C+Madinah'])
     await press(h => h.tagName === 'BUTTON' && !!h.textContent?.startsWith('Nabidh'))
     inOrder(root, ['Nabidh', '7 dates', '1.  Soak'])
@@ -635,6 +692,24 @@ test('what a save names is listed above its words, and a place opens in Google M
   })
   // An older server sends no list.
   await mount({}, root => assert.doesNotMatch(root.textContent ?? '', /place|recipe/))
+})
+
+test('many links wait to be opened, and one goes where the post said or to a search for it', async () => {
+  const link = (id: number, name: string, url?: string) => ({ id, kind: 'link', name, city: null, details: { url } })
+  const found = [
+    link(1, 'Picks', 'https://github.com/a/picks'),
+    ...Array.from({ length: 9 }, (_, i) => link(i + 2, `Tool ${i}`)),
+  ]
+  links.length = 0
+  await mount({ found }, async root => {
+    inOrder(root, ['10 links', 'Picks, Tool 0'])
+    assert.equal(labelled(root, 'Picks. Open github.com'), undefined, 'a line until it is opened')
+    await unfold(root, '10 links')
+    await press(root, 'Picks. Open github.com')
+    await press(root, 'Tool 0. Search the web')
+    assert.deepEqual(links, ['https://github.com/a/picks', 'https://www.google.com/search?q=Tool+0'])
+    assert.ok(!hosts(root).some(h => String(h.props.label ?? '').startsWith('Remove')), 'no column of ×')
+  })
 })
 
 test('a find has no × until the save is here in full, and a bare place reads cleanly', async () => {
@@ -660,13 +735,6 @@ const TALK = transcriptOf([
 const AUDIO = { src: 'https://cdn.example/a.mp3', seconds: 900, state: 'done', note: null, costUsd: null }
 const talk = { text: TALK, textSource: 'transcript', audio: AUDIO }
 const video = { type: 'video', url: 'https://www.youtube.com/watch?v=dQw4w9WgXcQ' }
-const labelled = (root: Element, label: string) =>
-  hosts(root).find(h => h.props?.label === label || h.props?.accessibilityLabel === label)
-const press = async (root: Element, label: string) => {
-  const it = labelled(root, label)
-  assert.ok(it, `nothing called ${label}`)
-  await act(async () => (it.props.onPress as () => void)())
-}
 const starting = () => {
   players = []
   status = { currentTime: 0, duration: 0, playing: false, error: null }
@@ -680,6 +748,9 @@ const starting = () => {
 test('a transcript is read under its times, and a time plays the episode from there', async () => {
   starting()
   await mount(talk, async root => {
+    inOrder(root, ['The gist.', 'Transcript', '15 min'])
+    assert.ok(!root.textContent?.includes('Welcome back.'), 'not on the card')
+    await unfold(root, 'Transcript')
     inOrder(root, ['0:00', 'Welcome back.', '12:34', 'She said [sleep] is what matters.'])
     assert.ok(!root.textContent?.includes('[12:34]'), 'the time once, and not as it is stored')
     assert.deepEqual(players, [], 'nothing is loaded until it is asked for')
@@ -692,16 +763,17 @@ test('a transcript is read under its times, and a time plays the episode from th
   assert.deepEqual(modes[0], { playsInSilentMode: true, shouldPlayInBackground: true, interruptionMode: 'doNotMix' })
 })
 
-test('the paragraph being played is marked', async () => {
+test('the passage being said stands out', async () => {
   starting()
   await mount(talk, async root => {
+    await unfold(root, 'Transcript')
     await press(root, 'Play from 0:00')
     status = { ...status, currentTime: 760, duration: 900, playing: true }
     await act(async () => rerender())
     const on = hosts(root).filter(h => (h.props.accessibilityState as { selected?: boolean } | undefined)?.selected)
     assert.deepEqual(
-      on.map(h => h.props.accessibilityLabel),
-      ['Play from 12:34'],
+      on.map(h => h.textContent),
+      ['She said [sleep] is what matters.'],
     )
     assert.ok(root.textContent?.includes('12:40 / 15:00'))
     await press(root, 'Pause')
@@ -724,9 +796,15 @@ const watched = { ...talk, ...video, audio: { ...AUDIO, src: null } }
 const pageOf = (root: Element) =>
   (hosts(root).find(h => h.props.onMessage)?.props.source as { html: string } | undefined)?.html
 
+test('a link says which site it is from over its title, and a note says nothing', async () => {
+  await mount({ url: 'https://www.cnbc.com/2026/a' }, root => inOrder(root, ['cnbc.com', 'Title']))
+  await mount({ type: 'note', url: null }, root => assert.ok(!root.textContent?.includes('.com')))
+})
+
 test('a video plays in its card, and a time moves it there', async () => {
   starting()
   await mount(watched, async root => {
+    await unfold(root, 'Transcript')
     assert.equal(pageOf(root), undefined, 'YouTube is asked for nothing until play is pressed')
     await press(root, 'Play from 12:34')
     const page = pageOf(root)
@@ -739,10 +817,14 @@ test('a video plays in its card, and a time moves it there', async () => {
     await act(async () => (web.props.onMessage as (e: object) => void)({ nativeEvent: { data: '760.2' } }))
     const on = hosts(root).filter(h => (h.props.accessibilityState as { selected?: boolean } | undefined)?.selected)
     assert.deepEqual(
-      on.map(h => h.props.accessibilityLabel),
-      ['Play from 12:34'],
+      on.map(h => h.textContent),
+      ['She said [sleep] is what matters.'],
     )
     assert.deepEqual(links, [], 'the YouTube app is not opened')
+    // Back is to its card, where it goes on.
+    await act(async () => void goBack())
+    assert.equal(labelled(root, 'Play from 0:00'), undefined)
+    assert.equal(pageOf(root), page, 'not loaded again')
   })
 })
 
@@ -785,6 +867,7 @@ test('an episode that has gone says so, and its transcript still reads', async (
     status = { ...status, error: 'Source error' }
     await act(async () => rerender())
     assert.ok(root.textContent?.includes("The episode can't be played any more. Its transcript is still here."))
+    await unfold(root, 'Transcript')
     assert.ok(root.textContent?.includes('Welcome back.'))
   })
 })
@@ -838,6 +921,7 @@ test('Ask about this opens a chat carrying the save, and its past chats are list
   await mount(talk, async root => {
     await press(root, 'Ask about this')
     assert.deepEqual(pushed, [{ pathname: '/chat/[id]', params: { id: 'new', item: 'a' } }])
+    await unfold(root, 'Chats about this')
     inOrder(root, ['Chats about this', 'What about sleep?'])
   })
   pastChats = []
@@ -853,5 +937,31 @@ test('an older server, with no word of audio, draws the page as before', async (
     assert.equal(labelled(root, 'Ask about this'), undefined, 'it would answer from everything')
     assert.equal(labelled(root, 'Play'), undefined)
     assert.ok(root.textContent?.includes('The article.'))
+  })
+})
+
+test('a save shows its tags, each opening what else has it, and the last changing them', async () => {
+  await mount({ tags: ['cricut', 'stickers'] }, async root => {
+    inOrder(root, ['The gist.', '#cricut', '#stickers', 'Spaces', 'Your note'])
+    await press(root, 'Everything tagged cricut')
+    assert.deepEqual(pushed.at(-1), { pathname: '/search', params: { q: 'cricut' } })
+    await press(root, 'Change tags')
+    assert.ok(labelled(root, 'stickers'), 'each to take off')
+  })
+})
+
+test("a reel plays in Instagram's player once play is pressed, and its links leave the app", async () => {
+  starting()
+  const reel = { type: 'video', url: 'https://www.instagram.com/reel/DSInF0VjcgG/?igsh=x', thumb: '/t' }
+  await mount(reel, async root => {
+    const web = () => hosts(root).find(h => h.props.injectedJavaScript)
+    assert.equal(web(), undefined, 'Instagram is asked for nothing until then')
+    await press(root, 'Play Title')
+    const at = 'https://www.instagram.com/reel/DSInF0VjcgG/embed/'
+    assert.deepEqual(web()?.props.source, { uri: at })
+    const goes = web()?.props.onShouldStartLoadWithRequest as (r: object) => boolean
+    assert.equal(goes({ url: at, isTopFrame: true }), true)
+    assert.equal(goes({ url: 'https://www.instagram.com/someone/', isTopFrame: true }), false)
+    assert.deepEqual(links, ['https://www.instagram.com/someone/'])
   })
 })

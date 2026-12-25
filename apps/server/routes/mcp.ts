@@ -31,7 +31,7 @@ const ITEM_KINDS: Record<string, ItemType> = {
   note: 'note',
   audio: 'audio',
 }
-const FIND_KINDS = ['place', 'recipe', 'film', 'book', 'product']
+const FIND_KINDS = ['place', 'recipe', 'film', 'book', 'product', 'link']
 // A book saved whole is millions of characters, and an assistant's context
 // holds a fraction of that.
 const FULL_TEXT = 50_000

@@ -1,8 +1,7 @@
 // "Worth another look": up to three old saves, each with the recent one it is like.
-import { whyNow } from '@kothai/api/bring-back'
+import { whyNow, type BringBackPick } from '@kothai/api/bring-back'
 import { router } from 'expo-router'
 import { Pressable, View } from 'react-native'
-import { useBringBack } from '../lib/useBringBack'
 import { sourceLabel } from '../lib/source'
 import { PAGE, radius, useColors } from '../theme'
 import { markOf } from './Card'
@@ -13,9 +12,8 @@ import { Text } from './Text'
 
 const SIDE = 64
 
-export function BringBack({ loaded }: { loaded: boolean }) {
+export function BringBack({ picks, hide }: { picks: BringBackPick[]; hide: () => void }) {
   const c = useColors()
-  const { picks, hide } = useBringBack(loaded)
   if (!picks.length) return null
   return (
     <View style={{ paddingBottom: 24 }}>

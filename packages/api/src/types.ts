@@ -113,6 +113,9 @@ export interface ItemDetail extends Omit<Item, 'passages'> {
   // Why its PDF could not be read, in words for the person. Gone once it is
   // tried again.
   problem: string | null
+  // It has pictures no model has read: `POST /items/:id/look` has one read them.
+  // Absent from an older server.
+  unread?: boolean
   points: string[] // key points; empty when there are none
   highlights: Highlight[]
   audio?: ItemAudio // absent from an older server

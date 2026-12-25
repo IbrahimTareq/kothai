@@ -7,11 +7,11 @@ import { readdir, readFile, rename, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import sharp from 'sharp'
 import { UPLOAD_DIR } from '../config.ts'
+import { fillShapes } from '../core/db/files.ts'
 import { readCappedBytes, safeFetch } from '../lib/ssrf.ts'
 import { MAX_PIXELS } from '../lib/upload.ts'
 
 const FETCH_TIMEOUT_MS = 8000
-export const MAX_HTML = 1024 * 1024 // only scan the first 1 MB for meta tags
 const MAX_THUMB = 5 * 1024 * 1024
 // Long edge, in pixels, of every stored thumbnail. The largest place one is
 // drawn is the 620px article hero in the expanded view, and cards are ~250px,
@@ -103,7 +103,7 @@ export async function saveThumb(url: string, key: string): Promise<SavedThumb | 
 // shrinks those in place under the same name, so no note's thumb has to change
 // — which is also why one whose shrink would change its format is left as it
 // is. After the first boot it reads only headers, finds nothing, and is done.
-export async function shrinkStoredThumbs() {
+async function shrinkStoredThumbs() {
   // Once per folder of pictures: opening every one at every start kept about
   // 130 MB for good on a 1,900-item library. The mark sits among them because a
   // restore swaps the whole folder, and one from 1.4 has pictures to shrink.
@@ -125,6 +125,26 @@ export async function shrinkStoredThumbs() {
     }
   }
   await writeFile(done, '')
+}
+
+// A library from before 2.0 has pictures whose shape nobody recorded: 1,762 of
+// 1,791 in a real one. Each card was drawn square and grew when its picture
+// came, moving every card under it, and scrolling the phone's wall felt broken.
+// Headers only, about a millisecond each, and once done there are none to read.
+const measureStoredThumbs = () =>
+  fillShapes(async name => {
+    try {
+      const { width, height } = (await sharp(path.join(UPLOAD_DIR, name)).metadata()).autoOrient
+      return Math.round((width / height) * 1000) / 1000
+    } catch (e) {
+      console.error('[thumb] could not measure', name, '-', e instanceof Error ? e.message : e)
+      return null
+    }
+  })
+
+export async function tidyStoredThumbs() {
+  await shrinkStoredThumbs()
+  await measureStoredThumbs()
 }
 
 // Stored as published, the demo's twenty-one thumbnails came to 3.7 MB for

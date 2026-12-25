@@ -10,8 +10,9 @@ const ICONS = {
   back: { ios: 'chevron.left', android: 'arrow_back' },
   close: { ios: 'xmark', android: 'close' },
   forward: { ios: 'chevron.right', android: 'chevron_right' },
+  up: { ios: 'chevron.up', android: 'keyboard_arrow_up' },
+  down: { ios: 'chevron.down', android: 'keyboard_arrow_down' },
   search: { ios: 'magnifyingglass', android: 'search' },
-  more: { ios: 'ellipsis', android: 'more_horiz' },
   open: { ios: 'arrow.up.right', android: 'arrow_outward' },
   play: { ios: 'play.fill', android: 'play_arrow' },
   pause: { ios: 'pause.fill', android: 'pause' },
@@ -25,6 +26,7 @@ const ICONS = {
   copy: { ios: 'doc.on.doc', android: 'content_copy' },
   send: { ios: 'arrow.up', android: 'arrow_upward' },
   scan: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner' },
+  undo: { ios: 'arrow.uturn.backward', android: 'undo' },
   stop: { ios: 'stop.fill', android: 'stop' },
   trash: { ios: 'trash', android: 'delete' },
 } as const satisfies Record<string, SymbolViewProps['name']>

@@ -1,7 +1,7 @@
 // What was found in a save: places, recipes, films, books and products. How each
 // reads on a card is said here once, for the web and the phone alike.
 
-export type FoundKind = 'place' | 'recipe' | 'film' | 'book' | 'product'
+export type FoundKind = 'place' | 'recipe' | 'film' | 'book' | 'product' | 'link'
 
 // Which of these a find has depends on its kind, and each may be missing.
 export interface FoundDetails {
@@ -15,6 +15,7 @@ export interface FoundDetails {
   director?: string
   author?: string
   brand?: string
+  url?: string // a link's, only when the post shows it
 }
 
 export interface Found {
@@ -54,6 +55,7 @@ export function aboutFind({ kind, city, details: d }: Found): string {
     film: [d.year, d.director],
     book: [d.author],
     product: [d.brand, d.what],
+    link: [d.what],
   }[kind]
   return once(parts).join(' · ')
 }
@@ -61,3 +63,12 @@ export function aboutFind({ kind, city, details: d }: Found): string {
 /** Google Maps' own search link: it needs no key, and opens the app on a phone. */
 export const mapsUrl = ({ name, city, details: d }: Found): string =>
   `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: once([name, d.area, city, d.country]).join(', ') })}`
+
+/** Where a link goes: the address the post showed, or a search for it by name.
+ * One is never made up: a guessed address can be somebody else's. */
+export function linkOf({ name, details: d }: Found): { url: string; host: string | null } {
+  const at = d.url && URL.parse(d.url)
+  if (at && /^https?:$/.test(at.protocol)) return { url: at.href, host: at.hostname.replace(/^www\./, '') }
+  const q = [name, d.what].filter(Boolean).join(' ')
+  return { url: `https://www.google.com/search?${new URLSearchParams({ q })}`, host: null }
+}

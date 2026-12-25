@@ -2,36 +2,65 @@
 // books and products. Each has a × rather than a swipe, which on this screen
 // turns to the save beside it (ui/Pager.tsx).
 import type { Found } from '@kothai/api'
-import { aboutFind, findsByKind, mapsUrl } from '@kothai/api/found'
+import { aboutFind, findsByKind, linkOf, mapsUrl } from '@kothai/api/found'
 import { useState } from 'react'
 import { Linking, Pressable, View } from 'react-native'
 import { useColors } from '../theme'
 import { IconButton } from './controls'
+import { Fold } from './Fold'
+import { Icon } from './Icon'
 import { useNotice } from './Notice'
-import { Section } from './Reading'
 import { Text } from './Text'
 
-export function FoundLists({ finds, onRemove }: { finds?: Found[]; onRemove?: (find: Found) => void }) {
+// More of one kind than this is a list to open, not to scroll past.
+const MANY = 8
+
+export function FoundLists({
+  finds,
+  folded,
+  onRemove,
+}: {
+  finds?: Found[]
+  folded: boolean // beside a transcript; on a reel they are what it was saved for
+  onRemove?: (find: Found) => void
+}) {
   const c = useColors()
-  return findsByKind(finds).map(g => (
-    <Section key={g.kind} title={g.title}>
-      {g.finds.map(f => (
-        // A recipe's stays by its name when it unfolds.
-        <View
-          key={f.id}
-          style={{ flexDirection: 'row', alignItems: f.kind === 'recipe' ? 'flex-start' : 'center', gap: 8 }}
-        >
-          <View style={{ flex: 1 }}>{f.kind === 'recipe' ? <Recipe find={f} /> : <Line find={f} />}</View>
-          {onRemove ? (
-            <IconButton icon="close" size={14} color={c.mute} label={`Remove ${f.name}`} onPress={() => onRemove(f)} />
-          ) : null}
-        </View>
-      ))}
-    </Section>
-  ))
+  return findsByKind(finds)
+    .map(g => ({ ...g, shut: folded || g.finds.length > MANY }))
+    .map(g => (
+      <Fold // Its transcript can come after its card, and only then is it folded.
+        key={`${g.kind}${g.shut}`}
+        title={g.title}
+        detail={g.shut ? g.finds.map(f => f.name).join(', ') : undefined}
+        open={!g.shut}
+      >
+        {g.finds.map(f => (
+          // A recipe's stays by its name when it unfolds.
+          <View
+            key={f.id}
+            style={{ flexDirection: 'row', alignItems: f.kind === 'recipe' ? 'flex-start' : 'center', gap: 8 }}
+          >
+            <View style={{ flex: 1 }}>
+              {f.kind === 'recipe' ? <Recipe find={f} /> : <Line find={f} onRemove={onRemove} />}
+            </View>
+            {/* Links come by the dozen, and a column of × is all one saw. */}
+            {onRemove && f.kind !== 'link' ? (
+              <IconButton
+                icon="close"
+                size={14}
+                color={c.mute}
+                label={`Remove ${f.name}`}
+                onPress={() => onRemove(f)}
+              />
+            ) : null}
+          </View>
+        ))}
+      </Fold>
+    ))
 }
 
-function Line({ find }: { find: Found }) {
+function Line({ find, onRemove }: { find: Found; onRemove?: (find: Found) => void }) {
+  const c = useColors()
   const say = useNotice()
   const about = aboutFind(find)
   const words = (
@@ -44,18 +73,27 @@ function Line({ find }: { find: Found }) {
       ) : null}
     </>
   )
-  if (find.kind !== 'place') return <View style={{ gap: 2, paddingVertical: 10 }}>{words}</View>
+  if (find.kind !== 'place' && find.kind !== 'link') return <View style={{ gap: 2, paddingVertical: 10 }}>{words}</View>
+  const link = find.kind === 'link' ? linkOf(find) : null
   return (
     <Pressable
+      onLongPress={link && onRemove ? () => onRemove(find) : undefined}
+      accessibilityActions={link && onRemove ? [{ name: 'remove', label: 'Remove' }] : undefined}
+      onAccessibilityAction={() => onRemove?.(find)}
       accessibilityRole="link"
-      accessibilityLabel={`${[find.name, about].filter(Boolean).join(', ')}. Open in Google Maps`}
-      onPress={() => Linking.openURL(mapsUrl(find)).catch(() => say('Nothing on this phone opens that link'))}
+      accessibilityLabel={`${[find.name, about].filter(Boolean).join(', ')}. ${link ? (link.host ? `Open ${link.host}` : 'Search the web') : 'Open in Google Maps'}`}
+      onPress={() =>
+        Linking.openURL(link?.url ?? mapsUrl(find)).catch(() => say('Nothing on this phone opens that link'))
+      }
       style={{ flexDirection: 'row', alignItems: 'center', gap: 12, paddingVertical: 10 }}
     >
       <View style={{ flex: 1, gap: 2 }}>{words}</View>
-      <Text variant="meta" tone="dim">
-        Maps ↗
-      </Text>
+      {link?.host || !link ? (
+        <Text variant="meta" tone="mute" numberOfLines={1} style={{ maxWidth: '40%' }}>
+          {link?.host ?? 'Maps'}
+        </Text>
+      ) : null}
+      <Icon name={link && !link.host ? 'search' : 'open'} size={13} color={c.mute} />
     </Pressable>
   )
 }

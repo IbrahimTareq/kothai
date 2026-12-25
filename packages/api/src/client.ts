@@ -138,6 +138,9 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     transcribe: (id: string) => post<OneItem>(`/items/${at(id)}/transcribe`),
     // Fetches an Instagram post's slides, once. Answers with the item either
     // way: without slides if it was a single picture.
+    // Has a model read a save's pictures for what they name. For one saved before
+    // Kothai did, which it never does by itself: it costs.
+    look: (id: string) => post<OneItem>(`/items/${at(id)}/look`),
     loadSlides: (id: string) => post<OneItem>(`/items/${at(id)}/slides`),
     // Both answer with the item: a new highlight takes in those it overlaps.
     addHighlight: (id: string, range: Body<'addHighlight'>) => post<OneItem>(`/items/${at(id)}/highlights`, range),

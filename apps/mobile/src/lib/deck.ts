@@ -13,6 +13,11 @@ export interface Deck {
 // How many of this pile are decided. They are always the newest of `past`,
 // which is how one is told from a card of an earlier pile.
 const decidedOf = (d: Deck) => d.size - d.cards.length
+// The week's picks, without what was just decided: a save let go a moment ago
+// is not worth another look.
+export const undecided = <P extends { item: { id: string } }>(picks: P[], past: Deck['past']): P[] =>
+  picks.filter(p => !past.some(d => d.item.id === p.item.id))
+
 export const place = (d: Deck) => decidedOf(d) + 1
 
 // A pile can be dealt before the server has heard of the last swipes: those
@@ -288,7 +293,7 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
         const n = all.letGo.length
         if (n)
           say(
-            `${n === 1 ? 'A save' : `${n} saves`} that came back may be in the trash. Restore ${n === 1 ? 'it' : 'them'} on the web`,
+            `${n === 1 ? 'A save' : `${n} saves`} that came back may be in the trash. Restore ${n === 1 ? 'it' : 'them'} in Settings`,
           )
       }
     },
@@ -344,6 +349,21 @@ export function sitting(server: Server, say: (message: string) => void, show: (n
       })
       lookIfSpent()
       return true
+    },
+    // One let go of earlier, from the end of its pile: not onto the deck, which
+    // has moved on, but back to the library.
+    restore(id: string) {
+      const action = now.deck.past.find(p => p.item.id === id)
+      if (!action) return
+      newest.set(id, {})
+      put({ deck: drop(now.deck, id) })
+      queue({
+        run: () => takeBack(id),
+        failed: e => {
+          put({ deck: { ...now.deck, past: [action, ...now.deck.past] } })
+          return { text: `Not brought back. ${reason(e)}`, lost: true }
+        },
+      })
     },
     undo() {
       const { deck, last } = undo(now.deck)

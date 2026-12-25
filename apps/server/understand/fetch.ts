@@ -1,6 +1,6 @@
 // What a link's page gives an item: title, text, picture, author. Needs no
 // model.
-import { fileNames, setInline, setSlides, setThumb } from '../core/db/files.ts'
+import { fileNames, setPictures, setSlides, setThumb } from '../core/db/files.ts'
 import { getItem, patchItem, setContent } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { queue, renew } from '../core/db/jobs.ts'
@@ -154,7 +154,7 @@ function storeArticle({ userId, itemId }: Job, meta: LinkMeta, captions: string 
   const article = item && toStore(item, meta, captions)
   if (!article) return
   const kept = pictures.filter(n => n !== null)
-  // setInline and removeUnused take the stored pictures with the article they
+  // setPictures and removeUnused take the stored pictures with the article they
   // belonged to, so a re-fetch whose pictures all failed (a rate-limited CDN,
   // the budget spent) left the same article with none (review of 6e3da16).
   // Pictures lost to a failed download are worth it only for meaningfully more
@@ -162,7 +162,7 @@ function storeArticle({ userId, itemId }: Job, meta: LinkMeta, captions: string 
   // replaces the old copy.
   const had = fileNames(userId, itemId).filter(n => n.startsWith('inline-')).length
   if (pictures.includes(null) && kept.length < had && article.text.length < textLength(item) * 1.1) return
-  const ids = setInline(userId, itemId, kept)
+  const ids = setPictures(userId, itemId, 'inline', kept)
   const fileIds = pictures.map(n => n && ids[kept.indexOf(n)])
   setContent(userId, itemId, 'article', withPictures(article.markdown, fileIds))
 }

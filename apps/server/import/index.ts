@@ -46,23 +46,13 @@ export interface Importer {
   deriveItem(item: ImportItem): NewItem
 }
 
-const IMPORTERS: Importer[] = [instagram, tiktok, pocket, raindrop, omnivore, mymind]
-
-// Exact-name lookup, used when the upload names its source (each Import
+// Looked up by exact name when the upload says its source (each Import
 // sub-section in Settings knows which platform it is). Selecting by name
 // rather than by sniffing lets the route say "that isn't an Instagram
 // export" instead of the generic "not a recognized export" — which is the
 // difference between a useful error and a dead end once several platforms'
 // exports are all just "some JSON files".
-export function getImporter(name: string) {
-  return IMPORTERS.find(i => i.name === name) || null
-}
-
-// The source names the UI may send, so the route can reject an unknown one
-// without leaking module internals.
-export function importerNames(): string[] {
-  return IMPORTERS.map(i => i.name)
-}
+export const IMPORTERS: Importer[] = [instagram, tiktok, pocket, raindrop, omnivore, mymind]
 
 export function findImporter(files: Map<string, Buffer>) {
   for (const importer of IMPORTERS) {

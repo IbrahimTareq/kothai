@@ -8,12 +8,14 @@ import { isInstagramPost, isTikTokPost } from '../lib/ytdlp.ts'
 import type { Article } from './article.ts'
 import { canonicalUrl } from './canonical.ts'
 import { decodeEntities } from './entities.ts'
-import { MAX_HTML, get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
+import { get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
 import { findAudio, isAppleEpisode, whyNoAudio } from './podcast.ts'
 import type { Audio } from './podcast.ts'
 import { fetchPost } from './post.ts'
 import { readArticle } from './read-article.ts'
 import { isWall, metaTag, openingTags } from './walls.ts'
+
+const MAX_HTML = 1024 * 1024 // only scan the first 1 MB for meta tags
 
 // As much of a page as is read. Past it, res.text() would buffer whatever the
 // site sends; an article is far shorter.

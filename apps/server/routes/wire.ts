@@ -5,6 +5,7 @@ import type { Chat, Source } from '../core/db/chats.ts'
 import type { Item, ItemCard, StoredFile } from '../core/db/items.ts'
 import type { SpaceWithCovers } from '../core/db/spaces.ts'
 import { audioOf } from '../understand/audio.ts'
+import { extractInput } from '../understand/extract-input.ts'
 
 const fileAt = (f: StoredFile | null): string | null => f && `/api/v1/files/${f.id}`
 
@@ -51,6 +52,7 @@ export const toDetail = (i: Item): ItemDetail => ({
   tagsEdited: i.tagsEdited,
   importedAt: i.importedAt,
   problem: i.problem,
+  unread: i.extractedAt === null && extractInput(i, []).pictures.length > 0,
   points: i.points ? i.points.split('\n') : [],
   highlights: i.highlights,
   audio: audioOf(i),

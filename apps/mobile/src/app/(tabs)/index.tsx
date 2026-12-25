@@ -1,12 +1,12 @@
 import type { FlashListRef } from '@shopify/flash-list'
 import type { Item } from '@kothai/api'
 import { router } from 'expo-router'
+import { useScrollToTop } from 'expo-router/react-navigation'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
 import { useItems } from '../../lib/data'
 import { filters, type Filter } from '../../lib/source'
 import { PAGE } from '../../theme'
-import { BringBack } from '../../ui/BringBack'
 import { Chip, Field, Message } from '../../ui/controls'
 import { Fab, FAB_SPACE } from '../../ui/Fab'
 import { FadeScrollRow } from '../../ui/FadeScrollRow'
@@ -30,6 +30,7 @@ export default function Everything() {
   })
   const bottom = useTabBarSpace()
   const wall = useRef<FlashListRef<Item>>(null)
+  useScrollToTop(wall) // its tab, pressed while it is open
   const chips = useDeferredValue(filters(list.first?.facets ?? { types: {}, sources: {} }, filter))
   const pick = (f?: Filter) => {
     wall.current?.scrollToOffset({ offset: 0, animated: false })
@@ -72,7 +73,6 @@ export default function Everything() {
                 />
               ))}
             </FadeScrollRow>
-            {q || filter ? null : <BringBack loaded={list.isSuccess} />}
           </>
         }
         empty={

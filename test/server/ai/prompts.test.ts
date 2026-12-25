@@ -145,6 +145,7 @@ test('answerSystemPrompt demands bracket citations of passages', () => {
 
 test('only a question that can be answered with saves is told how to show them', () => {
   assert.match(answerSystemPrompt(true), /^SHOW: /m)
+  assert.match(answerSystemPrompt(true), /only names what they are looking for/)
   assert.doesNotMatch(answerSystemPrompt(), /SHOW/)
 })
 

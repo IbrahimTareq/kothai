@@ -11,7 +11,7 @@ import { copyFile } from 'node:fs/promises'
 import path from 'node:path'
 import * as ai from '../ai/index.ts'
 import { UPLOAD_DIR } from '../config.ts'
-import { fileNames, setFrames } from '../core/db/files.ts'
+import { fileNames, setPictures } from '../core/db/files.ts'
 import { replaceFound } from '../core/db/found.ts'
 import { getItem, patchItem } from '../core/db/items.ts'
 import type { Job } from '../core/db/jobs.ts'
@@ -59,9 +59,10 @@ export async function extractJob(job: Job): Promise<void> {
     }
     saved = complete(job, () => {
       dropFoundPassages(item.id)
-      const ids = setFrames(
+      const ids = setPictures(
         userId,
         item.id,
+        'frame',
         copies.map(c => c.name),
       )
       const kept = new Map(copies.map((c, i) => [c.n, { file: ids[i], at: c.at }]))

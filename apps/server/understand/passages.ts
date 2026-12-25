@@ -69,6 +69,7 @@ export function foundText({ kind, name, city, details: d }: Found): string {
   }
   if (kind === 'place') return `Place: ${name}${tail(d.what, d.area, city, d.country)}`
   if (kind === 'product') return `Product: ${name}${tail(d.brand, d.what)}`
+  if (kind === 'link') return `Link: ${name}${tail(d.what, d.url)}`
   if (kind === 'book') return `Book: ${name}${d.author ? ` by ${d.author}` : ''}`
   if (kind === 'film') return [`Film: ${name}${d.year ? ` (${d.year})` : ''}`, d.director].filter(Boolean).join(', ')
   return [

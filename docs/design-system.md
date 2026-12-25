@@ -173,7 +173,26 @@ answered with 1,500 characters describing seven videos. It is now one line and t
 library's own cards, two columns on a phone and three on the web, then "See all 12"
 when a search finds more. Nothing is cited, and the chat opens at the question, not
 at the end: the best are first. Every other question is answered in words, with the
-sources folded.
+sources folded. One that only names a save ("video about places to eat in Lucknow") asks
+to see it, and a single save is a wide card with its gist beside its picture.
+
+**A save opened on a phone is short.** Its picture, where it is from, its title and
+one gist; everything else it holds is a line with how much of it there is, opened in
+place (`ui/Fold.tsx`). What was said in it is read in a view of its own, under what
+plays it: twenty screens of transcript had stood between a video's key points and
+its tags. No menu: its site's name opens it there, its tags
+are words under the gist, each opening what else has it, and Delete is a muted bin in
+the bar. A pill at
+its foot asks about it. A transcript is short passages at full width, not a column
+of times: a press on the words plays from them, the one being said stands out, and the
+page goes along until it is scrolled. Not tabs, whose contents people miss,
+nor a sheet, which is not for reading.
+
+**Declutter is a small pile to work through.** One picture in its own shape, straight,
+with the next two leaning out from under it; its title, how long ago, and two buttons
+that look alike, so that neither is the answer expected. No page title, count or box.
+A pile ends: what was kept, what was let go and a way back for it, the week's three
+worth another look, and the next only when asked for.
 
 **A modal is `<Dialog>`** (`apps/web/ui/`, on Radix): the item view and quick
 capture. It traps focus, hides the page behind it from a screen reader, names

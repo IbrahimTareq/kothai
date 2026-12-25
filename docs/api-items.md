@@ -148,6 +148,7 @@ A podcast episode's item has its `audio`: `{ src, seconds, state, note, costUsd 
 | `DELETE /api/v1/items/:id` | Move it to the trash. After 30 days there it is deleted for good, with its pictures |
 | `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags |
 | `POST /api/v1/items/:id/transcribe` | Transcribe an episode or an audio file whose `audio.state` is `ask` or `failed`. Asked twice, it is done once. Answers with the item, or `409`: `speech_off` with no speech model, `no_audio` when there is nothing to hear |
+| `POST /api/v1/items/:id/look` | Have the vision model read a save's pictures for what they name, once. Answers with the item, `pending` until it is done. `409` with `vision_off` without a vision model |
 | `POST /api/v1/items/:id/slides` | Fetch an Instagram post's slides, once. Answers with the item |
 | `POST /api/v1/items/:id/highlights` | Highlight `{ start, end }` of an article's, a transcript's or a PDF's `text`, at most 2,000 characters. It merges with the highlights it overlaps. Answers with the item |
 | `DELETE /api/v1/items/:id/highlights/:hid` | Remove a highlight. Answers with the item |

@@ -15,6 +15,7 @@ const flat = (fields: Record<string, unknown>) => ({
   director: null,
   author: null,
   brand: null,
+  url: null,
   seen_in: 'caption',
   frame: null,
   ...fields,
@@ -221,4 +222,33 @@ test('EXTRACT_SCHEMA is strict: every property required, none extra', () => {
   assert.deepEqual(EXTRACT_SCHEMA.required, Object.keys(EXTRACT_SCHEMA.properties))
   assert.equal(item.additionalProperties, false)
   assert.deepEqual(item.required, Object.keys(item.properties))
+})
+
+test('a link keeps an address the post shows, and never one the model worked out', () => {
+  const link = (name: string, url: string | null) => flat({ kind: 'link', name, url, what: 'a tool', brand: 'x' })
+  const { items } = normaliseExtraction(
+    {
+      items: [
+        link('awesome-selfhosted-picks', 'https://github.com/Kalypsokichu-code/awesome-selfhosted-picks'),
+        link('Passbolt', 'https://www.passbolt.com'),
+        link('Cap.so', 'https://cap.so/'),
+        link('Umami', 'umami.is'),
+        link('Bad', 'javascript:alert(1)'),
+      ],
+      imageText: 'Cap.so  Open-source Loom alternative. See www.umami.is for more',
+    },
+    [],
+    'Link : https://github.com/Kalypsokichu-code/awesome-selfhosted-picks',
+  )
+  assert.deepEqual(
+    items.map(i => i.details.url),
+    [
+      'https://github.com/Kalypsokichu-code/awesome-selfhosted-picks',
+      undefined,
+      'https://cap.so/',
+      'https://umami.is/',
+      undefined,
+    ],
+  )
+  assert.equal(items[1].details.what, 'a tool')
 })

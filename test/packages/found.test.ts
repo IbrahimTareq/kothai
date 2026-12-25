@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import type { Found } from '@kothai/api'
-import { aboutFind, findsByKind, findsLine, mapsUrl } from '@kothai/api/found'
+import { aboutFind, findsByKind, findsLine, linkOf, mapsUrl } from '@kothai/api/found'
 
 let n = 0
 const find = (kind: Found['kind'], name: string, more: Partial<Found> = {}): Found => ({
@@ -49,4 +49,14 @@ test('a place opens in Google Maps by what is known of it', () => {
   assert.equal(url.origin + url.pathname, 'https://www.google.com/maps/search/')
   assert.equal(url.searchParams.get('api'), '1')
   assert.equal(url.searchParams.get('query'), "Café & Co, Jing'an, Shanghai, China")
+})
+
+test('a link opens the address the post showed, and otherwise a search for its name', () => {
+  const at = linkOf(find('link', 'Picks', { details: { url: 'https://www.github.com/a/b', what: 'a list' } }))
+  assert.deepEqual(at, { url: 'https://www.github.com/a/b', host: 'github.com' })
+  const search = linkOf(find('link', 'Passbolt', { details: { what: 'password manager for teams' } }))
+  assert.equal(search.host, null)
+  assert.equal(new URL(search.url).searchParams.get('q'), 'Passbolt password manager for teams')
+  assert.equal(linkOf(find('link', 'Bad', { details: { url: 'javascript:alert(1)' } })).host, null)
+  assert.equal(findsLine([find('link', 'A'), find('link', 'B')]), '2 links')
 })

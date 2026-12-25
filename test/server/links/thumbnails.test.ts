@@ -133,19 +133,22 @@ test('fetchLinkMeta: an image that is gone (404) is not remembered', async () =>
   assert.ok(!meta.thumbSrc)
 })
 
+const library = await import('../../helpers/library.ts')
+library.fresh()
+
 // Thumbnails saved before the 960px shrink are still stored as published: the
 // first Everything view of a real install fetched 6.7 MB of them, one a
 // 3024x4032 JPEG drawn at 211px (technical audit, 2026-10-11). A boot sweep
 // shrinks those in place, under the same name, so no note has to change.
 test('stored thumbnails: an oversized one is shrunk in place, a small one is left alone', async () => {
-  const { shrinkStoredThumbs } = await import('../../../apps/server/links/fetch.ts')
+  const { tidyStoredThumbs } = await import('../../../apps/server/links/fetch.ts')
   const big = path.join(UPLOAD_DIR, 'meta-old.jpg')
   const small = path.join(UPLOAD_DIR, 'meta-small.jpg')
   await solid(3024, 4032).jpeg().toFile(big)
   await solid(400, 300).jpeg().toFile(small)
   const smallBefore = readFileSync(small)
 
-  await shrinkStoredThumbs()
+  await tidyStoredThumbs()
 
   const shrunk = await sharp(big).metadata()
   assert.equal(shrunk.format, 'jpeg')
@@ -157,15 +160,33 @@ test('stored thumbnails: an oversized one is shrunk in place, a small one is lef
 // Looking at every picture at every start kept about 130 MB for good on a
 // library of 1,900 items (Docker, 2026-12-22).
 test('stored thumbnails are gone through once, and again when a restore swaps the folder', async () => {
-  const { shrinkStoredThumbs } = await import('../../../apps/server/links/fetch.ts')
+  const { tidyStoredThumbs } = await import('../../../apps/server/links/fetch.ts')
   const thumb = path.join(UPLOAD_DIR, 'meta-later.jpg')
   const width = async () => (await sharp(readFileSync(thumb)).metadata()).width
-  await shrinkStoredThumbs()
+  await tidyStoredThumbs()
   await solid(2000, 1000).jpeg().toFile(thumb)
-  await shrinkStoredThumbs()
+  await tidyStoredThumbs()
   assert.equal(await width(), 2000)
   // The folder that came with a backup from 1.4 has no mark in it.
   rmSync(path.join(UPLOAD_DIR, '.thumbs-shrunk'))
-  await shrinkStoredThumbs()
+  await tidyStoredThumbs()
   assert.equal(await width(), 960)
+})
+
+// 1,762 of 1,791 in a real library: each card grew when its picture came, and
+// the wall moved under the finger.
+test('a stored thumbnail with no shape is measured, on its side if its camera was', async () => {
+  const { tidyStoredThumbs } = await import('../../../apps/server/links/fetch.ts')
+  const { getItem } = await import('../../../apps/server/core/db/items.ts')
+  library.fresh()
+  await solid(540, 960).jpeg().toFile(path.join(UPLOAD_DIR, 'meta-tall.jpg'))
+  await solid(400, 200).jpeg().withMetadata({ orientation: 6 }).toFile(path.join(UPLOAD_DIR, 'meta-turned.jpg'))
+  const [tall, turned, gone] = ['meta-tall.jpg', 'meta-turned.jpg', 'meta-gone.jpg'].map(
+    thumb => library.save({ thumb }).id,
+  )
+  const before = getItem(library.u, tall)?.updatedAt
+  await tidyStoredThumbs()
+  const shape = (id: string) => getItem(library.u, id)?.thumb?.ratio
+  assert.deepEqual([shape(tall), shape(turned), shape(gone)], [0.563, 0.5, null])
+  assert.equal(getItem(library.u, tall)?.updatedAt, before, 'the save itself did not change')
 })

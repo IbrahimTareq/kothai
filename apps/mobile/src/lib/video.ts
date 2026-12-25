@@ -39,3 +39,13 @@ addEventListener('message', e => {
 
 /** What a press on YouTube's own links opens outside the app: anything but the page. */
 export const leaves = (url: string) => /^https?:/.test(url) && new URL(url).origin !== VIDEO_PAGE
+
+/** Instagram's own player for a reel, or null for anything that is not one. The
+ * code is checked, so the address goes to that post and nowhere else. */
+export function reelPlayer(url: string | null, type: string): string | null {
+  const [, kind, code] =
+    /^https:\/\/(?:www\.)?instagram\.com\/(reels?|tv|p)\/([\w-]{5,40})(?:[/?#]|$)/.exec(url ?? '') ?? []
+  // A post is a photo as often as not, and only a video has anything to play.
+  if (!code || (kind === 'p' && type !== 'video')) return null
+  return `https://www.instagram.com/${kind === 'p' ? 'p' : 'reel'}/${code}/embed/`
+}

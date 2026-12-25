@@ -33,7 +33,7 @@ import { handleBringBack, handleHideBringBack } from './routes/bring-back.ts'
 import { handleChanges } from './routes/changes.ts'
 import { handleDeclutter, handleNextPile, handleUndoDeclutter } from './routes/declutter.ts'
 import { handleFile } from './routes/files.ts'
-import { handleSetFound } from './routes/found.ts'
+import { handleLook, handleSetFound } from './routes/found.ts'
 import { handleImport } from './routes/import.ts'
 import { handleEmptyTrash, handleRestoreItem, handleTrash } from './routes/trash.ts'
 import { handleUsage } from './routes/usage.ts'
@@ -97,6 +97,7 @@ export const routes: Route[] = [
   ['DELETE', '/api/v1/items/:id', c => handleDeleteItem(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/relabel', c => handleRelabelItem(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/transcribe', c => handleTranscribe(c.userId, c.res, c.params.id)],
+  ['POST', '/api/v1/items/:id/look', c => handleLook(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/slides', c => handleItemSlides(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/opened', c => handleOpened(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/highlights', c => handleAddHighlight(c.userId, c.req, c.res, c.params.id)],

@@ -11,6 +11,7 @@ import { AppState } from 'react-native'
 import { GestureHandlerRootView } from 'react-native-gesture-handler'
 import { drain } from '../../modules/kothai-share'
 import { AccountProvider, useAccount } from '../lib/account'
+import { setTheme, theme } from '../lib/appearance'
 import { libraryClient } from '../lib/queries'
 import { useColors } from '../theme'
 import { ConfirmProvider } from '../ui/Confirm'
@@ -18,6 +19,8 @@ import { NoticeProvider } from '../ui/Notice'
 import { UpdateLine } from '../ui/UpdateLine'
 
 SplashScreen.preventAutoHideAsync()
+// Before anything is drawn, or the app opened in the phone's theme and changed.
+setTheme(theme())
 
 export default function Root() {
   return (
@@ -78,6 +81,7 @@ function Screens() {
           <Stack.Screen name="chat/[id]" />
           <Stack.Screen name="chats" />
           <Stack.Screen name="search" />
+          <Stack.Screen name="trash" />
           <Stack.Screen name="capture" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack.Protected>
         <Stack.Protected guard={!at} redirectTo="(tabs)">

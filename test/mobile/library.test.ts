@@ -4,11 +4,18 @@ import { citeTable, type Item, type ItemsPage, type SourcePassage } from '@kotha
 import { applyChanges, dropItem, pollDelay, similarBelow } from '../../apps/mobile/src/lib/changes.ts'
 import { pictureSource } from '../../apps/mobile/src/lib/picture.ts'
 import { fileName, plainText } from '../../apps/mobile/src/lib/plain.ts'
-import { filters, hostOf, isAwaitingContent, isMediaFirst, sourceLabel } from '../../apps/mobile/src/lib/source.ts'
-import { leaves, VIDEO_PAGE, videoPage } from '../../apps/mobile/src/lib/video.ts'
+import {
+  filters,
+  hostOf,
+  isAwaitingContent,
+  isMediaFirst,
+  savedFrom,
+  sourceLabel,
+} from '../../apps/mobile/src/lib/source.ts'
+import { leaves, reelPlayer, VIDEO_PAGE, videoPage } from '../../apps/mobile/src/lib/video.ts'
 import { citeParams, raised, splitCites, splitSources, twoColumns } from '../../apps/mobile/src/lib/sources.ts'
 import { childrenOf, spaceLabel } from '../../apps/mobile/src/lib/spaces.ts'
-import { when } from '../../apps/mobile/src/lib/when.ts'
+import { ago, when } from '../../apps/mobile/src/lib/when.ts'
 
 const item = (id: string, day: number, more: Partial<Item> = {}) =>
   ({ id, type: 'link', url: null, thumb: null, createdAt: `2026-12-${day}T00:00:00.000Z`, ...more }) as Item
@@ -295,4 +302,39 @@ test('saves shown as an answer fill two columns evenly, the best first', () => {
       ['wide', 'next'],
     ],
   )
+})
+
+test('only a video on Instagram has a player, at its own address', () => {
+  const at = (path: string) => `https://www.instagram.com/${path}/embed/`
+  assert.equal(reelPlayer('https://www.instagram.com/reel/DSInF0VjcgG/?igsh=x', 'link'), at('reel/DSInF0VjcgG'))
+  assert.equal(reelPlayer('https://instagram.com/reels/C-ckWmgSS_c', 'video'), at('reel/C-ckWmgSS_c'))
+  assert.equal(reelPlayer('https://www.instagram.com/p/DSInF0VjcgG/', 'video'), at('p/DSInF0VjcgG'))
+  for (const [url, type] of [
+    ['https://www.instagram.com/p/DSInF0VjcgG/', 'link'],
+    ['https://www.instagram.com/someone/', 'video'],
+    ['https://www.instagram.com.evil.example/reel/DSInF0VjcgG/', 'video'],
+    ['https://www.tiktok.com/video/7280454702410517768', 'video'],
+    [null, 'note'],
+  ] as const)
+    assert.equal(reelPlayer(url, type), null, String(url))
+})
+
+test('how long ago a save was made, in words', () => {
+  const now = Date.parse('2026-12-25T00:00:00Z')
+  const said = (iso: string) => ago(iso, now)
+  assert.equal(said('2026-11-20T00:00:00Z'), 'a month ago')
+  assert.equal(said('2026-01-28T00:00:00Z'), '10 months ago')
+  assert.equal(said('2025-06-01T00:00:00Z'), 'a year ago')
+  assert.equal(said('2023-11-01T00:00:00Z'), '3 years ago')
+})
+
+test('a card says where it was saved from, and a note only when', () => {
+  const now = Date.parse('2026-12-25T00:00:00.000Z')
+  const from = (url: string | null, siteName: string | null = null) =>
+    savedFrom({ type: 'link', createdAt: '2025-10-01T00:00:00.000Z', url, siteName } as unknown as Item, now)
+  assert.equal(from('https://www.instagram.com/p/a/'), 'Saved a year ago from Instagram')
+  assert.equal(from('https://github.com/a/b'), 'Saved a year ago from GitHub')
+  assert.equal(from('https://a.example/x', 'A Blog'), 'Saved a year ago from A Blog')
+  assert.equal(from('https://www.a.example/x'), 'Saved a year ago from a.example')
+  assert.equal(from(null), 'Saved a year ago')
 })

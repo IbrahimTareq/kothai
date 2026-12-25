@@ -1,5 +1,5 @@
 // The extract call: one structured question for what a save names (places,
-// recipes, films, books, products) and what its pictures show. Its prompt's
+// recipes, films, books, products, links) and what its pictures show. Its prompt's
 // forbidden examples are the wrong finds of the 27-save test
 // (docs/superpowers/research_notes/2026-12-23-phase-3-video-extraction-test.md).
 import { sameFind } from '../core/db/found.ts'
@@ -32,16 +32,17 @@ export interface Extraction {
 // asked only to describe paraphrased it away (the old describe step's prompt).
 export const EXTRACT_PROMPT = [
   'You read a post a person saved: its text (caption, article, captions or note) and any pictures (a cover, slides, or numbered frames from a video). Each picture follows its text label: "Cover", "Slide 3" or "Frame 4 at 0:08".',
-  'List the things it names or shows, of five kinds:',
+  'List the things it names or shows, of six kinds:',
   '- place: a specific venue or spot a person could go to (a café, restaurant, shop, mosque, market, park, museum, hotel).',
   '- recipe: a dish the post shows how to make.',
   '- film: a film or series.',
   '- book: a book.',
-  '- product: a specific thing a person could buy.',
+  '- product: a specific physical thing a person could buy.',
+  '- link: a website, app, online tool, open-source project or repository, or any web address the post gives. Software is a link, never a product.',
   'List them in the order the post gives them.',
   '"name" is the thing\'s own name as written, not a description of it.',
   '"city" is the common English name of the city a place is in (e.g. "Madinah"); null for every other kind, and null when the post does not make it clear.',
-  '"area" is the neighbourhood, "country" the country, "address" the street address, and "what" the sort of place or product (e.g. "café", "night market", "bookmark"). "ingredients" and "steps" are for recipes, "year" and "director" for films, "author" for books, "brand" for products. Null for any of these the post does not give, apart from ingredients and steps, which are an empty list.',
+  '"area" is the neighbourhood, "country" the country, "address" the street address, and "what" the sort of place or product (e.g. "café", "night market", "bookmark"). "ingredients" and "steps" are for recipes, "year" and "director" for films, "author" for books, "brand" for products. "what" also says in a few words what a link is for (e.g. "open-source Loom alternative"). "url" is a link\'s web address, only when it is written in the text or visible in a picture, copied exactly; null otherwise, and never worked out from the name. Null for any of these the post does not give, apart from ingredients and steps, which are an empty list.',
   '"seen_in" is where you read it: "caption" for the text, "pictures" for a cover or slide, "video" for a frame. "frame" is the N in the label "Frame N at m:ss" of the frame you read it from, or null when it was not read from a frame.',
   '"imageText" is the text visible in the pictures, transcribed exactly as written (overlay captions, titles, on-screen labels, signs, packaging), then one or two sentences of what they show: setting, people, objects, activity. Ignore player and app chrome: play buttons, usernames, follow buttons, view/like/comment counts, progress bars, watermarks. Null when there are no pictures.',
   'Precision matters more than recall. A wrong item is worse than a missing one: when unsure, leave it out.',
@@ -58,16 +59,28 @@ export const EXTRACT_PROMPT = [
   '- A source quoted as evidence, such as a hadith collection, a scripture reference or a study, is not a book the post recommends.',
   // Its misses: camera gear named only in hashtags, and an on-screen list
   // entry "4) Kunafa & Arabic coffee" read as a dish.
+  '- In a list or table of tools, sites or projects, every entry is a link, however many there are and on whichever slide. Column headings are not.',
   '- Hashtags count as naming: "#sonya7iii" names the Sony A7 III camera.',
   '- In an on-screen numbered list of places, every numbered entry is a place, even when its label reads like a food: "4) Kunafa & Arabic coffee" is a place.',
   '- Give ingredients and steps only when the post shows them. Never make up ingredients or steps; give an empty list when the post shows none.',
   'If the post names nothing of these kinds, return an empty list.',
-  'Return JSON only, no other text, in this shape: {"items":[{"kind":"place","name":"…","city":null,"area":null,"country":null,"address":null,"what":null,"year":null,"director":null,"author":null,"brand":null,"ingredients":[],"steps":[],"seen_in":"caption","frame":null}],"imageText":null}. "kind" is one of place, recipe, film, book, product.',
+  'Return JSON only, no other text, in this shape: {"items":[{"kind":"place","name":"…","city":null,"area":null,"country":null,"address":null,"what":null,"year":null,"director":null,"author":null,"brand":null,"url":null,"ingredients":[],"steps":[],"seen_in":"caption","frame":null}],"imageText":null}. "kind" is one of place, recipe, film, book, product, link.',
 ].join('\n')
 
-const KINDS: FoundKind[] = ['place', 'recipe', 'film', 'book', 'product']
+const KINDS: FoundKind[] = ['place', 'recipe', 'film', 'book', 'product', 'link']
 const SEEN: SeenIn[] = ['caption', 'pictures', 'video']
-const TEXT_FIELDS = ['city', 'area', 'country', 'address', 'what', 'year', 'director', 'author', 'brand'] as const
+const TEXT_FIELDS = [
+  'city',
+  'area',
+  'country',
+  'address',
+  'what',
+  'year',
+  'director',
+  'author',
+  'brand',
+  'url',
+] as const
 const LIST_FIELDS = ['ingredients', 'steps'] as const
 
 // Which details each kind keeps. A model fills fields a kind has no use for
@@ -78,6 +91,7 @@ const DETAILS: Record<FoundKind, (keyof FoundDetails)[]> = {
   film: ['year', 'director'],
   book: ['author'],
   product: ['brand', 'what'],
+  link: ['what', 'url'],
 }
 
 const nullable = (type: string) => ({ type: [type, 'null'] })
@@ -138,14 +152,33 @@ function item(raw: unknown, frames: number[]): Extracted | null {
   return { kind, name, city, details, seenIn, frame }
 }
 
+// An address is kept only if the post shows it. Asked not to, a model still
+// completes one from a name it knows, and what it makes up can be anybody's.
+function shownUrl(url: string | undefined, post: string): string | undefined {
+  const bare = (s: string) =>
+    s
+      .toLowerCase()
+      .replace(/^https?:\/\//, '')
+      .replace(/^www\./, '')
+      .replace(/\/+$/, '')
+  if (!url) return undefined
+  const at = URL.parse(/^https?:\/\//i.test(url) ? url : `https://${url}`)
+  if (!at?.hostname.includes('.')) return undefined
+  return bare(post.replace(/https?:\/\/|www\./gi, '')).includes(bare(at.href)) ? at.href : undefined
+}
+
 // The model's answer, held to what the found table can store. `frames` are the
-// numbers of the frames sent: any other frame number points at nothing.
-export function normaliseExtraction(raw: unknown, frames: number[]): Extraction {
+// numbers of the frames sent: any other frame number points at nothing. `text` is
+// the post's own, for the addresses in it.
+export function normaliseExtraction(raw: unknown, frames: number[], text = ''): Extraction {
   if (!isRecord(raw)) return { items: [], imageText: null }
   const items: Extracted[] = []
   for (const entry of Array.isArray(raw.items) ? raw.items : []) {
     const found = item(entry, frames)
     if (found && !items.some(i => sameFind(i, found))) items.push(found)
   }
-  return { items, imageText: str(raw.imageText) || null }
+  const imageText = str(raw.imageText) || null
+  const post = [text, imageText, ...items.map(i => i.name)].join('\n')
+  for (const { kind, details } of items) if (kind === 'link') details.url = shownUrl(details.url, post)
+  return { items, imageText }
 }

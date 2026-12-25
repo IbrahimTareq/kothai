@@ -63,6 +63,7 @@ type ListProps = {
 
 Object.assign(stubs, {
   'react-native': {
+    StyleSheet: { hairlineWidth: 1 },
     View: host('div'),
     Text: host('span'),
     ScrollView: host('section'),
@@ -84,6 +85,7 @@ Object.assign(stubs, {
         ListFooterComponent,
       ),
   },
+  './Icon': { Icon: () => null },
   './Card': { Card: ({ item }: { item: { id: string } }) => h('b', null, `card ${item.id}`) },
   './Picture': { Picture: nothing },
   './controls': { Button: nothing, Message: ({ title }: { title: string }) => h('p', null, title) },

@@ -1,41 +1,56 @@
 import type { Item, ItemDetail } from '@kothai/api'
-import { citedPassage } from '@kothai/api/highlights'
-import { timeAt } from '@kothai/api/transcript'
+import { citedPassage, type Mark } from '@kothai/api/highlights'
+import { paragraphsOf, timeAt } from '@kothai/api/transcript'
 import { youtubeVideoId } from '@kothai/api/youtube'
 import { Directory, File, Paths } from 'expo-file-system'
-import { router, Stack, useLocalSearchParams } from 'expo-router'
-import { useCallback, useDeferredValue, useEffect, useRef, useState, type ComponentRef } from 'react'
-import { Linking, Pressable, ScrollView, type TextInput, useWindowDimensions, View } from 'react-native'
+import { Stack, useLocalSearchParams } from 'expo-router'
+import { useCallback, useDeferredValue, useEffect, useMemo, useRef, useState, type ComponentRef } from 'react'
+import { BackHandler, Linking, Pressable, ScrollView, type TextInput, useWindowDimensions, View } from 'react-native'
 import { ScrollView as GestureScrollView } from 'react-native-gesture-handler'
+import Animated, { useAnimatedStyle, useSharedValue } from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { openFile } from '../../../modules/kothai-share'
 import { useAccount } from '../../lib/account'
-import { useBeside, useHasPiles, useItem, useItemActions, useSpaces } from '../../lib/data'
+import { useBeside, useItem, useItemActions } from '../../lib/data'
 import { pictureSource } from '../../lib/picture'
 import { fileName } from '../../lib/plain'
-import { brandOf, isMediaFirst, opensIn, sourceLabel } from '../../lib/source'
-import { spaceLabel } from '../../lib/spaces'
+import { passagesOf, saidAt } from '../../lib/said'
+import { reelPlayer } from '../../lib/video'
+import { brandOf, hostOf, isMediaFirst, opensIn, sourceLabel } from '../../lib/source'
 import { when } from '../../lib/when'
-import { PAGE, radius } from '../../theme'
+import { PAGE, radius, useColors } from '../../theme'
 import { AskItem } from '../../ui/AskItem'
+import { AskPill } from '../../ui/AskPill'
 import { BottomSheet } from '../../ui/BottomSheet'
-import { useConfirm } from '../../ui/Confirm'
+import { Delete, InSpaces } from '../../ui/Filed'
+import { Fold } from '../../ui/Fold'
 import { FoundLists } from '../../ui/Found'
-import { Button, Chip, Field, IconButton, Message } from '../../ui/controls'
+import { Button, Field, Message } from '../../ui/controls'
 import { Bar } from '../../ui/Header'
+import { Icon } from '../../ui/Icon'
 import { Markdown } from '../../ui/Markdown'
 import { useNotice } from '../../ui/Notice'
 import { Page, Pager } from '../../ui/Pager'
 import { Picture } from '../../ui/Picture'
 import { Player, type PlayerHandle, silence } from '../../ui/Player'
-import { CitedWords, Highlights, Section, TranscriptState, useJump, Words } from '../../ui/Reading'
+import { Reel } from '../../ui/Reel'
+import {
+  CitedWords,
+  Highlights,
+  marksOf,
+  Points,
+  Section,
+  Transcript,
+  TranscriptState,
+  useJump,
+  Words,
+} from '../../ui/Reading'
 import { Skeleton } from '../../ui/Skeleton'
-import { SpacePicker } from '../../ui/Spaces'
+import { Tags } from '../../ui/Tags'
 import { Text } from '../../ui/Text'
 import { Video } from '../../ui/Video'
 
 type Shown = Item & Partial<ItemDetail>
-type Sheet = 'spaces' | 'tag' | 'note' | null
 type Cite = { id: number; text: string | null }
 
 // The save that was tapped, and a swipe away the ones beside it in that list.
@@ -55,13 +70,24 @@ export default function ItemScreen() {
   // After the one landed on: built with it, a long article next door held the
   // bar on the last save's name for most of a second.
   const near = useDeferredValue(at)
+  // Its transcript, over the short card. Not a screen of its own: what plays
+  // would have to be loaded again there, and would stop on the way back.
+  const [reading, setReading] = useState(false)
+  useEffect(() => {
+    if (!reading) return
+    const back = BackHandler.addEventListener('hardwareBackPress', () => {
+      setReading(false)
+      return true
+    })
+    return () => back.remove()
+  }, [reading])
   return (
     <>
       {/* On iOS 26 a swipe right anywhere goes back, which is also the save before. */}
-      <Stack.Screen options={{ fullScreenGestureEnabled: at === 0 }} />
-      <TopBar id={id} passages={!!cite} />
+      <Stack.Screen options={{ fullScreenGestureEnabled: at === 0 && !reading, gestureEnabled: !reading }} />
+      <TopBar id={id} passages={!!cite} onBack={reading ? () => setReading(false) : undefined} />
       <Pager
-        count={ids.length}
+        count={reading ? 1 : ids.length}
         active={at}
         over
         onBegin={() => setSwiping(true)}
@@ -74,7 +100,13 @@ export default function ItemScreen() {
           ids.map((i, page) =>
             page === at || (swiping && Math.abs(page - near) <= 1) ? (
               <Page key={i} page={page} at={pages} focused={page === at}>
-                <Save id={i} focused={page === at} cited={i === opened.id ? cite : null} />
+                <Save
+                  id={i}
+                  focused={page === at}
+                  cited={i === opened.id ? cite : null}
+                  reading={reading && page === at}
+                  onRead={() => setReading(true)}
+                />
               </Page>
             ) : null,
           )
@@ -84,42 +116,40 @@ export default function ItemScreen() {
   )
 }
 
-// `passages` as the page under it asks, so the two are one request.
-function TopBar({ id, passages }: { id: string; passages: boolean }) {
-  const confirm = useConfirm()
+// `passages` as the page under it asks, so the two are one request. `onBack`:
+// from its transcript to its card.
+function TopBar({ id, passages, onBack }: { id: string; passages: boolean; onBack?: () => void }) {
   const { data: item, isPlaceholderData } = useItem(id, passages)
-  const { remove } = useItemActions(id)
-  // The trash came to the server with the piles; before that a delete is for good.
-  // Asked once it has answered: it is asked only once a connection (data.ts).
-  const trash = useHasPiles(!!item && !isPlaceholderData)
-  if (!item) return <Bar />
+  if (onBack) return <Bar title="Transcript" onBack={onBack} />
+  // A link says where it is from over its title.
   return (
-    <Bar title={sourceLabel(item)}>
-      <IconButton
-        icon="trash"
-        size={20}
-        label="Delete"
-        onPress={() =>
-          confirm({
-            title: 'Delete this?',
-            body: `It goes from your library on every device. ${trash ? 'You can restore it on the web for 30 days.' : 'This cannot be undone.'}`,
-            confirm: 'Delete',
-            onConfirm: () => remove.mutate(undefined, { onSuccess: () => router.back() }),
-          })
-        }
-      />
+    <Bar title={!item || item.url ? undefined : sourceLabel(item)}>
+      {item ? <Delete key={id} id={id} loaded={!isPlaceholderData} /> : null}
     </Bar>
   )
 }
 
-function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cite | null }) {
+const minutes = (seconds: number) => `${Math.max(1, Math.round(seconds / 60))} min`
+const ASK: Partial<Record<Item['type'], string>> = { video: 'Ask about this video', audio: 'Ask about this episode' }
+
+function Save({
+  id,
+  focused,
+  cited,
+  reading,
+  onRead,
+}: {
+  id: string
+  focused: boolean
+  cited: Cite | null
+  reading: boolean // its transcript, not its card
+  onRead: () => void
+}) {
   const insets = useSafeAreaInsets()
-  const confirm = useConfirm()
-  const say = useNotice()
+  const { width } = useWindowDimensions()
   const { data: item, error, refetch, isPlaceholderData } = useItem(id, !!cited)
-  const { update, slides, transcribe, removeFind } = useItemActions(id)
-  const spaces = useSpaces().data ?? []
-  const [sheet, setSheet] = useState<Sheet>(null)
+  const { update, slides, transcribe, look, removeFind } = useItemActions(id)
+  const [noting, setNoting] = useState(false)
   const jump = useJump()
 
   // Its own request, as reading an item does not count as opening it. Nothing
@@ -133,9 +163,6 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
     // `api` is a new object each render: with it here, every render was an opening.
   }, [id, focused])
 
-  // Only its own: a slow save can finish after another sheet was opened.
-  const closed = (which: Sheet) => setSheet(up => (up === which ? null : up))
-
   // A carousel's other pictures are fetched the first time it is opened.
   const post =
     focused && !!item && !isPlaceholderData && /instagram\.com\/p\//i.test(item.url ?? '') && !item.slides.length
@@ -144,26 +171,42 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
     if (post && isIdle) loadSlides()
   }, [post, isIdle, loadSlides])
 
+  const { audio } = item ?? {}
+  const transcript = item?.textSource === 'transcript' ? item.text : null
+  // Where its transcript opens: a cited passage, a highlight, or its start.
+  const [from, setFrom] = useState<number | null>(null)
+
   // Gone, or its id now another's words: the save opens at the top.
   const found = cited && item ? citedPassage(item.passages, cited, item) : null
   const mark = found?.mark ?? null
   const start = mark?.start
   useEffect(() => {
-    if (start !== undefined) jump.open(start)
-    // `jump` is a new object each render: with it here, every render scrolled back.
-  }, [start])
+    if (start === undefined) return
+    if (transcript) {
+      setFrom(start)
+      onRead()
+    } else jump.open(start)
+    // `jump` and `onRead` are new each render: with them here, every render
+    // scrolled back.
+  }, [start, !!transcript])
 
   // A citation into a transcript opens the moment, and starts nothing.
   const player = useRef<PlayerHandle>(null)
   const [now, setNow] = useState<number | null>(null)
-  const { audio } = item ?? {}
-  const transcript = item?.textSource === 'transcript' ? item.text : null
   const moment = transcript && start !== undefined ? timeAt(transcript, start) : null
   useEffect(() => {
     if (moment !== null) player.current?.seek(moment)
   }, [moment])
   const video = item && youtubeVideoId(item.url ?? '')
   const play = useCallback((seconds: number) => player.current?.seek(seconds, true), [])
+  const marks = useMemo(() => marksOf(item?.highlights, mark), [item?.highlights, mark?.start, mark?.end])
+
+  // The video goes up with the card, and stays in sight once it plays or its
+  // transcript is read. Drawn over the page and moved: put in the list and taken
+  // out of it, it would be loaded again.
+  const scrolled = useSharedValue(0)
+  const pinned = reading || now !== null
+  const videoAt = useAnimatedStyle(() => ({ transform: [{ translateY: pinned ? 0 : -Math.max(0, scrolled.get()) }] }))
 
   if (!item)
     return error ? (
@@ -185,11 +228,10 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
   // A note's title is its own first line: said once.
   const note =
     item.type === 'note' && item.note.startsWith(item.title) ? item.note.slice(item.title.length).trim() : item.note
-  const inSpaces = spaces.filter(s => s.itemIds.includes(id))
   const yourNote = (
     <Section title={item.type === 'note' ? undefined : 'Your note'}>
       <Pressable
-        onPress={() => setSheet('note')}
+        onPress={() => setNoting(true)}
         accessibilityRole="button"
         accessibilityLabel={item.note ? 'Edit note' : 'Add a note'}
       >
@@ -197,115 +239,118 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
       </Pressable>
     </Section>
   )
-  // Your highlights are yours too: they go wherever your note goes.
-  const yours = (
-    <>
-      {yourNote}
-      <Highlights highlights={item.highlights ?? []} source={item.textSource} text={item.text} onJump={jump.to} />
-    </>
-  )
+  const lede = item.summary || item.siteText
+  const reel = item.thumb && item.slides.length < 2 ? reelPlayer(item.url, item.type) : null
+  const top = video ? (width * 9) / 16 : 0
+  // Only from a server that keeps an answer to one save: an older one says
+  // nothing of audio, and would answer from the whole library.
+  const asks = !!audio && !!item.text?.trim()
   return (
     <>
-      {video ? (
-        <Video
-          key={video}
-          id={video}
-          thumb={item.thumb}
-          title={item.title}
-          focused={focused}
-          // The second, not each part of one: the save is drawn again for it.
-          onTime={seconds => setNow(Math.floor(seconds))}
-          ref={player}
-        />
-      ) : null}
-      <ScrollView
-        ref={jump.scroll}
-        contentContainerStyle={{ paddingBottom: (source ? 0 : insets.bottom) + 32 }}
-        showsVerticalScrollIndicator={false}
-      >
-        {video ? null : <Pictures item={item} />}
-        <View ref={jump.column} onLayout={jump.onLayout} style={{ padding: PAGE, gap: 20 }}>
-          <View style={{ gap: 8 }}>
-            {item.type === 'image' || (item.type === 'note' && !item.title) ? null : (
-              <Text variant={isMediaFirst(item) ? 'title' : 'display'} accessibilityRole="header" selectable>
-                {item.title || sourceLabel(item)}
-              </Text>
+      <View style={{ flex: 1, overflow: 'hidden' }}>
+        {reading && transcript ? (
+          <Said text={transcript} from={from} marks={marks} now={now} top={top} onPlay={play} />
+        ) : (
+          <ScrollView
+            ref={jump.scroll}
+            contentContainerStyle={{ paddingTop: top, paddingBottom: (source || asks ? 0 : insets.bottom) + 32 }}
+            showsVerticalScrollIndicator={false}
+            scrollEventThrottle={16}
+            onScroll={e => scrolled.set(e.nativeEvent.contentOffset.y)}
+          >
+            {video ? null : reel ? (
+              <Reel player={reel} title={item.title} focused={focused}>
+                <Pictures item={item} />
+              </Reel>
+            ) : (
+              <Pictures item={item} />
             )}
-            <Text variant="label" tone="mute">
-              {when(item.createdAt)}
-            </Text>
-          </View>
-
-          <Open item={item} />
-          {/* Only from a server that keeps an answer to one save: an older one says
-              nothing of audio, and would answer from the whole library. */}
-          {audio && item.text?.trim() ? (
-            <Button
-              tone="line"
-              label="Ask about this"
-              onPress={() => router.push({ pathname: '/chat/[id]', params: { id: 'new', item: id } })}
+            <View ref={jump.column} onLayout={jump.onLayout} style={{ padding: PAGE, gap: 20 }}>
+              <View style={{ gap: 8 }}>
+                <From item={item} />
+                {item.type === 'image' || (item.type === 'note' && !item.title) ? null : (
+                  <Text variant={isMediaFirst(item) ? 'title' : 'display'} accessibilityRole="header" selectable>
+                    {item.title || sourceLabel(item)}
+                  </Text>
+                )}
+              </View>
+              {/* Your own words lead, and the gist sits under them. */}
+              {item.note || item.type === 'note' ? yourNote : null}
+              {lede ? (
+                <Text variant="reading" tone="dim" selectable>
+                  {lede}
+                </Text>
+              ) : null}
+              <Tags tags={item.tags} onSave={tags => update.mutateAsync({ tags })} />
+              <OpenPdf item={item} />
+              {found && !mark ? <CitedWords text={found.passage.text} /> : null}
+              {audio ? <TranscriptState audio={audio} ask={transcribe} /> : null}
+              <View>
+                {item.points?.length ? (
+                  <Fold title="Key points" detail={String(item.points.length)}>
+                    <Points points={item.points} />
+                  </Fold>
+                ) : null}
+                {transcript ? (
+                  <Fold
+                    title="Transcript"
+                    detail={minutes(audio?.seconds ?? paragraphsOf(transcript).at(-1)?.seconds ?? 0)}
+                    onPress={() => {
+                      setFrom(null)
+                      onRead()
+                    }}
+                  />
+                ) : null}
+                {/* Not off a card still loading: what arrives would put the find back. */}
+                <FoundLists
+                  finds={item.found}
+                  folded={!!transcript}
+                  onRemove={isPlaceholderData ? undefined : removeFind}
+                />
+                {/* Saved before a model read pictures, which costs, so it is asked for. */}
+                {item.unread ? (
+                  <Fold
+                    title="Links and places in it"
+                    detail={item.pending || look.isPending ? 'Looking…' : 'Look'}
+                    onPress={() => item.pending || look.isPending || look.mutate()}
+                  />
+                ) : null}
+                <Highlights
+                  highlights={item.highlights ?? []}
+                  source={item.textSource}
+                  text={item.text}
+                  onJump={at => {
+                    if (!transcript) return jump.to(at)
+                    setFrom(at)
+                    onRead()
+                  }}
+                />
+                {audio && focused ? <AskItem id={id} /> : null}
+                <InSpaces id={id} />
+                {item.note || item.type === 'note' ? null : (
+                  <Fold title="Your note" detail="Add" onPress={() => setNoting(true)} />
+                )}
+              </View>
+              <Words item={item} loading={isPlaceholderData} failed={!!error} place={jump.place} cited={mark} />
+            </View>
+          </ScrollView>
+        )}
+        {video ? (
+          <Animated.View style={[{ position: 'absolute', top: 0, left: 0, right: 0 }, videoAt]}>
+            <Video
+              key={video}
+              id={video}
+              thumb={item.thumb}
+              title={item.title}
+              focused={focused}
+              // The second, not each part of one: the save is drawn again for it.
+              onTime={seconds => setNow(Math.floor(seconds))}
+              ref={player}
             />
-          ) : null}
-          {audio ? <TranscriptState audio={audio} ask={transcribe} /> : null}
-          {found && !mark ? <CitedWords text={found.passage.text} /> : null}
-          {/* Not off a card still loading: what arrives would put the find back. */}
-          <FoundLists finds={item.found} onRemove={isPlaceholderData ? undefined : removeFind} />
-          {/* Your note leads and the gist sits under it; with none, the gist leads. */}
-          {item.note ? yours : null}
-          <Words
-            item={item}
-            loading={isPlaceholderData}
-            failed={!!error}
-            place={jump.place}
-            cited={mark}
-            now={now}
-            onPlay={play}
-          />
-          {item.note ? null : yours}
-
-          {audio && focused ? <AskItem id={id} /> : null}
-
-          <Section title="Tags">
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {item.tags.map(t => (
-                <Chip
-                  key={t}
-                  label={t}
-                  onPress={() =>
-                    confirm({
-                      title: `Remove “${t}”?`,
-                      confirm: 'Remove tag',
-                      onConfirm: () =>
-                        update.mutate(
-                          { tags: item.tags.filter(x => x !== t) },
-                          { onError: e => say(`Not saved. ${e.message}`) },
-                        ),
-                    })
-                  }
-                />
-              ))}
-              <Chip label="Add" icon="add" onPress={() => setSheet('tag')} />
-            </View>
-          </Section>
-
-          <Section title="Spaces">
-            <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 8 }}>
-              {inSpaces.map(s => (
-                <Chip
-                  key={s.id}
-                  label={spaceLabel(spaces, s.id)}
-                  onPress={() => router.push({ pathname: '/space/[id]', params: { id: s.id } })}
-                />
-              ))}
-              <Chip
-                label={inSpaces.length ? 'Change' : 'Add to a space'}
-                icon="add"
-                onPress={() => setSheet('spaces')}
-              />
-            </View>
-          </Section>
-        </View>
-      </ScrollView>
+          </Animated.View>
+        ) : null}
+      </View>
+      {asks ? <AskPill id={id} label={ASK[item.type] ?? 'Ask about this'} bottom={source ? 0 : insets.bottom} /> : null}
       {source ? (
         <Player
           id={id}
@@ -318,28 +363,110 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
           ref={player}
         />
       ) : null}
-      <SpacePicker item={id} open={sheet === 'spaces'} onClose={() => setSheet(null)} />
       <Edit
-        key={`${sheet === 'tag'}`}
-        title="Add a tag"
-        open={sheet === 'tag'}
-        start=""
-        onClose={() => closed('tag')}
-        onSave={async t => {
-          const tag = t.trim()
-          if (tag && !item.tags.includes(tag)) await update.mutateAsync({ tags: [...item.tags, tag] })
-        }}
-      />
-      <Edit
-        key={`note${sheet === 'note'}`}
+        key={`note${noting}`}
         title="Your note"
         long
-        open={sheet === 'note'}
+        open={noting}
         start={item.note}
-        onClose={() => closed('note')}
+        onClose={() => setNoting(false)}
         onSave={note => update.mutateAsync({ note })}
       />
     </>
+  )
+}
+
+// What was said, under what plays it. `from`: where in it to begin reading. It
+// goes along with what plays, until the reader scrolls: pulled back from there,
+// nothing else in it could be read.
+function Said({
+  text,
+  from,
+  marks,
+  now,
+  top,
+  onPlay,
+}: {
+  text: string
+  from: number | null
+  marks: Mark[]
+  now: number | null
+  top: number // the video's room
+  onPlay: (seconds: number) => void
+}) {
+  const c = useColors()
+  const jump = useJump()
+  const passages = useMemo(() => passagesOf(text), [text])
+  const current = saidAt(passages, now)
+  const [along, setAlong] = useState(from === null)
+  const goal = along && current ? current.at : null
+  useEffect(() => {
+    if (from !== null) jump.open(from)
+    // `jump` is a new object each render: with it here, every render scrolled back.
+  }, [from])
+  useEffect(() => {
+    if (goal !== null) jump.open(goal)
+  }, [goal])
+  const play = useCallback(
+    (seconds: number) => {
+      setAlong(true)
+      onPlay(seconds)
+    },
+    [onPlay],
+  )
+  return (
+    <View style={{ flex: 1, marginTop: top }}>
+      <ScrollView
+        ref={jump.scroll}
+        contentContainerStyle={{ paddingBottom: 72 }}
+        showsVerticalScrollIndicator={false}
+        onScrollBeginDrag={() => setAlong(false)}
+      >
+        <View ref={jump.column} onLayout={jump.onLayout} style={{ paddingHorizontal: PAGE }}>
+          <Transcript passages={passages} marks={marks} now={current} place={jump.place} onPlay={play} />
+        </View>
+      </ScrollView>
+      {current && !along ? (
+        <View style={{ position: 'absolute', bottom: 12, alignSelf: 'center' }}>
+          <Button tone="line" label="Back to now" onPress={() => setAlong(true)} style={{ backgroundColor: c.raise }} />
+        </View>
+      ) : null}
+    </View>
+  )
+}
+
+// Which site it is from and when it was saved. A press opens it there.
+function From({ item }: { item: Shown }) {
+  const c = useColors()
+  const say = useNotice()
+  const { url } = item
+  if (!url)
+    return (
+      <Text variant="label" tone="mute">
+        {when(item.createdAt)}
+      </Text>
+    )
+  return (
+    <Pressable
+      onPress={() => Linking.openURL(url).catch(() => say('Nothing on this phone opens that link'))}
+      hitSlop={10}
+      accessibilityRole="link"
+      accessibilityLabel={`${hostOf(url)}, saved ${when(item.createdAt)}. Open ${opensIn(item)}`}
+      style={({ pressed }) => ({
+        alignSelf: 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 6,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <Icon name={brandOf(item) ?? 'link'} size={16} color={c.mute} />
+      <Text variant="meta" tone="mute" numberOfLines={1} style={{ flexShrink: 1 }}>
+        {`${hostOf(url)} · ${when(item.createdAt)}`}
+      </Text>
+      {/* That it opens there: nothing else on the card says so. */}
+      <Icon name="open" size={12} color={c.mute} />
+    </Pressable>
   )
 }
 
@@ -391,19 +518,11 @@ function Pictures({ item }: { item: Shown }) {
   )
 }
 
-function Open({ item }: { item: Shown }) {
+function OpenPdf({ item }: { item: Shown }) {
   const { at, isCurrent } = useAccount()
   const say = useNotice()
   const [busy, setBusy] = useState(false)
-  const { url, file } = item
-  if (url)
-    return (
-      <Button
-        icon={brandOf(item) ?? 'open'}
-        label={`Open ${opensIn(item)}`}
-        onPress={() => Linking.openURL(url).catch(() => say('Nothing on this phone opens that link'))}
-      />
-    )
+  const { file } = item
   if (item.type !== 'pdf' || !file || !at) return null
   const read = async () => {
     const from = pictureSource(at, file)
@@ -423,7 +542,7 @@ function Open({ item }: { item: Shown }) {
     }
     setBusy(false)
   }
-  return <Button icon="pdf" label="Open PDF" busy={busy} onPress={read} />
+  return <Button tone="line" icon="pdf" label="Open PDF" busy={busy} onPress={read} />
 }
 
 function Edit({

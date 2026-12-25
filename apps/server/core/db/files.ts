@@ -35,6 +35,18 @@ export function setThumb(
   })
 }
 
+// For thumbnails saved before their shape was recorded: `measure` reads one's,
+// and null leaves it for another day. No item is touched: nothing about the save
+// changed, and 1,762 of them would each have come down the changes feed.
+export async function fillShapes(measure: (name: string) => Promise<number | null>): Promise<void> {
+  const none = db().prepare("SELECT DISTINCT name FROM files WHERE role = 'thumb' AND ratio IS NULL").all()
+  for (const { name } of none) {
+    const ratio = await measure(String(name))
+    if (ratio !== null)
+      db().prepare("UPDATE files SET ratio = ? WHERE role = 'thumb' AND name = ? AND ratio IS NULL").run(ratio, name)
+  }
+}
+
 // Written once, with the item, by the save that moved the file into uploads.
 export const setOriginal = (userId: string, itemId: string, name: string): void => {
   insert(userId, itemId, 'original', 0, name)
@@ -48,23 +60,14 @@ export function setSlides(userId: string, itemId: string, names: string[]): void
   })
 }
 
-// An article's pictures, replaced with the article. Their ids are what its
-// Markdown links to, in the order given.
-export function setInline(userId: string, itemId: string, names: string[]): string[] {
+// An article's pictures, replaced with the article, or the video frames an item's
+// finds were read from, replaced with its finds. Their ids, in the order given,
+// are what its Markdown links to and what the finds point at.
+export function setPictures(userId: string, itemId: string, role: 'inline' | 'frame', names: string[]): string[] {
   return transaction(() => {
     if (!touchItem(userId, itemId)) return []
-    db().prepare("DELETE FROM files WHERE item_id = ? AND role = 'inline'").run(itemId)
-    return names.map((name, pos) => insert(userId, itemId, 'inline', pos, name))
-  })
-}
-
-// The video frames an item's finds were read from, replaced with its finds.
-// Their ids, in the order given, are what the finds point at.
-export function setFrames(userId: string, itemId: string, names: string[]): string[] {
-  return transaction(() => {
-    if (!touchItem(userId, itemId)) return []
-    db().prepare("DELETE FROM files WHERE item_id = ? AND role = 'frame'").run(itemId)
-    return names.map((name, pos) => insert(userId, itemId, 'frame', pos, name))
+    db().prepare('DELETE FROM files WHERE item_id = ? AND role = ?').run(itemId, role)
+    return names.map((name, pos) => insert(userId, itemId, role, pos, name))
   })
 }
 

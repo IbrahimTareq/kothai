@@ -207,6 +207,12 @@ export function useItemActions(id: string) {
       client.invalidateQueries({ queryKey: ['spaces'] })
     },
   })
+  // The card says it is on its way (`pending`), which is what asks again for it.
+  const look = useMutation({
+    mutationFn: async () => (await api.look(id)).item,
+    onSuccess: keep,
+    onError: e => say(e.message),
+  })
   const transcribe = useMutation({ mutationFn: () => api.transcribe(id), onSuccess: ({ item }) => keep(item) })
   const slides = useMutation({ mutationFn: () => api.loadSlides(id), onSuccess: ({ item }) => keep(item) })
   const remove = useMutation({
@@ -264,7 +270,7 @@ export function useItemActions(id: string) {
       )
     })
   }
-  return { update, slides, transcribe, remove, removeFind }
+  return { update, slides, transcribe, look, remove, removeFind }
 }
 
 // Whether this server can deal piles: one a release behind answers 404. Asked
@@ -327,6 +333,7 @@ export function usePile() {
         stop()
         client.invalidateQueries({ queryKey: ['items'] })
         client.invalidateQueries({ queryKey: ['spaces'] })
+        client.invalidateQueries({ queryKey: ['bring-back'] })
       })
     }
   }, [pile, client])
@@ -369,4 +376,61 @@ export function useChats(item?: string) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: page => page.next ?? undefined,
   })
+}
+
+// What was deleted, newest first. Asked again each time it is looked at: what
+// goes in comes from every other screen and device.
+export function useTrash(looking = true) {
+  const { api } = useAccount()
+  const client = useQueryClient()
+  const say = useNotice()
+  const list = useQuery({
+    queryKey: ['trash'],
+    enabled: looking,
+    staleTime: 0,
+    queryFn: async () => (await api.trash()).items,
+  })
+  const settled = () => client.invalidateQueries({ queryKey: ['trash'] })
+  const restore = useMutation({
+    mutationFn: (id: string) => api.restoreFromTrash(id),
+    onSuccess: () => {
+      say('Restored')
+      // Not left to the changes feed, as after a pile (usePile).
+      for (const key of ['items', 'spaces', 'bring-back']) client.invalidateQueries({ queryKey: [key] })
+    },
+    onError: e => say(`Not restored. ${e.message}`),
+    // Failed too: it may have been restored or emptied on another device.
+    onSettled: settled,
+  })
+  const empty = useMutation({
+    mutationFn: (through: string) => api.emptyTrash(through),
+    onError: e => say(`Not emptied. ${e.message}`),
+    onSettled: settled,
+  })
+  return { data: list.data, error: list.error, refetch: list.refetch, restore, empty }
+}
+
+// How the library stands, for Settings. Each arrives by itself, and one that
+// fails leaves its line blank.
+export function useStanding(looking: boolean) {
+  const { api } = useAccount()
+  const client = useQueryClient()
+  const say = useNotice()
+  const ask = { enabled: looking, staleTime: 0 }
+  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.settings(), ...ask })
+  const backups = useQuery({ queryKey: ['backups'], queryFn: () => api.backups(), ...ask })
+  const jobs = useQuery({
+    queryKey: ['jobs'],
+    queryFn: () => api.jobs(),
+    ...ask,
+    refetchInterval: ({ state: { data } }) => (data && data.waiting + data.running > 0 ? 3000 : false),
+  })
+  const start = useMutation({
+    mutationFn: async (what: 'retry' | 'read') => {
+      await (what === 'retry' ? api.retryJobs() : api.readSaved())
+    },
+    onError: e => say(e.message),
+    onSettled: () => client.invalidateQueries({ queryKey: ['jobs'] }),
+  })
+  return { settings: settings.data, backups: backups.data, jobs: jobs.data, start }
 }

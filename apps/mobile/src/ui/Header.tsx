@@ -7,7 +7,17 @@ import { IconButton } from './controls'
 import { Text } from './Text'
 
 // The bar of a screen opened over the tabs.
-export function Bar({ title, close, children }: { title?: string; close?: boolean; children?: ReactNode }) {
+export function Bar({
+  title,
+  close,
+  onBack,
+  children,
+}: {
+  title?: string
+  close?: boolean
+  onBack?: () => void // instead of leaving the screen
+  children?: ReactNode
+}) {
   const c = useColors()
   const insets = useSafeAreaInsets()
   return (
@@ -25,7 +35,7 @@ export function Bar({ title, close, children }: { title?: string; close?: boolea
         icon={close ? 'close' : 'back'}
         label={close ? 'Close' : 'Back'}
         // Opened from a link there is nothing to go back to.
-        onPress={() => (router.canGoBack() ? router.back() : router.replace('/'))}
+        onPress={onBack ?? (() => (router.canGoBack() ? router.back() : router.replace('/')))}
       />
       <Text variant="ui" numberOfLines={1} style={{ flex: 1, textAlign: 'center' }}>
         {title}

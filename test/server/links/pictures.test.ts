@@ -228,7 +228,7 @@ test('pictures are not downloaded for an article that will not be stored', async
   assert.deepEqual(requested, [])
 })
 
-// setInline and removeUnused delete the stored pictures with the article they
+// setPictures and removeUnused delete the stored pictures with the article they
 // belonged to, so a re-fetch whose pictures all failed (a rate-limited CDN, the
 // budget spent) left the same article with every picture gone (review of 6e3da16).
 test('a copy that lost its pictures does not replace one that has them', async () => {

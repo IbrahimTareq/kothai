@@ -22,10 +22,19 @@ export function Picture({
 }) {
   const c = useColors()
   const { at } = useAccount()
-  const [own, setOwn] = useState<number>()
+  // Whose shape it is: grid cells are reused, and the last card's stayed on the next.
+  const [own, setOwn] = useState<{ path: typeof path; ratio: number }>()
   return (
     <View
-      style={[{ width: '100%', aspectRatio: ratio ?? own ?? 1, backgroundColor: c.panel, overflow: 'hidden' }, style]}
+      style={[
+        {
+          width: '100%',
+          aspectRatio: ratio ?? (own?.path === path ? own?.ratio : undefined) ?? 1,
+          backgroundColor: c.panel,
+          overflow: 'hidden',
+        },
+        style,
+      ]}
     >
       <Image
         source={at ? pictureSource(at, path) : undefined}
@@ -35,7 +44,7 @@ export function Picture({
         // Grid cells are reused: without a key the last card's picture shows
         // in this one until its own arrives.
         recyclingKey={path ?? undefined}
-        onLoad={ratio ? undefined : e => setOwn(e.source.width / Math.max(1, e.source.height))}
+        onLoad={ratio ? undefined : e => setOwn({ path, ratio: e.source.width / Math.max(1, e.source.height) })}
         accessible={!!alt}
         accessibilityLabel={alt}
       />
