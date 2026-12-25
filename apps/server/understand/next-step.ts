@@ -3,6 +3,7 @@
 // points (a long read's), index, each queued when the one before it ends.
 import * as ai from '../ai/index.ts'
 import type { Role } from '../ai/roles.ts'
+import type { Trigger } from '../ai/usage.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { jobKinds } from '../core/db/job-progress.ts'
@@ -63,6 +64,11 @@ export function nextSteps(item: Item, on: Record<Role, boolean>): Kind[] {
   steps.push('index')
   return steps
 }
+
+// Whether an extract will follow this item's fetch. Only a save: work Kothai
+// starts by itself never has a model read what was saved before (queueNext).
+export const extractFollows = (reason: Trigger, on: Record<Role, boolean>): boolean =>
+  reason === 'save' && (on.vision || on.llm)
 
 export const rolesOn = (): Record<Role, boolean> => ({
   llm: ai.roleEnabled('llm'),

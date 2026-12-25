@@ -1,8 +1,10 @@
 // The steps an item goes through after it is saved, and what runs them.
+import { extractsWaiting } from '../core/db/job-progress.ts'
 import { startJobs } from '../core/jobs.ts'
 import type { Handlers } from '../core/jobs.ts'
 import { describe } from './describe.ts'
 import { fetchImage, fetchPage } from './fetch.ts'
+import { sweepFrames } from './frames.ts'
 import { indexItem } from './index-item.ts'
 import { label } from './label.ts'
 import { queueNext } from './next-step.ts'
@@ -22,5 +24,13 @@ const handlers: Handlers = {
 // A step that fails still lets the item go on: a link whose page is gone is
 // labelled from the title its export gave it, and an item whose label has to
 // wait is already found by its words.
-export const startWork = (options: { now?: () => number } = {}): void =>
+//
+// Frames wait on disk between a fetch and its extract. A restart, a deleted
+// item or an extract that failed for good would otherwise leave them there for
+// good. sweepFrames picks its folders before it awaits, so the runner can
+// start beside it: a folder a fetch makes from then on is not among them.
+export function startWork(options: { now?: () => number } = {}): void {
+  const waiting = extractsWaiting()
+  sweepFrames(id => waiting.has(id)).catch(e => console.error('[frames] could not sweep:', e))
   startJobs(handlers, { ...options, onFail: queueNext })
+}

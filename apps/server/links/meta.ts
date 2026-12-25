@@ -205,6 +205,7 @@ export interface LinkMeta {
   wall?: boolean // see walls.ts; nothing here is the saved page's
   moved?: boolean // see movedAway; the page's own fields are left out, as a wall's are
   slides?: (string | null)[] // files in data/uploads, in post order, null where one failed; Instagram only
+  frames?: number // how many this fetch wrote to understand/frames.ts's framesDir; posts only
 }
 
 // A parked domain or a site that sends its old addresses to its home page
@@ -226,11 +227,12 @@ export function movedAway(asked: string, landed: string): boolean {
 //
 // `reread`: this link has been read before. Only then can its page have moved:
 // a first read follows a short link (youtu.be, bit.ly) to
-// another host by design. `hasArticle`: the card already holds one.
+// another host by design. `hasArticle`: the card already holds one. `video`:
+// see post.ts's fetchPost.
 export async function fetchLinkMeta(
   rawUrl: string,
   itemId: string,
-  { reread = false, hasArticle = false } = {},
+  { reread = false, hasArticle = false, video = false } = {},
 ): Promise<LinkMeta> {
   // A short link is what TikTok's share button gives. post.ts follows it,
   // through the guard, and where it lands decides: yt-dlp followed it
@@ -239,7 +241,7 @@ export async function fetchLinkMeta(
   // as a page.
   let asked = rawUrl
   if (isInstagramPost(rawUrl) || isTikTokPost(rawUrl) || isTikTokShortLink(rawUrl)) {
-    const read = await fetchPost(rawUrl, itemId)
+    const read = await fetchPost(rawUrl, itemId, { video })
     if (typeof read !== 'string') return read
     asked = read
   }

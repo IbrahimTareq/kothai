@@ -1,7 +1,11 @@
 // One Instagram or TikTok post, read through yt-dlp: caption, author, cover and,
 // for Instagram, every slide. fetchLinkMeta in meta.ts hands every post URL
 // here, and every TikTok short link, which is followed here too.
-import { isInstagramPost, isTikTokPost, runYtDlp } from '../lib/ytdlp.ts'
+import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
+import path from 'node:path'
+import { FramesFailed, pullFrames } from '../lib/frames.ts'
+import { downloadVideo, isInstagramPost, isTikTokPost, runYtDlp, YtDlpFailed } from '../lib/ytdlp.ts'
+import { clearFrames, framesDir } from '../understand/frames.ts'
 import { get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
 import type { LinkMeta } from './meta.ts'
 
@@ -80,11 +84,57 @@ async function landing(url: string): Promise<string> {
   return res.url
 }
 
+// A single video's frames, into framesDir as f-<ms>.jpg, and how many. The
+// video is fetched into a folder beside them and removed with it: only the
+// frames wait for extract. A carousel has entries; a photo has no duration.
+async function saveFrames(url: string, itemId: string, json: unknown): Promise<number> {
+  const duration = field(json, 'duration')
+  if (typeof duration !== 'number' || field(json, 'entries') != null) return 0
+  await clearFrames(itemId)
+  const into = framesDir(itemId)
+  mkdirSync(path.dirname(into), { recursive: true })
+  const tmp = mkdtempSync(path.join(path.dirname(into), 'tmp-'))
+  try {
+    // pullFrames refuses a duration of 0 or none too, but only after the
+    // download it would have wasted.
+    if (!(duration > 0 && Number.isFinite(duration))) throw new FramesFailed('refused')
+    // ffmpeg numbers its frames f-01, f-02…; the name carries the time instead.
+    const frames = await pullFrames(await downloadVideo(url, tmp), tmp, duration)
+    mkdirSync(into)
+    for (const { file, at } of frames)
+      renameSync(file, path.join(into, `f-${String(Math.round(at * 1000)).padStart(5, '0')}.jpg`))
+    return frames.length
+  } catch (e) {
+    // The spec's "if it got the metadata but not the video, extract runs on
+    // caption and pictures": a post too big, gone between the two runs, or
+    // with a video ffmpeg cannot read still has its caption and cover, and
+    // failing the fetch would lose those too. A missing ffmpeg is no such
+    // post: it fails every video, and says so.
+    if (
+      !(e instanceof YtDlpFailed || e instanceof FramesFailed) ||
+      (e instanceof FramesFailed && e.reason === 'missing')
+    )
+      throw e
+    console.warn(`[fetch] no frames for ${new URL(url).host}: ${e.message}`)
+    return 0
+  } finally {
+    rmSync(tmp, { recursive: true, force: true })
+  }
+}
+
 // YtDlpFailed is the caller's: it says whether the job is tried again. A short
 // link that lands on anything but a TikTok video resolves with the address it
 // landed on, for meta.ts to read as a page: a photo, which yt-dlp cannot read,
 // or somewhere off TikTok, which yt-dlp must never be pointed at.
-export async function fetchPost(url: string, itemId: string, opts: Clock = {}): Promise<LinkMeta | string> {
+//
+// `video`: an extract will read this post's frames, so a video is downloaded
+// in the same turn. Asked in a turn of its own, it would be a second request to
+// the site outside the gap.
+export async function fetchPost(
+  url: string,
+  itemId: string,
+  opts: Clock & { video?: boolean } = {},
+): Promise<LinkMeta | string> {
   const site = isInstagramPost(url) ? 'Instagram' : 'TikTok'
   // Followed inside the turn, where it is one more TikTok page load: followed
   // before it, a bulk import of share-button links loaded TikTok four at once.
@@ -92,7 +142,9 @@ export async function fetchPost(url: string, itemId: string, opts: Clock = {}): 
     await throttle(site, opts)
     // Nothing else reaches here: meta.ts sends only posts and short links.
     const post = site === 'Instagram' || isTikTokPost(url) ? url : await landing(url)
-    return site === 'Instagram' || isTikTokPost(post) ? { json: await runYtDlp(post) } : post
+    if (site === 'TikTok' && !isTikTokPost(post)) return post
+    const json = await runYtDlp(post)
+    return { json, frames: opts.video ? await saveFrames(post, itemId, json) : 0 }
   }
   const answer = site === 'TikTok' ? tiktokTurn.then(ask) : ask()
   // Caught: one post that fails must not fail every TikTok after it.
@@ -114,6 +166,7 @@ export async function fetchPost(url: string, itemId: string, opts: Clock = {}): 
     siteName: site,
     thumb: null,
     author,
+    frames: read.frames,
   }
   // As meta.ts's page read does: a 429 is not "no thumbnail".
   if (cover)

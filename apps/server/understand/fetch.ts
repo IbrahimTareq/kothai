@@ -15,7 +15,7 @@ import { fetchLinkMeta } from '../links/meta.ts'
 import type { LinkMeta } from '../links/meta.ts'
 import { savePictures } from '../links/pictures.ts'
 import { fetchYouTubeCaptions, youtubeVideoId } from '../links/youtube.ts'
-import { complete } from './next-step.ts'
+import { complete, extractFollows, rolesOn } from './next-step.ts'
 import { writeWords } from './words.ts'
 
 // A rate limit on one picture usually clears in minutes.
@@ -24,9 +24,13 @@ const PICTURE_RETRY_MS = 60_000
 export async function fetchPage(job: Job): Promise<void> {
   const before = getItem(job.userId, job.itemId)
   if (!before?.url) return void complete(job, () => {})
+  // Frames are for a vision model: with only a language model on, extract reads
+  // the caption and pictures, and a download would be wasted.
+  const on = rolesOn()
   const meta = await fetchLinkMeta(before.url, before.id, {
     reread: Boolean(before.fetchedAt),
     hasArticle: hasArticle(before),
+    video: extractFollows(job.reason, on) && on.vision,
   }).catch(e => {
     // A deleted or private post has no slides to wait for. Left unchecked,
     // every open of one ran yt-dlp again behind the 15 s Instagram gap, and old
@@ -113,10 +117,14 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   // Present only for an Instagram post. One slide is a single picture, not a
   // deck. A read with a failed download must not take slides from a stored deck,
   // nor mark the post checked: the next open tries again.
+  let newSlides = false
   if (meta.slides) {
     const kept = meta.slides.filter(n => n !== null)
     const failed = kept.length < meta.slides.length
-    if (kept.length > 1 && !(failed && kept.length < item.slides.length)) setSlides(userId, itemId, kept)
+    if (kept.length > 1 && !(failed && kept.length < item.slides.length)) {
+      newSlides = kept.join() !== item.slides.map(s => s.name).join()
+      setSlides(userId, itemId, kept)
+    }
     if (!failed) patchItem(userId, itemId, { slidesCheckedAt: new Date().toISOString() })
   }
   if (page.thumb) setThumb(userId, itemId, { name: page.thumb, ratio: page.thumbRatio ?? null })
@@ -125,6 +133,10 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   // there is something to read, it is owed a proper label.
   if (item.labelledAt && saidNothing && (meta.siteTitle || meta.siteText || meta.article))
     patchItem(userId, itemId, { labelledAt: null })
+  // Extracted from the caption, slides and frames it had. New ones are owed an
+  // extract of their own; the same caption read again is not.
+  if ((page.siteText && page.siteText !== item.siteText) || newSlides || meta.frames)
+    patchItem(userId, itemId, { extractedAt: null })
 }
 
 // The article and its pictures, asked again of the item as it is now: it may

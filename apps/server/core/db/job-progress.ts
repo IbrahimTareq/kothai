@@ -41,6 +41,15 @@ export const jobKinds = (itemId: string): Set<Kind> =>
       .map(r => r.kind as Kind),
   )
 
+// Items whose extract is still to run, for the frames waiting for it.
+export const extractsWaiting = (): Set<string> =>
+  new Set(
+    db()
+      .prepare("SELECT item_id FROM jobs WHERE kind = 'extract' AND state IN ('waiting', 'running')")
+      .all()
+      .map(r => String(r.item_id)),
+  )
+
 // Whether the whole library is still being indexed, for a model that is new to
 // it. Not a single item: a save would otherwise turn search by meaning off for a
 // moment, and one that keeps failing would for a day.

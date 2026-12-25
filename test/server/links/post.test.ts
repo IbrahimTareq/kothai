@@ -5,7 +5,7 @@
 // Mocks are installed before post.ts is imported; see oembed.test.ts.
 import { type TestContext, test, mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdtempSync, readFileSync } from 'node:fs'
+import { existsSync, mkdtempSync, readFileSync, readdirSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 
@@ -25,6 +25,18 @@ let pages: Record<string, { landed?: string; html?: string }> = {}
 let got: string[] = []
 // Awaited inside get(), before it answers: what a page load costs.
 let loading = async () => {}
+// The video download and ffmpeg, standing in: what each wrote, in call order.
+let order: string[] = []
+let download = async (dir: string) => {
+  writeFileSync(path.join(dir, 'video.mp4'), '')
+  return path.join(dir, 'video.mp4')
+}
+let pull = async (dir: string) =>
+  [0, 3.3, 6.7].map((at, i) => {
+    const file = path.join(dir, `f-0${i + 1}.jpg`)
+    writeFileSync(file, '')
+    return { file, at }
+  })
 
 const realYtdlp = await import('../../../apps/server/lib/ytdlp.ts')
 mock.module('../../../apps/server/lib/ytdlp.ts', {
@@ -34,7 +46,15 @@ mock.module('../../../apps/server/lib/ytdlp.ts', {
       asked.push(url)
       return ytdlp()
     },
+    downloadVideo: async (_url: string, dir: string) => {
+      order.push('download')
+      return download(dir)
+    },
   },
+})
+const realFrames = await import('../../../apps/server/lib/frames.ts')
+mock.module('../../../apps/server/lib/frames.ts', {
+  namedExports: { ...realFrames, pullFrames: async (_video: string, dir: string) => pull(dir) },
 })
 const realFetch = await import('../../../apps/server/links/fetch.ts')
 mock.module('../../../apps/server/links/fetch.ts', {
@@ -58,6 +78,7 @@ mock.module('../../../apps/server/links/fetch.ts', {
 
 const { readPost, fetchPost, nextFetchDelay, INSTAGRAM_GAP_MS } = await import('../../../apps/server/links/post.ts')
 const { fetchLinkMeta } = await import('../../../apps/server/links/meta.ts')
+const { framesDir } = await import('../../../apps/server/understand/frames.ts')
 
 const REEL = 'https://www.instagram.com/reel/DEF456/'
 const VIDEO = 'https://www.tiktok.com/@chef/video/7300000000000000000'
@@ -312,4 +333,86 @@ test('a TikTok short link that lands off TikTok never reaches yt-dlp', async t =
   const meta = await fetchLinkMeta(SHORT, 'a')
   assert.deepEqual(asked, [])
   assert.equal(meta.siteText, 'A reel')
+})
+
+// ---- frames ----------------------------------------------------------------------
+
+const reel = { ...(fixture('instagram-reel') as object), duration: 10 }
+const framed = async (url: string, json: unknown, itemId: string, video = true) => {
+  answer = json
+  order = []
+  const meta = await fetchPost(url, itemId, { ...clock, video })
+  assert.ok(typeof meta !== 'string')
+  return meta
+}
+const left = (itemId: string) => (existsSync(framesDir(itemId)) ? readdirSync(framesDir(itemId)).sort() : [])
+
+test('a video post fetched with video:true leaves its frames and no video', async () => {
+  const meta = await framed(REEL, reel, 'v1')
+  assert.deepEqual(left('v1'), ['f-00000.jpg', 'f-03300.jpg', 'f-06700.jpg'])
+  assert.equal(meta.frames, 3)
+  assert.deepEqual(
+    readdirSync(path.dirname(framesDir('v1'))).filter(n => n !== 'v1'),
+    [],
+    'the video and its folder are gone',
+  )
+})
+
+test('without video:true nothing is downloaded', async () => {
+  await framed(REEL, reel, 'v2', false)
+  assert.deepEqual([order, left('v2')], [[], []])
+})
+
+test('a photo carousel is never downloaded, even with video:true', async () => {
+  await framed(REEL, { ...(fixture('instagram-carousel') as object), duration: 10 }, 'v3')
+  assert.deepEqual([order, left('v3')], [[], []])
+})
+
+test('a refused or too-big download leaves the caption, cover and slides, and no frames', async t => {
+  t.mock.method(console, 'warn', () => {})
+  for (const reason of ['refused', 'too-big'] as const) {
+    download = async () => {
+      throw new realYtdlp.YtDlpFailed(reason)
+    }
+    const meta = await framed(REEL, reel, `v4-${reason}`)
+    assert.match(meta.siteText ?? '', /\S/)
+    assert.equal(meta.thumb, `meta-v4-${reason}.jpg`)
+    assert.deepEqual([meta.frames, left(`v4-${reason}`)], [0, []])
+  }
+  download = async dir => {
+    writeFileSync(path.join(dir, 'video.mp4'), '')
+    return path.join(dir, 'video.mp4')
+  }
+})
+
+test('a missing ffmpeg fails the fetch, naming it', async () => {
+  const usual = pull
+  pull = async () => {
+    throw new realFrames.FramesFailed('missing')
+  }
+  answer = reel
+  await assert.rejects(fetchPost(REEL, 'v5', { ...clock, video: true }), {
+    message: new realFrames.FramesFailed('missing').message,
+  })
+  pull = usual
+})
+
+test("the download runs inside TikTok's turn", async () => {
+  time += 60_000
+  answer = { extractor_key: 'TikTok', description: 'x', duration: 10 }
+  order = []
+  ytdlp = async () => {
+    order.push('metadata')
+    return answer
+  }
+  const usual = download
+  download = async dir => {
+    await new Promise(r => setTimeout(r, 20))
+    order.push('downloaded')
+    return usual(dir)
+  }
+  await Promise.all(['t1', 't2'].map(id => fetchPost(VIDEO, id, { ...clock, video: true })))
+  download = usual
+  ytdlp = async () => answer
+  assert.deepEqual(order, ['metadata', 'download', 'downloaded', 'metadata', 'download', 'downloaded'])
 })

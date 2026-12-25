@@ -189,8 +189,8 @@ test('only a read after the first is a re-read, and it knows the card has an art
   await process1()
   await reread(kept())
   assert.deepEqual(seen, [
-    { reread: false, hasArticle: false },
-    { reread: true, hasArticle: true },
+    { reread: false, hasArticle: false, video: true },
+    { reread: true, hasArticle: true, video: true },
   ])
 })
 
@@ -467,6 +467,31 @@ test('a TikTok fetch fills the caption and the account', async () => {
   web.page = async () => ({ ...NOTHING, siteText: LONG, author: 'someone' })
   const item = await process1({ url: 'https://www.tiktok.com/@someone/video/7000000000000000000' })
   assert.deepEqual([item.siteText, item.account], [LONG, 'someone'])
+})
+
+test('a saved Instagram reel is fetched with video; an opened old one is not', async () => {
+  const seen: unknown[] = []
+  web.page = async (_u, _id, opts) => {
+    seen.push((opts as { video?: boolean }).video)
+    return NOTHING
+  }
+  await process1({ url: IG }, 'fetch', 'save')
+  await process1({ url: IG }, 'fetch', 'boot')
+  assert.deepEqual(seen, [true, false])
+})
+
+test('a fetch that brings a new caption clears extracted_at; one that brings the same does not', async () => {
+  const { id } = add({ url: IG, siteText: 'old caption' })
+  const extracted = () => patchItem(u, id, { extractedAt: '2026-12-01T00:00:00.000Z' })
+  extracted()
+  web.page = async () => ({ ...NOTHING, siteText: 'old caption' })
+  queue(id, 'fetch')
+  await work()
+  assert.equal(get(id).extractedAt, '2026-12-01T00:00:00.000Z')
+  web.page = async () => ({ ...NOTHING, siteText: 'new caption' })
+  queue(id, 'fetch')
+  await work()
+  assert.equal(get(id).extractedAt, null)
 })
 
 // ---- extract ----------------------------------------------------------------------
