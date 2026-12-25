@@ -214,6 +214,7 @@ const hitPassage = ({ id, kind, text, pos, at, page, foundId }: HitPassage): Hit
 })
 
 type Found = { term: Term; items: Set<string> }
+type Place = { words: number; worth: number }
 
 // The words of a question worth going by, each with the items that hold it.
 function tellingTerms(userId: string, text: string, kinds?: string[]): Found[] {
@@ -228,8 +229,44 @@ function tellingTerms(userId: string, text: string, kinds?: string[]): Found[] {
 // Up to three terms one is enough, beyond that two: see byWords.
 const enoughOf = (terms: Found[]): number => Math.min(2, Math.ceil(terms.length / 3))
 
-// By the share of the words an item holds, in any of its passages. With
-// `required`, only the items that also hold every telling word of it.
+// The rarer a word is in the library, the more it says about which item is meant.
+const rarity = (total: number, { items }: Found): number => Math.log(1 + total / items.size)
+
+// How many of the words each of these items holds in one place, and what they are
+// worth by rarity, at its best. A place is a paragraph, with the item's
+// card and the person's own words about it, which say what the paragraph is about.
+//
+// Not over the whole item. An article of a hundred paragraphs holds a few words of
+// nearly any question somewhere, and counted so, five of them took 185 of the 400
+// top places in the test set, above the save that said it in one sentence. In one
+// place, and by rarity, words put 50 of its 80 answers in their top five, not 39
+// (2026-12-25).
+function inOnePlace(userId: string, ids: string[], terms: Found[], kinds?: string[]): Map<string, Place> {
+  const total = countItems(userId)
+  const about = new Map<string, Set<Found>>()
+  const paragraphs = new Map<string, Map<number, Set<Found>>>()
+  for (const found of terms)
+    for (const { id, itemId, kind } of passagesWith(userId, found.term, ids, kinds)) {
+      if (kind === 'body') {
+        const own = paragraphs.get(itemId) ?? new Map<number, Set<Found>>()
+        paragraphs.set(itemId, own.set(id, (own.get(id) ?? new Set()).add(found)))
+      } else about.set(itemId, (about.get(itemId) ?? new Set()).add(found))
+    }
+  const place = (held: Set<Found>): Place => ({
+    words: held.size,
+    worth: [...held].reduce((sum, t) => sum + rarity(total, t), 0),
+  })
+  return new Map(
+    ids.map(id => {
+      const said = about.get(id) ?? new Set<Found>()
+      const places = [...(paragraphs.get(id)?.values() ?? [])].map(p => place(new Set([...said, ...p])))
+      return [id, places.reduce((best, p) => (p.worth > best.worth ? p : best), place(said))]
+    }),
+  )
+}
+
+// By the words an item holds in one place, the rarer the more. With `required`,
+// only the items that also hold every telling word of it, in any of their passages.
 function byWords(userId: string, text: string, required: string | null, reach: Reach): Side {
   const terms = tellingTerms(userId, text, reach.kinds)
   const held = new Map<string, number>()
@@ -253,14 +290,15 @@ function byWords(userId: string, text: string, required: string | null, reach: R
   // "and hotels?" after "cheap lisbon flights" is four words, and two of them
   // would make an item hold one of the turn before as well.
   const enough = musts.length ? 1 : enoughOf(terms)
-  const most = [...held].filter(([id, n]) => n >= enough && musts.every(t => t.items.has(id)))
-  return ranked(userId, new Map(most), terms, reach)
+  const most = [...held].filter(([id, n]) => n >= enough && musts.every(t => t.items.has(id))).map(([id]) => id)
+  const places = [...inOnePlace(userId, most, terms, reach.kinds)].filter(([, p]) => p.words >= enough)
+  return ranked(userId, new Map(places.map(([id, p]) => [id, p.worth])), terms, reach)
 }
 
 // With no meaning beside them, words are all there is to rank by, so how much
 // each one tells counts: the rarer the more, and half as much again when it is
 // in the item's title or tags. Counted alike, "makkah" was 59 items on a tie.
-// Only here: beside meaning it has not been measured.
+// Beside meaning only rarity counts (byWords): the title has not been measured there.
 function byWordsAlone(userId: string, text: string, question: string, reach: Reach): Side {
   const all = tellingTerms(userId, text, reach.kinds)
   const topics = all.filter(t => !KIND_WORDS.has(t.term.text))
@@ -274,7 +312,7 @@ function byWordsAlone(userId: string, text: string, question: string, reach: Rea
   const total = countItems(userId)
   const names = namesOf(userId, ids)
   // A kind word only settles a tie.
-  const tells = (t: Found) => (terms.includes(t) ? Math.log(1 + total / t.items.size) : 0.01)
+  const tells = (t: Found) => (terms.includes(t) ? rarity(total, t) : 0.01)
   const worth = (id: string) =>
     all
       .filter(t => t.items.has(id))

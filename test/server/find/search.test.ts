@@ -427,6 +427,33 @@ test('ranks by the share of the question’s words held, across all of an item, 
   assert.ok(found[0].score > found[1].score)
 })
 
+// An article of a hundred paragraphs holds a few words of nearly any question
+// somewhere. Counted over all of it, five of them took 185 of the 400 top places in
+// the test set, above the reel that said it in one sentence.
+const FILLER = 'Nothing to see here. '.repeat(120)
+
+test('words spread over an article’s paragraphs do not outrank those one save holds together', () => {
+  aside()
+  save({ id: 'together', title: 'Mosque where children play' })
+  save({ id: 'spread', title: 'A long read', content: ['mosque', 'children', 'play', 'carpet'].join(`. ${FILLER}`) })
+  assert.deepEqual(ids(beside('children play mosque carpet')), ['together'])
+})
+
+test('a paragraph counts with its item’s title and note, which say what it is about', () => {
+  aside()
+  save({ id: 'part', title: 'Espresso' })
+  save({ id: 'manual', title: 'Espresso', content: `${FILLER} The ratio is one to two.` })
+  save({ id: 'newer', title: 'Espresso again' })
+  assert.equal(ids(beside('espresso ratio'))[0], 'manual')
+})
+
+test('beside meaning too, the rarer word of a question tells more', () => {
+  aside()
+  save({ id: 'ouzo', title: 'Ouzo' })
+  for (let i = 0; i < 12; i++) save({ title: `Bread ${i}` })
+  assert.equal(ids(beside('bread ouzo'))[0], 'ouzo')
+})
+
 test('an empty question, and one about nothing here, find nothing', () => {
   save({ title: 'Sourdough' })
   for (const q of ['', '???', 'quantum chromodynamics']) assert.deepEqual(byWords(q), [], q)

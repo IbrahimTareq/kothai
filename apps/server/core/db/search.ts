@@ -50,12 +50,17 @@ export function passagesWith(
   term: Term,
   itemIds: string[],
   kinds?: string[],
-): { id: number; itemId: string; pos: number }[] {
+): { id: number; itemId: string; pos: number; kind: Passage['kind'] }[] {
   const [from, args] = holding(userId, term, kinds)
   return db()
-    .prepare(`SELECT p.id, p.item_id, p.pos ${from} AND p.item_id IN (SELECT value FROM json_each(?))`)
+    .prepare(`SELECT p.id, p.item_id, p.pos, p.kind ${from} AND p.item_id IN (SELECT value FROM json_each(?))`)
     .all(...args, JSON.stringify(itemIds))
-    .map(r => ({ id: Number(r.id), itemId: String(r.item_id), pos: Number(r.pos) }))
+    .map(r => ({
+      id: Number(r.id),
+      itemId: String(r.item_id),
+      pos: Number(r.pos),
+      kind: r.kind as Passage['kind'],
+    }))
 }
 
 // What each of these items is called: its title and its tags.
