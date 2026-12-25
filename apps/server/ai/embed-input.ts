@@ -29,8 +29,8 @@ import { clip } from './prompts.ts'
 // the check fails closed.
 const PROMPTED_EMBED_MODEL = /embedding[-_ ]?gemma/i
 
-export function isPromptedEmbedModel(model: string | null | undefined): boolean {
-  return PROMPTED_EMBED_MODEL.test(model || '')
+function isPromptedEmbedModel(model: string): boolean {
+  return PROMPTED_EMBED_MODEL.test(model)
 }
 
 // Embedding models run a fixed batch size — EmbeddingGemma's is 1024 tokens —

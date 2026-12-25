@@ -6,6 +6,7 @@ import assert from 'node:assert/strict'
 import { randomUUID } from 'node:crypto'
 import { existsSync, writeFileSync } from 'node:fs'
 import path from 'node:path'
+import sharp from 'sharp'
 import { pdfBytes } from '../../helpers/pdf.ts'
 
 // The real reader, unless a test stands in for it.
@@ -90,7 +91,15 @@ test('a good PDF title replaces the file name; a labelled item keeps its title',
 })
 
 test('a junk PDF title never replaces the file name', async () => {
-  for (const title of ['Microsoft Word - draft.docx', 'untitled', '  ', 'scan.pdf', 'ab', 'x'.repeat(201)]) {
+  for (const title of [
+    'PowerPoint Presentation',
+    'Microsoft Word - draft.docx',
+    'untitled',
+    '  ',
+    'scan.pdf',
+    'ab',
+    'x'.repeat(201),
+  ]) {
     await reset()
     w.model.on.llm = false
     const { id } = await savePdf({ title, pages: ['x'] })
@@ -184,4 +193,65 @@ test('why a PDF could not be read is on the item until it is tried again', async
   assert.equal(toDetail(get(id)).problem, null, 'not once it is tried again')
   await work()
   assert.equal(toDetail(get(id)).problem, null, 'not once it has been read')
+})
+
+const picture = await sharp({ create: { width: 200, height: 260, channels: 3, background: '#357' } })
+  .jpeg()
+  .toBuffer()
+
+// A picture book of 17 pages was saved as "PowerPoint Presentation", with nothing in it.
+test('pages that are pictures are read by the vision model, each in its place, and page one is the cover', async () => {
+  w.model.look = async ({ absPath }) => `Words of ${path.basename(absPath, '.jpg')}`
+  const { id } = await savePdf({
+    title: 'PowerPoint Presentation',
+    pages: ['', 'a page with a text of its own', ''],
+    picture,
+  })
+  await work()
+  const item = get(id)
+  assert.equal(item.content?.text, 'Words of 1\fa page with a text of its own\fWords of 3')
+  assert.deepEqual(w.calls.look.toSorted(), ['1.jpg', '3.jpg'], 'and no call for the page that had text')
+  assert.ok(item.thumb && existsSync(path.join(UPLOADS, item.thumb.name)))
+  assert.equal(item.thumb.ratio, 0.773)
+  assert.ok(item.labelledAt, 'there is something to label it from now')
+  assert.ok(indexed('text:words').includes(id))
+})
+
+test('with no vision model a scan still has its cover, and nothing is asked', async () => {
+  w.model.on.vision = false
+  const { id } = await savePdf({ pages: [''], picture })
+  await work()
+  assert.ok(get(id).thumb)
+  assert.equal(get(id).content, null)
+  assert.deepEqual(w.calls.look, [])
+})
+
+test('a restored library pays for no page to be read', async () => {
+  const { id } = await savePdf({ pages: [''], picture })
+  db().exec('DELETE FROM jobs')
+  w.queue(id, 'read', 'boot')
+  await work()
+  assert.deepEqual(w.calls.look, [])
+})
+
+test('a long scan is read so far, and says so', async () => {
+  const { id } = await savePdf({ pages: Array(42).fill(''), picture })
+  await work()
+  assert.equal(w.calls.look.length, 40)
+  const pages = get(id).content?.text.split('\f') ?? []
+  assert.equal(pages[39], 'What the picture says.')
+  assert.match(pages[40], /read the first 40 pages.* 2 more/)
+})
+
+// Pulled down on the phone. Its read was behind it, so only its label was new.
+test('a PDF asked for afresh is read again', async () => {
+  const { relabel } = await import('../../../apps/server/understand/requests.ts')
+  w.model.on.vision = false
+  const { id } = await savePdf({ pages: [''], picture })
+  await work()
+  w.model.on.vision = true
+  relabel(w.u, id, true)
+  assert.equal(get(id).fetchedAt, null)
+  await work()
+  assert.equal(get(id).content?.text, 'What the picture says.')
 })

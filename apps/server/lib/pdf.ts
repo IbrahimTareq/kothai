@@ -1,5 +1,7 @@
 // Reads a saved PDF's text in a child process the server can kill (child.ts
 // says why a child, and how it is capped).
+import { readdir } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { type ChildFailed, runChild } from './child.ts'
 
@@ -64,4 +66,30 @@ export function readPdf(
       throw new PdfUnreadable(e.reason)
     },
   )
+}
+
+// Draws those of `pages` that hold pictures into `dir`, and answers with the ones it
+// drew, in order. What it drew is taken from the folder and not from the child's
+// word: one killed for memory on page 30 has drawn 29.
+export async function drawPages(
+  path: string,
+  dir: string,
+  pages: number[],
+  limits: Partial<typeof PDF_LIMITS> = {},
+): Promise<{ page: number; file: string }[]> {
+  await runChild(fileURLToPath(new URL('./pdf-pages-child.ts', import.meta.url)), {
+    args: [path, dir, JSON.stringify(pages)],
+    limits: { ...PDF_LIMITS, ...limits },
+  }).then(
+    m => {
+      if ((m as { ok?: unknown } | null)?.ok !== true) logBroken(path, m)
+    },
+    (e: ChildFailed) => console.error(`[pdf] stopped drawing ${path}: ${e.reason}`),
+  )
+  return (await readdir(dir))
+    .flatMap(name => {
+      const page = Number(/^(\d+)\.jpg$/.exec(name)?.[1])
+      return page ? [{ page, file: join(dir, name) }] : []
+    })
+    .sort((a, b) => a.page - b.page)
 }

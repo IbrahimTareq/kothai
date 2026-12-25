@@ -1,12 +1,13 @@
 // The PDF reader: what it reads, and the limits on a child that reads it.
 import test from 'node:test'
+import sharp from 'sharp'
 import assert from 'node:assert/strict'
 import { execFileSync, fork } from 'node:child_process'
 import { mkdtempSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { PdfUnreadable, readPdf } from '../../../apps/server/lib/pdf.ts'
+import { drawPages, PdfUnreadable, readPdf } from '../../../apps/server/lib/pdf.ts'
 import { pdfBytes } from '../../helpers/pdf.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'kothai-pdf-'))
@@ -129,4 +130,31 @@ test('why a PDF is broken is logged for the server, not shown', async t => {
 
 test('an answer not shaped like one is broken, not passed on', async () => {
   await assert.rejects(readPdf(lease, { child: fixture('odd') }), unreadable('broken'))
+})
+
+const scan = async (pages: string[]) =>
+  file(
+    pdfBytes({
+      pages,
+      picture: await sharp({ create: { width: 200, height: 260, channels: 3, background: '#357' } })
+        .jpeg()
+        .toBuffer(),
+    }),
+  )
+const folder = () => mkdtempSync(join(dir, 'pages-'))
+
+test('a page that is a picture is drawn, and one with none is left out', async () => {
+  const drawn = await drawPages(await scan(['', 'only words', '']), folder(), [1, 2, 3])
+  assert.deepEqual(
+    drawn.map(d => d.page),
+    [1, 3],
+  )
+  const { width, height, format } = await sharp(drawn[0].file).metadata()
+  assert.deepEqual([width, height, format], [1212, 1568, 'jpeg'])
+})
+
+// Text already read is not lost with it: the caller goes on with what was drawn.
+test('drawing that is stopped, or a file that is no PDF, gives what there is', async () => {
+  assert.deepEqual(await drawPages(await scan(['']), folder(), [1], { deadlineMs: 1 }), [])
+  assert.deepEqual(await drawPages(file('not a pdf'), folder(), [1]), [])
 })

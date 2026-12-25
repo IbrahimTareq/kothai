@@ -39,6 +39,8 @@ export function relabel(userId: string, id: string, afresh = false): Item | null
     const item = patchItem(userId, id, {
       labelledAt: null,
       ...(afresh ? { extractedAt: null, glancedAt: null, fetchTries: 0 } : { tagsEdited: false }),
+      // A PDF's read is its fetch, owed only until it has been.
+      ...(afresh && getItem(userId, id)?.type === 'pdf' ? { fetchedAt: null } : {}),
     })
     if (item && afresh) {
       const [next] = item.url ? (['fetch'] as const) : nextSteps(item, rolesOn(), { extract: true })

@@ -2,26 +2,35 @@
 // and a real xref table so pdf.js reads them without falling back to repair.
 // `inflatesTo` FlateDecodes each page's content stream, padded with spaces to
 // that many bytes: a small file that pdf.js decodes into a huge buffer.
+// `picture`, a JPEG, fills every page that has no text: a scan.
 // `aReadsAs` gives the font a ToUnicode map under which every A is read as
 // that character, so a test can put text outside latin1 into a PDF.
 import { deflateSync } from 'node:zlib'
 
 const literal = (s: string) => s.replace(/[\\()]/g, c => `\\${c}`)
 
-export function pdfBytes(o: { title?: string; pages: string[]; inflatesTo?: number; aReadsAs?: string }): Buffer {
+export function pdfBytes(o: {
+  title?: string
+  pages: string[]
+  inflatesTo?: number
+  aReadsAs?: string
+  picture?: Buffer
+}): Buffer {
   const objects: Buffer[] = []
   const add = (body: string | Buffer) => objects.push(Buffer.isBuffer(body) ? body : Buffer.from(body, 'latin1'))
   const pageIds = o.pages.map((_, i) => 5 + i * 2)
   add('<< /Type /Catalog /Pages 2 0 R >>')
   add(`<< /Type /Pages /Kids [${pageIds.map(id => `${id} 0 R`).join(' ')}] /Count ${o.pages.length} >>`)
   const cmapId = 5 + o.pages.length * 2
+  const pictureId = cmapId + (o.aReadsAs ? 1 : 0)
   add(`<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica${o.aReadsAs ? ` /ToUnicode ${cmapId} 0 R` : ''} >>`)
   add(o.title === undefined ? '<< >>' : `<< /Title (${literal(o.title)}) >>`)
   for (const [i, text] of o.pages.entries()) {
     const lines = text.split('\n').map(l => `(${literal(l)}) Tj`)
-    const stream = `BT /F1 12 Tf 14 TL 72 720 Td ${lines.join(' T* ')} ET`
+    const scan = o.picture && !text
+    const stream = scan ? 'q 612 0 0 792 0 0 cm /P Do Q' : `BT /F1 12 Tf 14 TL 72 720 Td ${lines.join(' T* ')} ET`
     add(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >> >> /Contents ${pageIds[i] + 1} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >>${scan ? ` /XObject << /P ${pictureId} 0 R >>` : ''} >> /Contents ${pageIds[i] + 1} 0 R >>`,
     )
     if (o.inflatesTo === undefined) {
       add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`)
@@ -43,6 +52,17 @@ export function pdfBytes(o: { title?: string; pages: string[]; inflatesTo?: numb
     const cmap = `/CIDInit /ProcSet findresource begin 12 dict begin begincmap /CMapName /A def 1 begincodespacerange <00> <FF> endcodespacerange 1 beginbfchar <41> <${utf16}> endbfchar endcmap CMapName currentdict /CMap defineresource pop end end`
     add(`<< /Length ${cmap.length} >>\nstream\n${cmap}\nendstream`)
   }
+  if (o.picture)
+    add(
+      Buffer.concat([
+        Buffer.from(
+          `<< /Type /XObject /Subtype /Image /Width 200 /Height 260 /ColorSpace /DeviceRGB /BitsPerComponent 8 /Filter /DCTDecode /Length ${o.picture.length} >>\nstream\n`,
+          'latin1',
+        ),
+        o.picture,
+        Buffer.from('\nendstream', 'latin1'),
+      ]),
+    )
   const parts = [Buffer.from('%PDF-1.4\n', 'latin1')]
   let at = parts[0].length
   const offsets = objects.map((body, i) => {

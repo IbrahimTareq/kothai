@@ -253,14 +253,18 @@ function Save({
     </Section>
   )
   const lede = item.summary || item.siteText
+  // A PDF whose pages are pictures takes a while, and has nothing to show until then.
+  const unreadPdf = item.type === 'pdf' && item.pending && !item.fetched
   // The one thing it is waiting on. A transcript says so in its own place.
   const doing = slides.isPending
     ? 'Getting the rest of its pictures'
     : !item.pending || audio?.state === 'waiting'
       ? null
-      : item.fetched && item.unread
-        ? 'Looking for places and links'
-        : 'Reading it'
+      : unreadPdf
+        ? 'Reading its pages'
+        : item.fetched && item.unread
+          ? 'Looking for places and links'
+          : 'Reading it'
   const reel = item.thumb && item.slides.length < 2 ? reelPlayer(item.url, item.type) : null
   const top = video ? (width * 9) / 16 : 0
   // Only from a server that keeps an answer to one save: an older one says
@@ -368,6 +372,7 @@ function Save({
                         <Fold title="Your note" detail="Add" onPress={() => setNoting(true)} />
                       )}
                     </View>
+                    {unreadPdf ? <Unread /> : null}
                     <Words item={item} loading={isPlaceholderData} failed={!!error} place={jump.place} cited={mark} />
                   </View>
                 </GestureScrollView>
@@ -410,6 +415,20 @@ function Save({
         onSave={note => update.mutateAsync({ note })}
       />
     </>
+  )
+}
+
+// Where a PDF's words will be.
+function Unread() {
+  return (
+    <View style={{ gap: 14 }}>
+      <Text variant="meta" tone="mute">
+        Scans and pages that are pictures take a little longer
+      </Text>
+      {(['100%', '92%', '97%', '60%'] as const).map(width => (
+        <Skeleton key={width} height={14} width={width} />
+      ))}
+    </View>
   )
 }
 

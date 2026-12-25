@@ -10,26 +10,27 @@
 // GTE-Large, and a remote endpoint can be running anything at all.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { embedInput, isPromptedEmbedModel } from '../../../apps/server/ai/embed-input.ts'
+import { embedInput } from '../../../apps/server/ai/embed-input.ts'
 
 const GEMMA = 'EMBEDDINGGEMMA_300M_Q8_0'
+const isPrompted = (model?: string) => embedInput('x', { model }) !== 'x'
 
-test('isPromptedEmbedModel recognises EmbeddingGemma by preset key and by remote model name', () => {
-  assert.equal(isPromptedEmbedModel(GEMMA), true)
-  assert.equal(isPromptedEmbedModel('EMBEDDINGGEMMA_300M_Q4_0'), true)
-  assert.equal(isPromptedEmbedModel('embeddinggemma:300m'), true) // ollama
-  assert.equal(isPromptedEmbedModel('google/embedding-gemma-300m'), true)
+test('embedInput recognises EmbeddingGemma by preset key and by remote model name', () => {
+  assert.equal(isPrompted(GEMMA), true)
+  assert.equal(isPrompted('EMBEDDINGGEMMA_300M_Q4_0'), true)
+  assert.equal(isPrompted('embeddinggemma:300m'), true) // ollama
+  assert.equal(isPrompted('google/embedding-gemma-300m'), true)
 })
 
-test('isPromptedEmbedModel fails closed for every model that is not prompt-instructed', () => {
+test('embedInput fails closed for every model that is not prompt-instructed', () => {
   // Prefixing a model that was not trained with these templates corrupts
   // every vector it produces, so anything unrecognised gets raw text.
-  assert.equal(isPromptedEmbedModel('GTE_LARGE_FP16'), false) // the other local preset
-  assert.equal(isPromptedEmbedModel('nomic-embed-text'), false)
-  assert.equal(isPromptedEmbedModel('bge-large-en-v1.5'), false)
-  assert.equal(isPromptedEmbedModel('text-embedding-3-small'), false)
-  assert.equal(isPromptedEmbedModel(''), false)
-  assert.equal(isPromptedEmbedModel(undefined), false)
+  assert.equal(isPrompted('GTE_LARGE_FP16'), false) // the other local preset
+  assert.equal(isPrompted('nomic-embed-text'), false)
+  assert.equal(isPrompted('bge-large-en-v1.5'), false)
+  assert.equal(isPrompted('text-embedding-3-small'), false)
+  assert.equal(isPrompted(''), false)
+  assert.equal(isPrompted(undefined), false)
 })
 
 test('a query and a document are given different prefixes — the whole point of the scheme', () => {

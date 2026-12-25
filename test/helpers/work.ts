@@ -123,6 +123,7 @@ export const model = {
     tags: ['topic'],
   })) as Provider['classify'],
   embed: (async () => [1, 0, 0]) as Provider['embedText'],
+  look: (async () => 'What the picture says.') as Provider['describeImage'],
   points: (async () => ['One.', 'Two.', 'Three.']) as Provider['keyPoints'],
   extract: (async () => ({ items: [], imageText: null })) as Provider['extract'],
   transcribe: (async ({ file }) => `Said in ${path.basename(file, '.mp3')}.`) as Provider['transcribe'],
@@ -132,6 +133,7 @@ const usual = { ...model }
 export const calls = {
   classify: [] as Parameters<Provider['classify']>[0][],
   embed: [] as string[],
+  look: [] as string[],
   points: [] as string[],
   transcribe: [] as string[],
   extract: [] as Parameters<Provider['extract']>[0][],
@@ -163,6 +165,10 @@ export async function reset(): Promise<void> {
           embedText: (text, opts) => {
             calls.embed.push(text)
             return model.embed(text, opts)
+          },
+          describeImage: args => {
+            calls.look.push(path.basename(args.absPath))
+            return model.look(args)
           },
           keyPoints: text => {
             calls.points.push(text)
