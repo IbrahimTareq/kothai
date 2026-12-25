@@ -57,14 +57,12 @@ export function IconButton({
   onPress,
   color,
   size = 22,
-  expanded,
 }: {
   icon: IconName
   label: string
   onPress: () => void
   color?: string
   size?: number
-  expanded?: boolean // of one that shows and hides something
 }) {
   return (
     <Pressable
@@ -72,7 +70,6 @@ export function IconButton({
       hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={label}
-      accessibilityState={expanded === undefined ? undefined : { expanded }}
       style={s => [styles.icon, pressed(s.pressed)]}
     >
       <Icon name={icon} size={size} color={color} />
@@ -120,14 +117,37 @@ export function Round({
   )
 }
 
+// A word that does something, where a button would be too much.
+export function TextButton({ label, onPress }: { label: string; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={() => {
+        haptics.tap()
+        onPress()
+      }}
+      hitSlop={6}
+      accessibilityRole="button"
+      style={s => [{ minHeight: 44, justifyContent: 'center', paddingLeft: 12 }, pressed(s.pressed)]}
+    >
+      <Text variant="ui" tone="mute">
+        {label}
+      </Text>
+    </Pressable>
+  )
+}
+
 export function Chip({
   label,
   on,
   icon,
+  count,
+  removes,
   onPress,
 }: {
   label: string
   on?: boolean
+  count?: number
+  removes?: boolean // a press takes it off, and it says so
   icon?: IconName
   onPress?: () => void
 }) {
@@ -142,6 +162,7 @@ export function Chip({
       }}
       hitSlop={{ top: 6, bottom: 6 }}
       accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityLabel={removes ? `Remove ${label}` : count === undefined ? label : `${label}, ${count}`}
       accessibilityState={{ selected: !!on }}
       style={s => [
         styles.chip,
@@ -153,6 +174,12 @@ export function Chip({
       <Text variant="meta" maxFontSizeMultiplier={1.4} numberOfLines={1} style={{ color: fg }}>
         {label}
       </Text>
+      {count === undefined ? null : (
+        <Text variant="meta" maxFontSizeMultiplier={1.4} style={{ color: fg, opacity: 0.55 }}>
+          {count.toLocaleString('en')}
+        </Text>
+      )}
+      {removes ? <Icon name="close" size={11} color={fg} /> : null}
     </Pressable>
   )
 }

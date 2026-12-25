@@ -157,11 +157,20 @@ export interface Facets {
   sources: Record<string, number>
 }
 
+// What each filter could be set to, and how many saves that would leave with the
+// others as they are. One that would leave none is not there.
+export interface Choices {
+  types: Record<string, number>
+  sources: Record<string, number>
+  when: Record<string, number> // years, and the months of each: "2025", "2025-03"
+  tags: { tag: string; count: number }[] // the most used in what is left, or those that match `find`
+}
+
 export interface ItemsPage {
   items: Item[]
   next: string | null
   // With the first page only. `since` is where to start asking for changes.
-  first?: { total: number; facets: Facets; pending: number; since: string }
+  first?: { total: number; facets: Facets; pending: number; since: string; choices?: Choices }
 }
 
 // What a search found by meaning and not by its words, best first: at most 24.
@@ -175,6 +184,10 @@ export interface ItemsQuery {
   q?: string
   type?: string // one or several, comma separated
   source?: string
+  when?: string // a year or a month, as "2025" or "2025-03"
+  tag?: string // one or several, comma separated: a save has them all
+  choices?: 1 // `first.choices` too
+  find?: string // the tags in it: those with this in them
   space?: string
   sort?: string // 'oldest', or newest first
   exclude?: string // ids to leave out of the page and its counts

@@ -68,6 +68,7 @@ let withPassages: boolean[] = []
 const deleted: string[] = []
 const notes: string[] = []
 let noteFails = false
+let fetchingSlides = false
 const links: string[] = []
 const ran: string[] = [] // in the page a video plays in
 let inFront = true
@@ -170,7 +171,7 @@ Object.assign(stubs, {
           notes.push(note)
         },
       },
-      slides: { isIdle: false },
+      slides: { isIdle: false, isPending: fetchingSlides },
       reread: { mutate: () => {} },
       look: { isPending: false, mutate: () => {} },
       remove: { mutate: () => deleted.push(id) },
@@ -251,6 +252,7 @@ Object.assign(stubs, {
     Page: ({ children }: Props) => children,
   },
   '../../ui/Picture': all('Picture'),
+  '../../ui/Working': { Working: ({ on }: { on: string }) => createElement('em', null, on) },
   '../../ui/PullAgain': {
     PullAgain: ({ children }: { children: (pan: null, hold: () => void) => ReactNode }) => children(null, () => {}),
   },
@@ -1033,4 +1035,16 @@ test('an old save says what is left to look at, and nothing once it is read whol
   await mount({ unread: true, pending: true }, root => inOrder(root, ['Links and places in it', 'Looking…']))
   await mount({ unread: true, glanced: true }, root => inOrder(root, ['More in the video itself', 'Look']))
   await mount({}, root => assert.ok(!root.textContent?.includes('Look')))
+})
+
+test('a card says what it is still waiting on, and nothing once it has it', async () => {
+  const said = (root: Element) => root.querySelector('em')?.textContent
+  fetchingSlides = true
+  await mount({ fetched: true }, root => assert.equal(said(root), 'Getting the rest of its pictures'))
+  fetchingSlides = false
+  await mount({ fetched: true, pending: true, unread: true }, root =>
+    assert.equal(said(root), 'Looking for places and links'),
+  )
+  await mount({ fetched: false, pending: true }, root => assert.equal(said(root), 'Reading it'))
+  await mount({ fetched: true }, root => assert.equal(said(root), undefined))
 })

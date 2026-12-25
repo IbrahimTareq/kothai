@@ -15,8 +15,9 @@ import { useNotice } from '../ui/Notice'
 import { useAccount } from './account'
 import { applyChanges, dropItem, pollDelay, replaceItem, similarBelow, type Pages } from './changes'
 import { sitting, START } from './deck'
+import { saves, toEach } from './pick'
 
-type Query = Pick<ItemsQuery, 'q' | 'type' | 'source' | 'space'>
+type Query = Pick<ItemsQuery, 'q' | 'type' | 'source' | 'when' | 'tag' | 'space'>
 type ListData = InfiniteData<Awaited<ReturnType<ReturnType<typeof useAccount>['api']['items']>>, string | undefined>
 const PAGE_SIZE = 60
 const DELETE = 'delete-item'
@@ -46,6 +47,23 @@ function useItemPages(query: Query | undefined, enabled = true) {
     initialPageParam: undefined as string | undefined,
     getNextPageParam: page => page.next ?? undefined,
     // The last results stay up while a new search is on its way.
+    placeholderData: before => before,
+  })
+}
+
+// What the filter sheet offers, and how many saves it would show as it stands.
+export function useChoices(query: Query, find: string, open: boolean) {
+  const { api } = useAccount()
+  return useQuery({
+    queryKey: ['choices', query, find],
+    enabled: open,
+    staleTime: 0,
+    queryFn: async () => {
+      const { first } = await api.items({ ...query, ...(find ? { find } : {}), choices: 1, limit: 1 })
+      // A server from before dates and tags has kinds and sources, and no more.
+      return { total: first?.total ?? 0, choices: first?.choices ?? { ...first!.facets, when: {}, tags: [] } }
+    },
+    // The counts change under the finger, and the sheet must not.
     placeholderData: before => before,
   })
 }
@@ -108,7 +126,11 @@ export function useItems(query: Query) {
           if (d.resync) await client.resetQueries()
           // Refetched meanwhile, so it already carries these.
           else if (now?.pages[0]?.first?.since === since) {
-            const { data, ask } = applyChanges(now, d, !query.q && !query.type && !query.source && !query.space)
+            const { data, ask } = applyChanges(
+              now,
+              d,
+              !query.q && !query.type && !query.source && !query.when && !query.tag && !query.space,
+            )
             client.setQueryData(JSON.parse(id), data)
             // Changed or deleted, never added: only the server says what is similar.
             client.setQueryData<Pages>(['similar', query], s => s && applyChanges(s, d, false).data)
@@ -280,6 +302,52 @@ export function useItemActions(id: string) {
     })
   }
   return { update, slides, transcribe, look, reread, remove, removeFind }
+}
+
+// One change made to several saves. Each answers those it could not be made to.
+export function useManyActions() {
+  const { api } = useAccount()
+  const client = useQueryClient()
+  const say = useNotice()
+  const [busy, setBusy] = useState(false)
+  const run = async (
+    ids: string[],
+    change: (id: string) => Promise<unknown>,
+    did: (n: string) => string,
+    not: string,
+  ) => {
+    setBusy(true)
+    const failed = await toEach(ids, change)
+    setBusy(false)
+    const done = ids.length - failed.length
+    say([done && did(saves(done)), failed.length && `${saves(failed.length)} ${not}`].filter(Boolean).join('. '))
+    client.invalidateQueries({ queryKey: ['spaces'] })
+    return failed
+  }
+  return {
+    busy,
+    remove: async (ids: string[]) => {
+      const failed = await run(
+        ids,
+        id => api.deleteItem(id),
+        n => `Deleted ${n}`,
+        'not deleted',
+      )
+      for (const id of ids) if (!failed.includes(id)) editLists(client, d => dropItem(d, id))
+      client.invalidateQueries({ queryKey: ['bring-back'] })
+      return failed
+    },
+    put: async (ids: string[], space: Space) => {
+      const failed = await run(
+        ids,
+        id => api.addToSpace(space.id, id),
+        n => `Added ${n} to ${space.name}`,
+        'not added',
+      )
+      client.invalidateQueries({ queryKey: ['items', { space: space.id }] })
+      return failed
+    },
+  }
 }
 
 // Whether this server can deal piles: one a release behind answers 404. Asked

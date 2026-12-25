@@ -1,7 +1,7 @@
 // A card pulled down is read afresh. What says so is Kothai's mark, drawn as far
 // as the card is pulled: closed, letting go does it.
 import { useState, type ComponentProps, type ReactNode } from 'react'
-import { type ScrollView, StyleSheet, View } from 'react-native'
+import { type ScrollView, View } from 'react-native'
 import { GestureDetector, type ScrollView as GestureScrollView, usePanGesture } from 'react-native-gesture-handler'
 import Animated, {
   interpolate,
@@ -9,21 +9,20 @@ import Animated, {
   useAnimatedReaction,
   useAnimatedRef,
   useAnimatedStyle,
+  useDerivedValue,
   useSharedValue,
   withSpring,
   type SharedValue,
 } from 'react-native-reanimated'
 import { scheduleOnRN } from 'react-native-worklets'
 import { haptics } from '../lib/haptics'
-import { useColors } from '../theme'
+import { Loop } from './Loop'
 import { Text } from './Text'
 
 const AT = 74 // pulled this far, it closes
 const MOST = 120
 const GIVE = 0.55 // it follows the finger by about half, as something held does
 const BACK = { damping: 26, stiffness: 260, mass: 0.9 }
-const LOOP = 60 // across; a circle, then pressed flat
-const PEN = 3.5
 
 type Pan = ComponentProps<typeof GestureScrollView>['simultaneousWith']
 
@@ -75,6 +74,7 @@ export function PullAgain({
       if (held.get()) scheduleOnRN(now ? haptics.arm : haptics.disarm)
     },
   )
+  const drawn = useDerivedValue(() => pulled.get() / AT)
   const page = useAnimatedStyle(() => ({ transform: [{ translateY: pulled.get() }] }))
   const behind = useAnimatedStyle(() => ({ opacity: interpolate(pulled.get(), [10, 40], [0, 1], 'clamp') }))
   return (
@@ -86,7 +86,7 @@ export function PullAgain({
           importantForAccessibility="no-hide-descendants"
           style={[{ position: 'absolute', top: 10, left: 0, right: 0, alignItems: 'center', gap: 2 }, behind]}
         >
-          <Loop pulled={pulled} />
+          <Loop drawn={drawn} />
           <Text variant="meta" tone="mute">
             {closed ? 'Let go to read it again' : 'Pull to read it again'}
           </Text>
@@ -96,46 +96,3 @@ export function PullAgain({
     </GestureDetector>
   )
 }
-
-// A ring drawn round to where the pull is. Each half is half a ring turned into
-// sight from behind the other: there is nothing here that draws an arc.
-function Loop({ pulled }: { pulled: SharedValue<number> }) {
-  const right = useAnimatedStyle(() => ({
-    transform: [{ rotateZ: `${interpolate(pulled.get() / AT, [0.15, 0.575], [-180, 0], 'clamp')}deg` }],
-  }))
-  const left = useAnimatedStyle(() => ({
-    transform: [{ rotateZ: `${interpolate(pulled.get() / AT, [0.575, 1], [-180, 0], 'clamp')}deg` }],
-  }))
-  return (
-    <View
-      style={{ width: LOOP, height: LOOP, marginVertical: -13, transform: [{ rotateZ: '-8deg' }, { scaleY: 0.5 }] }}
-    >
-      <Half side="right" turn={right} />
-      <Half side="left" turn={left} />
-    </View>
-  )
-}
-
-function Half({ side, turn }: { side: 'left' | 'right'; turn: ReturnType<typeof useAnimatedStyle> }) {
-  const c = useColors()
-  const half = { position: 'absolute', top: 0, width: LOOP / 2, height: LOOP, overflow: 'hidden' } as const
-  const at = side === 'right' ? { left: LOOP / 2 } : { left: 0 }
-  const whole = {
-    position: 'absolute',
-    top: 0,
-    left: side === 'right' ? -LOOP / 2 : 0,
-    width: LOOP,
-    height: LOOP,
-  } as const
-  return (
-    <View style={[half, at]}>
-      <Animated.View style={[whole, turn]}>
-        <View style={[half, at]}>
-          <View style={[whole, styles.ring, { borderColor: c.ink }]} />
-        </View>
-      </Animated.View>
-    </View>
-  )
-}
-
-const styles = StyleSheet.create({ ring: { borderWidth: PEN, borderRadius: LOOP / 2 } })

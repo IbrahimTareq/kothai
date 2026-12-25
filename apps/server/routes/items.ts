@@ -58,11 +58,18 @@ function viewOf(userId: string, p: URLSearchParams): { rows: BoardRow[]; exclude
   // next page, and the total counted them.
   const exclude = (p.get('exclude') || '').split(',')
   const members = space && new Set(space.itemIds)
-  const rows = boardRows(userId).filter(i => !exclude.includes(i.id) && (!members || members.has(i.id)))
+  const rows = boardRows(userId, p.has('tag') || p.has('choices')).filter(
+    i => !exclude.includes(i.id) && (!members || members.has(i.id)),
+  )
   return { rows, exclude }
 }
 
-const chips = (p: URLSearchParams) => ({ type: p.get('type') || undefined, source: p.get('source') || undefined })
+const chips = (p: URLSearchParams) => ({
+  type: p.get('type') || undefined,
+  source: p.get('source') || undefined,
+  when: p.get('when') || undefined,
+  tag: p.get('tag') || undefined,
+})
 
 export function handleItems(userId: string, res: ServerResponse, url: URL) {
   const p = url.searchParams
@@ -89,6 +96,7 @@ export function handleItems(userId: string, res: ServerResponse, url: URL) {
   const limit = Math.min(MAX_LIMIT, Math.max(1, parseInt(p.get('limit') || '', 10) || DEFAULT_LIMIT))
   const page = rest.slice(0, limit)
   const last = page.at(-1)
+  const all = query.choicesOf(inView, {})
   const body: ItemsPage = {
     items: cardsFor(
       u,
@@ -102,9 +110,10 @@ export function handleItems(userId: string, res: ServerResponse, url: URL) {
       first: {
         total: matching.length,
         // Ignoring type and source: a chip says how many it would show.
-        facets: query.facetsOf(inView),
+        facets: { types: all.types, sources: all.sources },
         pending: countPending(u, view.exclude),
         since: changesCursor(u),
+        ...(p.has('choices') && { choices: query.choicesOf(inView, chips(p), p.get('find') ?? '') }),
       },
     }),
   }

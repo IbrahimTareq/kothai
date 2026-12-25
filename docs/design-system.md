@@ -193,8 +193,18 @@ nor a sheet, which is not for reading.
 the same one, wait there to be looked over, and a line under it says what saving would
 do. One that is refused stays with the reason; the rest are saved.
 
-**Everything's filters are put away** behind the glyph in its search. One left on is a dot
-on it.
+**A card held down is picked**, and every tap after picks or lets go (`ui/PickBar.tsx`): a
+ring and a tick over it, never a change of its size, which would move the wall. The bar
+that comes says how many and what can be done, and Back or its cross ends it.
+
+**Everything is filtered on one sheet** (`ui/FilterSheet.tsx`), behind the glyph in its
+search: kind, source, date and tags. A choice says how many it would leave, one that would
+leave none is not there, and the button says how many it shows. Years, then months: a date
+is remembered roughly. Tags are a few and a search, since a library has thousands. What is
+on is a pill under the search, with a cross.
+
+**What is still on its way says so** (`ui/Working.tsx`): the mark's pen going round, and a
+few words for what is coming, where it will come.
 
 **A card pulled down is read afresh** (`ui/PullAgain.tsx`): the mark's loop is drawn as
 far as it is pulled, and closed, with a buzz, letting go does it.

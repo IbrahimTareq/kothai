@@ -22,12 +22,6 @@ export const SOURCES = [
   { key: 'web', label: 'Web' },
 ]
 
-export interface Filter {
-  label: string
-  type?: string
-  source?: string
-}
-
 const ICONS: Record<string, IconName> = {
   link: 'link',
   video: 'play',
@@ -43,19 +37,8 @@ const ICONS: Record<string, IconName> = {
   github: 'GitHub',
   web: 'web',
 }
-/** None for a kind this app has not heard of yet. */
-export const filterIcon = ({ type, source }: Filter): IconName | undefined => ICONS[source ?? type ?? '']
-
-// Only what the library holds, so no chip opens an empty list. The chosen one
-// always stays: a search can empty it, and it must still be there to turn off.
-export function filters(facets: { types: Record<string, number>; sources: Record<string, number> }, on?: Filter) {
-  const list: Filter[] = [
-    ...TYPES.filter(t => facets.types[t.key]).map(t => ({ label: t.many, type: t.key as string })),
-    ...SOURCES.filter(s => facets.sources[s.key]).map(s => ({ label: s.label, source: s.key })),
-  ]
-  if (on && !list.some(f => f.type === on.type && f.source === on.source)) list.unshift(on)
-  return list
-}
+/** Of a type or a source. None for one this app has not heard of yet. */
+export const filterIcon = (key: string): IconName | undefined => ICONS[key]
 
 const BRANDS: [RegExp, Brand][] = [
   [/(^|\.)github\.com$/, 'GitHub'],

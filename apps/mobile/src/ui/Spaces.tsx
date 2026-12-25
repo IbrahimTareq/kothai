@@ -61,7 +61,17 @@ export function SpaceTiles({ spaces }: { spaces: Space[] | undefined }) {
   )
 }
 
-export function NewSpace({ open, parentId, onClose }: { open: boolean; parentId?: string; onClose: () => void }) {
+export function NewSpace({
+  open,
+  parentId,
+  onClose,
+  onMade,
+}: {
+  open: boolean
+  parentId?: string
+  onClose: () => void
+  onMade?: (space: Space) => void
+}) {
   const [name, setName] = useState('')
   const field = useRef<ComponentRef<typeof TextInput>>(null)
   const { create } = useSpaceActions()
@@ -70,10 +80,11 @@ export function NewSpace({ open, parentId, onClose }: { open: boolean; parentId?
     create.mutate(
       { name: name.trim(), ...(parentId ? { parentId } : {}) },
       {
-        onSuccess: () => {
+        onSuccess: ({ space }) => {
           haptics.success()
           setName('')
           onClose()
+          onMade?.(space)
         },
       },
     )
@@ -97,20 +108,64 @@ export function NewSpace({ open, parentId, onClose }: { open: boolean; parentId?
   )
 }
 
+// Each parent, then what is inside it.
+function nested(spaces: Space[], parent?: string): Space[] {
+  return childrenOf(spaces, parent).flatMap(s => [s, ...nested(spaces, s.id)])
+}
+
+// The one space several saves go to: picked once, and done.
+export function SpaceFor({
+  items,
+  open,
+  onClose,
+  onPick,
+  onNew,
+}: {
+  items: string[]
+  open: boolean
+  onClose: () => void
+  onPick: (space: Space) => void
+  onNew: () => void
+}) {
+  const c = useColors()
+  const spaces = useSpaces().data ?? []
+  return (
+    <BottomSheet
+      visible={open}
+      onClose={onClose}
+      scroll
+      maxHeight={520}
+      header={
+        <Text variant="title" accessibilityRole="header" style={{ marginTop: 20, marginBottom: 8 }}>
+          Add to space
+        </Text>
+      }
+    >
+      <Row first label="New space" trailing={<Icon name="add" size={18} color={c.mute} />} onPress={onNew} />
+      {nested(spaces).map(s => {
+        const inside = items.filter(id => s.itemIds.includes(id)).length
+        const all = inside === items.length
+        return (
+          <View key={s.id} style={{ paddingLeft: (spacePath(spaces, s.id).length - 1) * 20 }}>
+            <Row
+              label={s.name}
+              detail={all ? 'Already in it' : inside ? `${inside} of ${items.length} already in it` : undefined}
+              trailing={all ? <Icon name="check" size={18} color={c.ink} /> : null}
+              onPress={all ? undefined : () => onPick(s)}
+            />
+          </View>
+        )
+      })}
+    </BottomSheet>
+  )
+}
+
 // Which spaces an item is in, to change.
 export function SpacePicker({ item, open, onClose }: { item: string; open: boolean; onClose: () => void }) {
   const c = useColors()
   const spaces = useSpaces().data ?? []
   const { membership } = useSpaceActions()
-  // Each parent, then what is inside it.
-  const ordered: Space[] = []
-  const walk = (parent?: string) => {
-    for (const s of childrenOf(spaces, parent)) {
-      ordered.push(s)
-      walk(s.id)
-    }
-  }
-  walk()
+  const ordered = nested(spaces)
   return (
     <BottomSheet
       visible={open}

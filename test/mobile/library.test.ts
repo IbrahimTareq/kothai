@@ -4,16 +4,7 @@ import { citeTable, type Item, type ItemsPage, type SourcePassage } from '@kotha
 import { applyChanges, dropItem, pollDelay, similarBelow } from '../../apps/mobile/src/lib/changes.ts'
 import { pictureSource } from '../../apps/mobile/src/lib/picture.ts'
 import { fileName, plainText } from '../../apps/mobile/src/lib/plain.ts'
-import {
-  filterIcon,
-  filters,
-  hostOf,
-  isAwaitingContent,
-  isMediaFirst,
-  savedFrom,
-  SOURCES,
-  sourceLabel,
-} from '../../apps/mobile/src/lib/source.ts'
+import { hostOf, isAwaitingContent, isMediaFirst, savedFrom, sourceLabel } from '../../apps/mobile/src/lib/source.ts'
 import { leaves, reelPlayer, tiktokPage, VIDEO_PAGE, videoPage } from '../../apps/mobile/src/lib/video.ts'
 import { citeParams, raised, splitCites, splitSources, twoColumns } from '../../apps/mobile/src/lib/sources.ts'
 import { childrenOf, spaceLabel } from '../../apps/mobile/src/lib/spaces.ts'
@@ -123,15 +114,6 @@ test('sources are named, and only real hosts are brands', () => {
   assert.equal(isMediaFirst(item('a', 1, { url: 'https://www.tiktok.com/@a/video/1' })), true)
   assert.equal(isMediaFirst(item('a', 1, { url: 'https://blog.test/' })), false)
   assert.equal(isAwaitingContent(item('a', 1, { pending: true, fetched: true })), false)
-})
-
-test('chips are what the library holds, and the chosen one never disappears', () => {
-  const facets = { types: { video: 2, note: 0 }, sources: { web: 1 } }
-  assert.deepEqual(
-    filters(facets).map(f => f.label),
-    ['Videos', 'Web'],
-  )
-  assert.equal(filters({ types: {}, sources: {} }, { label: 'PDFs', type: 'pdf' })[0].label, 'PDFs')
 })
 
 test('citations split from the rest, and unknown numbers stay text', () => {
@@ -349,11 +331,4 @@ test('a card says where it was saved from, and a note only when', () => {
 test("TikTok's player is framed in a page of the app's own", () => {
   const page = tiktokPage('https://www.tiktok.com/player/v1/7280454702410517768')
   assert.match(page, /<iframe src="https:\/\/www\.tiktok\.com\/player\/v1\/7280454702410517768\?autoplay=1/)
-})
-
-test('every filter has an icon, and one from a newer server does without', () => {
-  const all = filters({ types: { link: 1, video: 1, image: 1, pdf: 1, note: 1, audio: 1 }, sources: {} })
-  const from = SOURCES.map(({ key, label }) => ({ label, source: key }))
-  for (const f of [...all, ...from]) assert.ok(filterIcon(f), f.label)
-  assert.equal(filterIcon({ label: 'Smell', type: 'smell' }), undefined)
 })

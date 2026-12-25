@@ -1,25 +1,28 @@
 import type { FlashListRef } from '@shopify/flash-list'
 import type { Item } from '@kothai/api'
 import { useScrollToTop } from 'expo-router/react-navigation'
-import { useDeferredValue, useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { StyleSheet, View } from 'react-native'
 import { useItems } from '../../lib/data'
-import { filterIcon, filters, type Filter } from '../../lib/source'
+import { chosen, type Filters, NONE, toQuery } from '../../lib/filters'
 import { PAGE, useColors } from '../../theme'
 import { AddSheet } from '../../ui/AddSheet'
 import { Chip, Field, IconButton, Message } from '../../ui/controls'
 import { Fab, FAB_SPACE } from '../../ui/Fab'
 import { FadeScrollRow } from '../../ui/FadeScrollRow'
+import { FilterSheet } from '../../ui/FilterSheet'
 import { Title } from '../../ui/Header'
 import { useTabBarSpace } from '../../ui/TabBar'
 import { Wall } from '../../ui/Wall'
 
 export default function Everything() {
   const [adding, setAdding] = useState(false)
+  const [picking, setPicking] = useState(false)
   const [typed, setTyped] = useState('')
   const [q, setQ] = useState('')
-  const [filter, setFilter] = useState<Filter>()
-  const [filtering, setFiltering] = useState(false) // its choices in sight
+  const [filters, setFilters] = useState(NONE)
+  const on = chosen(filters)
+  const [filtering, setFiltering] = useState(false)
   const c = useColors()
   useEffect(() => {
     const id = setTimeout(() => setQ(typed.trim()), 250)
@@ -28,16 +31,14 @@ export default function Everything() {
   // Absent, not empty: the query is the cache's key.
   const list = useItems({
     ...(q ? { q } : {}),
-    ...(filter?.type ? { type: filter.type } : {}),
-    ...(filter?.source ? { source: filter.source } : {}),
+    ...toQuery(filters),
   })
   const bottom = useTabBarSpace()
   const wall = useRef<FlashListRef<Item>>(null)
   useScrollToTop(wall) // its tab, pressed while it is open
-  const chips = useDeferredValue(filters(list.first?.facets ?? { types: {}, sources: {} }, filter))
-  const pick = (f?: Filter) => {
+  const narrow = (f: Filters) => {
     wall.current?.scrollToOffset({ offset: 0, animated: false })
-    setFilter(f)
+    setFilters(f)
   }
 
   return (
@@ -46,10 +47,12 @@ export default function Everything() {
         ref={wall}
         list={list}
         bottom={bottom + FAB_SPACE}
+        bar={bottom}
+        onPicking={setPicking}
         header={
           <>
             <Title count={list.first?.total}>Everything</Title>
-            <View style={{ paddingHorizontal: PAGE, paddingBottom: filtering ? 0 : 14 }}>
+            <View style={{ paddingHorizontal: PAGE, paddingBottom: on.length ? 0 : 14 }}>
               <Field
                 value={typed}
                 onChangeText={setTyped}
@@ -65,39 +68,31 @@ export default function Everything() {
                 <IconButton
                   icon="filter"
                   size={20}
-                  // Put away, it still says that not everything is shown.
-                  color={filtering || filter ? c.ink : c.mute}
-                  label={filter ? `Filters, ${filter.label}` : 'Filters'}
-                  expanded={filtering}
-                  onPress={() => setFiltering(!filtering)}
+                  color={on.length ? c.ink : c.mute}
+                  label={on.length ? `Filter, ${on.length} on` : 'Filter'}
+                  onPress={() => setFiltering(true)}
                 />
-                {filter ? (
+                {on.length ? (
                   <View pointerEvents="none" style={[styles.on, { backgroundColor: c.ink, borderColor: c.raise }]} />
                 ) : null}
               </View>
             </View>
-            {filtering ? (
+            {on.length ? (
               <FadeScrollRow
                 showsHorizontalScrollIndicator={false}
                 keyboardShouldPersistTaps="handled"
                 contentContainerStyle={{ gap: 8, paddingHorizontal: PAGE, paddingVertical: 14 }}
               >
-                <Chip label="All" on={!filter} onPress={() => pick()} />
-                {chips.map(f => (
-                  <Chip
-                    key={f.label}
-                    label={f.label}
-                    icon={filterIcon(f)}
-                    on={f.label === filter?.label}
-                    onPress={() => pick(f.label === filter?.label ? undefined : f)}
-                  />
+                {on.map(o => (
+                  <Chip key={o.label} on removes label={o.label} icon={o.icon} onPress={() => narrow(o.without)} />
                 ))}
+                {on.length > 1 ? <Chip label="Clear" onPress={() => narrow(NONE)} /> : null}
               </FadeScrollRow>
             ) : null}
           </>
         }
         empty={
-          q || filter ? (
+          q || on.length ? (
             <Message title="Nothing found" body={q ? `Nothing here matches “${q}”` : undefined} />
           ) : (
             <Message
@@ -107,7 +102,17 @@ export default function Everything() {
           )
         }
       />
-      <Fab label="Save something" onPress={() => setAdding(true)} />
+      {picking ? null : <Fab label="Save something" onPress={() => setAdding(true)} />}
+      <FilterSheet
+        open={filtering}
+        value={filters}
+        within={q ? { q } : {}}
+        onClose={() => setFiltering(false)}
+        onShow={f => {
+          setFiltering(false)
+          narrow(f)
+        }}
+      />
       <AddSheet open={adding} onClose={() => setAdding(false)} />
     </>
   )

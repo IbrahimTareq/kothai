@@ -3,6 +3,7 @@ import { findsLine } from '@kothai/api/found'
 import { router } from 'expo-router'
 import { memo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
+import { haptics } from '../lib/haptics'
 import { plainText } from '../lib/plain'
 import { isAwaitingContent, isMediaFirst, sourceLabel } from '../lib/source'
 import { radius, useColors } from '../theme'
@@ -25,12 +26,42 @@ export const markOf = (item: Item): IconName => MARK[item.type] ?? 'pdf'
 
 // The web's cards (apps/web/components/CardBody.tsx): led by the picture when
 // that is what was saved, by the headline otherwise.
-export const Card = memo(function Card({ item, list }: { item: Item; list: string }) {
+//
+// `onPick`: held down, it is picked, and from then on (`picked` is no longer
+// undefined) a tap picks as well, or lets go.
+export const Card = memo(function Card({
+  item,
+  list,
+  picked,
+  onPick,
+}: {
+  item: Item
+  list: string
+  picked?: boolean
+  onPick?: (id: string) => void
+}) {
   const c = useColors()
   const source = sourceLabel(item)
   return (
     <Pressable
-      onPress={() => router.push({ pathname: '/item/[id]', params: { id: item.id, list } })}
+      onPress={() => {
+        if (picked === undefined) return router.push({ pathname: '/item/[id]', params: { id: item.id, list } })
+        haptics.select()
+        onPick?.(item.id)
+      }}
+      // There for as long as the finger is: taken away once the card was picked, the
+      // finger lifting was a tap, which let go of it again.
+      onLongPress={
+        onPick &&
+        (() => {
+          if (picked) return
+          haptics.mark()
+          onPick(item.id)
+        })
+      }
+      accessibilityState={picked === undefined ? undefined : { selected: picked }}
+      accessibilityActions={onPick ? [{ name: 'longpress', label: picked ? 'Unselect' : 'Select' }] : undefined}
+      onAccessibilityAction={() => onPick?.(item.id)}
       accessibilityRole="button"
       accessibilityLabel={`${item.title || source}, ${source}`}
       style={({ pressed }) => [
@@ -39,9 +70,35 @@ export const Card = memo(function Card({ item, list }: { item: Item; list: strin
       ]}
     >
       {isAwaitingContent(item) ? <Loading /> : isMediaFirst(item) ? <Media item={item} /> : <Headline item={item} />}
+      {picked === undefined ? null : <Tick on={picked} />}
     </Pressable>
   )
 })
+
+// Over the whole card, and not a change of its size: the wall must not move.
+function Tick({ on }: { on: boolean }) {
+  const c = useColors()
+  return (
+    <View
+      pointerEvents="none"
+      style={[
+        StyleSheet.absoluteFill,
+        { borderRadius: radius.tile, borderWidth: 2, borderColor: on ? c.ink : 'transparent' },
+      ]}
+    >
+      <View
+        style={[
+          styles.tick,
+          on
+            ? { backgroundColor: c.accent, borderColor: c.onAccent }
+            : { backgroundColor: c.raise, borderColor: c.mute },
+        ]}
+      >
+        {on ? <Icon name="check" size={13} color={c.onAccent} /> : null}
+      </View>
+    </View>
+  )
+}
 
 function Loading() {
   return (
@@ -145,4 +202,15 @@ const styles = StyleSheet.create({
     backgroundColor: 'rgba(0,0,0,0.5)',
   },
   headline: { padding: 14, gap: 26 },
+  tick: {
+    position: 'absolute',
+    top: 6,
+    left: 6,
+    width: 26,
+    height: 26,
+    borderRadius: 13,
+    borderWidth: 1.5,
+    alignItems: 'center',
+    justifyContent: 'center',
+  },
 })

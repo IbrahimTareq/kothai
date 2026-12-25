@@ -51,6 +51,7 @@ import { Skeleton } from '../../ui/Skeleton'
 import { Tags } from '../../ui/Tags'
 import { Text } from '../../ui/Text'
 import { Video } from '../../ui/Video'
+import { Working } from '../../ui/Working'
 
 type Shown = Item & Partial<ItemDetail>
 type Cite = { id: number; text: string | null }
@@ -252,6 +253,14 @@ function Save({
     </Section>
   )
   const lede = item.summary || item.siteText
+  // The one thing it is waiting on. A transcript says so in its own place.
+  const doing = slides.isPending
+    ? 'Getting the rest of its pictures'
+    : !item.pending || audio?.state === 'waiting'
+      ? null
+      : item.fetched && item.unread
+        ? 'Looking for places and links'
+        : 'Reading it'
   const reel = item.thumb && item.slides.length < 2 ? reelPlayer(item.url, item.type) : null
   const top = video ? (width * 9) / 16 : 0
   // Only from a server that keeps an answer to one save: an older one says
@@ -292,6 +301,7 @@ function Save({
                     <Pictures item={item} />
                   )}
                   <View ref={jump.column} onLayout={jump.onLayout} style={{ padding: PAGE, gap: 20 }}>
+                    {doing ? <Working on={doing} /> : null}
                     <View style={{ gap: 8 }}>
                       <From item={item} />
                       {item.type === 'image' || (item.type === 'note' && !item.title) ? null : (

@@ -70,6 +70,7 @@ export function BottomSheet({
   dragFromContent = true,
   scroll = false,
   header,
+  footer,
   contentContainerStyle,
   style,
 }: {
@@ -90,6 +91,8 @@ export function BottomSheet({
   scroll?: boolean
   /** With `scroll`: fixed above the list. */
   header?: ReactNode
+  /** With `scroll`: fixed under the list. */
+  footer?: ReactNode
   /** With `scroll`: the list's content style. */
   contentContainerStyle?: StyleProp<ViewStyle>
   style?: StyleProp<ViewStyle>
@@ -232,9 +235,12 @@ export function BottomSheet({
             bounces={false}
             style={{ flexGrow: 0, flexShrink: 1 }}
             contentContainerStyle={contentContainerStyle}
+            // A field in it can be up, and a tap on a choice is not a tap on the keyboard.
+            keyboardShouldPersistTaps="handled"
           >
             {children}
           </SheetScrollView>
+          {footer}
         </>
       ) : (
         children
