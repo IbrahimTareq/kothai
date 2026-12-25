@@ -137,8 +137,9 @@ if (a[0] === 'exec' && ${shared}) {
   child.stdin.end()
   const status = await new Promise<number | null>(resolve => child.on('close', resolve))
   const run: string[] | null = existsSync(log) ? JSON.parse(readFileSync(log, 'utf8')) : null
-  // Opened in the background, so it can land just after the installer has gone.
-  for (let i = 0; i < 100 && status === 0 && run && !existsSync(`${log}.opened`); i++)
+  // Opened in the background, so it can land just after the installer has gone:
+  // over a second after on a busy machine, which failed a run that gave it one.
+  for (let i = 0; i < 1000 && status === 0 && run && !existsSync(`${log}.opened`); i++)
     await new Promise(r => setTimeout(r, 10))
   const opened = existsSync(`${log}.opened`) ? readFileSync(`${log}.opened`, 'utf8').trim() : null
   const removed = existsSync(`${log}.removed`)
