@@ -133,7 +133,7 @@ Three old saves a week that are worth another look, each like something you save
 | `DELETE /api/v1/items/:id` | Move it to the trash. After 30 days there it is deleted for good, with its pictures |
 | `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags |
 | `POST /api/v1/items/:id/slides` | Fetch an Instagram post's slides, once. Answers with the item |
-| `POST /api/v1/items/:id/highlights` | Highlight `{ start, end }` of an article's or a PDF's `text`, at most 2,000 characters. It merges with the highlights it overlaps. Answers with the item |
+| `POST /api/v1/items/:id/highlights` | Highlight `{ start, end }` of an article's, a transcript's or a PDF's `text`, at most 2,000 characters. It merges with the highlights it overlaps. Answers with the item |
 | `DELETE /api/v1/items/:id/highlights/:hid` | Remove a highlight. Answers with the item |
 | `DELETE /api/v1/items/:id/found/:fid` | Take a wrong find off the item. It stays away when the save is read again. Answers with the item |
 | `POST /api/v1/items/:id/found/:fid/restore` | Put a removed find back. Answers with the item |

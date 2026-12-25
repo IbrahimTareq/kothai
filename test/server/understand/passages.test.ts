@@ -9,6 +9,7 @@ import type { Found, NewFound } from '../../../apps/server/core/db/found.ts'
 import { addHighlight, removeHighlight } from '../../../apps/server/core/db/annotations.ts'
 import { readPassages } from '../../../apps/server/core/db/search.ts'
 import { plainText } from '@kothai/api/markdown'
+import { timeAt, transcriptOf } from '@kothai/api/transcript'
 import type { Passage } from '../../../apps/server/core/db/passages.ts'
 import { add, get, reset, u } from '../../helpers/work.ts'
 import { patchItem, setContent } from '../../../apps/server/core/db/items.ts'
@@ -573,4 +574,33 @@ test('two finds that read the same are still a passage each', () => {
     foundPassages(id),
     twins.map(f => f.id),
   )
+})
+
+test('every piece of a transcript knows its time', () => {
+  const { id } = add()
+  const text = transcriptOf(
+    Array.from({ length: 200 }, (_, i) => ({ at: i * 20, text: `Sentence ${i} is about topic ${i * 7}, [aside].` })),
+  )
+  setContent(u, id, 'transcript', text)
+  const body = passagesFor(get(id)).filter(p => p.kind === 'body')
+  assert.ok(body.length > 5)
+  for (const p of body) {
+    assert.ok(p.at !== undefined && timeAt(text, p.at) !== null)
+    assert.match(p.text, /^\[\d/, 'a piece opens with the time it starts at')
+    assert.ok(!p.text.includes('\\'), 'the words, not their Markdown')
+  }
+})
+
+test('captions kept before times were are cut as they always were', () => {
+  const { id } = add()
+  const text = 'what was said [12:34] and *more* '.repeat(100).trim()
+  setContent(u, id, 'captions', text)
+  const captions = passagesFor(get(id)).filter(p => p.kind === 'body')
+  setContent(u, id, 'page', text)
+  assert.deepEqual(
+    captions,
+    passagesFor(get(id)).filter(p => p.kind === 'body'),
+  )
+  assert.ok(captions[0].text.includes('[12:34] and *more*'))
+  assert.equal(timeAt(text, captions[1].at ?? 0), null)
 })

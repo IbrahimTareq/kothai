@@ -6,7 +6,7 @@
 // each span its offset (markdown.ts), so drawing is cutting spans at the marks.
 // Pure and free of React, for the web and the phone alike.
 
-import { type Block, type Inline, type List, parseMarkdown, plainText } from './markdown.ts'
+import { type Block, type Inline, type List, isMarkdown, parseMarkdown, plainText } from './markdown.ts'
 import type { Passage } from './types.ts'
 
 export interface Mark {
@@ -132,9 +132,9 @@ export function citedPassage(
   if (!passage) return null
   const { text, textSource } = stored
   const { at, kind } = passage
-  const drawn = textSource === 'article' || textSource === 'file'
+  const drawn = isMarkdown(textSource) || textSource === 'file'
   if (!text || !drawn || at === null || (kind !== 'body' && kind !== 'highlight')) return { passage, mark: null }
-  const article = textSource === 'article'
+  const article = isMarkdown(textSource)
   const start = article ? startOf(text, at, passage.text) : at
   return { passage, mark: { id: CITED, start, end: passageEnd(text, article, start, passage.text) } }
 }

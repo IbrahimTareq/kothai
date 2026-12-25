@@ -7,9 +7,9 @@ import {
   YoutubeTranscriptVideoUnavailableError,
 } from 'youtube-transcript'
 import type { TranscriptResponse } from 'youtube-transcript'
+import { transcriptOf } from '@kothai/api/transcript'
+import type { Speech } from '@kothai/api/transcript'
 import { isSafeFetchUrl } from './fetch.ts'
-
-const MAX_CAPTIONS = 8000 // chars of a transcript kept per item
 
 // A saved YouTube video has almost no retrievable text: oEmbed gives a title
 // and a channel name, and the watch page's og:description is a truncated
@@ -54,26 +54,13 @@ export function youtubeVideoId(url: string): string | null {
   return null
 }
 
-// Pure: transcript segments → one block of prose (exported for tests).
-// Segments arrive as one short phrase per caption cue, so they are joined
-// with spaces rather than newlines — the result is read as text by classify
-// and embedText, not displayed.
-//
-// Capped at MAX_CAPTIONS, the length every article body was once cut to. Worth
-// knowing: embed providers clip their input at 4000 chars, so only roughly the
-// first half of a long transcript reaches the embedding. That is deliberate
-// rather than a bug to fix here — chunking a note into multiple vectors is
-// explicitly out of scope — and the full 8000 is still searched, in passages.
-export function joinCaptions(
-  segments: readonly (TranscriptResponse | null | undefined)[] | null | undefined,
-): string | null {
-  const text = (segments || [])
-    .map(s => (s?.text || '').trim())
-    .filter(Boolean)
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim()
-  return text ? text.slice(0, MAX_CAPTIONS) : null
+// The package passes on whichever unit YouTube's caption format is in: srv3 is
+// in milliseconds, the classic one in seconds (parseTranscriptXml, 1.3.1). A cue
+// is a few seconds long, so the middle length says which.
+const inSeconds = (cues: TranscriptResponse[]): Speech[] => {
+  const middle = cues.map(c => c.duration).sort((a, b) => a - b)[cues.length >> 1]
+  const unit = middle > 100 ? 1000 : 1
+  return cues.map(c => ({ at: c.offset / unit, text: c.text }))
 }
 
 // Errors that mean this video will NEVER have captions, as opposed to "not
@@ -99,7 +86,7 @@ const PERMANENT_CAPTION_ERRORS = [
 // still beats none.
 const CAPTION_LANG = 'en'
 
-// Returns { text, done }. `text` is null whenever there is nothing to store —
+// Returns { text, done }. `text` is a transcript, or null whenever there is nothing to store —
 // absence of captions is a normal outcome for a YouTube video, not a failure,
 // so this never throws. `done` says whether the answer is final.
 export async function fetchYouTubeCaptions(url: string): Promise<{ text: string | null; done: boolean }> {
@@ -115,7 +102,7 @@ export async function fetchYouTubeCaptions(url: string): Promise<{ text: string 
       if (!(e instanceof YoutubeTranscriptNotAvailableLanguageError)) throw e
       segments = await fetchTranscript(id)
     }
-    return { text: joinCaptions(segments), done: true }
+    return { text: transcriptOf(inSeconds(segments)) || null, done: true }
   } catch (e) {
     const permanent = PERMANENT_CAPTION_ERRORS.some(E => e instanceof E)
     if (!permanent)

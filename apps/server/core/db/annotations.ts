@@ -3,6 +3,7 @@
 // with the text around it, because offsets alone point at other words once a
 // re-fetch or a re-read changes the text.
 import { randomUUID } from 'node:crypto'
+import { isMarkdown } from '@kothai/api/markdown'
 import { getItem, touchItem } from './items.ts'
 import type { ContentSource } from './items.ts'
 import { db, transaction } from './open.ts'
@@ -66,7 +67,7 @@ export function addHighlight(
   return transaction(() => {
     const item = getItem(userId, itemId)
     const content = item?.content
-    if (!item || (content?.source !== 'article' && content?.source !== 'file')) return 'not_readable'
+    if (!content || (!isMarkdown(content.source) && content.source !== 'file')) return 'not_readable'
     const { source, text } = content
     // Whole numbers only: slice() would truncate 0.5 and the fraction be stored.
     const whole = Number.isInteger(start) && Number.isInteger(end)

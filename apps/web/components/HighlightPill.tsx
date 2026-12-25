@@ -7,6 +7,7 @@
 import { useEffect, useMemo, useRef, useState } from 'react'
 import type { CSSProperties, MouseEvent, ReactElement, RefObject } from 'react'
 import { highlightWords, type Mark } from '@kothai/api/highlights'
+import { isMarkdown } from '@kothai/api/markdown'
 import { API, apiError } from '../data/api'
 import { isShown, showHighlights, useHighlights } from '../data/useHighlights'
 import type { UIItem } from '../types'
@@ -36,8 +37,8 @@ function box(r: DOMRect, root: Element): Box {
 // slice, and half a link still listed its address once the quote was parsed.
 function listed(item: UIItem | undefined): NonNullable<UIItem['highlights']> {
   const list = item?.highlights ?? []
-  if (item?.textSource !== 'article') return list
-  const words = highlightWords(item.text ?? '')
+  if (!isMarkdown(item?.textSource)) return list
+  const words = highlightWords(item?.text ?? '')
   return list.map(h => ({ ...h, quote: words(h) }))
 }
 

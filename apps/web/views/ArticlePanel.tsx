@@ -12,6 +12,7 @@
 import { useEffect, useMemo, useState } from 'react'
 import type { ReactElement } from 'react'
 import type { Mark } from '@kothai/api/highlights'
+import { isMarkdown } from '@kothai/api/markdown'
 import { useCitedMarks } from '../components/Cited'
 import { useHighlighting } from '../components/HighlightPill'
 import { Icon } from '../components/icons'
@@ -96,7 +97,7 @@ function useSavedText(fresh: { item?: UIItem } | null, marks: Mark[]): ReactElem
   if (!fresh) return null
   // Quiet, but said: a failed fetch is not the same as no saved copy.
   if (!fresh.item) return <p className="exp-article-problem">Couldn’t load the saved copy.</p>
-  if (fresh.item.textSource === 'article' && fresh.item.text) return <Markdown text={fresh.item.text} marks={marks} />
+  if (isMarkdown(fresh.item.textSource) && fresh.item.text) return <Markdown text={fresh.item.text} marks={marks} />
   // Saved before articles were kept as Markdown: plain text, a paragraph a line,
   // with no offsets to keep a highlight by.
   return page && <div className="ai-lead">{page}</div>

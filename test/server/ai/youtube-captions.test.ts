@@ -1,4 +1,4 @@
-// YouTube captions (links/youtube.ts): the pure URL and segment helpers, and which
+// YouTube captions (links/youtube.ts): the pure URL helper, the cues, and which
 // errors are final. What a transcript does for an item is in
 // test/server/understand/steps.test.ts.
 //
@@ -10,14 +10,11 @@ import type { TranscriptResponse } from 'youtube-transcript'
 
 const WATCH = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
 
-// A cue as the package actually hands one back. The fixtures used to be bare
-// `{ text }` literals, which is not what fetchTranscript returns and not what
-// joinCaptions is handed in production — the timings are always there, they
-// are simply not what this step reads.
-const seg = (text: string): TranscriptResponse => ({ text, duration: 1, offset: 0 })
+// A cue as the package actually hands one back.
+const seg = (text: string, offset = 0, duration = 1): TranscriptResponse => ({ text, duration, offset })
 
 let transcriptImpl: (id: string) => Promise<TranscriptResponse[]>
-let transcriptCalls: string[]
+let transcriptCalls: string[] = []
 
 const realYt = await import('youtube-transcript')
 mock.module('youtube-transcript', {
@@ -30,7 +27,7 @@ mock.module('youtube-transcript', {
   },
 })
 
-const { youtubeVideoId, joinCaptions, fetchYouTubeCaptions } = await import('../../../apps/server/links/youtube.ts')
+const { youtubeVideoId, fetchYouTubeCaptions } = await import('../../../apps/server/links/youtube.ts')
 
 // ---- pure helpers --------------------------------------------------------
 
@@ -58,14 +55,28 @@ test('youtubeVideoId rejects anything that is not a single YouTube video', () =>
   assert.equal(youtubeVideoId('https://vimeo.com/1'), null)
 })
 
-test('joinCaptions folds cue-sized segments into one block and caps it at the article limit', () => {
-  assert.equal(joinCaptions([seg('never gonna'), seg('  give you up ')]), 'never gonna give you up')
-  assert.equal(joinCaptions([seg(''), seg('   ')]), null, 'nothing but blanks is no transcript')
-  assert.equal(joinCaptions([]), null)
-  assert.equal(joinCaptions(null), null)
-  const capped = joinCaptions([seg('x '.repeat(20000))])
-  assert.ok(capped)
-  assert.equal(capped.length, 8000)
+test('cues become a transcript with its times, whichever unit the package gave them in', async () => {
+  // youtube-transcript 1.3.1 reads two caption formats and passes each one's
+  // own unit through: srv3 is whole milliseconds, the classic one seconds.
+  const want = '[0:00] one two\n\n[1:04] three'
+  transcriptImpl = async () => [seg('one', 0, 4000), seg('two', 4000, 900), seg('three', 64_000, 3000)]
+  assert.equal((await fetchYouTubeCaptions(WATCH)).text, want)
+  transcriptImpl = async () => [seg('one', 0, 4), seg('two', 4.2, 0.9), seg('three', 64.3, 3.5)]
+  assert.equal((await fetchYouTubeCaptions(WATCH)).text, want)
+})
+
+test('the package still gives milliseconds for one format and seconds for the other', () => {
+  const read = (xml: string) =>
+    (realYt.YoutubeTranscript as unknown as { parseTranscriptXml(x: string, l: string): TranscriptResponse[] })
+      .parseTranscriptXml(xml, 'en')
+      .map(c => [c.offset, c.duration])
+  assert.deepEqual(read('<p t="4200" d="1500">hi</p>'), [[4200, 1500]])
+  assert.deepEqual(read('<text start="4.2" dur="1.5">hi</text>'), [[4.2, 1.5]])
+})
+
+test('captions with no words in them are no transcript, and that is final', async () => {
+  transcriptImpl = async () => [seg(''), seg('   ')]
+  assert.deepEqual(await fetchYouTubeCaptions(WATCH), { text: null, done: true })
 })
 
 // ---- permanent vs transient ---------------------------------------------
@@ -75,7 +86,7 @@ test('fetchYouTubeCaptions returns the transcript and marks the answer final', a
   transcriptImpl = async () => [seg('we are no strangers'), seg('to love')]
   const r = await fetchYouTubeCaptions(WATCH)
   assert.deepEqual(transcriptCalls, ['dQw4w9WgXcQ'], 'the package is handed a validated id, never the raw URL')
-  assert.equal(r.text, 'we are no strangers to love')
+  assert.equal(r.text, '[0:00] we are no strangers to love')
   assert.equal(r.done, true)
 })
 
@@ -125,7 +136,7 @@ test('English captions are preferred, with a fall back to whatever the video act
   assert.equal(typeof realFetch, 'function')
 
   const r = await fetchYouTubeCaptions(WATCH)
-  assert.equal(r.text, 'the english transcript')
+  assert.equal(r.text, '[0:00] the english transcript')
   assert.equal(r.done, true)
   assert.deepEqual(transcriptCalls, ['dQw4w9WgXcQ'], 'one call when English exists')
 
@@ -139,7 +150,7 @@ test('English captions are preferred, with a fall back to whatever the video act
   }
   transcriptCalls = []
   const fallback = await fetchYouTubeCaptions(WATCH)
-  assert.equal(fallback.text, 'الترجمة العربية')
+  assert.equal(fallback.text, '[0:00] الترجمة العربية')
   assert.equal(transcriptCalls.length, 2, 'preferred language first, then unrestricted')
 })
 

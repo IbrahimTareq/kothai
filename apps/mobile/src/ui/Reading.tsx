@@ -3,6 +3,7 @@
 // made and removed on the web; here they are only shown.
 import type { Item, ItemDetail } from '@kothai/api'
 import { highlightWords, type Mark, pdfParagraphs } from '@kothai/api/highlights'
+import { isMarkdown } from '@kothai/api/markdown'
 import { Fragment, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react'
 import { Pressable, Text as RNText, type ScrollView, useWindowDimensions, View } from 'react-native'
 import { useColors } from '../theme'
@@ -110,7 +111,7 @@ export function Highlights({
                 showed their backslashes and a link its address. Its words
                 are read from the whole article: a quote is a raw slice, and
                 half a link kept its "[" once the quote was parsed. */}
-            {source === 'article' ? article(h) : quote}
+            {isMarkdown(source) ? article(h) : quote}
           </Text>
         )
         // The page was fetched again and the words went: listed, going nowhere.
@@ -172,7 +173,7 @@ export function Words({
         </View>
       ) : null}
       {item.problem ? <Text tone="mute">{item.problem}</Text> : null}
-      {item.textSource === 'article' && item.text ? <Markdown text={item.text} marks={marks} place={place} /> : null}
+      {isMarkdown(item.textSource) && item.text ? <Markdown text={item.text} marks={marks} place={place} /> : null}
       {item.textSource === 'file' && item.text
         ? pdfParagraphs(item.text).map((p, i, all) => (
             <Fragment key={p.at}>

@@ -19,8 +19,10 @@ export interface StoredFile {
 }
 
 // 'typed' is a note from before Kothai saved links only: the person's own text.
-// 'article' is a page kept with its formatting, 'file' the text of a PDF.
-export type ContentSource = 'page' | 'captions' | 'typed' | 'article' | 'file'
+// 'article' is a page kept with its formatting, 'file' the text of a PDF,
+// 'transcript' what was said, with its times ('captions' is the same from
+// before times were kept).
+export type ContentSource = 'page' | 'captions' | 'typed' | 'article' | 'file' | 'transcript'
 
 // The plain columns of an item, as code names them. Everything a patch may
 // change; tags, text and files have functions of their own.

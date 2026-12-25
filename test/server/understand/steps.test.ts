@@ -887,7 +887,7 @@ test('a video’s transcript is its text, not the page around it, and needs no m
   web.page = async () => ({ ...NOTHING, siteTitle: 'A talk', article: article('player chrome') })
   web.captions = async () => ({ text: 'never gonna give you up', done: true })
   const item = await process1({ url: YT })
-  assert.deepEqual(item.content, { source: 'captions', text: 'never gonna give you up' })
+  assert.deepEqual(item.content, { source: 'transcript', text: 'never gonna give you up' })
   assert.deepEqual(words('gonna'), [item.id])
 })
 
@@ -1091,7 +1091,11 @@ test('a page that lands while the item is being labelled from its address gets i
 // ---- key points -----------------------------------------------------------------
 
 // An item whose text is already got and labelled, taken through what is left.
-const reading = async (source: 'article' | 'file' | 'captions', text: string, more: Partial<NewItem> = {}) => {
+const reading = async (
+  source: 'article' | 'file' | 'captions' | 'transcript',
+  text: string,
+  more: Partial<NewItem> = {},
+) => {
   const { id } = add({ fetchedAt: 'x', labelledAt: 'x', ...more })
   setContent(u, id, source, text)
   queue(id, 'points')
@@ -1125,6 +1129,12 @@ test('a long PDF is owed points, and none with no language model', async () => {
   setContent(u, id, 'file', 'b'.repeat(3_000))
   assert.deepEqual(owed(id), ['points', 'index'])
   model.on.llm = false
+  assert.deepEqual(owed(id), ['index'])
+})
+
+test('a transcript is owed points, counted on its words', async () => {
+  const id = await reading('transcript', `[0:00] ${'a'.repeat(3_000)}`, { type: 'video', url: YT })
+  assert.equal(calls.points.length, 1)
   assert.deepEqual(owed(id), ['index'])
 })
 

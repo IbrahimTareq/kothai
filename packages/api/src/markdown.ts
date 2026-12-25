@@ -317,6 +317,11 @@ function blocks(lines: Line[], depth: number): Block[] {
   return out
 }
 
+/** Whether an item's stored text is Markdown: a saved page, or a transcript
+ * (transcript.ts). Everything else is plain text. */
+export const isMarkdown = (source: string | null | undefined): boolean =>
+  source === 'article' || source === 'transcript'
+
 /** Markdown → the words a reader sees, for search: link targets and picture
  * references go, their words stay, escapes give back the literal characters. */
 // It lived in the server (apps/server/links/article.ts) with rules of its own,

@@ -61,6 +61,12 @@ test('a highlight on a reel is refused as not_readable', async () => {
   assert.deepEqual([r.status, r.body.code], [400, 'not_readable'])
 })
 
+test('a transcript can be highlighted, as an article can', async () => {
+  const id = read('transcript')
+  const r = await add(id, 0, 6)
+  assert.deepEqual(quotes(r.body), ['Rivers'])
+})
+
 test('a bad range is refused', async () => {
   const id = read()
   for (const [start, end] of [

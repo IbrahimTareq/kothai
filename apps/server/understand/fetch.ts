@@ -8,7 +8,7 @@ import type { Job } from '../core/db/jobs.ts'
 import { transaction } from '../core/db/open.ts'
 import { removeUnused } from '../core/uploads.ts'
 import { isInstagramPost, YtDlpFailed } from '../lib/ytdlp.ts'
-import { plainText } from '@kothai/api/markdown'
+import { isMarkdown, plainText } from '@kothai/api/markdown'
 import { type Article, withPictures } from '../links/article.ts'
 import { saveThumb } from '../links/fetch.ts'
 import { fetchLinkMeta } from '../links/meta.ts'
@@ -91,7 +91,7 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
   const item = getItem(userId, itemId)
   if (!item) return
   // A transcript is the text of a video; its page yields only player chrome.
-  if (captions) setContent(userId, itemId, 'captions', captions)
+  if (captions) setContent(userId, itemId, 'transcript', captions)
   // Nothing on a wall is the saved page's, and asking again meets the same wall.
   // A moved page lands here too (oEmbed never answers for one), already logged.
   if (meta.wall)
@@ -176,7 +176,7 @@ function toStore(item: Item, { article, wall, moved }: LinkMeta, captions: strin
 // not by Markdown: this is the stored one's.
 export function textLength({ content }: Item): number {
   if (!content) return 0
-  return (content.source === 'article' ? plainText(content.text) : content.text).length
+  return (isMarkdown(content.source) ? plainText(content.text) : content.text).length
 }
 
 // A picture that could not be fetched the first time. Only the picture: asking

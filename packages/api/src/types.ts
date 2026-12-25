@@ -106,7 +106,7 @@ export interface ItemDetail extends Omit<Item, 'passages'> {
   passages?: Passage[]
   text: string | null
   // 'typed' is the person's own, from before Kothai saved links only.
-  textSource: 'page' | 'captions' | 'typed' | 'article' | 'file' | null
+  textSource: 'page' | 'captions' | 'typed' | 'article' | 'file' | 'transcript' | null
   imageText: string | null // what a model saw in the picture
   tagsEdited: boolean
   importedAt: string | null

@@ -10,7 +10,7 @@ import { jobKinds } from '../core/db/job-progress.ts'
 import { finish, queue } from '../core/db/jobs.ts'
 import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
-import { plainText } from '@kothai/api/markdown'
+import { isMarkdown, plainText } from '@kothai/api/markdown'
 import { isInstagramPost } from '../lib/ytdlp.ts'
 import { extractInput } from './extract-input.ts'
 import { readFrames } from './frames.ts'
@@ -42,8 +42,8 @@ const LONG_CHARS = 3_000
 
 // The words key points are written from, or null for an item that gets none.
 export function longText({ content }: Item): string | null {
-  if (content?.source !== 'article' && content?.source !== 'file') return null
-  const text = content.source === 'article' ? plainText(content.text) : content.text
+  if (!content || (!isMarkdown(content.source) && content.source !== 'file')) return null
+  const text = isMarkdown(content.source) ? plainText(content.text) : content.text
   return text.length >= LONG_CHARS ? text : null
 }
 
