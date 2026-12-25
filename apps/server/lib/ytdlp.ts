@@ -1,4 +1,5 @@
-// Reads one Instagram or TikTok post with yt-dlp.
+// Reads one Instagram or TikTok post with yt-dlp, and the sound of a YouTube
+// video that has no captions.
 //
 // In lib/ because yt-dlp makes its own requests, which never pass ssrf.ts. Three
 // things stand in for it: only a post's URL gets through the check below, it is
@@ -79,7 +80,7 @@ export class YtDlpFailed extends Error {
 const STDERR: [Reason, RegExp][] = [
   [
     'blocked',
-    /IP address is blocked|rate.?limit|\b429\b|too many requests|login required|requiring login|\blog in\b|registered users(?! who follow)/i,
+    /IP address is blocked|rate.?limit|\b429\b|too many requests|login required|requiring login|\blog in\b|sign in to confirm|registered users(?! who follow)/i,
   ],
   [
     'gone',
@@ -141,7 +142,7 @@ export async function runYtDlp(
   }
 }
 
-const VIDEO_TOO_BIG = "The post's video is too large to read."
+const TOO_BIG = "The post's video is too large to read."
 
 // Downloads a post's video into `dir`, the smallest yt-dlp offers, and
 // resolves with its path. The caller owns `dir` and removes it.
@@ -151,24 +152,57 @@ export async function downloadVideo(
   opts: { bin?: string; deadlineMs?: number; maxBytes?: number } = {},
 ): Promise<string> {
   if (!isInstagramPost(url) && !isTikTokPost(url)) throw new YtDlpFailed('refused')
-  const maxBytes = opts.maxBytes ?? 100_000_000
+  // With video: the worst format can be audio alone, and the post then gave no
+  // frames without a word. The `?` keeps a format that names no codec, as
+  // Instagram's can.
+  const flags = ['--use-extractors', 'Instagram,TikTok', '-f', 'worst[ext=mp4][vcodec!=?none]/worst[vcodec!=?none]']
+  return download(postUrl(url), dir, 'video', flags, { maxBytes: 100_000_000, deadlineMs: 180_000, ...opts })
+}
+
+// Downloads a YouTube video's sound alone into `dir`, for one with no captions,
+// and resolves with its path. The address is built here from the id, so nothing
+// a page or a person typed reaches yt-dlp.
+export async function downloadYouTubeAudio(
+  id: string,
+  dir: string,
+  opts: { bin?: string; deadlineMs?: number; maxBytes?: number } = {},
+): Promise<string> {
+  if (!/^[\w-]{6,20}$/.test(id)) throw new YtDlpFailed('refused')
+  // YouTube's player is JavaScript that has to be run for an address: node is
+  // the one runtime sure to be here. M4A, which lib/audio.ts reads; it needs no
+  // more than speech does.
+  const flags = ['--use-extractors', 'Youtube', '--js-runtimes', 'node']
+  flags.push('-f', 'worstaudio[ext=m4a][abr>=48]/bestaudio[ext=m4a]/worst[ext=mp4][acodec!=none]')
+  const url = `https://www.youtube.com/watch?v=${id}`
+  return download(url, dir, 'audio', flags, { maxBytes: 500_000_000, deadlineMs: 15 * 60_000, ...opts }).catch(
+    (e: YtDlpFailed) => {
+      throw new YtDlpFailed(e.reason, e.message.replace(/Instagram (?:or|and) TikTok/, 'YouTube'))
+    },
+  )
+}
+
+// One file from an address the caller has vouched for, `<name>.<ext>` in `dir`.
+// `flags` must name the extractors: see the top of this file.
+async function download(
+  url: string,
+  dir: string,
+  name: string,
+  flags: string[],
+  opts: { bin?: string; deadlineMs: number; maxBytes: number },
+): Promise<string> {
+  const { maxBytes } = opts
   // No progress lines: they count against the output cap, and a long download
   // printed enough of them to be killed as too-big.
-  const flags = ['--ignore-config', '--no-cache-dir', '--no-warnings', '--no-progress', '--socket-timeout', '20']
-  // Never the generic extractor: see the top of this file. One entry, said
-  // outright: --max-downloads 1 would stop after it with exit 101.
-  flags.push('--use-extractors', 'Instagram,TikTok', '--no-playlist', '--playlist-items', '1')
+  const all = ['--ignore-config', '--no-cache-dir', '--no-warnings', '--no-progress', '--socket-timeout', '20']
+  // One entry, said outright: --max-downloads 1 would stop after it with exit 101.
+  all.push(...flags, '--no-playlist', '--playlist-items', '1')
   // yt-dlp runs ffmpeg itself to fix up a file or to fetch HLS, with none of the
   // guards in frames.ts, and the image holds ffmpeg now. These stop the fix-up,
   // ordinary HLS and live streams, which go to ffmpeg whatever the downloader.
   // SAMPLE-AES HLS can still reach ffmpeg inside yt-dlp: the size watch and the
   // deadline below are what bound that run.
-  flags.push('--fixup', 'never', '--downloader', 'native', '--match-filters', '!is_live')
-  // With video: the worst format can be audio alone, and the post then gave no
-  // frames without a word. The `?` keeps a format that names no codec, as
-  // Instagram's can.
-  const format = 'worst[ext=mp4][vcodec!=?none]/worst[vcodec!=?none]'
-  flags.push('-f', format, '--max-filesize', String(maxBytes), '-o', join(dir, 'video.%(ext)s'))
+  all.push('--fixup', 'never', '--downloader', 'native', '--match-filters', '!is_live')
+  all.push('--max-filesize', String(maxBytes), '-o', join(dir, `${name}.%(ext)s`))
   // --max-filesize trusts the size the server announces, and only for a plain
   // download: one that announces none, or comes in HLS or DASH pieces, is
   // written whole. So the folder is measured while yt-dlp runs, and the run
@@ -176,25 +210,25 @@ export async function downloadVideo(
   let over = false
   let stdout: string
   try {
-    stdout = await run([...flags, postUrl(url)], opts.bin, opts.deadlineMs ?? 180_000, 5_000_000, () => {
+    stdout = await run([...all, url], opts.bin, opts.deadlineMs, 5_000_000, () => {
       over = sizeOf(dir) > maxBytes
       return over
     })
   } catch (e) {
-    throw over ? new YtDlpFailed('too-big', VIDEO_TOO_BIG) : e
+    throw over ? new YtDlpFailed('too-big', TOO_BIG) : e
   }
-  const name = readdirSync(dir).find(n => n.startsWith('video.'))
+  const written = readdirSync(dir).find(n => n.startsWith(`${name}.`))
   // Refusing an announced size, yt-dlp writes nothing and exits 0. As a plain
   // failure it was tried again, and refused again, for ever.
-  if (!name && /File is larger than max-filesize/.test(stdout)) throw new YtDlpFailed('too-big', VIDEO_TOO_BIG)
+  if (!written && /File is larger than max-filesize/.test(stdout)) throw new YtDlpFailed('too-big', TOO_BIG)
   // As with the size: a live stream skipped by the filter is a clean exit.
-  if (!name && /does not pass filter \(!is_live\)/.test(stdout)) throw new YtDlpFailed('live')
-  if (!name) throw new YtDlpFailed('failed')
-  const file = join(dir, name)
+  if (!written && /does not pass filter \(!is_live\)/.test(stdout)) throw new YtDlpFailed('live')
+  if (!written) throw new YtDlpFailed('failed')
+  const file = join(dir, written)
   // The last second's growth, which the watch did not see.
   if (statSync(file).size > maxBytes) {
     rmSync(file, { force: true })
-    throw new YtDlpFailed('too-big', VIDEO_TOO_BIG)
+    throw new YtDlpFailed('too-big', TOO_BIG)
   }
   return file
 }

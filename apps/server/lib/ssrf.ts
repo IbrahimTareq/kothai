@@ -15,6 +15,8 @@
 // checks the ANSWERS, and follows redirects by hand so each hop is re-checked.
 import dns from 'node:dns/promises'
 import type { LookupAddress, LookupAllOptions } from 'node:dns'
+import { rmSync } from 'node:fs'
+import { open } from 'node:fs/promises'
 import net from 'node:net'
 import { ALLOW_PRIVATE_FETCH } from '../config.ts'
 
@@ -262,4 +264,29 @@ export async function readCappedBytes(res: Response, maxBytes: number, shared?: 
 // The same, as UTF-8. A cut can split a character, which decodes as U+FFFD.
 export async function readCapped(res: Response, maxBytes: number): Promise<string> {
   return (await readCappedBytes(res, maxBytes)).toString('utf8')
+}
+
+// A body too large to hold, straight to disk. False past `maxBytes`, or when it
+// says beforehand that it will be: then the rest is left unread, and the file
+// with what had come of it is removed.
+export async function saveCapped(res: Response, file: string, maxBytes: number): Promise<boolean> {
+  const out = await open(file, 'w')
+  let size = Number(res.headers.get('content-length')) || 0
+  let done = false
+  try {
+    if (size <= maxBytes) {
+      size = 0
+      // Leaving the loop early cancels the body, which closes the connection.
+      for await (const chunk of res.body ?? []) {
+        size += chunk.length
+        if (size > maxBytes) break
+        await out.write(chunk)
+      }
+      done = size <= maxBytes
+    } else await res.body?.cancel()
+    return done
+  } finally {
+    await out.close()
+    if (!done) rmSync(file, { force: true })
+  }
 }

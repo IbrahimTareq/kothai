@@ -10,6 +10,7 @@ import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
 import {
   downloadVideo,
+  downloadYouTubeAudio,
   isInstagramPost,
   isTikTokPost,
   postUrl,
@@ -369,4 +370,46 @@ test('postUrl spells a post the way its extractor reads it', () => {
     ['https://example.com/a?b', 'https://example.com/a?b'],
   ])
     assert.equal(postUrl(url as string), want, url)
+})
+
+// ---- a YouTube video's audio ------------------------------------------------------
+
+test('downloadYouTubeAudio builds the address from the id, and keeps every guard downloadVideo has', async () => {
+  const into = mkdtempSync(join(dir, 'audio-'))
+  const file = await downloadYouTubeAudio('dQw4w9WgXcQ', into, { bin: fake('write:10'), maxBytes: 1000 })
+  assert.equal(file, join(into, 'audio.mp4'))
+  const after = (flag: string) => args()[args().indexOf(flag) + 1]
+  assert.equal(args().at(-1), 'https://www.youtube.com/watch?v=dQw4w9WgXcQ')
+  assert.equal(after('--use-extractors'), 'Youtube')
+  // YouTube's player has to be run to get an address, and node is here already.
+  assert.equal(after('--js-runtimes'), 'node')
+  assert.equal(after('--max-filesize'), '1000')
+  assert.equal(after('--fixup'), 'never')
+  assert.equal(after('--downloader'), 'native')
+  assert.equal(after('--match-filters'), '!is_live')
+  assert.equal(after('--playlist-items'), '1')
+  for (const flag of ['--ignore-config', '--no-cache-dir', '--no-playlist', '--no-progress'])
+    assert.ok(args().includes(flag))
+  assert.match(after('-f'), /ext=m4a/, 'what lib/audio.ts can read')
+})
+
+test('downloadYouTubeAudio refuses anything but an id', async () => {
+  for (const id of ['', '../../etc', 'a b', 'https://www.youtube.com/watch?v=dQw4w9WgXcQ', '--exec=x', 'x@127.0.0.1']) {
+    const bin = fake('ok')
+    await assert.rejects(downloadYouTubeAudio(id, dir, { bin }), failed('refused', false), id)
+    assert.equal(ran(), false, id)
+  }
+})
+
+test('downloadYouTubeAudio kills a run past its size, and names YouTube when it is refused', async () => {
+  const into = mkdtempSync(join(dir, 'audio-'))
+  await assert.rejects(
+    downloadYouTubeAudio('dQw4w9WgXcQ', into, { bin: fake('flood'), maxBytes: 1_000_000 }),
+    failed('too-big', false),
+  )
+  const said = 'ERROR: [youtube] dQw4w9WgXcQ: Sign in to confirm you’re not a bot.'
+  await assert.rejects(
+    downloadYouTubeAudio('dQw4w9WgXcQ', into, { bin: fake(`err:${said}`) }),
+    (e: unknown) => failed('blocked', true)(e) && /^YouTube is refusing/.test((e as Error).message),
+  )
 })

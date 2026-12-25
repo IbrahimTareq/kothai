@@ -5,9 +5,9 @@
 // makes it read local files, or anything on the network, into the frames that
 // are then sent on to be described. So the demuxer is forced from the
 // extension, never guessed from the content, and ffmpeg may open files only.
-import { spawn } from 'node:child_process'
 import { readdirSync } from 'node:fs'
 import { extname, join } from 'node:path'
+import { type FfmpegFailed, runFfmpeg } from './ffmpeg.ts'
 
 const DEMUXERS: Record<string, string> = {
   '.mp4': 'mov,mp4,m4a,3gp,3g2,mj2',
@@ -40,59 +40,10 @@ export function frameTimes(duration: number): number[] {
   return Array.from({ length: n }, (_, i) => Math.round((i * duration * 10) / n) / 10)
 }
 
-// Runs still going, by process group. The group is ffmpeg's own, so a server
-// that exits does not take it along: one hook kills them all, as in ytdlp.ts.
-const live = new Set<number>()
-process.on('exit', () => {
-  for (const pid of live)
-    try {
-      process.kill(-pid, 'SIGKILL')
-    } catch {
-      // The group is gone already.
-    }
-})
-
-// One ffmpeg or ffprobe run, its stdout as text. `missing` when the program is
-// not installed, `timeout` at the deadline, `failed` on any other exit.
-function run(bin: string, args: string[], deadlineMs: number): Promise<string> {
-  return new Promise((resolve, reject) => {
-    const child = spawn(bin, args, {
-      detached: true,
-      // Only PATH: the server's environment holds its secrets.
-      env: { PATH: process.env.PATH },
-      // stderr is never read, so a file that makes ffmpeg complain on every
-      // frame fills no buffer. stdout is ffprobe's answer; ffmpeg writes none.
-      stdio: ['ignore', 'pipe', 'ignore'],
-    })
-    if (child.pid) live.add(child.pid)
-    let out = ''
-    child.stdout.on('data', (chunk: Buffer) => {
-      if (out.length < 4_096) out += chunk
-    })
-    let cut = false
-    const timer = setTimeout(() => {
-      cut = true
-      // A negative pid is the group; 0 would be the server's own.
-      if (child.pid)
-        try {
-          process.kill(-child.pid, 'SIGKILL')
-        } catch {
-          // The group is gone already.
-        }
-    }, deadlineMs)
-    let settled = false
-    const settle = (reason: Reason | null) => {
-      if (settled) return
-      settled = true
-      clearTimeout(timer)
-      if (child.pid) live.delete(child.pid)
-      if (reason) reject(new FramesFailed(reason))
-      else resolve(out)
-    }
-    child.on('error', (e: NodeJS.ErrnoException) => settle(e.code === 'ENOENT' ? 'missing' : 'failed'))
-    child.on('close', code => settle(cut ? 'timeout' : code === 0 ? null : 'failed'))
+const run = (bin: string, args: string[], deadlineMs: number): Promise<string> =>
+  runFfmpeg(bin, args, deadlineMs).catch((e: FfmpegFailed) => {
+    throw new FramesFailed(e.reason)
   })
-}
 
 // JPEGs 512 px wide into `dir`, each with the second it was taken at. A video
 // shorter than `duration` gives fewer: they keep the first times. `bin` exists

@@ -64,6 +64,8 @@ OpenAI and OpenRouter turn speech into text, so a key from either switches it on
 
 OpenAI's `gpt-transcribe` costs $0.0045 a minute, about $0.27 an hour of audio. Groq's `whisper-large-v3-turbo` costs about $0.04 an hour: choose **Change** beside Speech and enter `https://api.groq.com/openai/v1` with a Groq key. Any endpoint that answers `POST /audio/transcriptions` works. Every call is listed in **Settings → AI → Usage**.
 
+A YouTube video with no captions has its sound downloaded and transcribed the same way. YouTube refuses many cloud servers, so on one of those such a video may keep only its title and description. Videos with captions use YouTube's own, which cost nothing.
+
 ## Claude
 
 Claude reads, labels and describes, but Anthropic has no embeddings endpoint, so it can't search by meaning. Ask finds by words only until you add a key from another service for just that part. Kothai offers this right after you connect Claude, and in Settings. The same holds when `KOTHAI_AI_BASE_URL` is `https://api.anthropic.com/v1`: embeddings stay off until `KOTHAI_AI_EMBED_BASE_URL` is set.
