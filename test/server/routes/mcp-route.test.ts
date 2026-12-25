@@ -5,6 +5,7 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { createKey } from '../../../apps/server/accounts/index.ts'
 import { initProvider } from '../../../apps/server/ai/index.ts'
+import type { Candidate } from '../../../apps/server/ai/rerank.ts'
 import { addItem } from '../../../apps/server/core/db/items.ts'
 import { db } from '../../../apps/server/core/db/open.ts'
 import { passagesOf } from '../../../apps/server/core/db/passages.ts'
@@ -15,11 +16,29 @@ import { record } from '../../helpers/http.ts'
 import * as library from '../../helpers/library.ts'
 import { provider } from '../../helpers/providers.ts'
 
-await initProvider({}, { load: () => provider() })
+// Off unless a test turns it on; what it was asked, and what it answers.
+let llm = false
+let reranked: string[] = []
+let answer: (candidates: Candidate[]) => number[] | null = () => null
+await initProvider(
+  {},
+  {
+    load: () =>
+      provider({
+        roleEnabled: role => role === 'llm' && llm,
+        rerank: async (question, candidates) => {
+          reranked.push(question)
+          return answer(candidates)
+        },
+      }),
+  },
+)
 
 let key = ''
 beforeEach(() => {
   library.fresh()
+  llm = false
+  reranked = []
   key = createKey(library.u, 'Claude', 'mcp').token
 })
 
@@ -102,6 +121,28 @@ test('search answers as many as `limit` asks, eight unless asked', async () => {
   for (let i = 0; i < 25; i++) library.save({ title: `Lisbon note ${i}` })
   assert.equal((await searched({ query: 'lisbon' })).length, 8)
   assert.equal((await searched({ query: 'lisbon', limit: 20 })).length, 20)
+})
+
+// More are searched than are kept, so that what the model moves up from below
+// the limit can still be returned.
+test('search results are re-ranked and cut to limit', async () => {
+  for (let i = 0; i < 12; i++) library.save({ title: `Lisbon note ${i}` })
+  llm = true
+  answer = candidates => candidates.map(c => c.n).reverse()
+  const all = await searched({ query: 'lisbon', limit: 20 })
+  const cut = await searched({ query: 'lisbon', limit: 3 })
+  assert.deepEqual(reranked, ['lisbon', 'lisbon'])
+  assert.equal(all.length, 12)
+  assert.deepEqual(
+    cut.map(r => r.id),
+    all.slice(0, 3).map(r => r.id),
+  )
+  llm = false
+  const unranked = await searched({ query: 'lisbon', limit: 20 })
+  assert.deepEqual(
+    all.map(r => r.id),
+    unranked.map(r => r.id).reverse(),
+  )
 })
 
 test("search never returns another user's items", async () => {

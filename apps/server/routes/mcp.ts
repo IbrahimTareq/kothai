@@ -17,6 +17,7 @@ import { getItem } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import { applyFilters } from '../data/query.ts'
 import { queryMeaning } from '../find/query.ts'
+import { CANDIDATES, rerank } from '../find/rerank.ts'
 import { search } from '../find/search.ts'
 import type { HitPassage } from '../find/search.ts'
 import { isSecureRequest } from '../lib/auth.ts'
@@ -85,15 +86,17 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
                 .map(r => r.id),
             )
           : undefined
-      const hits = search({
+      // More than `limit`: what the model moves up from below it is kept.
+      const found = search({
         userId,
         text: query,
         use: 'mcp',
         meaning: await queryMeaning(userId, query),
         kinds: kind && !type ? [kind] : undefined,
         within,
-        top: limit,
+        top: CANDIDATES,
       })
+      const hits = await rerank(userId, query, found, limit)
       const results = hits.flatMap(({ itemId, passages }) => {
         const item = getItem(userId, itemId)
         if (!item) return []

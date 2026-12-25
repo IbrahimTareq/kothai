@@ -6,7 +6,9 @@
 //   pnpm eval:search <copy-dir> --ask <n>        real answers to the first n
 //
 // --ask also needs the chat model (KOTHAI_AI_BASE_URL, KOTHAI_AI_API_KEY,
-// KOTHAI_AI_LLM_MODEL), and pays for it.
+// KOTHAI_AI_LLM_MODEL), and pays for it. With the chat model set, every run
+// re-ranks as Ask does (find/rerank.ts) and pays for that; without it, search's
+// own order is measured.
 //
 // The folder holds library.db, uploads/ and questions.json. The embedding model
 // comes from the environment:
@@ -62,6 +64,8 @@ const ai = await import('../apps/server/ai/index.ts')
 const { embedKey } = await import('../apps/server/understand/embed-key.ts')
 const { answerContext } = await import('../apps/server/find/ask.ts')
 const { search } = await import('../apps/server/find/search.ts')
+const { ASK_ITEMS, CANDIDATES, rerank } = await import('../apps/server/find/rerank.ts')
+const { RERANK_PROMPT } = await import('../apps/server/ai/rerank.ts')
 const { MARGIN, controlScores, measureFloor, median } = await import('../apps/server/find/floor.ts')
 const { answerSystemPrompt } = await import('../apps/server/ai/prompts.ts')
 const { toItem } = await import('../apps/server/routes/wire.ts')
@@ -95,25 +99,30 @@ const vectorOf = (q: Question): number[] => vectors.get(q.id)!
 
 if (values['margin-sweep']) await sweep(floor - MARGIN)
 else if (asking) await askCheck()
-else
-  console.log(
-    report(
-      questions.map(q => judge(q, rank(q, floor))),
-      questions,
-    ),
-  )
+else console.log(report(await judged(floor), questions))
 
-// What Ask would put in front of the answer model, as the route finds it.
-function shown(q: Question, floor: number) {
-  const hits = search({ userId, text: q.q, use: 'ask', meaning: { model: key!, vector: vectorOf(q), floor } })
+// What Ask would put in front of the answer model, as the route finds it:
+// search's candidates, as the model re-ranks them when the chat model is set.
+async function shown(q: Question, floor: number) {
+  const meaning = { model: key!, vector: vectorOf(q), floor }
+  const candidates = search({ userId, text: q.q, use: 'ask', meaning, top: CANDIDATES })
+  const hits = await rerank(userId, q.q, candidates, ASK_ITEMS)
   return { hits, found: answerContext(userId, hits) }
 }
 
 // The one part later tasks change. What Ask gives the answer model, with each
-// item's passages in the order search ranked them (eval/judge.ts).
-function rank(q: Question, floor: number): Ranked[] {
-  const { hits, found } = shown(q, floor)
+// item's passages in the order they were ranked (eval/judge.ts).
+async function rank(q: Question, floor: number): Promise<Ranked[]> {
+  const { hits, found } = await shown(q, floor)
   return bestFirst(hits, found)
+}
+
+// One question at a time, as people ask: ninety re-rank calls at once would be
+// refused by a rate limit, and each refusal measured as search's own order.
+async function judged(floor: number) {
+  const verdicts = []
+  for (const q of questions) verdicts.push(judge(q, await rank(q, floor)))
+  return verdicts
 }
 
 // Each margin over the noise the app measured, as the floor the library would
@@ -140,18 +149,19 @@ async function sweep(noise: number): Promise<void> {
 
   const none = questions.filter(q => !q.expect.length)
   const answerable = questions.length - none.length
-  const rows: SweepRow[] = Array.from({ length: 9 }, (_, i) => {
+  const rows: SweepRow[] = []
+  for (let i = 0; i < 9; i++) {
     const margin = i / 100
-    const verdicts = questions.map(q => judge(q, rank(q, noise + margin)))
+    const verdicts = await judged(noise + margin)
     const byId = new Map(verdicts.map(v => [v.id, v]))
     const kept = (q: Question) => byId.get(q.id)!
-    return {
+    rows.push({
       margin,
       none: none.filter(q => kept(q).found).length,
       found: questions.filter(q => q.expect.length && kept(q).found).length,
       cited: verdicts.filter(v => v.cited).length,
-    }
-  })
+    })
+  }
   console.log(`\nmargin  floor  empty/${none.length}  found/${answerable}  cited/${answerable}`)
   for (const r of rows)
     console.log(
@@ -174,7 +184,7 @@ async function sweep(noise: number): Promise<void> {
 async function askCheck(): Promise<void> {
   const misses: string[] = []
   for (const q of asked) {
-    const { found } = shown(q, floor)
+    const { found } = await shown(q, floor)
     const answer = await ai.answerStream({
       question: q.q,
       contextNotes: found.map(f => ({ ...f.item, passages: f.passages })),
@@ -207,18 +217,32 @@ async function confirmSpend(model: string): Promise<void> {
       `  ${used.length} questions, ${questioned} characters\n` +
       `About ${tokens} tokens; at $0.02 per million (text-embedding-3-small) that is $${embedding.toFixed(4)}.`,
   )
+  // The chat model's prices, for the answers and the re-rank alike.
+  const priced = (tokensIn: number, tokensOut: number) => (tokensIn * 0.15 + tokensOut * 0.6) / 1e6
+  const llm = getAiConfig().envModels.llm ?? 'the chat model'
+  const charged = (what: string, tokensIn: number, tokensOut: number) => {
+    console.log(
+      `To ${what} with ${llm}:\n` +
+        `  about ${tokensIn} tokens in and ${tokensOut} out; at $0.15 and $0.60 per million (gpt-4o-mini) that is $${priced(tokensIn, tokensOut).toFixed(4)}.`,
+    )
+    return priced(tokensIn, tokensOut)
+  }
+  let chat = 0
+  // Every ranking is re-ranked once the chat model is set, the sweep's once for
+  // each of its nine margins. Each at its most: the prompt and two clipped
+  // passages of every candidate in, with the question; a list of numbers out.
+  if (ai.roleEnabled('llm')) {
+    const calls = used.length * (values['margin-sweep'] ? 9 : 1)
+    const each = RERANK_PROMPT.length + CANDIDATES * 2 * 280
+    chat += charged(`re-rank ${calls} times`, Math.round((calls * each + questioned) / 4), calls * 20)
+  }
   if (asked.length) {
     // Each answer at its most: the instructions, a full context (find/ask.ts's
     // CONTEXT_CHARS, 12,000 characters) and the question in; a long answer out.
     const tokensIn = Math.round((asked.length * (answerSystemPrompt().length + 12_000) + questioned) / 4)
-    const tokensOut = asked.length * 500
-    const chat = (tokensIn * 0.15 + tokensOut * 0.6) / 1e6
-    console.log(
-      `To answer ${asked.length} questions with ${getAiConfig().envModels.llm ?? 'the chat model'}:\n` +
-        `  about ${tokensIn} tokens in and ${tokensOut} out; at $0.15 and $0.60 per million (gpt-4o-mini) that is $${chat.toFixed(4)}.\n` +
-        `In all $${(embedding + chat).toFixed(4)}.`,
-    )
+    chat += charged(`answer ${asked.length} questions`, tokensIn, asked.length * 500)
   }
+  if (chat) console.log(`In all $${(embedding + chat).toFixed(4)}.`)
   const prompt = createInterface({ input: process.stdin, output: process.stdout })
   const reply = await prompt.question('Go on? y/N ')
   prompt.close()

@@ -10,6 +10,7 @@ import { removeUnused } from '../core/uploads.ts'
 import { answerContext } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
 import { queryMeaning } from '../find/query.ts'
+import { ASK_ITEMS, CANDIDATES, rerank } from '../find/rerank.ts'
 import { search } from '../find/search.ts'
 import { fail, json, readBodyAs, saveImage } from '../lib/http.ts'
 import { toItem } from './wire.ts'
@@ -156,7 +157,8 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     const queryText = prompts.retrievalQuery(question, history)
 
     const meaning = await queryMeaning(u, queryText)
-    const sources = answerContext(u, search({ userId: u, text: queryText, question, use: 'ask', meaning }))
+    const found = search({ userId: u, text: queryText, question, use: 'ask', meaning, top: CANDIDATES })
+    const sources = answerContext(u, await rerank(u, queryText, found, ASK_ITEMS))
     // The cards can render while the prose is still arriving, so the sources
     // go out as soon as retrieval has them rather than with the answer.
     if (wantsStream) {

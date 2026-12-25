@@ -36,6 +36,9 @@ let context: AnswerStreamArgs['contextNotes']
 // What the embedding model does with a question, and what it was asked.
 let embed: () => Promise<number[]>
 let embedded: unknown[][]
+// What the re-rank was asked with. It keeps every candidate, in order, unless
+// a test says otherwise.
+let reranked: string[]
 
 mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
@@ -54,6 +57,10 @@ mock.module('../../../apps/server/ai/index.ts', {
       return answerBehaviour(args)
     },
     describeImage: () => describe(),
+    rerank: async (question: string, candidates: { n: number }[]) => {
+      reranked.push(question)
+      return candidates.map(c => c.n)
+    },
   },
 })
 // Imported at module scope, not inside before(): the mocks above are already
@@ -100,6 +107,7 @@ beforeEach(() => {
   enabled = { llm: true, embed: true, vision: true }
   embed = async () => [0, 1]
   embedded = []
+  reranked = []
   describe = async () => 'an image'
   answerBehaviour = async ({ onToken }) => {
     for (const chunk of CHUNKS) onToken?.(chunk)
@@ -252,6 +260,17 @@ test('a follow-up with no key finds by its own words', async () => {
   const chatId = first.frames[first.frames.length - 1].data.chatId
   const { frames } = await askStream({ question: 'and hotels?', chatId })
   assert.deepEqual(ids(frames[0].data.sources), ['hotels'])
+})
+
+// "and hotels?" alone names no trip: the re-rank would judge every candidate
+// against a question with no subject, and keep none of the Lisbon ones.
+test('a follow-up is re-ranked with the earlier turn', async () => {
+  put({ id: 'hotels', title: 'Hotels in Lisbon', url: 'https://x/hotels' })
+  const first = await askStream({ question: 'lisbon flights' })
+  const chatId = first.frames[first.frames.length - 1].data.chatId
+  await askStream({ question: 'and hotels?', chatId })
+  assert.match(String(reranked.at(-1)), /lisbon flights/)
+  assert.match(String(reranked.at(-1)), /and hotels\?/)
 })
 
 test('a newline in the answer cannot break the frame delimiter', async () => {

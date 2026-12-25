@@ -17,21 +17,28 @@ import { provider } from '../../helpers/providers.ts'
 let key = ''
 let down = false
 let asked: string[] = []
+let reranked = 0
 beforeEach(async () => {
   fresh()
   down = false
   asked = []
+  reranked = 0
   ai._reset()
   await ai.initProvider(
     {},
     {
       load: () =>
         provider({
-          roleEnabled: role => role === 'embed',
+          // The language model on too: the board must not use it even so.
+          roleEnabled: role => role === 'embed' || role === 'llm',
           embedText: async text => {
             asked.push(text)
             if (down) throw new Error('the embedding service is down')
             return [1, 0]
+          },
+          rerank: async () => {
+            reranked++
+            return []
           },
         }),
     },
@@ -99,4 +106,17 @@ test('it is empty, not an error, when the provider fails', async () => {
 test('/items/similar is not read as an item id', async () => {
   const r = await similar('q=anything')
   assert.deepEqual([r.status, r.body], [200, { items: [] }])
+})
+
+// Spec: re-ranking is "too slow for the board". Its answer would also empty a
+// search the words had answered.
+test('the board never calls the model', async () => {
+  near(0.9, { id: 'worded', title: 'That pasta thing' })
+  near(0.8, { id: 'closest', title: 'Cacio e pepe' })
+  assert.deepEqual(
+    records((await call('GET', '/api/v1/items?q=pasta')).body.items).map(i => i.id),
+    ['worded'],
+  )
+  assert.deepEqual(await found('q=pasta'), ['closest'])
+  assert.equal(reranked, 0)
 })
