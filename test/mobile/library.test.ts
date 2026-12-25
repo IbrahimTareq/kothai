@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { citeTable, type Item, type ItemsPage, type SourcePassage } from '@kothai/api'
-import { applyChanges, dropItem, pollDelay } from '../../apps/mobile/src/lib/changes.ts'
+import { applyChanges, dropItem, pollDelay, similarBelow } from '../../apps/mobile/src/lib/changes.ts'
 import { pictureSource } from '../../apps/mobile/src/lib/picture.ts'
 import { fileName, plainText } from '../../apps/mobile/src/lib/plain.ts'
 import { filters, hostOf, isAwaitingContent, isMediaFirst, sourceLabel } from '../../apps/mobile/src/lib/source.ts'
@@ -236,4 +236,33 @@ test('a title becomes a file name that is one file, whatever it holds', () => {
   assert.equal(fileName('..'), 'Document')
   assert.equal(fileName(''), 'Document')
   assert.equal(fileName('é'.repeat(300)).length, 60)
+})
+
+test('similar shows below the exact matches once they end', () => {
+  const [a, b] = [item('a', 20), item('b', 19)]
+  assert.deepEqual(similarBelow([a], false, [b]), [], 'a page of exact matches is still to come')
+  assert.deepEqual(similarBelow([a], true, [b]), [b])
+  assert.deepEqual(similarBelow([a], true, undefined), [], 'not answered yet')
+})
+
+test('similar shows at once when nothing matches exactly', () => {
+  const b = item('b', 19)
+  assert.deepEqual(similarBelow([], true, [b]), [b])
+})
+
+test('an item in both lists shows once, as exact', () => {
+  const [a, b] = [item('a', 20), item('b', 19)]
+  assert.deepEqual(similarBelow([a], true, [a, b]), [b])
+})
+
+// The poll tells similar cards what changed, as it does the exact ones, and
+// never adds to them: only the server says what is similar.
+test('a similar card changed or deleted elsewhere is told by the poll', () => {
+  const { data } = applyChanges(
+    list([item('b', 19), item('c', 18)]),
+    delta({ items: [item('b', 19, { title: 'Edited' }), item('n', 25)], deleted: ['c'] }),
+    false,
+  )
+  assert.deepEqual(ids(data), ['b'])
+  assert.equal(data.pages[0].items[0].title, 'Edited')
 })

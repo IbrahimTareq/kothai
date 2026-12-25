@@ -61,6 +61,15 @@ export function applyChanges(data: Pages, d: Delta, plain: boolean): { data: Pag
   return { data: next, ask: plain ? back : fresh.length > 0 }
 }
 
+// What is similar in meaning, under a search's exact matches: once the last of
+// them has come (at once when there are none), and none of them a second time.
+// `similar` is undefined until the server has answered.
+export function similarBelow(exact: Item[], done: boolean, similar: Item[] | undefined): Item[] {
+  if (!done || !similar) return []
+  const shown = new Set(exact.map(i => i.id))
+  return similar.filter(i => !shown.has(i.id))
+}
+
 // Ms until the next ask. Fast while a card on screen is waiting for its picture
 // or title; slow through a library-wide backlog nobody watches card by card.
 export function pollDelay(data: Pages | undefined): number {

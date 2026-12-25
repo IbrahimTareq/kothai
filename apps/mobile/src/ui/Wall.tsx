@@ -6,11 +6,13 @@ import type { useItems } from '../lib/data'
 import { PAGE, useColors } from '../theme'
 import { Card } from './Card'
 import { Message } from './controls'
+import { Section } from './Reading'
 import { Skeleton } from './Skeleton'
 
 const GAP = 10
 
 // The two-column wall of saves, wherever it is: the library, a search, a space.
+// Under a search, what is only similar in meaning follows the exact matches.
 export function Wall({
   list,
   header,
@@ -53,13 +55,20 @@ export function Wall({
             body={list.error?.message}
             action={{ label: 'Try again', onPress: () => list.refetch() }}
           />
-        ) : list.isPending || list.isPlaceholderData ? (
+        ) : list.similar.length ? null : list.isPending || list.isPlaceholderData || list.similarPending ? (
+          // Nothing exact may still be something similar: no "Nothing found" until it has answered.
           <Loading columns={columns} />
         ) : (
           empty
         )
       }
-      ListFooterComponent={list.isFetchingNextPage ? <ActivityIndicator color={c.mute} style={{ margin: 20 }} /> : null}
+      ListFooterComponent={
+        list.isFetchingNextPage ? (
+          <ActivityIndicator color={c.mute} style={{ margin: 20 }} />
+        ) : list.similar.length ? (
+          <Similar items={list.similar} columns={columns} from={from} under={list.items.length > 0} />
+        ) : null
+      }
       onEndReachedThreshold={1.5}
       onEndReached={() => {
         if (list.hasNextPage && !list.isFetching) list.fetchNextPage()
@@ -77,6 +86,27 @@ export function Wall({
       keyboardShouldPersistTaps="handled"
       showsVerticalScrollIndicator={false}
     />
+  )
+}
+
+// A search's few similar saves, drawn whole: not enough to need a list of their own.
+function Similar({ items, columns, from, under }: { items: Item[]; columns: number; from: string; under: boolean }) {
+  return (
+    <View style={{ paddingTop: under ? 30 : 0, paddingHorizontal: GAP / 2 }}>
+      <Section title="Similar in meaning">
+        <View style={{ flexDirection: 'row', marginHorizontal: -GAP / 2 }}>
+          {Array.from({ length: columns }, (_, col) => (
+            <View key={col} style={{ flex: 1, paddingHorizontal: GAP / 2, gap: GAP }}>
+              {items
+                .filter((_i, i) => i % columns === col)
+                .map(item => (
+                  <Card key={item.id} item={item} list={from} />
+                ))}
+            </View>
+          ))}
+        </View>
+      </Section>
+    </View>
   )
 }
 

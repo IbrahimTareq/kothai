@@ -13,7 +13,7 @@ import { useEffect, useState } from 'react'
 import { AppState } from 'react-native'
 import { useNotice } from '../ui/Notice'
 import { useAccount } from './account'
-import { applyChanges, dropItem, pollDelay, replaceItem, type Pages } from './changes'
+import { applyChanges, dropItem, pollDelay, replaceItem, similarBelow, type Pages } from './changes'
 import { sitting, START } from './deck'
 
 type Query = Pick<ItemsQuery, 'q' | 'type' | 'source' | 'space'>
@@ -21,8 +21,12 @@ type ListData = InfiniteData<Awaited<ReturnType<ReturnType<typeof useAccount>['a
 const PAGE_SIZE = 60
 const DELETE = 'delete-item'
 
+// Every list of cards, similar ones too: kept as one page, they take the same edits.
+const LISTS = {
+  predicate: (q: { queryKey: readonly unknown[] }) => q.queryKey[0] === 'items' || q.queryKey[0] === 'similar',
+}
 const editLists = (client: QueryClient, edit: (p: Pages) => Pages) =>
-  client.setQueriesData<Pages>({ queryKey: ['items'] }, data => data && edit(data))
+  client.setQueriesData<Pages>(LISTS, data => data && edit(data))
 
 function useActive() {
   const [active, setActive] = useState(AppState.currentState !== 'background')
@@ -65,6 +69,17 @@ export function useItems(query: Query) {
   const client = useQueryClient()
   const key = ['items', query]
   const list = useItemPages(query)
+  // What a search means, beside what it says: its own request, so the exact
+  // matches never wait for it. One page, shaped as the list's, so edits and
+  // the changes feed reach its cards the same way.
+  const similar = useQuery({
+    queryKey: ['similar', query],
+    enabled: !!query.q,
+    queryFn: async (): Promise<Pages> => ({
+      pages: [{ ...(await api.similar(query)), next: null }],
+      pageParams: [null],
+    }),
+  })
   const focused = useIsFocused()
   const active = useActive()
   const ready = list.isSuccess && !list.isPlaceholderData
@@ -90,6 +105,8 @@ export function useItems(query: Query) {
           else if (now?.pages[0]?.first?.since === since) {
             const { data, ask } = applyChanges(now, d, !query.q && !query.type && !query.source && !query.space)
             client.setQueryData(JSON.parse(id), data)
+            // Changed or deleted, never added: only the server says what is similar.
+            client.setQueryData<Pages>(['similar', query], s => s && applyChanges(s, d, false).data)
             if (ask) await client.invalidateQueries({ queryKey: JSON.parse(id) })
             if (d.spacesChanged) await client.invalidateQueries({ queryKey: ['spaces'] })
           }
@@ -113,10 +130,19 @@ export function useItems(query: Query) {
   }, [focused, active, ready, id])
 
   const [pulling, setPulling] = useState(false)
+  const items = list.data?.pages.flatMap(p => p.items) ?? []
   return {
     ...list,
     query,
-    items: list.data?.pages.flatMap(p => p.items) ?? [],
+    items,
+    similar: similarBelow(items, ready && !list.hasNextPage, similar.data?.pages[0].items),
+    // Out, with nothing exact: the wall cannot yet say nothing matches.
+    similarPending: similar.isLoading,
+    // Try again asks for similar again too, if it was lost with the list.
+    refetch: () => {
+      if (similar.isError) similar.refetch()
+      return list.refetch()
+    },
     first: list.data?.pages[0]?.first,
     pulling,
     pull: async () => {
@@ -140,7 +166,7 @@ export function useItem(id: string, passages = false) {
     queryFn: async () => (await api.item(id, passages)).item as Item & Partial<ItemDetail>,
     // The card that was tapped, until the whole item is here.
     placeholderData: () => {
-      for (const [, data] of client.getQueriesData<Pages>({ queryKey: ['items'] }))
+      for (const [, data] of client.getQueriesData<Pages>(LISTS))
         for (const p of data?.pages ?? []) for (const i of p.items) if (i.id === id) return i
     },
     refetchInterval: q => (q.state.data?.pending ? 3000 : false),
