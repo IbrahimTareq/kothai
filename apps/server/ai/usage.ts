@@ -22,11 +22,13 @@ export type Step =
   | 'extract'
   | 'rerank'
   | 'plan'
+  | 'sort'
   | 'transcribe'
 export type Trigger =
   | 'save'
   | 'restore'
   | 'import'
+  | 'sort' // "Sort my saves"
   | 'retag'
   | 'retag-all'
   | 'backlog'

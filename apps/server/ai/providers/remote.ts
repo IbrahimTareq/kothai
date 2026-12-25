@@ -32,6 +32,7 @@ import { suits } from '@kothai/api/models'
 import { RERANK_PROMPT, candidateList, parseRerank } from '../rerank.ts'
 import type { Candidate } from '../rerank.ts'
 import { planFor } from '../plan.ts'
+import { parsePicked, parseSorted, pickMessages, sortMessages } from '../sort.ts'
 import { postJson, TIMEOUTS, RemoteError } from './remote-http.ts'
 import type {
   Aggregate,
@@ -66,7 +67,7 @@ interface RemoteProviderOptions {
 export function createRemoteProvider({ endpoints, models }: RemoteProviderOptions) {
   const modelFor = (role: Role) => (models?.[role] || '').trim()
   const gate = createGate(endpoints, modelFor)
-  const { endpointOf, distinct, roleCircuits, guard, recordSuccess, recordFailure, call, chat, textOf } = gate
+  const { endpointOf, distinct, roleCircuits, guard, recordSuccess, recordFailure, call, asking, chat, textOf } = gate
 
   // Only its own: OpenRouter lists its speech models apart, and four hundred
   // chat models are no suggestion.
@@ -75,11 +76,6 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
   // A short question on the way to an answer: the re-rank, and what is wanted.
   async function aside(system: string, user: string): Promise<string> {
     const ep = guard('llm')
-    const messages = [
-      { role: 'system', content: system },
-      { role: 'user', content: user },
-    ]
-    const req = { model: modelFor('llm'), messages, reasoning_effort: 'none' } // as classify asks
     // Its own short budget and no retries. On classify's, meant for a background
     // job, Ask waited 60 s plus three retries with backoff before it could fall
     // back to search order.
@@ -89,7 +85,14 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
     // it, so five failed MCP re-ranks opened it and Ask's answer, classify and
     // extract were refused for a minute. guard() above still refuses a re-rank
     // while the breaker is open, so a down endpoint costs it no wait.
-    return textOf(await chat(ep, req, TIMEOUTS.rerank, 0))
+    return textOf(await chat(ep, asking(system, user), TIMEOUTS.rerank, 0))
+  }
+
+  // A question nobody is waiting on by the second: with retries, and told to the
+  // breakers.
+  async function inBackground({ system, user }: { system: string; user: string }, timeout = TIMEOUTS.classify) {
+    const ep = guard('llm')
+    return textOf(await call('llm', ep, () => chat(ep, asking(system, user), timeout)))
   }
 
   return {
@@ -209,12 +212,7 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
 
     async classify({ text, now, knownTags = [], candidateTags = [] }: ClassifyArgs) {
       const ep = guard('llm')
-      const messages = [
-        { role: 'system', content: classifySystemPrompt({ now, knownTags, candidateTags }) },
-        { role: 'user', content: classifyUserPrompt({ text }) },
-      ]
-      // As little reasoning as the model allows — see remote-http.ts's withLeastReasoning.
-      const req = { model: modelFor('llm'), messages, reasoning_effort: 'none' }
+      const req = asking(classifySystemPrompt({ now, knownTags, candidateTags }), classifyUserPrompt({ text }))
       let raw = ''
       try {
         // Probe json_schema outside call() so a 400 "unsupported" does not open the circuit
@@ -307,15 +305,12 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
     },
 
     async keyPoints(text: string): Promise<string[]> {
-      const ep = guard('llm')
-      const messages = [
-        { role: 'system', content: KEY_POINTS_PROMPT },
-        { role: 'user', content: text },
-      ]
-      // As little reasoning as the model allows, as classify asks.
-      const req = { model: modelFor('llm'), messages, reasoning_effort: 'none' }
-      return parsePoints(textOf(await call('llm', ep, () => chat(ep, req, TIMEOUTS.classify))))
+      return parsePoints(await inBackground({ system: KEY_POINTS_PROMPT, user: text }))
     },
+
+    pickSpaces: async args => parsePicked(await inBackground(pickMessages(args), TIMEOUTS.answer)),
+    sortSaves: async (spaces, saves) =>
+      parseSorted(await inBackground(sortMessages(spaces, saves)), saves.length, spaces.length),
 
     async rerank(question: string, candidates: Candidate[]): Promise<number[] | null> {
       const raw = await aside(RERANK_PROMPT, `Question: ${question}\n\nPassages:\n${candidateList(candidates)}`)

@@ -117,6 +117,15 @@ export function createGate(endpoints: Record<Role, RemoteEndpoint>, modelFor: (r
     }
   }
 
+  // As little reasoning as the model allows — see remote-http.ts's withLeastReasoning.
+  const asking = (system: string, user: string) => ({
+    model: modelFor('llm'),
+    messages: [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ],
+    reasoning_effort: 'none',
+  })
   const chat = (ep: Endpoint, body: unknown, timeoutMs: number, retries?: number) =>
     postJson(ep.baseUrl, '/chat/completions', body, {
       apiKey: ep.apiKey,
@@ -134,5 +143,17 @@ export function createGate(endpoints: Record<Role, RemoteEndpoint>, modelFor: (r
     return (typeof content === 'string' ? content : '').trim()
   }
 
-  return { endpointOf, distinct, roleCircuits, guard, recordSuccess, recordFailure, forgetEmbed, call, chat, textOf }
+  return {
+    endpointOf,
+    distinct,
+    roleCircuits,
+    guard,
+    recordSuccess,
+    recordFailure,
+    forgetEmbed,
+    call,
+    asking,
+    chat,
+    textOf,
+  }
 }

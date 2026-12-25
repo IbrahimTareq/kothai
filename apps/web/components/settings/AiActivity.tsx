@@ -235,6 +235,7 @@ const STEPS: Record<string, string> = {
   points: 'Key points',
   rerank: 'Ranking results',
   plan: 'Reading questions',
+  sort: 'Sorting into spaces',
   transcribe: 'Transcripts',
   other: 'Other',
 }
@@ -242,6 +243,7 @@ const TRIGGERS: Record<string, string> = {
   save: 'New saves',
   restore: 'Restored from the trash',
   import: 'Imports',
+  sort: 'Sort my saves',
   retag: 'Re-tag one note',
   'retag-all': 'Re-tag everything',
   backlog: 'Reading saved items',

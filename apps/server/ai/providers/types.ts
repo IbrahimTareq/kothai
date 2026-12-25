@@ -14,6 +14,7 @@ import type { ExtractArgs, Extraction } from '../extract.ts'
 import type { normaliseClassification } from '../normalise.ts'
 import type { Candidate } from '../rerank.ts'
 import type { Plan } from '../plan.ts'
+import type { PickArgs, PickedSpace, Sortable } from '../sort.ts'
 import type { answerUserPrompt, classifySystemPrompt, classifyUserPrompt, HistoryMessage } from '../prompts.ts'
 import type { Role, RoleStatus } from '../roles.ts'
 
@@ -106,6 +107,10 @@ export interface Provider {
   rerank(question: string, candidates: Candidate[]): Promise<number[] | null>
   // What a question wants done; null when the answer was no plan.
   plan(question: string, history: HistoryMessage[], spaces: string[]): Promise<Plan | null>
+
+  // Null when the answer could not be read.
+  pickSpaces(args: PickArgs): Promise<PickedSpace[] | null>
+  sortSaves(spaces: PickedSpace[], saves: Sortable[]): Promise<number[][] | null> // places in `spaces`, for each save
 
   transcribe(args: TranscribeArgs): Promise<string> // '' when nobody speaks
   speechPrice(): number | null // dollars a minute for the model in use, where it is known

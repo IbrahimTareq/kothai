@@ -4,6 +4,7 @@ import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
+import { FeatureDisabledError } from '../ai/roles.ts'
 import * as chats from '../core/db/chats.ts'
 import * as spaces from '../core/db/spaces.ts'
 import { countItems, getItem } from '../core/db/items.ts'
@@ -289,7 +290,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
       })
       return await record(answer, [], path.basename(img))
     } catch (e) {
-      if (e instanceof ai.FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
+      if (e instanceof FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
       return failed(500, { error: `Vision model error: ${isRecord(e) ? e.message : undefined}`, code: 'model_failed' })
     } finally {
       // A question that failed or was stopped is in no chat, so nothing else would
@@ -343,7 +344,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     if (goal?.hits.length) return await reply(answerContext(u, brief(goal.hits)), history, true)
     await reply(answerContext(u, best), history)
   } catch (e) {
-    if (e instanceof ai.FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
+    if (e instanceof FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
     if (ctl.signal.aborted) return out ? out.end() : undefined
     if (out) return failed(500, { error: isRecord(e) ? e.message : undefined, code: 'model_failed' })
     throw e

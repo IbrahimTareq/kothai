@@ -52,6 +52,8 @@ export function provider(partial: Partial<Provider> = {}): Provider {
     answer: async () => '',
     rerank: async () => null,
     plan: async () => null,
+    pickSpaces: async () => null,
+    sortSaves: async () => null,
     transcribe: async () => '',
     speechPrice: () => null,
 

@@ -20,8 +20,6 @@ import type {
   ValidationResult,
 } from './providers/types.ts'
 
-export { FeatureDisabledError } from './roles.ts'
-
 // The test seam: `load()` hands back a fake provider instead of the real one.
 interface InitOptions {
   load?: (() => Provider | Promise<Provider>) | null
@@ -71,22 +69,19 @@ export const shutdown = async (): Promise<void> => {
   if (impl) await impl.shutdown()
 }
 
-export const classify = (...a: Parameters<Provider['classify']>): ReturnType<Provider['classify']> =>
-  withStep('classify', () => R().classify(...a))
-export const embedText = (...a: Parameters<Provider['embedText']>): ReturnType<Provider['embedText']> =>
-  withStep('embed', () => R().embedText(...a))
-export const describeImage = (...a: Parameters<Provider['describeImage']>): ReturnType<Provider['describeImage']> =>
-  withStep('vision', () => R().describeImage(...a))
-export const keyPoints = (...a: Parameters<Provider['keyPoints']>): ReturnType<Provider['keyPoints']> =>
-  withStep('points', () => R().keyPoints(...a))
-export const extract = (...a: Parameters<Provider['extract']>): ReturnType<Provider['extract']> =>
-  withStep('extract', () => R().extract(...a))
-export const rerank = (...a: Parameters<Provider['rerank']>): ReturnType<Provider['rerank']> =>
-  withStep('rerank', () => R().rerank(...a))
-export const plan = (...a: Parameters<Provider['plan']>): ReturnType<Provider['plan']> =>
-  withStep('plan', () => R().plan(...a))
-export const transcribe = (...a: Parameters<Provider['transcribe']>): ReturnType<Provider['transcribe']> =>
-  withStep('transcribe', () => R().transcribe(...a))
+export const classify: Provider['classify'] = (...a) => withStep('classify', () => R().classify(...a))
+export const embedText: Provider['embedText'] = (...a) => withStep('embed', () => R().embedText(...a))
+export const describeImage: Provider['describeImage'] = (...a) => withStep('vision', () => R().describeImage(...a))
+export const keyPoints: Provider['keyPoints'] = (...a) => withStep('points', () => R().keyPoints(...a))
+export const extract: Provider['extract'] = (...a) => withStep('extract', () => R().extract(...a))
+export const rerank: Provider['rerank'] = (...a) => withStep('rerank', () => R().rerank(...a))
+export const plan: Provider['plan'] = (...a) => withStep('plan', () => R().plan(...a))
+// Sorting a library into spaces: which there should be, and where each save goes.
+export const sorting: Pick<Provider, 'pickSpaces' | 'sortSaves'> = {
+  pickSpaces: (...a) => withStep('sort', () => R().pickSpaces(...a)),
+  sortSaves: (...a) => withStep('sort', () => R().sortSaves(...a)),
+}
+export const transcribe: Provider['transcribe'] = (...a) => withStep('transcribe', () => R().transcribe(...a))
 export const speechPrice = (): number | null => R().speechPrice()
 // Streaming answers, with a fallback for any provider that doesn't implement
 // them: the whole answer arrives as one delta, so callers never branch on
