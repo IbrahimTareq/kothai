@@ -50,6 +50,16 @@ export const EXTRACT_PROMPT = [
   '- A city or country on its own is never a place.',
   '- Never guess a brand onto an unbranded object: a plain lapel microphone is not a RØDE microphone. Give a brand only when it is written or said.',
   '- A dish served at a restaurant or bakery is the restaurant or bakery, as a place, not a recipe.',
+  // The check set's wrong finds (2026-12-25): a tea bottle used as a prop, a
+  // syrup jar on the counter, a novel on a shelf, henna on a market stall,
+  // slogans printed on bookmarks, hadith collections quoted as sources.
+  '- List only what the post itself names or recommends. Something merely visible is not listed: a drink bottle used as a prop, a jar on the counter, a book on a shelf, goods on a market stall.',
+  '- Words printed on an item, such as a slogan or quote on a bookmark or mug, are not its name.',
+  '- A source quoted as evidence, such as a hadith collection, a scripture reference or a study, is not a book the post recommends.',
+  // Its misses: camera gear named only in hashtags, and an on-screen list
+  // entry "4) Kunafa & Arabic coffee" read as a dish.
+  '- Hashtags count as naming: "#sonya7iii" names the Sony A7 III camera.',
+  '- In an on-screen numbered list of places, every numbered entry is a place, even when its label reads like a food: "4) Kunafa & Arabic coffee" is a place.',
   '- Give ingredients and steps only when the post shows them. Never make up ingredients or steps; give an empty list when the post shows none.',
   'If the post names nothing of these kinds, return an empty list.',
   'Return JSON only, no other text, in this shape: {"items":[{"kind":"place","name":"…","city":null,"area":null,"country":null,"address":null,"what":null,"year":null,"director":null,"author":null,"brand":null,"ingredients":[],"steps":[],"seen_in":"caption","frame":null}],"imageText":null}. "kind" is one of place, recipe, film, book, product.',

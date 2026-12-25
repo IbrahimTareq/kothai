@@ -192,6 +192,14 @@ test('EXTRACT_PROMPT forbids the test’s wrong finds', () => {
   assert.match(EXTRACT_PROMPT, /city or country on its own is never a place/i)
 })
 
+test('EXTRACT_PROMPT forbids the check set’s wrong finds and names its misses', () => {
+  assert.match(EXTRACT_PROMPT, /merely visible is not listed/)
+  assert.match(EXTRACT_PROMPT, /slogan/)
+  assert.match(EXTRACT_PROMPT, /hadith collection/)
+  assert.match(EXTRACT_PROMPT, /Hashtags count as naming/)
+  assert.match(EXTRACT_PROMPT, /every numbered entry is a place/)
+})
+
 // Without json_schema, the prompt is the only contract: a model never told the
 // shape answered in prose, which read as nothing found.
 test('EXTRACT_PROMPT asks for JSON only, in the schema’s shape', () => {
