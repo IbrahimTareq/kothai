@@ -20,9 +20,8 @@ import { Loop } from './Loop'
 import { Text } from './Text'
 
 // How much of the screen the finger crosses to close it. At a seventh it closed
-// too soon (Ibrahim, 2026-12-26). Not a whole half: a thumb that starts in the
-// middle has no more than that left below it.
-const REACH = 0.4
+// too soon, and at 0.4 it was too far to pull (Ibrahim, 2026-12-26).
+const REACH = 0.3
 const PAST = 46 // how much further it still gives
 const GIVE = 0.55 // it follows the finger by about half, as something held does
 const BACK = { damping: 26, stiffness: 260, mass: 0.9 }
