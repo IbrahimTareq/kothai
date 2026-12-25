@@ -129,12 +129,15 @@ export function useItems(query: Query) {
   }
 }
 
-export function useItem(id: string) {
+// `passages`: with every passage it has, for a citation to find its own in.
+// Asked only then, and kept apart: every other open would carry them, an
+// article's roughly its text again.
+export function useItem(id: string, passages = false) {
   const { api } = useAccount()
   const client = useQueryClient()
   return useQuery({
-    queryKey: ['item', id],
-    queryFn: async () => (await api.item(id)).item as Item & Partial<ItemDetail>,
+    queryKey: passages ? ['item', id, 'passages'] : ['item', id],
+    queryFn: async () => (await api.item(id, passages)).item as Item & Partial<ItemDetail>,
     // The card that was tapped, until the whole item is here.
     placeholderData: () => {
       for (const [, data] of client.getQueriesData<Pages>({ queryKey: ['items'] }))
@@ -150,6 +153,8 @@ export function useItemActions(id: string) {
   const say = useNotice()
   const keep = (item: ItemDetail) => {
     client.setQueryData(['item', id], item)
+    // An edit answers without passages: the cited copy keeps its own.
+    client.setQueryData<ItemDetail>(['item', id, 'passages'], had => had && { ...item, passages: had.passages })
     // Its passages are where it can be cited; a list item's are what an answer
     // was given.
     editLists(client, d => replaceItem(d, { ...item, passages: undefined }))

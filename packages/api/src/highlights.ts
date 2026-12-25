@@ -7,6 +7,7 @@
 // Pure and free of React, for the web and the phone alike.
 
 import { type Block, type Inline, type List, parseMarkdown, plainText } from './markdown.ts'
+import type { Passage } from './types.ts'
 
 export interface Mark {
   id: string
@@ -110,12 +111,52 @@ export function highlightWords(
  * reader's own highlights (which have uuids for ids). */
 export const CITED = 'cited'
 
+/** The passage a citation opened, among the item's own passages, and its
+ * mark where the saved text is drawn with offsets: an article's or a file's
+ * `body` or `highlight` passage. Any other (the card's words, the note, what a
+ * model saw in a picture, a reel's captions) has no mark, and is shown apart.
+ * Null when the item no longer has it: it opens at the top. Shared by the web
+ * (Cited.tsx) and the phone (app/item/[id].tsx), so a citation opens the same
+ * words on both. */
+export function citedPassage(
+  passages: Passage[] | undefined,
+  cited: { id: number; text: string | null },
+  stored: { text?: string | null; textSource?: string | null },
+): { passage: Passage; mark: Mark | null } | null {
+  // A cold link (a refresh, an MCP link) has no words to check, so it trusts
+  // the id, and can open the wrong passage if that id was given again since.
+  // A start of the words is enough: the passage that only partly fit the
+  // answer's room was given cut short (clip in find/ask.ts keeps the start, as
+  // it is, no marker added), and compared whole its citation opened the top.
+  const passage = passages?.find(p => p.id === cited.id && (cited.text === null || p.text.startsWith(cited.text)))
+  if (!passage) return null
+  const { text, textSource } = stored
+  const { at, kind } = passage
+  const drawn = textSource === 'article' || textSource === 'file'
+  if (!text || !drawn || at === null || (kind !== 'body' && kind !== 'highlight')) return { passage, mark: null }
+  const article = textSource === 'article'
+  const start = article ? startOf(text, at, passage.text) : at
+  return { passage, mark: { id: CITED, start, end: passageEnd(text, article, start, passage.text) } }
+}
+
+// An article block longer than one piece is cut, and every cut is given the
+// block's start (understand/passages.ts): citing its third cut marked the
+// first one's words. So the cut's opening words are looked for from there,
+// within the block, and failing that it opens the block.
+function startOf(markdown: string, at: number, words: string): number {
+  const end = markdown.indexOf('\n\n', at)
+  const block = markdown.slice(at, end < 0 ? markdown.length : end)
+  const opening = words.split(/\s+/).filter(Boolean).slice(0, 6)
+  const found = new RegExp(opening.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')).exec(block)
+  return found ? at + found.index : at
+}
+
 /** Where a passage starting at `at` of the stored text ends: once as many
  * letters as its words hold have been passed. Counted without spaces, since a
  * passage is tidied and its blocks joined; and an article's words are read
  * from the Markdown's spans, whose links and emphasis run longer than the
  * words they hold (apps/server/understand/passages.ts). */
-export function passageEnd(stored: string, article: boolean, at: number, words: string): number {
+function passageEnd(stored: string, article: boolean, at: number, words: string): number {
   const letters = (s: string) => s.replace(/\s/g, '').length
   let left = letters(words)
   const spans = article

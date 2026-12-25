@@ -2,9 +2,9 @@
 // text with your highlights drawn in it, and the list of them. Highlights are
 // made and removed on the web; here they are only shown.
 import type { Item, ItemDetail } from '@kothai/api'
-import { highlightWords, pdfParagraphs } from '@kothai/api/highlights'
+import { highlightWords, type Mark, pdfParagraphs } from '@kothai/api/highlights'
 import { Fragment, useRef, type ComponentProps, type ComponentRef, type ReactNode } from 'react'
-import { Pressable, type ScrollView, useWindowDimensions, View } from 'react-native'
+import { Pressable, Text as RNText, type ScrollView, useWindowDimensions, View } from 'react-native'
 import { useColors } from '../theme'
 import { Markdown, Marked } from './Markdown'
 import { Text } from './Text'
@@ -37,10 +37,33 @@ export function useJump() {
       scroll.current?.scrollTo({ y: Math.max(0, top.current + y - height / 3) }),
     )
   }
+  // A citation's passage is drawn with the item, under pictures, and the
+  // column's place may not be known yet when it is: measured then, it landed a
+  // picture's height short. So it is gone to again once the column lays out.
+  const waiting = useRef<number | null>(null)
+  const open = (start: number) => {
+    waiting.current = start
+    to(start)
+  }
   const onLayout = (e: { nativeEvent: { layout: { y: number } } }) => {
     top.current = e.nativeEvent.layout.y
+    if (waiting.current !== null) to(waiting.current)
+    waiting.current = null
   }
-  return { scroll, column, onLayout, place, to }
+  return { scroll, column, onLayout, place, to, open }
+}
+
+// The words of a cited passage the screen draws nowhere else: the card's, the
+// note, what a model saw in a picture, a reel's captions. Marked as in the text.
+export function CitedWords({ text }: { text: string }) {
+  const c = useColors()
+  return (
+    <Section title="Cited">
+      <Text variant="reading" tone="dim" selectable>
+        <RNText style={{ backgroundColor: c.highlight, textDecorationLine: 'underline' }}>{text}</RNText>
+      </Text>
+    </Section>
+  )
 }
 
 export function Section({ title, children }: { title?: string; children: ReactNode }) {
@@ -108,16 +131,20 @@ export function Words({
   loading,
   failed,
   place,
+  cited,
 }: {
   item: Item & Partial<ItemDetail>
   loading: boolean
   failed: boolean
   place: Place
+  cited: Mark | null // the passage a citation opened, where it is in the text
 }) {
   const lede = item.summary || item.siteText
+  // The reader's own first: where the two meet, theirs is what shows.
   const marks = (item.highlights ?? []).flatMap(({ id, start, end }) =>
     start === null || end === null ? [] : [{ id, start, end }],
   )
+  if (cited) marks.push(cited)
   return (
     <>
       {lede ? (

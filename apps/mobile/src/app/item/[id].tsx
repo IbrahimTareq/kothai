@@ -1,4 +1,5 @@
 import type { Item, ItemDetail } from '@kothai/api'
+import { citedPassage } from '@kothai/api/highlights'
 import { Directory, File, Paths } from 'expo-file-system'
 import { router, Stack, useLocalSearchParams } from 'expo-router'
 import { useDeferredValue, useEffect, useRef, useState, type ComponentRef } from 'react'
@@ -22,17 +23,22 @@ import { Markdown } from '../../ui/Markdown'
 import { useNotice } from '../../ui/Notice'
 import { Page, Pager } from '../../ui/Pager'
 import { Picture } from '../../ui/Picture'
-import { Highlights, Section, useJump, Words } from '../../ui/Reading'
+import { CitedWords, Highlights, Section, useJump, Words } from '../../ui/Reading'
 import { Skeleton } from '../../ui/Skeleton'
 import { SpacePicker } from '../../ui/Spaces'
 import { Text } from '../../ui/Text'
 
 type Shown = Item & Partial<ItemDetail>
 type Sheet = 'spaces' | 'tag' | 'note' | null
+type Cite = { id: number; text: string | null }
 
 // The save that was tapped, and a swipe away the ones beside it in that list.
+// Opened from a citation, at the passage it names (`passage`), which must
+// still hold the words the answer was given (`words`; a link with none trusts
+// the id). The saves beside it open at the top.
 export default function ItemScreen() {
-  const opened = useLocalSearchParams<{ id: string; list?: string }>()
+  const opened = useLocalSearchParams<{ id: string; list?: string; passage?: string; words?: string }>()
+  const cite = opened.passage ? { id: Number(opened.passage), text: opened.words ?? null } : null
   const [id, setId] = useState(opened.id)
   const { ids, at } = useBeside(id, opened.list)
   // Not before the first swipe: most saves are opened, read and closed.
@@ -44,13 +50,13 @@ export default function ItemScreen() {
     <>
       {/* On iOS 26 a swipe right anywhere goes back, which is also the save before. */}
       <Stack.Screen options={{ fullScreenGestureEnabled: at === 0 }} />
-      <TopBar id={id} />
+      <TopBar id={id} passages={!!cite && id === opened.id} />
       <Pager count={ids.length} active={at} over onBegin={() => setSwiping(true)} onTurn={page => setId(ids[page])}>
         {pages =>
           ids.map((i, page) =>
             page === at || (swiping && Math.abs(page - near) <= 1) ? (
               <Page key={i} page={page} at={pages} focused={page === at}>
-                <Save id={i} focused={page === at} />
+                <Save id={i} focused={page === at} cited={i === opened.id ? cite : null} />
               </Page>
             ) : null,
           )
@@ -60,9 +66,10 @@ export default function ItemScreen() {
   )
 }
 
-function TopBar({ id }: { id: string }) {
+// `passages` as the page under it asks, so the two are one request.
+function TopBar({ id, passages }: { id: string; passages: boolean }) {
   const confirm = useConfirm()
-  const { data: item, isPlaceholderData } = useItem(id)
+  const { data: item, isPlaceholderData } = useItem(id, passages)
   const { remove } = useItemActions(id)
   // The trash came to the server with the piles; before that a delete is for good.
   // Asked once it has answered: it is asked only once a connection (data.ts).
@@ -87,11 +94,11 @@ function TopBar({ id }: { id: string }) {
   )
 }
 
-function Save({ id, focused }: { id: string; focused: boolean }) {
+function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cite | null }) {
   const insets = useSafeAreaInsets()
   const confirm = useConfirm()
   const say = useNotice()
-  const { data: item, error, refetch, isPlaceholderData } = useItem(id)
+  const { data: item, error, refetch, isPlaceholderData } = useItem(id, !!cited)
   const { update, slides } = useItemActions(id)
   const spaces = useSpaces().data ?? []
   const [sheet, setSheet] = useState<Sheet>(null)
@@ -116,6 +123,15 @@ function Save({ id, focused }: { id: string; focused: boolean }) {
   useEffect(() => {
     if (post && isIdle) loadSlides()
   }, [post, isIdle, loadSlides])
+
+  // Gone, or its id now another's words: the save opens at the top.
+  const found = cited && item ? citedPassage(item.passages, cited, item) : null
+  const mark = found?.mark ?? null
+  const start = mark?.start
+  useEffect(() => {
+    if (start !== undefined) jump.open(start)
+    // `jump` is a new object each render: with it here, every render scrolled back.
+  }, [start])
 
   if (!item)
     return error ? (
@@ -174,9 +190,10 @@ function Save({ id, focused }: { id: string; focused: boolean }) {
           </View>
 
           <Open item={item} />
+          {found && !mark ? <CitedWords text={found.passage.text} /> : null}
           {/* Your note leads and the gist sits under it; with none, the gist leads. */}
           {item.note ? yours : null}
-          <Words item={item} loading={isPlaceholderData} failed={!!error} place={jump.place} />
+          <Words item={item} loading={isPlaceholderData} failed={!!error} place={jump.place} cited={mark} />
           {item.note ? null : yours}
 
           <Section title="Tags">

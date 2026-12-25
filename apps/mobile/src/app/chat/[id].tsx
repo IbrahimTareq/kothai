@@ -1,10 +1,10 @@
-import type { Item } from '@kothai/api'
+import { citeTable, type Item } from '@kothai/api'
 import { useLocalSearchParams, router } from 'expo-router'
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
 import { Pressable, ScrollView, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { sourceLabel } from '../../lib/source'
-import { splitSources } from '../../lib/sources'
+import { citeParams, splitSources } from '../../lib/sources'
 import { useChat, type Turn } from '../../lib/useChat'
 import { PAGE, radius, useColors } from '../../theme'
 import { Button, Message } from '../../ui/controls'
@@ -16,6 +16,7 @@ import { Picture } from '../../ui/Picture'
 import { Skeleton } from '../../ui/Skeleton'
 import { Text } from '../../ui/Text'
 
+// A card opens the save itself; a number in the answer opens the passage it names.
 const openItem = (item: Item) => router.push({ pathname: '/item/[id]', params: { id: item.id } })
 
 export default function Chat() {
@@ -86,6 +87,7 @@ function Waiting() {
 function TurnView({ turn, retry }: { turn: Turn; retry: () => void }) {
   const [showOthers, setShowOthers] = useState(false)
   const { cited, others } = splitSources(turn.answer, turn.sources)
+  const table = citeTable(turn.sources)
   const settled = turn.state !== 'waiting' && turn.state !== 'writing'
   return (
     <View style={{ gap: 18 }}>
@@ -94,7 +96,14 @@ function TurnView({ turn, retry }: { turn: Turn; retry: () => void }) {
       </Text>
       {turn.state === 'waiting' ? <Waiting /> : null}
       {turn.answer ? (
-        <Markdown text={turn.answer} cites={{ count: turn.sources.length, open: n => openItem(turn.sources[n - 1]) }} />
+        <Markdown
+          text={turn.answer}
+          cites={{
+            numbers: table,
+            // Only a number in the table is drawn as one to tap (splitCites).
+            open: n => router.push({ pathname: '/item/[id]', params: citeParams(table.get(n)!) }),
+          }}
+        />
       ) : null}
       {turn.state === 'stopped' ? (
         <Text variant="meta" tone="mute">

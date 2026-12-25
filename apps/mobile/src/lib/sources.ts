@@ -1,25 +1,37 @@
+import { citeTable, type Item, type SourcePassage } from '@kothai/api'
+
 // The saves behind an answer: those it cites by [n], in the order it does, and
-// the rest it only looked at.
-export function splitSources<T extends { id: string }>(answer: string, sources: T[]) {
+// the rest it only looked at. A number names a passage (citeTable), and a save
+// can have several: it is listed once, under the first number read. One from
+// before passages were cited numbers its saves instead.
+export function splitSources<T extends { id: string } & Pick<Item, 'passages'>>(answer: string, sources: T[]) {
+  const table = citeTable(sources)
   const cited = new Map<string, { n: number; item: T }>()
   for (const [, digits] of answer.matchAll(/\[(\d+)\]/g)) {
-    const item = sources[Number(digits) - 1]
+    const item = table.get(Number(digits))?.item
     if (item && !cited.has(item.id)) cited.set(item.id, { n: Number(digits), item })
   }
   return { cited: [...cited.values()], others: sources.filter(s => !cited.has(s.id)) }
 }
 
-// Text cut at its citations. An [n] with no source behind it stays as typed.
-export function splitCites(text: string, sources: number): (string | number)[] {
+// Text cut at its citations. An [n] that names nothing in `cites` stays as typed.
+export function splitCites(text: string, cites: ReadonlyMap<number, unknown>): (string | number)[] {
   const out: (string | number)[] = []
   let last = 0
   for (const m of text.matchAll(/\[(\d+)\]/g)) {
     const n = Number(m[1])
-    if (n < 1 || n > sources) continue
+    if (!cites.has(n)) continue
     if (m.index > last) out.push(text.slice(last, m.index))
     out.push(n)
     last = m.index + m[0].length
   }
   if (last < text.length) out.push(text.slice(last))
   return out
+}
+
+// Where a citation's number goes: the item, at the passage it names. Its words
+// go too: passage ids are given again once one is removed, and the item screen
+// opens at the top when the id now names other words (citedPassage).
+export function citeParams({ item, passage }: { item: { id: string }; passage: SourcePassage | null }) {
+  return passage ? { id: item.id, passage: String(passage.id), words: passage.text } : { id: item.id }
 }

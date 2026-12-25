@@ -1,4 +1,4 @@
-import { cut, type Mark } from '@kothai/api/highlights'
+import { CITED, cut, type Mark } from '@kothai/api/highlights'
 import { parseMarkdown, type Block, type Inline, type List } from '@kothai/api/markdown'
 import { Fragment, useMemo, type ComponentRef, type ReactNode } from 'react'
 import { Linking, Text as RNText, View } from 'react-native'
@@ -8,7 +8,7 @@ import { fonts, radius, useColors } from '../theme'
 import { Picture } from './Picture'
 import { Text } from './Text'
 
-type Cites = { count: number; open: (n: number) => void }
+type Cites = { numbers: ReadonlyMap<number, unknown>; open: (n: number) => void }
 type Drawing = {
   cites?: Cites
   marks?: Mark[]
@@ -120,13 +120,17 @@ function firstAt(spans: Inline[]): number | undefined {
   }
 }
 
-// The words at `at`, tinted where a highlight covers them. React Native's own
+// The words at `at`, tinted where a highlight covers them, and underlined too
+// where it is the passage a citation opened, as on the web. React Native's own
 // Text, nested: ours would set its own size and ink over the paragraph's.
 export function Marked({ text, at, marks = [] }: { text: string; at: number; marks?: Mark[] }): ReactNode {
   const c = useColors()
   return cut(text, at, marks).map(p =>
     p.mark ? (
-      <RNText key={p.at} style={{ backgroundColor: c.highlight }}>
+      <RNText
+        key={p.at}
+        style={{ backgroundColor: c.highlight, textDecorationLine: p.mark === CITED ? 'underline' : 'none' }}
+      >
         {p.text}
       </RNText>
     ) : (
@@ -186,7 +190,7 @@ function Spans({ spans, ...drawing }: Drawing & { spans: Inline[] }): ReactNode 
 
 function Cited({ text, cites }: { text: string; cites: Cites }) {
   const c = useColors()
-  return splitCites(text, cites.count).map((part, i) =>
+  return splitCites(text, cites.numbers).map((part, i) =>
     typeof part === 'string' ? (
       <Fragment key={i}>{part}</Fragment>
     ) : (

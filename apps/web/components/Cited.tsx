@@ -9,10 +9,11 @@
 // article's or a file's, which carry offsets (`data-at`). Anything else — the
 // card's words, the note, what a model saw in a picture, a reel's captions —
 // is drawn nowhere on the stage, so the sidebar shows the words the answer
-// read, marked the same way. A find's frame picture waits on extraction.
+// read, marked the same way. A find's frame picture waits on extraction. The
+// lookup and the mark are citedPassage's (highlights.ts), shared with the phone.
 import { useEffect, useMemo } from 'react'
 import type { ReactElement, RefObject } from 'react'
-import { CITED, passageEnd, type Mark } from '@kothai/api/highlights'
+import { citedPassage, type Mark } from '@kothai/api/highlights'
 import type { Passage } from '@kothai/api'
 import { useFullItem } from '../views/ArticlePanel'
 import type { Citation, UIItem } from '../types'
@@ -22,32 +23,7 @@ function find(
   full: UIItem | undefined,
   cited: Citation | null | undefined,
 ): { passage: Passage; mark: Mark | null } | null {
-  // A cold link (a refresh, an MCP link) has no words to check, so it trusts
-  // the id, and can open the wrong passage if that id was given again since.
-  // A start of the words is enough: the passage that only partly fit the
-  // answer's room was given cut short (clip in find/ask.ts keeps the start, as
-  // it is, no marker added), and compared whole its citation opened the top.
-  const passage = full?.indexed?.find(p => p.id === cited?.id && (cited.text === null || p.text.startsWith(cited.text)))
-  if (!full || !passage) return null
-  const { text, textSource } = full
-  const { at, kind } = passage
-  const drawn = textSource === 'article' || textSource === 'file'
-  if (!text || !drawn || at === null || (kind !== 'body' && kind !== 'highlight')) return { passage, mark: null }
-  const article = textSource === 'article'
-  const start = article ? startOf(text, at, passage.text) : at
-  return { passage, mark: { id: CITED, start, end: passageEnd(text, article, start, passage.text) } }
-}
-
-// An article block longer than one piece is cut, and every cut is given the
-// block's start (understand/passages.ts): citing its third cut marked the
-// first one's words. So the cut's opening words are looked for from there,
-// within the block, and failing that it opens the block.
-function startOf(markdown: string, at: number, words: string): number {
-  const end = markdown.indexOf('\n\n', at)
-  const block = markdown.slice(at, end < 0 ? markdown.length : end)
-  const opening = words.split(/\s+/).filter(Boolean).slice(0, 6)
-  const found = new RegExp(opening.map(w => w.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')).join('\\s+')).exec(block)
-  return found ? at + found.index : at
+  return full && cited ? citedPassage(full.indexed, cited, full) : null
 }
 
 /** The stage's half: the cited passage's mark after the reader's own, so

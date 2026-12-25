@@ -1,11 +1,11 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import type { Item, ItemsPage } from '@kothai/api'
+import { citeTable, type Item, type ItemsPage, type SourcePassage } from '@kothai/api'
 import { applyChanges, dropItem, pollDelay } from '../../apps/mobile/src/lib/changes.ts'
 import { pictureSource } from '../../apps/mobile/src/lib/picture.ts'
 import { fileName, plainText } from '../../apps/mobile/src/lib/plain.ts'
 import { filters, hostOf, isAwaitingContent, isMediaFirst, sourceLabel } from '../../apps/mobile/src/lib/source.ts'
-import { splitCites, splitSources } from '../../apps/mobile/src/lib/sources.ts'
+import { citeParams, splitCites, splitSources } from '../../apps/mobile/src/lib/sources.ts'
 import { childrenOf, spaceLabel } from '../../apps/mobile/src/lib/spaces.ts'
 import { when } from '../../apps/mobile/src/lib/when.ts'
 
@@ -135,7 +135,68 @@ test('citations split from the rest, and unknown numbers stay text', () => {
     ],
   )
   assert.deepEqual(others, [{ id: 'b' }])
-  assert.deepEqual(splitCites('Yes [3]. [9]', 3), ['Yes ', 3, '. [9]'])
+  assert.deepEqual(splitCites('Yes [3]. [9]', citeTable(s)), ['Yes ', 3, '. [9]'])
+})
+
+const passage = (n: number, id = n * 10, text = `words ${n}`): SourcePassage => ({
+  n,
+  id,
+  kind: 'body',
+  text,
+  at: 0,
+  page: null,
+  foundId: null,
+})
+
+test('splitSources groups citations by item using passage numbers', () => {
+  const s = [
+    { id: 'a', passages: [passage(1), passage(3)] },
+    { id: 'b', passages: [passage(2)] },
+    // Looked at, given nothing: no number names it.
+    { id: 'c', passages: [] },
+  ]
+  const { cited, others } = splitSources('Yes [3], then [2][1]. [4]', s)
+  assert.deepEqual(
+    cited.map(c => [c.n, c.item.id]),
+    [
+      [3, 'a'],
+      [2, 'b'],
+    ],
+  )
+  assert.deepEqual(
+    others.map(o => o.id),
+    ['c'],
+  )
+})
+
+test('splitCites keeps a number that names a passage', () => {
+  const table = citeTable([
+    { id: 'a', passages: [passage(1), passage(2), passage(3)] },
+    { id: 'b', passages: [passage(4)] },
+  ])
+  // Four passages over two sources: [4] is one, [5] is nothing.
+  assert.deepEqual(splitCites('A [4]. [5]', table), ['A ', 4, '. [5]'])
+})
+
+test("an old chat's numbers still name items", () => {
+  const s = [{ id: 'a' }, { id: 'b' }]
+  const { cited, others } = splitSources('Only [2].', s)
+  assert.deepEqual(
+    cited.map(c => [c.n, c.item.id]),
+    [[2, 'b']],
+  )
+  assert.deepEqual(others, [{ id: 'a' }])
+  assert.deepEqual(splitCites('[2] and [3]', citeTable(s)), [2, ' and [3]'])
+  // It has no passage to open: the item opens at the top.
+  assert.deepEqual(citeParams({ item: { id: 'b' }, passage: null }), { id: 'b' })
+})
+
+test("a citation's number opens its passage, with the words it was given", () => {
+  assert.deepEqual(citeParams({ item: { id: 'a' }, passage: passage(3, 77, 'the cited words') }), {
+    id: 'a',
+    passage: '77',
+    words: 'the cited words',
+  })
 })
 
 test('spaces nest, and one whose parent is gone is at the top', () => {

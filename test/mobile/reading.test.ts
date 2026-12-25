@@ -59,6 +59,8 @@ let partly = false
 let asksForPiles: boolean[] = []
 let asked: { body?: string; onConfirm?: () => void } = {}
 let beside = ['a']
+let params: Record<string, string> = { id: 'a' }
+let withPassages: boolean[] = []
 const deleted: string[] = []
 let pager: { onBegin: (page: number) => void; onTurn: (page: number) => void }
 
@@ -98,14 +100,17 @@ Object.assign(stubs, {
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
   'expo-file-system': all('Directory', 'File', 'Paths'),
   'react-native-gesture-handler': { ScrollView: host('section') },
-  'expo-router': { router: {}, Stack: { Screen: nothing }, useLocalSearchParams: () => ({ id: 'a' }) },
+  'expo-router': { router: {}, Stack: { Screen: nothing }, useLocalSearchParams: () => params },
   '../../../modules/kothai-share': all('openFile'),
   '../../lib/account': {
     // A new `api` each render, as the app's is.
     useAccount: () => ({ at: null, api: { markOpened: async (id: string) => opened.push(id) } }),
   },
   '../../lib/data': {
-    useItem: () => ({ data: detail, isPlaceholderData: partly }),
+    useItem: (_id: string, passages = false) => {
+      withPassages.push(passages)
+      return { data: detail, isPlaceholderData: partly }
+    },
     useItemActions: (id: string) => ({
       update: {},
       slides: { isIdle: false },
@@ -344,5 +349,161 @@ test('the server is asked about piles only once it has answered with the save', 
     asksForPiles = []
     await mount({}, () => {})
     assert.deepEqual([...new Set(asksForPiles)], [!waiting])
+  }
+})
+
+// A citation tapped in an answer: /item/<id>?passage=<pid>&words=<what it was given>.
+const cite = (passage: number, words?: string) => {
+  params = { id: 'a', passage: String(passage), ...(words === undefined ? {} : { words }) }
+}
+const DARK = 'rgba(255,255,255,0.16)'
+const underlined = (root: Element) =>
+  hosts(root)
+    .filter(
+      h => style(h.props.style).textDecorationLine === 'underline' && style(h.props.style).backgroundColor === DARK,
+    )
+    .map(h => h.textContent)
+const passage = (id: number, text: string, at: number | null, kind = 'body') => ({
+  id,
+  kind,
+  text,
+  at,
+  page: null,
+  foundId: null,
+})
+const layOut = async (root: Element, y: number) => {
+  const column = hosts(root).find(h => h.props.onLayout)
+  assert.ok(column, 'the column the words are measured in')
+  await act(async () => (column.props.onLayout as (e: object) => void)({ nativeEvent: { layout: { y } } }))
+}
+const essay = 'Top.\n\nMiddle words.\n\nThe cited words are here.\n\nAfter.'
+
+test('a citation marks its passage in the article and scrolls to it', async () => {
+  cite(7, 'The cited words')
+  scrolled.length = 0
+  try {
+    const at = essay.indexOf('The cited')
+    const passages = [passage(7, 'The cited words are here.', at)]
+    await mount({ textSource: 'article', text: essay, passages }, async root => {
+      assert.deepEqual(underlined(root), ['The cited words are here.'])
+      const paragraph = hosts(root).find(h => h.localName === 'span' && h.textContent === 'The cited words are here.')
+      assert.ok(paragraph)
+      paragraph.y = 1500
+      scrolled.length = 0
+      await layOut(root, 300)
+      // Measured once the column is laid out, a third of the screen above it.
+      assert.deepEqual(scrolled.at(-1), { y: 1500 })
+      assert.doesNotMatch(root.textContent ?? '', /Cited/)
+    })
+  } finally {
+    params = { id: 'a' }
+  }
+})
+
+test("a citation of a PDF's text is marked where it is", async () => {
+  cite(3, 'Two words')
+  try {
+    const text = 'One.\fTwo words.'
+    await mount({ type: 'pdf', url: null, textSource: 'file', text, passages: [passage(3, 'Two words.', 5)] }, root =>
+      assert.deepEqual(underlined(root), ['Two words.']),
+    )
+  } finally {
+    params = { id: 'a' }
+  }
+})
+
+test('a citation whose id now names other words opens the item at the top', async () => {
+  cite(7, 'Words the answer was given')
+  scrolled.length = 0
+  try {
+    const passages = [passage(7, 'Middle words.', essay.indexOf('Middle'))]
+    await mount({ textSource: 'article', text: essay, passages }, async root => {
+      await layOut(root, 300)
+      assert.deepEqual(underlined(root), [])
+      assert.deepEqual(scrolled, [])
+      assert.doesNotMatch(root.textContent ?? '', /Cited/)
+    })
+  } finally {
+    params = { id: 'a' }
+  }
+})
+
+test('a cold link with no words trusts the id', async () => {
+  cite(7)
+  try {
+    const passages = [passage(7, 'Middle words.', essay.indexOf('Middle'))]
+    await mount({ textSource: 'article', text: essay, passages }, root =>
+      assert.deepEqual(underlined(root), ['Middle words.']),
+    )
+  } finally {
+    params = { id: 'a' }
+  }
+})
+
+test('a citation given its passage cut short still opens it', async () => {
+  // Ask clips the last passage that only partly fits, keeping its start.
+  cite(7, 'The cited wo')
+  try {
+    const passages = [passage(7, 'The cited words are here.', essay.indexOf('The cited'))]
+    await mount({ textSource: 'article', text: essay, passages }, root =>
+      assert.deepEqual(underlined(root), ['The cited words are here.']),
+    )
+  } finally {
+    params = { id: 'a' }
+  }
+})
+
+test('a passage the screen does not draw is shown marked under Cited', async () => {
+  for (const [kind, more] of [
+    ['card', { textSource: 'article', text: essay }],
+    ['note', {}],
+    ['image', { type: 'image' }],
+    // A reel's captions are kept, but not drawn with offsets.
+    ['body', { textSource: 'captions', text: 'what was said' }],
+  ] as const) {
+    cite(9, 'Its words')
+    try {
+      await mount(
+        { ...more, passages: [passage(9, 'Its words, all of them.', kind === 'body' ? 0 : null, kind)] },
+        root => {
+          inOrder(root, ['Cited', 'Its words, all of them.'])
+          assert.deepEqual(underlined(root), ['Its words, all of them.'], kind)
+        },
+      )
+    } finally {
+      params = { id: 'a' }
+    }
+  }
+})
+
+test("the reader's highlight wins where a cited passage covers it", async () => {
+  cite(7, 'The cited words')
+  try {
+    const at = essay.indexOf('The cited')
+    const highlights = [hl('h', 'cited', essay.indexOf('cited'))]
+    await mount(
+      { textSource: 'article', text: essay, highlights, passages: [passage(7, 'The cited words are here.', at)] },
+      root => {
+        assert.deepEqual(underlined(root), ['The ', ' words are here.'])
+        assert.ok(marked(root, DARK).includes('cited'))
+      },
+    )
+  } finally {
+    params = { id: 'a' }
+  }
+})
+
+test('the passages are asked for only when a citation opens the save', async () => {
+  withPassages = []
+  await mount({}, () => {})
+  assert.deepEqual([...new Set(withPassages)], [false])
+  cite(7, 'x')
+  withPassages = []
+  try {
+    await mount({}, () => {})
+    // The bar and the page ask alike, so they share one request.
+    assert.deepEqual([...new Set(withPassages)], [true])
+  } finally {
+    params = { id: 'a' }
   }
 })
