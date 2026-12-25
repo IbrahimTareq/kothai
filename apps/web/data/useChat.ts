@@ -36,7 +36,8 @@ const IMAGE_ONLY = 'Image question'
 
 // `itemId`: a chat about one save (AskItem.tsx). Its list holds that save's chats
 // alone, and it leaves the address bar to the save.
-export function useChat(nav: string, itemId: string | null = null) {
+// `onFiled`: an answer put saves somewhere, or took them out again.
+export function useChat(nav: string, itemId: string | null = null, onFiled = () => {}) {
   const [thread, setThread] = useState<ThreadMsg[]>([])
   const [chatId, setChatId] = useState<string | null>(null) // active server-side chat
   const [savedTitle, setSavedTitle] = useState('') // the open chat's, as it was loaded
@@ -143,7 +144,10 @@ export function useChat(nav: string, itemId: string | null = null) {
       const { chatId: cid } = await API.ask(
         { question: raw, image: img, chatId: into, ...(itemId && { itemId }) },
         {
-          onSources: (items, show) => patch({ cited: items.map(mapItem), show }),
+          onSources: (items, show) => {
+            patch({ cited: items.map(mapItem), show })
+            if (show?.did) onFiled()
+          },
           onDelta: t => {
             acc += t
             if (timer !== undefined) return
@@ -178,6 +182,15 @@ export function useChat(nav: string, itemId: string | null = null) {
   // Closing the request stops the model too, and a stopped question is not
   // recorded (apps/server/routes/ask.ts).
   const stopAsk = () => askAbort.current?.abort()
+
+  // Throws when it could not be, for the button to say so.
+  const undoFiled = async (id: string) => {
+    await API.undoFiled(id)
+    setThread(prev =>
+      prev.map(m => (m.show?.did?.id === id ? { ...m, show: { ...m.show, did: { ...m.show.did, undone: true } } } : m)),
+    )
+    onFiled()
+  }
 
   // Empty the composer's conversation without touching history — for the
   // caller that has already changed the URL, or is reacting to it having
@@ -284,6 +297,7 @@ export function useChat(nav: string, itemId: string | null = null) {
     chatIdRef,
     sendQuestion,
     stopAsk,
+    undoFiled,
     showChat,
     newChat,
     clearChat,

@@ -21,6 +21,7 @@ export type Step =
   | 'points'
   | 'extract'
   | 'rerank'
+  | 'plan'
   | 'transcribe'
 export type Trigger =
   | 'save'

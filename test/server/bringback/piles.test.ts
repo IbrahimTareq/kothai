@@ -107,7 +107,7 @@ test('one in a space filled by hand is not offered', () => {
   spaces.addItems(u, s.id, [filed, takenOut])
   spaces.removeItem(u, s.id, takenOut)
   const gone = spaces.create(u, { name: 'Gone' })
-  spaces.addItem(u, gone.id, orphan)
+  spaces.addItems(u, gone.id, [orphan])
   spaces.remove(u, gone.id)
   assert.deepEqual(offered(), [takenOut, orphan])
 })

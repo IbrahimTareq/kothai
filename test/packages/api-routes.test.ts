@@ -53,6 +53,7 @@ const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> 
   addToSpace: () => api.addToSpace('s', 'a'),
   removeFromSpace: () => api.removeFromSpace('s', 'a'),
   ask: () => api.ask({ question: 'q' }, {}),
+  undoFiled: () => api.undoFiled('f'),
   chats: () => api.chats(),
   chat: () => api.chat('c'),
   renameChat: () => api.renameChat('c', 't'),

@@ -13,7 +13,8 @@
 import type { ExtractArgs, Extraction } from '../extract.ts'
 import type { normaliseClassification } from '../normalise.ts'
 import type { Candidate } from '../rerank.ts'
-import type { answerUserPrompt, classifySystemPrompt, classifyUserPrompt } from '../prompts.ts'
+import type { Plan } from '../plan.ts'
+import type { answerUserPrompt, classifySystemPrompt, classifyUserPrompt, HistoryMessage } from '../prompts.ts'
 import type { Role, RoleStatus } from '../roles.ts'
 
 // Endpoint-defined model ids per role, as they come off the settings row.
@@ -103,6 +104,8 @@ export interface Provider {
   extract(args: ExtractArgs): Promise<Extraction>
   // Best first; [] when the model said none help, null when its answer was unreadable.
   rerank(question: string, candidates: Candidate[]): Promise<number[] | null>
+  // What a question wants done; null when the answer was no plan.
+  plan(question: string, history: HistoryMessage[], spaces: string[]): Promise<Plan | null>
 
   transcribe(args: TranscribeArgs): Promise<string> // '' when nobody speaks
   speechPrice(): number | null // dollars a minute for the model in use, where it is known

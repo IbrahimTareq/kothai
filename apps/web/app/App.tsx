@@ -42,6 +42,7 @@ export default function App() {
     useStatusPoll()
   const {
     spaces,
+    reloadSpaces,
     createSpace,
     renameSpace,
     describeSpace,
@@ -67,7 +68,7 @@ export default function App() {
       : null
   })
   // After nav: useChat reloads the saved-conversation list on entering Ask.
-  const chat = useChat(nav)
+  const chat = useChat(nav, null, reloadSpaces)
   const [captureOpen, setCaptureOpen] = useState(false)
   const [view, setView] = useState<ViewMode>('grid4')
   // Search, chips and order are part of where you are, so they live in the URL too.
@@ -355,8 +356,7 @@ export default function App() {
                 llmOff,
                 keywordOnly,
                 warming: llmWarming,
-                submit: chat.sendQuestion,
-                connectAi: () => navigate('settings:ai'),
+                navigate,
               }}
             />
           ) : navTab === 'settings' ? (

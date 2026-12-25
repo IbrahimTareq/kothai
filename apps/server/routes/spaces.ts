@@ -69,7 +69,7 @@ export async function handleUpdateSpace(userId: string, req: IncomingMessage, re
 
 export function handleAddToSpace(userId: string, res: ServerResponse, id: string, itemId: string) {
   if (!getItem(userId, itemId)) return fail(res, 404, 'not_found', 'item not found')
-  const c = spaces.addItem(userId, id, itemId)
+  const c = spaces.addItems(userId, id, [itemId])
   if (!c) return fail(res, 404, 'not_found', 'space not found')
   json(res, 200, { space: toSpace(c) })
 }

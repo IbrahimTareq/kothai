@@ -253,6 +253,16 @@ export interface Chat extends Omit<ChatSummary, 'questions'> {
 // as cards. `all` is the search that finds the rest, when there are more.
 export interface Shown {
   all: { q: string; total: number } | null
+  did?: Did
+}
+
+// What Ask did to the saves it was told to file, to be undone by its id.
+export interface Did {
+  id: string
+  // `made`: the space is new.
+  spaces: { id: string; name: string; made: boolean; count: number }[]
+  tags: { tag: string; count: number }[]
+  undone?: boolean
 }
 
 export interface Answer {

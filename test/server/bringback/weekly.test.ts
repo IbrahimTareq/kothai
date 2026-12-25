@@ -99,7 +99,7 @@ test('a note, a highlight, a space and being kept do not rule a save out', () =>
       setContent(u, id, 'article', 'Rivers carry silt.')
       addHighlight(u, id, 0, 6)
     },
-    (id: string) => spaces.addItem(u, spaces.create(u, { name: 'S' }).id, id),
+    (id: string) => spaces.addItems(u, spaces.create(u, { name: 'S' }).id, [id]),
     (id: string) => set(id, 'kept_at', days(20)),
   ]) {
     begin()

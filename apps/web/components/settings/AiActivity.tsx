@@ -234,6 +234,7 @@ const STEPS: Record<string, string> = {
   answer: 'Ask answers',
   points: 'Key points',
   rerank: 'Ranking results',
+  plan: 'Reading questions',
   transcribe: 'Transcripts',
   other: 'Other',
 }

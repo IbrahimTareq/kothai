@@ -14,7 +14,7 @@ interface CoreViewProps {
   onKey: (e: React.KeyboardEvent<HTMLTextAreaElement>) => void
   text: string
   setText: (s: string) => void
-  submit: () => void
+  sendQuestion: () => void
   taRef: React.RefObject<HTMLTextAreaElement | null>
   coreRef: React.RefObject<HTMLDivElement | null>
   thread: ThreadMsg[]
@@ -37,7 +37,8 @@ interface CoreViewProps {
   asking: boolean
   stopAsk: () => void
   warming: string
-  connectAi: () => void
+  undoFiled: (id: string) => Promise<void>
+  navigate: (nav: string) => void
 }
 
 // The end of the thread, or, when its last answer is saves shown as cards, the
@@ -53,7 +54,7 @@ export function CoreView({
   onKey,
   text,
   setText,
-  submit,
+  sendQuestion,
   taRef,
   coreRef,
   thread,
@@ -76,7 +77,8 @@ export function CoreView({
   asking,
   stopAsk,
   warming,
-  connectAi,
+  undoFiled,
+  navigate,
 }: CoreViewProps) {
   const fileRef = useRef<HTMLInputElement>(null)
   const threadRef = useRef<HTMLDivElement>(null)
@@ -182,7 +184,7 @@ export function CoreView({
   // had scrolled — their own message is the one thing they always want to see.
   const send = () => {
     setStick(true)
-    submit()
+    sendQuestion()
   }
   const onKeyDown = (e: React.KeyboardEvent<HTMLTextAreaElement>) => {
     if (e.key === 'Enter' && !e.shiftKey) setStick(true)
@@ -232,7 +234,7 @@ export function CoreView({
               aria-relevant="additions text"
               aria-label="Conversation"
             >
-              <Thread {...{ thread, warming, jumpTo, seeAll }} />
+              <Thread {...{ thread, warming, jumpTo, seeAll, undoFiled, navigate }} />
             </div>
             {!pinned && (
               <Tooltip label="Latest">
@@ -252,7 +254,7 @@ export function CoreView({
         {llmOff ? (
           <div className="ask-off">
             <span>Ask is off. No AI model is connected.</span>
-            <Button onClick={connectAi}>Connect one</Button>
+            <Button onClick={() => navigate('settings:ai')}>Connect one</Button>
           </div>
         ) : (
           <div className="input-shell">

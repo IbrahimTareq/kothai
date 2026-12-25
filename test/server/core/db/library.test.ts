@@ -24,7 +24,7 @@ test('clearLibrary empties every content table, counts what went, and leaves it 
   setThumb(u, a.id, { name: 'a.jpg', ratio: 1 })
   const parent = spaces.create(u, { name: 'Parent' })
   const child = spaces.create(u, { name: 'Child', parentId: parent.id })
-  spaces.addItem(u, child.id, a.id)
+  spaces.addItems(u, child.id, [a.id])
   chats.appendExchange(u, null, { text: 'q', image: 'q.png' }, { text: 'a' })
   settings.save(u, { configured: true, models: { llm: 'm' } })
   const before = libraryId()

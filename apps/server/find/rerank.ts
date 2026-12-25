@@ -47,6 +47,13 @@ export async function rerank(
 ): Promise<Hit[]> {
   if (!hits.length) return []
   if (!ai.roleEnabled('llm')) return hits.slice(0, keep)
+  // A failure falls back on search's order and never empties the answer: words
+  // and meaning still found something. Only the model's "none" does.
+  return (await judge(userId, followUp(question, history), hits, keep)) ?? hits.slice(0, keep)
+}
+
+// The items the model says help, best first, or null when it could not say.
+export async function judge(userId: string, question: string, hits: Hit[], keep: number): Promise<Hit[] | null> {
   const chars = localModel() ? CHARS_LOCAL : CHARS
   const shown = hits.flatMap(hit => {
     const item = getItem(userId, hit.itemId)
@@ -54,21 +61,19 @@ export async function rerank(
     const title = item.title || item.siteTitle || ''
     return hit.passages.slice(0, SHOWN).map(p => ({ hit, p, title, text: clip(passageBody(p, item), chars) }))
   })
-  // A failure falls back on search's order and never empties the answer: words
-  // and meaning still found something. Only the model's "none" does.
   let picked: number[] | null
   try {
     picked = await ai.rerank(
-      followUp(question, history),
+      question,
       shown.map(({ title, text }, i) => ({ n: i + 1, title, text })),
     )
   } catch (e) {
     console.error('[find] re-rank failed:', e)
-    return hits.slice(0, keep)
+    return null
   }
   if (!picked) {
     console.error('[find] re-rank failed:', 'the answer was not passage numbers')
-    return hits.slice(0, keep)
+    return null
   }
   // Items in the order of their first chosen passage; each keeps only the ones
   // chosen, in the model's order, so the first is the one a link opens.

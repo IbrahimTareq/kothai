@@ -66,7 +66,7 @@ function look(id: string) {
 test('a trashed item is in no list, count, search, space or tag suggestion', () => {
   const { id } = save({ title: 'ouagadougou', tags: ['travel'], pending: true })
   const s = spaces.create(u, { name: 'Trips' })
-  spaces.addItem(u, s.id, id)
+  spaces.addItems(u, s.id, [id])
   const [since, spacesSince] = [currentRev(), spaces.spacesRev(u)]
   assert.equal(trashItem(u, id), true)
   assert.equal(getItem(u, id), null)
@@ -125,7 +125,7 @@ test('restoring brings back the same text, tags, highlights, files and spaces', 
   writeWords(u, id)
   db().prepare('UPDATE items SET updated_at = ?, pointed_at = ? WHERE id = ?').run(AT, AT, id)
   const s = spaces.create(u, { name: 'Dinner' })
-  spaces.addItem(u, s.id, id)
+  spaces.addItems(u, s.id, [id])
   const before = look(id)
   assert.equal(before.highlights.length, 1)
   assert.equal(before.updatedAt, AT)
@@ -216,7 +216,7 @@ test('a highlight removed by a device still showing the item is there after rest
 test('an item taken out of a space by a device still showing it is in the space after restoring', async () => {
   const { id } = save()
   const s = spaces.create(u, { name: 'Trips' })
-  spaces.addItem(u, s.id, id)
+  spaces.addItems(u, s.id, [id])
   trashItem(u, id)
   assert.equal((await call('DELETE', `/api/v1/spaces/${s.id}/items/${id}`)).status, 200)
   restoreItem(u, id)
@@ -240,7 +240,7 @@ test('a canvas saved by a device still showing the item does not bring its card 
 test('restoring skips a space deleted meanwhile and joins one whose rule matches', () => {
   const { id } = save({ tags: ['food'] })
   const [gone, kept] = [spaces.create(u, { name: 'Gone' }), spaces.create(u, { name: 'Kept' })]
-  for (const s of [gone, kept]) spaces.addItem(u, s.id, id)
+  for (const s of [gone, kept]) spaces.addItems(u, s.id, [id])
   trashItem(u, id)
   spaces.remove(u, gone.id)
   const rule = spaces.create(u, { name: 'Food', tags: ['food'] })
@@ -310,7 +310,7 @@ test('restoring a link saved again meanwhile works, and the next start folds the
 test('emptying wipes the words and files', async () => {
   const { id } = save({ title: 'secret', note: 'mine', tags: ['t'], content: 'words', thumb: put('empty.png') })
   const s = spaces.create(u, { name: 'S' })
-  spaces.addItem(u, s.id, id)
+  spaces.addItems(u, s.id, [id])
   const live = save({ thumb: put('live.png') })
   const since = currentRev()
   trashItem(u, id)

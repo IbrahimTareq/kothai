@@ -84,7 +84,7 @@ export function fileIntoSpaces(
     let space: SpaceWithCovers | null = spaceByLowerName.get(name.toLowerCase()) || null
     // A matched Space with a tag rule is a SMART collection: reusing it
     // here would (a) file unrelated posts into a Space the user built
-    // around a rule, not an imported grouping, and (b) spaces.addItem's
+    // around a rule, not an imported grouping, and (b) spaces.addItems'
     // attach() clears removedIds — silently resurrecting items the user
     // deliberately hand-removed from it. Route imported collections into a
     // distinct, clearly-labeled Space instead of ever touching a smart one.
@@ -103,9 +103,9 @@ export function fileIntoSpaces(
       space = ensureSpace(name)
     }
     // Skip ids already filed (a no-op re-import would otherwise cost one
-    // addItem — one collections-table row write — per membership, EVERY
+    // addItems, an item at a time — one collections-table row write — per membership, EVERY
     // time) and ids the user deliberately hand-removed from a PLAIN
-    // Space (addItem's attach() clears removedIds unconditionally, which
+    // Space (addItems' attach() clears removedIds unconditionally, which
     // would silently resurrect them on every re-import — the manual-
     // removal analog of the smart-Space guard above). `space.itemIds`/
     // `removedIds` are the SAME array instances the real store mutates in

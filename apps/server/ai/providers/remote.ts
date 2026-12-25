@@ -31,6 +31,7 @@ import { normaliseClassification, stripThinking } from '../normalise.ts'
 import { suits } from '@kothai/api/models'
 import { RERANK_PROMPT, candidateList, parseRerank } from '../rerank.ts'
 import type { Candidate } from '../rerank.ts'
+import { planFor } from '../plan.ts'
 import { postJson, TIMEOUTS, RemoteError } from './remote-http.ts'
 import type {
   Aggregate,
@@ -70,6 +71,26 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
   // Only its own: OpenRouter lists its speech models apart, and four hundred
   // chat models are no suggestion.
   const speechModels = () => endpointOf.speech?.catalogue.filter(id => suits('speech', id))
+
+  // A short question on the way to an answer: the re-rank, and what is wanted.
+  async function aside(system: string, user: string): Promise<string> {
+    const ep = guard('llm')
+    const messages = [
+      { role: 'system', content: system },
+      { role: 'user', content: user },
+    ]
+    const req = { model: modelFor('llm'), messages, reasoning_effort: 'none' } // as classify asks
+    // Its own short budget and no retries. On classify's, meant for a background
+    // job, Ask waited 60 s plus three retries with backoff before it could fall
+    // back to search order.
+    //
+    // Not through `call`: its failures are not recorded on the breakers. The
+    // endpoint's is shared by every role, and MCP makes no answer call to reset
+    // it, so five failed MCP re-ranks opened it and Ask's answer, classify and
+    // extract were refused for a minute. guard() above still refuses a re-rank
+    // while the breaker is open, so a down endpoint costs it no wait.
+    return textOf(await chat(ep, req, TIMEOUTS.rerank, 0))
+  }
 
   return {
     ...createSpeech(gate, endpoints.speech, () => modelFor('speech')),
@@ -297,25 +318,11 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
     },
 
     async rerank(question: string, candidates: Candidate[]): Promise<number[] | null> {
-      const ep = guard('llm')
-      const messages = [
-        { role: 'system', content: RERANK_PROMPT },
-        { role: 'user', content: `Question: ${question}\n\nPassages:\n${candidateList(candidates)}` },
-      ]
-      // As little reasoning as the model allows, as classify asks.
-      const req = { model: modelFor('llm'), messages, reasoning_effort: 'none' }
-      // Its own short budget and no retries. On classify's, meant for a background
-      // job, Ask waited 60 s plus three retries with backoff before it could fall
-      // back to search order.
-      //
-      // Not through `call`: its failures are not recorded on the breakers. The
-      // endpoint's is shared by every role, and MCP makes no answer call to reset
-      // it, so five failed MCP re-ranks opened it and Ask's answer, classify and
-      // extract were refused for a minute. guard() above still refuses a re-rank
-      // while the breaker is open, so a down endpoint costs it no wait.
-      const raw = textOf(await chat(ep, req, TIMEOUTS.rerank, 0))
+      const raw = await aside(RERANK_PROMPT, `Question: ${question}\n\nPassages:\n${candidateList(candidates)}`)
       return parseRerank(raw, new Set(candidates.map(c => c.n)))
     },
+
+    plan: (question, history, spaces) => planFor(aside, question, history, spaces),
 
     // One call for what a save names and shows. Without a vision model it reads
     // the text alone: the pictures are dropped, not sent to a model that cannot

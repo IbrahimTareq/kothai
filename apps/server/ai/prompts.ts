@@ -21,7 +21,7 @@ interface AnswerNote {
 
 // One turn of a persisted chat (see apps/server/core/db/chats.ts). `text` is optional
 // because formatHistory has always guarded it.
-interface HistoryMessage {
+export interface HistoryMessage {
   role: string
   text?: string
 }
@@ -100,6 +100,7 @@ export function answerSystemPrompt(canShow = false): string {
     'Say what is in the saves, not that they are saved: no "your notes include", no counts, dates or categories, and nothing about what a picture shows, unless that is what was asked. Never mention notes, passages, note numbers or searching.',
     'Write plainly, as you would to a friend. No headings, bold, introduction, summary, advice or offer at the end.',
     'Short never means less exact: leave a detail out sooner than blur it, and keep which thing, how sure and who says so. What someone claims stays their claim. Anyone whose pronouns the saves do not give is "they".',
+    'You only answer: you cannot file, tag, change or delete anything. Asked to, say in one sentence that it was not done, never that it was.',
     'Put the bracket number of each passage you use right after what it supports, e.g. [2], so it can be opened.',
     ...(canShow
       ? [
@@ -107,6 +108,7 @@ export function answerSystemPrompt(canShow = false): string {
           'SHOW: the bracket number of one passage from each save that fits, best first, separated by commas. Leave out any that do not fit.',
           'SEARCH: the one or two words, copied from the saves, that a search for all saves like these would use. The subject only, not its kind: "cricut", not "cricut videos".',
           'One short sentence on what they are as a group, without numbers, titles or a count. For a single save, what it holds instead, by name.',
+          'Asked for the saves that help with something they are doing or planning, show those too, most useful first, and make the sentence say which parts of it they help with. Say you found nothing on a part only when it is a main one and none of the saves above touch it.',
           'If you are unsure which is wanted, or none fit, answer in words as above.',
         ]
       : []),

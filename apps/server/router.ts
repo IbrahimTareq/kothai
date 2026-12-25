@@ -41,6 +41,7 @@ import { handleExport } from './routes/export.ts'
 import { handleBackup, handleRestore } from './routes/backup.ts'
 import { handleListBackups, handleSetBackups, handleDownloadBackup } from './routes/backups.ts'
 import { handleWipe } from './routes/wipe.ts'
+import { handleUndoFiled } from './routes/ask-file.ts'
 import { handleAsk } from './routes/ask.ts'
 import { handleMcp } from './routes/mcp.ts'
 import { withTrigger } from './ai/usage.ts'
@@ -141,6 +142,7 @@ export const routes: Route[] = [
   // Labelled for the Settings usage panel (ai/usage.ts). Background work
   // carries its own label, on its job.
   ['POST', '/api/v1/ask', c => withTrigger('ask', () => handleAsk(c.userId, c.req, c.res))],
+  ['POST', '/api/v1/ask/filed/:id/undo', c => handleUndoFiled(c.userId, c.res, c.params.id)],
   // The connector, for an mcp key (the gate above). The token in the path is
   // read by the gate alone; the user is the one it signed in, never the segment.
   // Labelled search: its query embed and re-rank were counted under nothing.

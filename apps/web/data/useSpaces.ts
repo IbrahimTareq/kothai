@@ -25,6 +25,7 @@ import type { Space } from '../types'
 
 export interface SpaceSource {
   spaces: Space[]
+  reloadSpaces: () => void
   createSpace: (name: string, tags: string[], parentId?: string) => Promise<Space>
   renameSpace: (id: string, name: string) => void
   describeSpace: (id: string, description: string) => void
@@ -58,6 +59,7 @@ export function useSpaces(): SpaceSource {
 
   return {
     spaces,
+    reloadSpaces: refetch,
     createSpace: async (name, tags, parentId) => {
       const c = await API.createSpace({ name, tags, parentId })
       setSpaces(prev => [c, ...prev])

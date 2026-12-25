@@ -122,7 +122,7 @@ test('a merged card keeps everything its duplicates had', async () => {
   const pictures = withArticle(loser.id, 'The whole story, at length.')
   setThumb(lib.u, loser.id, { name: onDisk(`thumb-${loser.id}.jpg`), ratio: 1.5 })
   const s = spaces.create(lib.u, { name: 'S' })
-  spaces.addItem(lib.u, s.id, loser.id)
+  spaces.addItems(lib.u, s.id, [loser.id])
   spaces.update(lib.u, s.id, { canvas: { nodes: [node('n1', loser.id)], edges: [] } })
   const files = uploads()
 

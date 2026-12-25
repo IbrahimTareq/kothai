@@ -11,7 +11,6 @@ import {
   roleEnabled,
   applySettings,
   listModels,
-  answer,
   describeImage,
   validateModel,
 } from '../../../apps/server/ai/index.ts'
@@ -44,7 +43,6 @@ test('initProvider is idempotent — a second call returns the same instance', a
 type Call = [string, ...unknown[]]
 
 const CLASSIFY = { text: 'hi', now: '2026-01-01' }
-const ASK = { question: 'hi', contextNotes: [] }
 
 function fake(): Provider & { calls: Call[] } {
   const calls: Call[] = []
@@ -106,7 +104,6 @@ test('every call reaches the provider', async () => {
   const p = fake()
   await initProvider({}, { load: () => p })
 
-  assert.equal(await answer(ASK), 'a')
   assert.equal(await describeImage({ absPath: '/tmp/x.png' }), 'd')
   assert.deepEqual(await embedText('hi'), [1])
   assert.equal((await classify(CLASSIFY)).category, 'c')
@@ -122,7 +119,6 @@ test('every call reaches the provider', async () => {
   assert.deepEqual(
     p.calls.filter(c => c[0] !== 'init'),
     [
-      ['answer'],
       ['describeImage'],
       ['embedText'],
       ['classify'],

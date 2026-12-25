@@ -1,7 +1,7 @@
 // Ask conversations. Each answer keeps the items it cited, and the passages it
 // was given of them, as they were when it was given, so an old chat still reads
 // properly, and opens what it cites, after one is edited or deleted.
-import type { ChatSummary, SourcePassage, Shown } from '@kothai/api'
+import type { ChatSummary, Did, SourcePassage, Shown } from '@kothai/api'
 import { randomUUID } from 'node:crypto'
 import type { SQLOutputValue } from 'node:sqlite'
 import { fileFor } from './files.ts'
@@ -29,6 +29,14 @@ export type Source = Pick<ItemCard, (typeof SNAPSHOT)[number] | 'thumb' | 'slide
   score?: number
   passages?: SourcePassage[]
 }
+
+// What was filed (Shown.did), by item: what undoing it needs. Kept with the
+// answer, and never sent.
+export interface FiledItems {
+  spaces: { id: string; added: string[]; wereOut: string[] }[]
+  tagged: { id: string; tags: string[]; edited: boolean }[]
+}
+type StoredShow = Shown & { items?: FiledItems }
 
 export interface ChatMessage {
   role: 'user' | 'ai'
@@ -68,6 +76,8 @@ function snapshot(item: Source | Item): StoredSource {
   }
 }
 
+const sent = ({ items: _, ...show }: StoredShow): Shown => show
+
 function toMessage(userId: string, r: Record<string, SQLOutputValue>): ChatMessage {
   const stored: StoredSource[] = r.sources ? JSON.parse(String(r.sources)) : []
   return {
@@ -75,7 +85,7 @@ function toMessage(userId: string, r: Record<string, SQLOutputValue>): ChatMessa
     text: String(r.text ?? ''),
     image: r.image === null ? null : fileFor(userId, String(r.image)),
     createdAt: r.created_at === null ? null : String(r.created_at),
-    show: r.show === null ? null : JSON.parse(String(r.show)),
+    show: r.show === null ? null : sent(JSON.parse(String(r.show))),
     sources: stored.map(s => ({
       ...s,
       thumb: s.thumb ? fileFor(userId, s.thumb) : null,
@@ -179,7 +189,7 @@ export function appendExchange(
   userId: string,
   chatId: string | null,
   asked: { text: string; image?: string | null },
-  answer: { text: string; sources?: (Source | Item)[]; show?: Shown },
+  answer: { text: string; sources?: (Source | Item)[]; show?: StoredShow },
   itemId: string | null = null,
 ): Chat {
   return transaction(() => {
@@ -211,6 +221,24 @@ export function appendExchange(
     if (!chat) throw new Error('the chat is gone')
     return chat
   })
+}
+
+// The answer that filed saves under this id, whichever chat it is in.
+const FILED = `FROM chat_messages m JOIN chats c ON c.id = m.chat_id
+  WHERE c.user_id = ? AND json_extract(m.show, '$.did.id') = ?`
+
+export function filing(userId: string, id: string): { did: Did; items: FiledItems } | null {
+  const row = db().prepare(`SELECT m.show ${FILED}`).get(userId, id)
+  const { did, items }: StoredShow = row ? JSON.parse(String(row.show)) : { all: null }
+  return did && items ? { did, items } : null
+}
+
+export function setUndone(userId: string, id: string): void {
+  db()
+    .prepare(
+      `UPDATE chat_messages SET show = json_set(show, '$.did.undone', json('true')) WHERE id IN (SELECT m.id ${FILED})`,
+    )
+    .run(userId, id)
 }
 
 // The title is otherwise the first question, a poor label for a thread that

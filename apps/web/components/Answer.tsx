@@ -3,6 +3,7 @@
 import { Fragment, useState, useRef, useEffect } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
 import { ItemCard } from './Cards'
+import { DidLine } from './DidLine'
 import { Icon } from './icons'
 import { CAT } from '../domain/categories'
 import { renderBlocks } from './Markdown'
@@ -57,11 +58,15 @@ export function AiAnswer({
   m,
   jumpTo,
   seeAll,
+  undoFiled,
+  navigate,
   sources = true,
 }: {
   m: ThreadMsg
   jumpTo: Jump
   seeAll?: (q: string) => void
+  undoFiled?: (id: string) => Promise<void>
+  navigate?: (nav: string) => void
   sources?: boolean
 }) {
   const [showOthers, setShowOthers] = useState(false)
@@ -78,6 +83,7 @@ export function AiAnswer({
   return (
     <>
       <div className={`ai-lead${m.streaming ? ' streaming' : ''}`}>{renderLead(m, jumpTo)}</div>
+      {m.show?.did && undoFiled && navigate && <DidLine {...{ did: m.show.did, undoFiled, navigate }} />}
       {m.show && (
         <div className="shown">
           {cited.map(item => (

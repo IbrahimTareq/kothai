@@ -11,6 +11,7 @@ import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import { createServer } from 'node:http'
+import type { Plan } from '../../../apps/server/ai/plan.ts'
 import type { AnswerStreamArgs } from '../../../apps/server/ai/providers/types.ts'
 import { jsonBody, listenOnLoopback, record, records } from '../../helpers/http.ts'
 import { ownerId as me } from '../../../apps/server/core/db/open.ts'
@@ -41,6 +42,11 @@ let embedded: unknown[][]
 // What the re-rank was asked with. It keeps every candidate, in order, unless
 // a test says otherwise.
 let reranked: string[]
+// What the model says a question wants, and what the re-rank keeps, by title.
+let planned: Plan | null
+let belongs: ((title: string) => boolean) | null
+// What happens while it decides.
+let judging: () => Promise<unknown>
 
 mock.module('../../../apps/server/ai/index.ts', {
   namedExports: {
@@ -59,9 +65,11 @@ mock.module('../../../apps/server/ai/index.ts', {
       return answerBehaviour(args)
     },
     describeImage: () => describe(),
-    rerank: async (question: string, candidates: { n: number }[]) => {
+    plan: async () => planned,
+    rerank: async (question: string, candidates: { n: number; title: string }[]) => {
       reranked.push(question)
-      return candidates.map(c => c.n)
+      await judging()
+      return candidates.filter(c => !belongs || belongs(c.title)).map(c => c.n)
     },
   },
 })
@@ -112,6 +120,9 @@ beforeEach(() => {
   embed = async () => [0, 1]
   embedded = []
   reranked = []
+  planned = null
+  belongs = null
+  judging = async () => {}
   describe = async () => 'an image'
   answerBehaviour = async ({ onToken }) => {
     for (const chunk of CHUNKS) onToken?.(chunk)
@@ -695,4 +706,161 @@ test('a save that is gone is a 404, and one with nothing to read is said to have
   trashItem(library.u, itemId)
   assert.deepEqual((await ask(itemId)).slice(0, 2), [404, 'not_found'])
   assert.deepEqual(await ask('n1'), [409, 'no_text', 'This save has no text to ask about.'])
+})
+
+// ---- a goal, and saves filed as told ----------------------------------------
+
+const spaces = await import('../../../apps/server/core/db/spaces.ts')
+const { getItem, setTags } = await import('../../../apps/server/core/db/items.ts')
+const { undoFiling } = await import('../../../apps/server/core/file-saves.ts')
+
+const business = () => {
+  library.fresh()
+  put({ id: 'd1', title: 'Drone washing', summary: 'Cleaning a facade by drone.', url: 'https://x/d1' })
+  put({ id: 'd2', title: 'More reviews', summary: 'Getting reviews for a local shop.', url: 'https://x/d2' })
+  put({ id: 'd3', title: 'Banana bread', summary: 'Mash three.', url: 'https://x/d3' })
+}
+const group = (g: object) => ({ shown: false, only: [], about: 'x', searches: ['drone'], space: null, tags: [], ...g })
+const last = (frames: { event: string; data: Record<string, unknown> }[]) =>
+  record(frames.filter(f => f.event === 'sources').at(-1)?.data)
+const filedAs = (frames: { event: string; data: Record<string, unknown> }[]) => record(record(last(frames).show).did)
+const inSpace = (name: string) => spaces.all(library.u).find(s => s.name === name)?.itemIds
+
+test('a goal is searched for in parts, so a save that never names it is found', async () => {
+  business()
+  planned = { want: 'gather', about: 'a drone washing business', searches: ['drone washing', 'reviews local'] }
+  shows(['Drone washing', 'More reviews'], 'drone', 'The work, and getting customers.')
+  const { frames } = await askStream({ question: 'what helps with a drone washing business?' })
+  assert.deepEqual(ids(last(frames).sources), ['d1', 'd2'])
+  assert.deepEqual(last(frames).show, { all: null }, 'no one search finds the rest of it')
+})
+
+test('told to put saves in a new space, it does, says so, and keeps it', async () => {
+  business()
+  planned = { want: 'file', groups: [group({ searches: ['drone', 'reviews'], space: 'Drone washing' })] }
+  const { frames } = await askStream({ question: 'put my drone business saves in a space' })
+  assert.equal(said(frames), 'Made the space **Drone washing** with 2 saves.')
+  assert.deepEqual(inSpace('Drone washing')?.toSorted(), ['d1', 'd2'])
+  assert.deepEqual(ids(last(frames).sources).toSorted(), ['d1', 'd2'])
+  const chat = chats.get(library.u, String(frames.at(-1)?.data.chatId))
+  assert.ok(chat)
+  assert.deepEqual(record(toChat(chat).messages[1]).show, last(frames).show, 'and nothing only undoing needs')
+})
+
+test('a space of theirs is added to, whatever its case, and only what is not there', async () => {
+  business()
+  const { id } = spaces.create(library.u, { name: 'Side Work' })
+  spaces.addItems(library.u, id, ['d1'])
+  planned = { want: 'file', groups: [group({ searches: ['drone', 'reviews'], space: 'side work' })] }
+  const { frames } = await askStream({ question: 'add my business saves to side work' })
+  assert.equal(said(frames), 'Added to **Side Work**: 1 save.')
+  assert.equal(spaces.all(library.u).length, 1)
+})
+
+test('one taken out of a space by hand is not put back by a search', async () => {
+  business()
+  const { id } = spaces.create(library.u, { name: 'Work' })
+  spaces.removeItem(library.u, id, 'd1')
+  planned = { want: 'file', groups: [group({ searches: ['drone', 'reviews'], space: 'Work' })] }
+  await askStream({ question: 'add my business saves to work' })
+  assert.deepEqual(inSpace('Work'), ['d2'])
+})
+
+test('"these" are the saves of the last answer, and only the ones named', async () => {
+  business()
+  shows(['More reviews', 'Drone washing'], 'x', 'Two.')
+  const first = await askStream({ question: 'show me reviews or drone' })
+  const chatId = first.frames.at(-1)?.data.chatId
+  planned = { want: 'file', groups: [group({ shown: true, only: [2], searches: [], tags: ['Side Work'] })] }
+  const { frames } = await askStream({ question: 'tag the second one side work', chatId })
+  assert.equal(said(frames), 'Tagged 1 save **side-work**.')
+  assert.deepEqual(getItem(library.u, 'd1')?.tags, ['side-work'])
+  assert.deepEqual(getItem(library.u, 'd2')?.tags, [])
+})
+
+test('undoing takes back the space and the tags, and nothing else', async () => {
+  business()
+  setTags(library.u, 'd1', ['drones'], { edited: false })
+  planned = { want: 'file', groups: [group({ space: 'Drones', tags: ['work', 'drones'] })] }
+  const { frames } = await askStream({ question: 'space and tag my drone saves' })
+  const { id } = filedAs(frames)
+  assert.deepEqual(getItem(library.u, 'd1')?.tags, ['drones', 'work'])
+  assert.equal(undoFiling(library.u, String(id)), true)
+  assert.deepEqual([getItem(library.u, 'd1')?.tags, getItem(library.u, 'd1')?.tagsEdited], [['drones'], false])
+  assert.deepEqual(spaces.all(library.u), [])
+  const chat = chats.get(library.u, String(frames.at(-1)?.data.chatId))
+  assert.equal(chat?.messages[1].show?.did?.undone, true, 'the chat opened again says so')
+  setTags(library.u, 'd1', ['work'], { edited: true })
+  assert.equal(undoFiling(library.u, String(id)), true)
+  assert.deepEqual(getItem(library.u, 'd1')?.tags, ['work'], 'a second undo leaves what was done since')
+  assert.equal(undoFiling(library.u, 'nope'), false)
+})
+
+test('undoing leaves a new space they have since put something of their own in', async () => {
+  business()
+  planned = { want: 'file', groups: [group({ space: 'Drones' })] }
+  const { frames } = await askStream({ question: 'put my drone saves in a space' })
+  const did = filedAs(frames)
+  spaces.addItems(library.u, String(records(did.spaces)[0].id), ['d3'])
+  undoFiling(library.u, String(did.id))
+  assert.deepEqual(inSpace('Drones'), ['d3'])
+})
+
+test('undoing puts one taken out by hand before back to taken out', async () => {
+  business()
+  shows(['Drone washing'], 'x', 'One.')
+  const { id } = spaces.create(library.u, { name: 'Work' })
+  spaces.removeItem(library.u, id, 'd1')
+  const chatId = (await askStream({ question: 'show me drone' })).frames.at(-1)?.data.chatId
+  planned = { want: 'file', groups: [group({ shown: true, searches: [], space: 'Work' })] }
+  const { frames } = await askStream({ question: 'put it in work', chatId })
+  assert.deepEqual(inSpace('Work'), ['d1'], 'told to by name, it goes in')
+  undoFiling(library.u, String(filedAs(frames).id))
+  assert.deepEqual(spaces.get(library.u, id)?.removedIds, ['d1'])
+})
+
+test('nothing that fits makes no space', async () => {
+  business()
+  belongs = () => false
+  planned = { want: 'file', groups: [group({ space: 'Drones' })] }
+  const { frames } = await askStream({ question: 'put my drone saves in a space' })
+  assert.match(said(frames), /nothing was changed/)
+  assert.deepEqual(spaces.all(library.u), [])
+})
+
+test('when the model cannot say which belong, nothing is filed on a guess', async () => {
+  business()
+  belongs = () => {
+    throw new Error('down')
+  }
+  planned = { want: 'file', groups: [group({ space: 'Drones' })] }
+  const { frames } = await askStream({ question: 'put my drone saves in a space' })
+  assert.match(said(frames), /could not work out/)
+  assert.deepEqual(spaces.all(library.u), [])
+})
+
+test('of two spaces asked for, one with nothing new is still spoken of', async () => {
+  business()
+  const { id } = spaces.create(library.u, { name: 'Reviews' })
+  spaces.addItems(library.u, id, ['d2'])
+  planned = {
+    want: 'file',
+    groups: [group({ space: 'Drones' }), group({ searches: ['reviews'], space: 'reviews' })],
+  }
+  const { frames } = await askStream({ question: 'sort drones and reviews into spaces' })
+  assert.equal(said(frames), 'Made the space **Drones** with 1 save. Nothing new for **reviews**.')
+})
+
+test('a question stopped while its saves are looked for files nothing', async () => {
+  business()
+  const ctl = new AbortController()
+  judging = async () => {
+    ctl.abort()
+    await hungUp
+  }
+  planned = { want: 'file', groups: [group({ space: 'Drones' })] }
+  await assert.rejects(askStream({ question: 'put my drone saves in a space' }, { signal: ctl.signal }))
+  await hungUp
+  await handled
+  assert.deepEqual(spaces.all(library.u), [])
 })

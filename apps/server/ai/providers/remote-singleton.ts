@@ -30,6 +30,7 @@ export const remoteProvider = {
   keyPoints: (...a: Parameters<Provider['keyPoints']>) => current().keyPoints(...a),
   extract: (...a: Parameters<Provider['extract']>) => current().extract(...a),
   rerank: (...a: Parameters<Provider['rerank']>) => current().rerank(...a),
+  plan: (...a: Parameters<Provider['plan']>) => current().plan(...a),
   transcribe: (...a: Parameters<Provider['transcribe']>) => current().transcribe(...a),
   speechPrice: () => current().speechPrice(),
   shutdown: async () => {

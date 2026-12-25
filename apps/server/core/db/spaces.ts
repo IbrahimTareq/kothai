@@ -201,8 +201,19 @@ export function remove(userId: string, id: string): boolean {
 export const addItems = (userId: string, id: string, itemIds: string[]): SpaceWithCovers | null =>
   change(userId, id, () => attach(userId, id, itemIds))
 
-export const addItem = (userId: string, id: string, itemId: string): SpaceWithCovers | null =>
-  addItems(userId, id, [itemId])
+// Undoes addItems: these leave as if never added, so a rule may still collect
+// them, but for those that had been taken out by hand before.
+export const takeBack = (userId: string, id: string, added: string[], wereOut: string[]): SpaceWithCovers | null =>
+  change(userId, id, s => {
+    for (const itemId of added) {
+      const entry = 'WHERE space_id = ? AND item_id = ?'
+      if (wereOut.includes(itemId)) db().prepare(`UPDATE space_items SET state = 'removed' ${entry}`).run(id, itemId)
+      else db().prepare(`DELETE FROM space_items ${entry}`).run(id, itemId)
+      // Read again: each card taken off is written back.
+      pruneCanvas(get(userId, id) ?? s, itemId)
+    }
+    touch(id)
+  })
 
 // The canvas without these items' cards and any line that touched one.
 function without(canvas: CanvasDoc, itemIds: string[]): CanvasDoc {

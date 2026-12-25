@@ -31,8 +31,8 @@ test('manual collection: add/remove items, newest-first, removal sticks', () => 
   fresh('n1', 'n2')
   const c = spaces.create(u, { name: 'Reads' }) // no tags → manual
   assert.equal(c.tags.length, 0)
-  spaces.addItem(u, c.id, 'n1')
-  spaces.addItem(u, c.id, 'n2')
+  spaces.addItems(u, c.id, ['n1'])
+  spaces.addItems(u, c.id, ['n2'])
   let got = space(c.id)
   assert.deepEqual(got.itemIds, ['n2', 'n1']) // newest-first
   assert.equal(got.count, 2)
@@ -83,18 +83,18 @@ test('forgetItem drops a deleted item from every space, removed or not', () => {
   fresh('z')
   const c1 = spaces.create(u, { name: 'A' })
   const c2 = spaces.create(u, { name: 'B' })
-  spaces.addItem(u, c1.id, 'z')
-  spaces.addItem(u, c2.id, 'z')
+  spaces.addItems(u, c1.id, ['z'])
+  spaces.addItems(u, c2.id, ['z'])
   spaces.removeItem(u, c2.id, 'z') // z now in c2.removedIds
   spaces.forgetItem(u, 'z')
   assert.deepEqual(space(c1.id).itemIds, [])
   assert.deepEqual(space(c2.id).removedIds, [])
 })
 
-test('update/addItem/removeItem return null for a missing collection', () => {
+test('update/addItems/removeItem return null for a missing collection', () => {
   fresh()
   assert.equal(spaces.update(u, 'nope', { name: 'x' }), null)
-  assert.equal(spaces.addItem(u, 'nope', 'i'), null)
+  assert.equal(spaces.addItems(u, 'nope', ['i']), null)
   assert.equal(spaces.removeItem(u, 'nope', 'i'), null)
 })
 
@@ -110,8 +110,8 @@ test('all() resolves cover notes for the first members', () => {
   const n1 = item({ type: 'video', thumb: 'a.jpg' })
   const n2 = item({})
   const c = spaces.create(u, { name: 'Trip' })
-  spaces.addItem(u, c.id, n1.id)
-  spaces.addItem(u, c.id, n2.id)
+  spaces.addItems(u, c.id, [n1.id])
+  spaces.addItems(u, c.id, [n2.id])
   const listed = spaces.all(u).find(x => x.id === c.id)
   assert.ok(listed)
   const covers = listed.covers
@@ -119,19 +119,19 @@ test('all() resolves cover notes for the first members', () => {
   assert.equal(covers[0].id, n2.id, 'newest membership first, same as itemIds')
 })
 
-test('addItem/removeItem/update return covers directly, not just count', () => {
+test('addItems/removeItem/update return covers directly, not just count', () => {
   fresh()
   const n1 = item({ type: 'video', thumb: 'a.jpg' })
   const n2 = item({})
   const c = spaces.create(u, { name: 'Trip' })
 
-  const afterAdd = spaces.addItem(u, c.id, n1.id)
+  const afterAdd = spaces.addItems(u, c.id, [n1.id])
   assert.ok(afterAdd)
-  assert.ok(Array.isArray(afterAdd.covers), 'addItem response carries a covers array')
+  assert.ok(Array.isArray(afterAdd.covers), 'addItems response carries a covers array')
   assert.equal(afterAdd.covers.length, 1)
   assert.equal(afterAdd.covers[0].id, n1.id)
 
-  const afterAdd2 = spaces.addItem(u, c.id, n2.id)
+  const afterAdd2 = spaces.addItems(u, c.id, [n2.id])
   assert.ok(afterAdd2)
   assert.equal(afterAdd2.covers.length, 2)
   assert.equal(afterAdd2.covers[0].id, n2.id, 'newest membership first')
@@ -161,13 +161,13 @@ test('create() with a backfilled smart rule returns covers directly, not just co
 
 // --- addItems: the batched form used by bulk import ------------------------
 
-test('addItems: same semantics as addItem in a loop — dedup, order, removedIds cleared', () => {
+test('addItems: same semantics at once as one at a time — dedup, order, removedIds cleared', () => {
   fresh('n1', 'n2', 'n3')
   const batched = spaces.create(u, { name: 'Batched' })
   spaces.addItems(u, batched.id, ['n1', 'n2', 'n3'])
 
   const looped = spaces.create(u, { name: 'Looped' })
-  for (const id of ['n1', 'n2', 'n3']) spaces.addItem(u, looped.id, id)
+  for (const id of ['n1', 'n2', 'n3']) spaces.addItems(u, looped.id, [id])
 
   assert.deepEqual(space(batched.id).itemIds, space(looped.id).itemIds)
   assert.deepEqual(space(batched.id).itemIds, ['n3', 'n2', 'n1']) // newest-first, as unshift gives
@@ -223,7 +223,7 @@ test('update stores a canvas doc and null clears it', () => {
 test('removeItem prunes the card and its lines from the canvas', () => {
   fresh('a')
   const c = spaces.create(u, { name: 'Board' })
-  spaces.addItem(u, c.id, 'a')
+  spaces.addItems(u, c.id, ['a'])
   spaces.update(u, c.id, { canvas: canvasFor('a') })
   spaces.removeItem(u, c.id, 'a')
   assert.deepEqual(space(c.id).canvas, {
@@ -236,7 +236,7 @@ test('forgetItem prunes canvases in every collection that drew the item', () => 
   fresh('a')
   const c1 = spaces.create(u, { name: 'One' })
   const c2 = spaces.create(u, { name: 'Two' })
-  spaces.addItem(u, c1.id, 'a')
+  spaces.addItems(u, c1.id, ['a'])
   spaces.update(u, c1.id, { canvas: canvasFor('a') })
   spaces.update(u, c2.id, { canvas: canvasFor('a') }) // drawn but never a member
   spaces.forgetItem(u, 'a')
@@ -284,7 +284,7 @@ test('spacesRev moves on every change and a read does not', () => {
   assert.ok(last > r0, 'create bumps')
   const steps: [string, () => unknown][] = [
     ['update', () => spaces.update(u, c.id, { name: 'B' })],
-    ['addItem', () => spaces.addItem(u, c.id, 'n1')],
+    ['addItem', () => spaces.addItems(u, c.id, ['n1'])],
     ['addItems', () => spaces.addItems(u, c.id, ['n2'])],
     ['removeItem', () => spaces.removeItem(u, c.id, 'n1')],
     ['autoAdd', () => spaces.autoAdd(u, 'n3', ['t'])],
@@ -324,13 +324,13 @@ test('another user sees and changes nothing', () => {
   assert.deepEqual(spaces.all('other'), [])
   assert.equal(spaces.get('other', c.id), null)
   assert.equal(spaces.update('other', c.id, { name: 'x' }), null)
-  assert.equal(spaces.addItem('other', c.id, 'n1'), null)
+  assert.equal(spaces.addItems('other', c.id, ['n1']), null)
   assert.equal(spaces.addItems('other', c.id, ['n1']), null)
   assert.equal(spaces.removeItem('other', c.id, 'n1'), null)
   assert.equal(spaces.remove('other', c.id), false)
   spaces.autoAdd('other', 'n1', ['t'])
   const theirs = spaces.create('other', { name: 'Theirs' })
-  spaces.addItem('other', theirs.id, 'n1')
+  spaces.addItems('other', theirs.id, ['n1'])
   assert.deepEqual(spaces.get('other', theirs.id)?.itemIds, [], 'nor files another user’s item in their own space')
   assert.deepEqual(space(c.id).itemIds, [])
   assert.equal(space(c.id).name, 'Mine')

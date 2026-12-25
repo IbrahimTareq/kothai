@@ -1,6 +1,6 @@
 import { citeTable, type Item } from '@kothai/api'
 import { useLocalSearchParams, router } from 'expo-router'
-import { useEffect, useRef, useState, type ComponentRef } from 'react'
+import { useEffect, useRef, useState, type ComponentRef, type ReactNode } from 'react'
 import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
 import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
@@ -11,6 +11,7 @@ import { PAGE, radius, useColors } from '../../theme'
 import { BottomSheet } from '../../ui/BottomSheet'
 import { Button, Message } from '../../ui/controls'
 import { Composer } from '../../ui/Composer'
+import { DidLine } from '../../ui/DidLine'
 import { Bar } from '../../ui/Header'
 import { KeyboardAvoider } from '../../ui/KeyboardAvoider'
 import { Markdown } from '../../ui/Markdown'
@@ -88,6 +89,11 @@ export default function Chat() {
               }
               openSources={chat.aboutOne ? undefined : () => setSources({ turn: t, open: true })}
               retry={() => ask(t.question)}
+              did={
+                t.show?.did && (
+                  <DidLine did={t.show.did} undone={chat.undone.includes(t.show.did.id)} undo={chat.undo} />
+                )
+              }
             />
           ))
         )}
@@ -133,11 +139,13 @@ function TurnView({
   onPlace,
   openSources,
   retry,
+  did,
 }: {
   turn: Turn
   onPlace?: (y: number) => void // where it is in the chat
   openSources?: () => void
   retry: () => void
+  did?: ReactNode // what it did, over the saves it did it to
 }) {
   const c = useColors()
   const table = citeTable(turn.sources)
@@ -169,6 +177,7 @@ function TurnView({
           }}
         />
       ) : null}
+      {did}
       {turn.state === 'stopped' ? (
         <Text variant="meta" tone="mute">
           Stopped

@@ -5,6 +5,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import * as chats from '../core/db/chats.ts'
+import * as spaces from '../core/db/spaces.ts'
 import { countItems, getItem } from '../core/db/items.ts'
 import { passagesOf } from '../core/db/passages.ts'
 import type { Passage } from '../core/db/passages.ts'
@@ -12,10 +13,13 @@ import { removeUnused } from '../core/uploads.ts'
 import { answerContext, itemContext } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
 import { queryMeaning } from '../find/query.ts'
+import { gather } from '../find/gather.ts'
 import { ASK_ITEMS, CANDIDATES, rerank } from '../find/rerank.ts'
 import { search } from '../find/search.ts'
 import type { Hit, HitPassage } from '../find/search.ts'
 import { fail, json, readBodyAs, saveImage } from '../lib/http.ts'
+import { carryOut } from './ask-file.ts'
+import type { Carried } from './ask-file.ts'
 import { toItem } from './wire.ts'
 
 // For caught values. `e.message` rather than the usual
@@ -100,7 +104,7 @@ function earlier(userId: string, answers: chats.ChatMessage[], found: Hit[]): Hi
 // An answer that shows saves instead of describing them, as answerSystemPrompt
 // asks for it; one in words is null.
 const SHOW = 'SHOW:'
-function readShown(userId: string, answer: string, found: Found[]) {
+function readShown(userId: string, answer: string, found: Found[], goal: boolean) {
   const m = /^\s*SHOW:([^\n]*)(?:\n+\s*SEARCH:([^\n]*))?(?:\n+([\s\S]*))?$/.exec(answer)
   if (!m) return null
   const text = (m[3] ?? '').replace(/\s*\[[\d,;\s–-]+\]/g, '').trim()
@@ -109,6 +113,9 @@ function readShown(userId: string, answer: string, found: Found[]) {
   // One known by its title alone has no number to be picked by.
   const saves = picked.length ? [...new Set([...picked, ...found.filter(f => !f.passages.length)])] : []
   if (!saves.length) return { text: text || 'Nothing you saved fits that.', sources: found, show: undefined }
+  // Every one was judged to help already (gather), and the model, picking again,
+  // let half of them go. No search finds the rest: they share no word.
+  if (goal) return { text, sources: [...new Set([...saves, ...found])], show: { all: null } satisfies Shown }
   // The words are the model's: offered only when they do find these, and more.
   const q = (m[2] ?? '').replace(/["“”.]/g, '').trim()
   const all = new Set(q ? search({ userId, text: q, use: 'board', meaning: null }).map(h => h.itemId) : [])
@@ -116,6 +123,20 @@ function readShown(userId: string, answer: string, found: Found[]) {
   const more = all.size > saves.length && known * 2 >= saves.length
   return { text, sources: saves, show: { all: more ? { q, total: all.size } : null } satisfies Shown }
 }
+
+// Many saves for a goal, a little of each: at a passage's full length ten of them
+// filled the room answerContext has.
+const GOAL_ITEMS = 24
+const GOAL_CHARS = 450
+const brief = (hits: Hit[]): Hit[] =>
+  hits
+    .slice(0, GOAL_ITEMS)
+    .map(h => ({ ...h, passages: h.passages.slice(0, 1).map(p => ({ ...p, text: prompts.clip(p.text, GOAL_CHARS) })) }))
+// Between two that failed on a real library: "of real use" kept 11 saves for a
+// drone washing business and none on getting customers; "could help with any
+// part of it" kept 73, toddler shoes among them.
+const HELPS =
+  'Which of these would someone doing the following learn from or act on? Both what is about the work itself and advice that carries over to it as it stands, such as on getting customers, prices, sales or starting out, though it never mentions it. Not what is for another line of work, sells or shows off a product or service, or only shares a word with it. They are: '
 
 export async function handleAsk(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const u = userId
@@ -172,7 +193,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
   let out = null as ReturnType<typeof openStream> | null
 
   // Persist the exchange so chats survive reloads and can be browsed/resumed.
-  const record = async (answer: string, sources: Found[], image: string | null = null, show?: Shown) => {
+  const record = async (answer: string, sources: Found[], image: string | null = null, show?: Carried['show']) => {
     if (ctl.signal.aborted) return out ? out.end() : undefined
     const chat = chats.appendExchange(
       u,
@@ -188,7 +209,13 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     if (out) {
       out.send('done', { chatId: chat.id })
       out.end()
-    } else json(res, 200, { answer, sources: cards(sources), show, chatId: chat.id } satisfies Answer)
+    } else
+      json(res, 200, {
+        answer,
+        sources: cards(sources),
+        show: chat.messages.at(-1)?.show ?? undefined,
+        chatId: chat.id,
+      } satisfies Answer)
   }
 
   // Once the stream is open a failure has to travel down it — the status line
@@ -201,7 +228,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
   }
 
   // The answer written from what was found, as it is written, and kept.
-  const reply = async (sources: Found[], history: ReturnType<typeof chats.recentMessages>) => {
+  const reply = async (sources: Found[], history: ReturnType<typeof chats.recentMessages>, goal = false) => {
     // The cards can render while the prose is still arriving, so the sources
     // go out as soon as retrieval has them rather than with the answer.
     if (wantsStream) {
@@ -229,7 +256,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
         : undefined,
       signal: ctl.signal,
     })
-    const shown = about ? null : readShown(u, answer, sources)
+    const shown = about ? null : readShown(u, answer, sources, goal)
     if (shown) {
       if (shown.show) stream?.send('sources', { sources: cards(shown.sources), show: shown.show })
       if (shown.text) stream?.send('delta', { text: shown.text })
@@ -237,6 +264,18 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     }
     if (!inWords && held) stream?.send('delta', { text: held })
     await record(answer, about ? citedBy(answer, sources) : sources)
+  }
+
+  // Saves filed as they were told to be, said and kept at once: nothing is
+  // waited for between the two, so what was done is always there to be undone.
+  const filed = async ({ text, sources, show }: Carried) => {
+    if (wantsStream && !ctl.signal.aborted) {
+      out = openStream(res)
+      const { items: _, ...shown } = show ?? { all: null }
+      out.send('sources', { sources: cards(sources), show: show && shown })
+      out.send('delta', { text })
+    }
+    await record(text, sources, null, show)
   }
 
   // Image attached to the question → answer about it directly with the vision model.
@@ -275,6 +314,18 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
 
     if (about) return await reply(await itemContext(u, about, queryText, question), history)
 
+    // What is wanted, asked while the search for an answer goes on: nearly every
+    // question wants one, and would otherwise wait for this first.
+    const wanted = ai
+      .plan(
+        question,
+        history,
+        spaces.all(u).map(s => s.name),
+      )
+      .catch(e => {
+        console.error('[ask] no plan, so an answer:', e instanceof Error ? e.message : e)
+        return null
+      })
     const meaning = await queryMeaning(u, queryText)
     // Thirty, not the ten kept: an answer the model moves up from rank 6-30 is
     // kept (find/rerank.ts). Search goes deeper for it, so this is also a
@@ -282,7 +333,15 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     const found = search({ userId: u, text: queryText, question, use: 'ask', meaning, top: CANDIDATES })
     const answers = asked?.messages.slice(-history.length).filter(m => m.role === 'ai') ?? []
     const candidates = [...found, ...earlier(u, answers, found)]
-    await reply(answerContext(u, await rerank(u, question, candidates, ASK_ITEMS, history)), history)
+    const [plan, best] = await Promise.all([wanted, rerank(u, question, candidates, ASK_ITEMS, history)])
+    if (plan?.want === 'file') {
+      const last = asked?.messages.findLast(m => m.role === 'ai')
+      return await filed(await carryOut(u, plan.groups, last, () => ctl.signal.aborted))
+    }
+    const goal = plan?.want === 'gather' ? await gather(u, HELPS + plan.about, plan.searches) : null
+    // Nothing of use is what search found for the question itself, to say so from.
+    if (goal?.hits.length) return await reply(answerContext(u, brief(goal.hits)), history, true)
+    await reply(answerContext(u, best), history)
   } catch (e) {
     if (e instanceof ai.FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
     if (ctl.signal.aborted) return out ? out.end() : undefined

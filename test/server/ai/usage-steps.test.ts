@@ -10,8 +10,8 @@ import {
   classify,
   embedText,
   describeImage,
-  answer,
   answerStream,
+  plan,
   rerank,
   transcribe,
 } from '../../../apps/server/ai/index.ts'
@@ -55,6 +55,10 @@ const recording = provider({
     recordUsage(CALL)
     return []
   },
+  plan: async () => {
+    recordUsage(CALL)
+    return null
+  },
   transcribe: async () => {
     recordUsage(CALL)
     return 'words'
@@ -79,11 +83,11 @@ test('each facade method records under its own step', async () => {
   await classify({ text: 'x', now: 'now' })
   await embedText('x')
   await describeImage({ absPath: '/tmp/x.jpg' })
-  await answer({ question: 'q', contextNotes: [] })
   await answerStream({ question: 'q', contextNotes: [] })
   await rerank('q', [])
+  await plan('q', [], [])
   await transcribe({ file: '/tmp/x.mp3', seconds: 1 })
-  assert.deepEqual(await steps(), ['classify', 'embed', 'vision', 'answer', 'answer', 'rerank', 'transcribe'])
+  assert.deepEqual(await steps(), ['classify', 'embed', 'vision', 'answer', 'rerank', 'plan', 'transcribe'])
 })
 
 test("tag matching's embeds are tag-embed, not plain embed", async () => {

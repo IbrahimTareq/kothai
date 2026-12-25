@@ -133,7 +133,7 @@ test('items, spaces, chats and pictures come back as they were when the backup w
   const parent = spaces.create(u, { name: 'Reading' })
   const child = spaces.create(u, { name: 'Later', parentId: parent.id, tags: ['a'] })
   spaces.removeItem(u, child.id, first.id)
-  spaces.addItem(u, parent.id, second.id)
+  spaces.addItems(u, parent.id, [second.id])
   const card = items.getItem(u, first.id)
   assert.ok(card)
   chats.appendExchange(u, null, { text: 'what did I save?' }, { text: 'one link', sources: [card] })
@@ -404,7 +404,7 @@ test('a backup with something in the trash restores, and it is still in the tras
   setThumb(u, id, { name: 'trashed.png', ratio: 1 })
   writeFileSync(path.join(UPLOADS, 'trashed.png'), 'trashed')
   const space = spaces.create(u, { name: 'Reading' })
-  spaces.addItem(u, space.id, id)
+  spaces.addItems(u, space.id, [id])
   trashAt(id, deletedAt)
   // Wiped rather than trashed: its marker stays behind.
   items.deleteItem(u, add('https://wiped.example').id)

@@ -25,6 +25,8 @@ In case you're wondering, Kothai is Bengali for "where". It's the question you e
 
 Save a YouTube video or a podcast episode, from Apple Podcasts or the show's own page, or upload an audio file (MP3, M4A, WAV or OGG, up to 200 MB). Open it and you find a summary, the key points and the whole transcript, with the time beside each paragraph. Press a time to play from there. On the phone, an episode goes on playing with the screen off.
 
+**Ask can tidy up too.** Tell it "put my recipes in a space", "tag these work" or "sort my travel saves into spaces" and it does, says what it did, and undoes it in one tap. Tell it what you are working on and it brings back the saves that would help, though they never mention it.
+
 **Ask about this**, on any save with text, answers from that save alone. Each answer cites the passages it came from, and pressing one takes you to that moment. Your past chats about a save are kept with it.
 
 A YouTube video's own captions cost nothing. Podcasts, audio files and videos without captions need a [speech model](models.md), at about $0.27 an hour with OpenAI. Anything over two hours waits until you press **Transcribe**, which shows what it will cost first, and at most the first four hours are kept. Spotify doesn't let other apps read its episodes: share those from Apple Podcasts or the show's site instead.

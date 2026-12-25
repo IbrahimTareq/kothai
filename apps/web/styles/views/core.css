@@ -145,6 +145,9 @@
    landing draws the same one. Only the grid it sits in belongs to Ask: three
    up in a column of prose, narrow enough that a six-source answer stays
    one glance rather than a page of scrolling. */
+/* what an answer did, and the way back: pulled out as .msg-foot is */
+.did-line{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-4);margin-top:var(--space-8)}
+.did-line>.btn:first-child{margin-left:calc(var(--space-12) * -1)}
 /* saves shown as the answer: the board's own cards, in as many columns as fit */
 .shown{columns:3 150px;column-gap:var(--space-14);margin-top:var(--space-20)}
 .shown .item-card{break-inside:avoid;margin-bottom:var(--space-14)}

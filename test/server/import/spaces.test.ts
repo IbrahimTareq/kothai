@@ -19,7 +19,7 @@ test('a name collision with a smart Space mirrors into "<name> (<label>)"', () =
   save({ id: 'note-1', url: URL_ })
   save({ id: 'hand' })
   const smart = spaces.create(u, { name: 'Recipes', tags: ['cooking'] })
-  spaces.addItem(u, smart.id, 'hand')
+  spaces.addItems(u, smart.id, ['hand'])
   const result = fileIntoSpaces(u, [{ name: 'Recipes', urls: [URL_] }], byUrl, 'Raindrop')
   assert.deepEqual(result, { touched: 1, unresolved: 0 })
   const mirror = spaces.all(u).find(s => s.name === 'Recipes (Raindrop)')

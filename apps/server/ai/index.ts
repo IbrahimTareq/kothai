@@ -77,14 +77,14 @@ export const embedText = (...a: Parameters<Provider['embedText']>): ReturnType<P
   withStep('embed', () => R().embedText(...a))
 export const describeImage = (...a: Parameters<Provider['describeImage']>): ReturnType<Provider['describeImage']> =>
   withStep('vision', () => R().describeImage(...a))
-export const answer = (...a: Parameters<Provider['answer']>): ReturnType<Provider['answer']> =>
-  withStep('answer', () => R().answer(...a))
 export const keyPoints = (...a: Parameters<Provider['keyPoints']>): ReturnType<Provider['keyPoints']> =>
   withStep('points', () => R().keyPoints(...a))
 export const extract = (...a: Parameters<Provider['extract']>): ReturnType<Provider['extract']> =>
   withStep('extract', () => R().extract(...a))
 export const rerank = (...a: Parameters<Provider['rerank']>): ReturnType<Provider['rerank']> =>
   withStep('rerank', () => R().rerank(...a))
+export const plan = (...a: Parameters<Provider['plan']>): ReturnType<Provider['plan']> =>
+  withStep('plan', () => R().plan(...a))
 export const transcribe = (...a: Parameters<Provider['transcribe']>): ReturnType<Provider['transcribe']> =>
   withStep('transcribe', () => R().transcribe(...a))
 export const speechPrice = (): number | null => R().speechPrice()

@@ -47,6 +47,18 @@ export function useChat(id: string, item?: string) {
     },
   })
 
+  // A space made or a tag added is on every other screen too.
+  const moved = () => {
+    for (const key of ['spaces', 'items']) client.invalidateQueries({ queryKey: [key] })
+  }
+  const [undone, setUndone] = useState<string[]>([])
+  // Throws when it could not be, for the button to say so.
+  const undo = async (id: string) => {
+    await api.undoFiled(id)
+    setUndone(all => [...all, id])
+    moved()
+  }
+
   const ask = async (question: string) => {
     if (stop.current) return
     const abort = new AbortController()
@@ -64,7 +76,10 @@ export function useChat(id: string, item?: string) {
       const done = await api.ask(
         { question, chatId: chatId.current, ...(item && { itemId: item }) },
         {
-          onSources: (sources, show) => patch({ sources, show }),
+          onSources: (sources, show) => {
+            patch({ sources, show })
+            if (show?.did) moved()
+          },
           onDelta: text => {
             answer += text
             timer ??= setTimeout(() => {
@@ -98,6 +113,8 @@ export function useChat(id: string, item?: string) {
     aboutOne: !!(item || saved.data?.about),
     turns,
     ask,
+    undo,
+    undone,
     // Only the button stops it. Leaving the screen does not: the answer goes on
     // and is in the chat list when it is done.
     stop: busy ? () => stop.current?.abort() : undefined,

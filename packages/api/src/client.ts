@@ -204,6 +204,8 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
       if (failure) throw new ApiRequestError(res.status, failure.code ?? 'network', failure.error ?? 'Ask failed')
       return { chatId }
     },
+    // Takes back what an answer says it filed (Shown.did).
+    undoFiled: (id: string) => post<{ ok: true }>(`/ask/filed/${at(id)}/undo`),
     // `item`: only the chats about that save.
     chats: (o: { cursor?: string; limit?: number; item?: string } = {}) => get<ChatsPage>('/chats', o),
     chat: (id: string) => get<{ chat: Chat }>(`/chats/${at(id)}`),
