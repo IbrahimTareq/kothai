@@ -22,8 +22,8 @@ const SCRAP = 200
 export function answerContext(userId: string, hits: Hit[]): Found[] {
   // A card that says nothing past its item's title and address is not shown to
   // the model, so it gets no room and no number: a number the model never saw
-  // could still be opened from the sources, and no answer could cite it. A note
-  // that only repeats the title keeps its number (passageBody).
+  // could still be opened from the sources, and no answer could cite it. A note or
+  // highlight that only repeats the title keeps its number (passageBody).
   const found = hits.flatMap(({ itemId, score, passages }) => {
     const item = getItem(userId, itemId)
     return item ? [{ item, score, passages: passages.filter(p => passageBody(p, item)) }] : []

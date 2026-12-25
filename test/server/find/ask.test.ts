@@ -5,7 +5,8 @@ import assert from 'node:assert/strict'
 import { answerUserPrompt } from '../../../apps/server/ai/prompts.ts'
 import { answerContext } from '../../../apps/server/find/ask.ts'
 import { search } from '../../../apps/server/find/search.ts'
-import { patchItem } from '../../../apps/server/core/db/items.ts'
+import { addHighlight } from '../../../apps/server/core/db/annotations.ts'
+import { patchItem, setContent } from '../../../apps/server/core/db/items.ts'
 import { writeWords } from '../../../apps/server/understand/words.ts'
 import { fresh, save, u } from '../../helpers/library.ts'
 
@@ -98,16 +99,30 @@ test('a passage with nothing past the title and address gets no number, and its 
 
 // Eval: a short note whose text is its title lost its only citable passage, and
 // note citations went from 3 of 5 to none.
-test('a note whose whole text is its title is numbered, and its line prints it once', () => {
+test('a note whose whole text is its title gets the one numbered line', () => {
   save({ id: 'short', title: 'Zebra crossing at five', note: 'Zebra crossing at five' })
   const found = byWords('zebra')
   assert.deepEqual(
     found.flatMap(f => f.passages.map(p => [p.n, p.kind])),
     [[1, 'note']],
   )
-  const contextNotes = found.map(f => ({ ...f.item, passages: f.passages }))
-  const lines = answerUserPrompt({ question: 'when?', contextNotes })
+  assert.deepEqual(lines(found), ["[1] The person's own note: Zebra crossing at five"])
+})
+
+const lines = (found: ReturnType<typeof byWords>) =>
+  answerUserPrompt({ question: 'when?', contextNotes: found.map(f => ({ ...f.item, passages: f.passages })) })
     .split('\n')
     .filter(line => line.startsWith('['))
-  assert.deepEqual(lines, ["[1] The person's own note: Zebra crossing at five"])
+
+test('a note that says more than its title does not repeat the title', () => {
+  save({ title: 'Zebra crossing', note: 'Zebra crossing\nat five' })
+  assert.deepEqual(lines(byWords('zebra')), ["[1] The person's own note: at five"])
+})
+
+test('a highlight of nothing but the title keeps its words and its number', () => {
+  const { id } = save({ title: 'Zebra crossing' })
+  setContent(u, id, 'article', 'Zebra crossing')
+  assert.equal(typeof addHighlight(u, id, 0, 'Zebra crossing'.length), 'object')
+  writeWords(u, id)
+  assert.deepEqual(lines(byWords('zebra')), ["[1] The person's own highlight: Zebra crossing"])
 })

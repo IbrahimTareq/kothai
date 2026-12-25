@@ -148,19 +148,18 @@ export function clip(text: string | null | undefined, max: number): string {
 // again: the item's header has just said them. When that leaves nothing,
 // find/ask.ts does not give the passage to the model at all.
 //
-// A note is never cut for matching them: it is what the person wrote, and a
-// short note whose text is its title lost its only citable passage.
+// Except when those are all a note or a highlight says: they are the person's own
+// words, and a short note whose text is its title lost its only citable passage.
+// Only then, since a typed note's title is its first line.
 export function passageBody(
   { kind, text }: Pick<Passage, 'kind' | 'text'>,
   { title, url }: { title: string; url: string | null },
 ): string {
-  const said = kind === 'note' ? [] : [title, url].map(s => s && tidy(s))
-  return text
-    .split('\n')
-    .filter(line => !said.includes(line))
-    .join(' ')
-    .replace(/\s+/g, ' ')
-    .trim()
+  const said = [title, url].map(s => s && tidy(s))
+  const lines = text.split('\n')
+  const rest = lines.filter(line => !said.includes(line))
+  const own = kind === 'note' || kind === 'highlight'
+  return (own && !rest.some(line => line.trim()) ? lines : rest).join(' ').replace(/\s+/g, ' ').trim()
 }
 
 // Pure: the tail of a chat, as the answer prompt sees it. Exported for tests.
