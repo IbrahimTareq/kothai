@@ -215,6 +215,7 @@ test('pages that are pictures are read by the vision model, each in its place, a
   assert.equal(item.thumb.ratio, 0.773)
   assert.ok(item.labelledAt, 'there is something to label it from now')
   assert.ok(indexed('text:words').includes(id))
+  assert.deepEqual(item.slides, [], 'two of three pages are no set to turn')
 })
 
 test('with no vision model a scan still has its cover, and nothing is asked', async () => {
@@ -254,4 +255,33 @@ test('a PDF asked for afresh is read again', async () => {
   assert.equal(get(id).fetchedAt, null)
   await work()
   assert.equal(get(id).content?.text, 'What the picture says.')
+})
+
+// In rounds of four, each waited for its slowest page.
+test('a page that takes long holds up none of the others', async () => {
+  let letGo = () => {}
+  const slow = new Promise<void>(r => {
+    letGo = r
+  })
+  w.model.look = async ({ absPath }) => {
+    if (path.basename(absPath) === '1.jpg') await slow
+    if (w.calls.look.length === 20) letGo()
+    return 'words'
+  }
+  const { id } = await savePdf({ pages: Array(20).fill(''), picture })
+  await work()
+  assert.equal(get(id).content?.text.split('\f').length, 20)
+})
+
+test('a PDF that is all pictures has its pages to turn, in order, and once when it is read again', async () => {
+  const { relabel } = await import('../../../apps/server/understand/requests.ts')
+  const { id } = await savePdf({ pages: Array(11).fill(''), picture })
+  await work()
+  const names = () => get(id).slides.map(s => s.name)
+  const pages = Array.from({ length: 11 }, (_, i) => `page-${id}-${i + 1}-1.jpg`)
+  assert.deepEqual(names(), pages)
+  relabel(w.u, id, true)
+  await work()
+  assert.deepEqual(names(), pages)
+  assert.ok(pages.every(n => existsSync(path.join(UPLOADS, n))))
 })

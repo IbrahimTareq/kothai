@@ -2,7 +2,8 @@
 // and a real xref table so pdf.js reads them without falling back to repair.
 // `inflatesTo` FlateDecodes each page's content stream, padded with spaces to
 // that many bytes: a small file that pdf.js decodes into a huge buffer.
-// `picture`, a JPEG, fills every page that has no text: a scan.
+// `picture`, a JPEG, fills every page that has no text: a scan. `open` lays it there
+// twice, side by side on a wide page: a book laid open.
 // `aReadsAs` gives the font a ToUnicode map under which every A is read as
 // that character, so a test can put text outside latin1 into a PDF.
 import { deflateSync } from 'node:zlib'
@@ -15,6 +16,7 @@ export function pdfBytes(o: {
   inflatesTo?: number
   aReadsAs?: string
   picture?: Buffer
+  open?: boolean
 }): Buffer {
   const objects: Buffer[] = []
   const add = (body: string | Buffer) => objects.push(Buffer.isBuffer(body) ? body : Buffer.from(body, 'latin1'))
@@ -28,9 +30,13 @@ export function pdfBytes(o: {
   for (const [i, text] of o.pages.entries()) {
     const lines = text.split('\n').map(l => `(${literal(l)}) Tj`)
     const scan = o.picture && !text
-    const stream = scan ? 'q 612 0 0 792 0 0 cm /P Do Q' : `BT /F1 12 Tf 14 TL 72 720 Td ${lines.join(' T* ')} ET`
+    const stream = scan
+      ? o.open
+        ? 'q 300 0 0 390 0 5 cm /P Do Q q 300 0 0 390 312 5 cm /P Do Q'
+        : 'q 612 0 0 792 0 0 cm /P Do Q'
+      : `BT /F1 12 Tf 14 TL 72 720 Td ${lines.join(' T* ')} ET`
     add(
-      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Resources << /Font << /F1 3 0 R >>${scan ? ` /XObject << /P ${pictureId} 0 R >>` : ''} >> /Contents ${pageIds[i] + 1} 0 R >>`,
+      `<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 ${scan && o.open ? 400 : 792}] /Resources << /Font << /F1 3 0 R >>${scan ? ` /XObject << /P ${pictureId} 0 R >>` : ''} >> /Contents ${pageIds[i] + 1} 0 R >>`,
     )
     if (o.inflatesTo === undefined) {
       add(`<< /Length ${Buffer.byteLength(stream, 'latin1')} >>\nstream\n${stream}\nendstream`)

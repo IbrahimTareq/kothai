@@ -69,14 +69,15 @@ export function readPdf(
 }
 
 // Draws those of `pages` that hold pictures into `dir`, and answers with the ones it
-// drew, in order. What it drew is taken from the folder and not from the child's
+// drew, in order, each with its `leaves`: the page without its margin, or the two
+// that face each other on it. What it drew is taken from the folder and not from the child's
 // word: one killed for memory on page 30 has drawn 29.
 export async function drawPages(
   path: string,
   dir: string,
   pages: number[],
   limits: Partial<typeof PDF_LIMITS> = {},
-): Promise<{ page: number; file: string }[]> {
+): Promise<{ page: number; file: string; leaves: string[] }[]> {
   await runChild(fileURLToPath(new URL('./pdf-pages-child.ts', import.meta.url)), {
     args: [path, dir, JSON.stringify(pages)],
     limits: { ...PDF_LIMITS, ...limits },
@@ -86,10 +87,12 @@ export async function drawPages(
     },
     (e: ChildFailed) => console.error(`[pdf] stopped drawing ${path}: ${e.reason}`),
   )
-  return (await readdir(dir))
+  const names = (await readdir(dir)).sort()
+  return names
     .flatMap(name => {
       const page = Number(/^(\d+)\.jpg$/.exec(name)?.[1])
-      return page ? [{ page, file: join(dir, name) }] : []
+      const leaves = names.filter(n => n.startsWith(`${page}-`) && n.endsWith('.jpg')).map(n => join(dir, n))
+      return page ? [{ page, file: join(dir, name), leaves }] : []
     })
     .sort((a, b) => a.page - b.page)
 }

@@ -132,10 +132,11 @@ test('an answer not shaped like one is broken, not passed on', async () => {
   await assert.rejects(readPdf(lease, { child: fixture('odd') }), unreadable('broken'))
 })
 
-const scan = async (pages: string[]) =>
+const scan = async (pages: string[], open = false) =>
   file(
     pdfBytes({
       pages,
+      open,
       picture: await sharp({ create: { width: 200, height: 260, channels: 3, background: '#357' } })
         .jpeg()
         .toBuffer(),
@@ -157,4 +158,14 @@ test('a page that is a picture is drawn, and one with none is left out', async (
 test('drawing that is stopped, or a file that is no PDF, gives what there is', async () => {
   assert.deepEqual(await drawPages(await scan(['']), folder(), [1], { deadlineMs: 1 }), [])
   assert.deepEqual(await drawPages(file('not a pdf'), folder(), [1]), [])
+})
+
+test('two pages of a book on one are parted, left one first', async () => {
+  const [{ leaves, file }] = await drawPages(await scan([''], true), folder(), [1])
+  assert.deepEqual(
+    leaves.map(l => l.split('/').at(-1)),
+    ['1-1.jpg', '1-2.jpg'],
+  )
+  const [leaf, page] = await Promise.all([leaves[0], file].map(f => sharp(f).metadata()))
+  assert.ok(leaf.width < leaf.height && page.width > page.height)
 })

@@ -1,13 +1,12 @@
 // What a saved PDF gives its item: its text, and its title when the file has a
 // real one. Needs no model, but for pages that are pictures of words.
 import { existsSync } from 'node:fs'
-import { mkdtemp, rm, writeFile } from 'node:fs/promises'
+import { copyFile, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
-import sharp from 'sharp'
 import * as ai from '../ai/index.ts'
 import { UPLOAD_DIR } from '../config.ts'
-import { setThumb } from '../core/db/files.ts'
+import { fileNames, setSlides, setThumb } from '../core/db/files.ts'
 import { getItem, patchItem, setContent } from '../core/db/items.ts'
 import type { Job } from '../core/db/jobs.ts'
 import { aiLimit } from '../core/jobs.ts'
@@ -65,6 +64,9 @@ const FEW = 20
 // being paid for unasked.
 const MOST = 40
 
+// More than the AI lane runs: somebody is watching this one card.
+const AT_ONCE = 8
+
 const PROMPT = `This is one page of a document. Write out all the words on it exactly as printed, in reading order, with a blank line between paragraphs. Where two pages face each other, write the left one first. If there are no words at all, say in one sentence what the page shows, in square brackets. Answer with that alone.`
 
 // The PDF's text, with the pages that are pictures of words (a scan, or slides made
@@ -77,17 +79,22 @@ async function readPages(job: Job, file: string, pdf: PdfText): Promise<string> 
   const dir = await mkdtemp(path.join(tmpdir(), 'kothai-pages-'))
   try {
     const drawn = await drawPages(file, dir, wordless.slice(0, MOST))
-    if (drawn[0]?.page === 1) await cover(job, drawn[0].file)
+    // Pages to turn, where every one is a picture. Of a report with a scan or two in
+    // it they would be only those.
+    const all = wordless.length === texts.length
+    await show(job, drawn[0]?.page === 1 ? drawn[0].leaves[0] : null, all ? drawn.flatMap(d => d.leaves) : [])
     if (!ai.roleEnabled('vision')) return pdf.text
-    const at = aiLimit()
-    for (let i = 0; i < drawn.length; i += at)
-      await Promise.all(
-        drawn.slice(i, i + at).map(async ({ page, file }) => {
-          const read = await ai.describeImage({ absPath: file, prompt: PROMPT })
-          // One of its own would count as the start of another page (pdf-child.ts).
-          if (read.trim()) texts[page - 1] = read.replaceAll('\f', '').trim()
-        }),
-      )
+    const waiting = drawn.values()
+    // Each takes the next page as it ends. In rounds, every page of one waited for the
+    // slowest, and seventeen took 14 s. A local model has one answer at a time to give.
+    const reader = async () => {
+      for (const { page, file } of waiting) {
+        const read = await ai.describeImage({ absPath: file, prompt: PROMPT })
+        // One of its own would count as the start of another page (pdf-child.ts).
+        if (read.trim()) texts[page - 1] = read.replaceAll('\f', '').trim()
+      }
+    }
+    await Promise.all(Array.from({ length: aiLimit() === 1 ? 1 : AT_ONCE }, reader))
     if (drawn.length && wordless.length > MOST)
       texts[wordless[MOST] - 1] =
         `[Kothai read the first ${MOST} pages that are pictures. ${wordless.length - MOST} more are in the PDF itself.]`
@@ -98,11 +105,26 @@ async function readPages(job: Job, file: string, pdf: PdfText): Promise<string> 
 }
 
 // On the card before its words are, which take a while.
-async function cover({ userId, itemId }: Job, file: string) {
-  // Without its margin: a cover laid to one side of a slide was half white.
-  const { data, ext, width, height } = await shrinkThumb(await sharp(file).trim().toBuffer())
-  const name = `meta-${itemId}.${ext}`
-  await writeFile(path.join(UPLOAD_DIR, name), data)
-  setThumb(userId, itemId, { name, ratio: Math.round((width / height) * 1000) / 1000 })
-  await removeUnused([name]) // deleted meanwhile
+async function show({ userId, itemId }: Job, cover: string | null, leaves: string[]) {
+  const names = fileNames(userId, itemId)
+  if (cover) {
+    const { data, ext, width, height } = await shrinkThumb(await readFile(cover))
+    const name = `meta-${itemId}.${ext}`
+    await writeFile(path.join(UPLOAD_DIR, name), data)
+    names.push(name)
+    setThumb(userId, itemId, { name, ratio: Math.round((width / height) * 1000) / 1000 })
+  }
+  if (leaves.length > 1) {
+    // Not `meta-`: those are made small at a start, and small print is read off these.
+    const pages = leaves.map(file => ({ file, name: `page-${itemId}-${path.basename(file)}` }))
+    for (const { file, name } of pages) await copyFile(file, path.join(UPLOAD_DIR, name))
+    names.push(...pages.map(p => p.name))
+    setSlides(
+      userId,
+      itemId,
+      pages.map(p => p.name),
+    )
+  }
+  // What these replaced, or all of them when it was deleted meanwhile.
+  await removeUnused(names)
 }

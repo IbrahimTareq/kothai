@@ -40,7 +40,7 @@ export interface Item {
   // everything else.
   thumb: string | null
   thumbRatio: number | null // width over height, so a card holds its shape before it loads
-  slides: string[] // an Instagram carousel, in order; empty until the item is opened once
+  slides: string[] // an Instagram carousel, in order, empty until the item is opened once; or the pages of a PDF that is all pictures
   file: string | null // the original image, PDF or audio, an address on this server
   createdAt: string
   pending: boolean // work a person is waiting to see is still on its way
