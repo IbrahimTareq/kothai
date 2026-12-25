@@ -105,7 +105,8 @@ export function pieces(text: string, at: number, marks: Mark[]): ReactNode[] {
   )
 }
 
-function drawWith(marks: Mark[]): Spans {
+/** The words of a block, marked and placed: an article's, and a transcript's. */
+export function drawWith(marks: Mark[]): Spans {
   const draw: Spans = (list, key) =>
     list.map((s, i) => {
       const k = `${key}:${i}`

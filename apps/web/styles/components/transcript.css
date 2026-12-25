@@ -1,0 +1,22 @@
+/* transcript.css — a video or an episode on the stage: its player, and what was
+   said in it under the times it was said.
+   Part of the Kothai design system. Loaded via index.css. */
+/* It stays at the top while its transcript is read: an hour of speech is thirty
+   screens, and pausing it should not take a scroll back up. */
+.player-audio{display:block;width:100%;position:sticky;top:0;z-index:var(--z-sticky);
+  background:var(--bg-raise);border-radius:var(--radius-full)}
+.player-video{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;
+  border-radius:var(--radius-sm);background:var(--letterbox)}
+.player-video :is(iframe,img){position:absolute;inset:0;width:100%;height:100%;border:0;object-fit:cover}
+/* over a picture, so it carries its own ground in both themes, as .exp-play does */
+.btn.player-start{position:absolute;inset:0;margin:auto;padding:0;
+  width:calc(var(--space-32) * 2);height:calc(var(--space-32) * 2);
+  border:0;border-radius:var(--radius-circle);background:var(--scrim);color:var(--color-white)}
+.btn.player-start:hover:not(:disabled){background:var(--scrim);color:var(--color-white)}
+.exp-listen{display:flex;flex-direction:column;align-items:flex-start;gap:var(--space-10)}
+/* The times stand in a column of their own, so the words keep one left edge. */
+.transcript-p{display:grid;grid-template-columns:calc(var(--space-28) * 2) minmax(0,1fr);align-items:baseline}
+.btn.transcript-time{justify-self:start;min-height:0;padding:0;border:0;color:var(--ink-mute)}
+.btn.transcript-time:hover:not(:disabled){background:none;color:var(--ink);text-decoration:underline}
+/* the paragraph being played: its time comes up to full ink */
+.transcript-p[aria-current] .transcript-time{color:var(--ink);font-weight:var(--fw-medium)}

@@ -24,6 +24,9 @@
 
 /* phone: turn the sidebar into a bottom tab bar and reclaim horizontal padding. */
 @media (max-width:640px){
+  /* The way out of the item view hangs over the stage's corner, where a stuck
+     player's own menu would be. */
+  .player-audio{width:calc(100% - var(--space-48))}
   .body{grid-template-columns:1fr}
 
   /* A flat bar along the bottom edge: four words with Capture between the

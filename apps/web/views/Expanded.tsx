@@ -213,10 +213,11 @@ export function ExpandedView({
   )
 
   const title = item.title || 'Untitled'
-  // The article and PDF stages print the title and the gist themselves; no other stage does.
+  // The reading stages print the title and the gist themselves; no other stage does.
   const staged =
     item.type === 'pdf' ||
     item.type === 'audio' ||
+    brand === 'youtube' ||
     (item.type === 'link' && !['github', 'reddit'].includes(brand ?? '') && !isMediaFirst(item))
 
   // The way out to the thing itself, unless the stage has its own button for it:

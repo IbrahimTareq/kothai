@@ -3,7 +3,7 @@
 import { basename } from 'node:path'
 import { heuristicType, stripThinking } from '../../ai/normalise.ts'
 import { isInstagramPost } from '../../lib/ytdlp.ts'
-import { youtubeVideoId } from '../../links/youtube.ts'
+import { youtubeVideoId } from '@kothai/api/youtube'
 import type { Item } from './items.ts'
 import type { OldNote } from './old-format.ts'
 

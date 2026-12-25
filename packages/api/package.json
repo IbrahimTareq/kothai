@@ -12,7 +12,8 @@
     "./bring-back": "./src/bring-back.ts",
     "./found": "./src/found.ts",
     "./highlights": "./src/highlights.ts",
-    "./transcript": "./src/transcript.ts"
+    "./transcript": "./src/transcript.ts",
+    "./youtube": "./src/youtube.ts"
   },
   "dependencies": {
     "zod": "4.6.7"

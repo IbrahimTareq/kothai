@@ -6,7 +6,7 @@ import { readCapped } from '../lib/ssrf.ts'
 import { notesText } from './entities.ts'
 import { get } from './fetch.ts'
 import { metaTag, openingTags } from './walls.ts'
-import { youtubeVideoId } from './youtube.ts'
+import { youtubeVideoId } from '@kothai/api/youtube'
 
 export interface Audio {
   url: string // always https: it is played on a page that is

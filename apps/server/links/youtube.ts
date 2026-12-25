@@ -1,4 +1,4 @@
-// A saved YouTube video's id and its transcript.
+// A saved YouTube video's transcript.
 import {
   fetchTranscript,
   YoutubeTranscriptDisabledError,
@@ -9,7 +9,7 @@ import {
 import type { TranscriptResponse } from 'youtube-transcript'
 import { transcriptOf } from '@kothai/api/transcript'
 import type { Speech } from '@kothai/api/transcript'
-import { isSafeFetchUrl } from './fetch.ts'
+import { youtubeVideoId } from '@kothai/api/youtube'
 
 // A saved YouTube video has almost no retrievable text: oEmbed gives a title
 // and a channel name, and the watch page's og:description is a truncated
@@ -26,33 +26,11 @@ import { isSafeFetchUrl } from './fetch.ts'
 // transitive dependencies, for a full InnerTube client when all that is
 // needed here is one endpoint.
 //
-// The video id is extracted and validated HERE, before the package is called,
+// The video id is extracted and validated (packages/api/src/youtube.ts) before the package is called,
 // so it never sees an arbitrary user-supplied URL — its requests go to
 // youtube.com and nowhere else. (It fetches with global fetch, outside
 // safeFetch; constraining the input to a validated video id is what keeps
 // that acceptable.)
-
-// Pure: url → the 11-ish-char video id, or null for anything that isn't a
-// YouTube video URL (exported for tests; no network).
-export function youtubeVideoId(url: string): string | null {
-  let u: URL
-  try {
-    u = new URL(url)
-  } catch {
-    return null
-  }
-  if (!isSafeFetchUrl(url)) return null
-  const id = (v: string | null): string | null => (/^[\w-]{6,20}$/.test(v || '') ? v : null)
-  const host = u.hostname.replace(/^(www|m)\./, '')
-  if (host === 'youtu.be') return id(u.pathname.slice(1).split('/')[0])
-  if (host === 'youtube.com' || host === 'music.youtube.com') {
-    if (u.pathname === '/watch') return id(u.searchParams.get('v'))
-    // /shorts/, /embed/, /live/ and the legacy /v/ all carry the id inline.
-    const m = /^\/(?:shorts|embed|live|v)\/([^/?#]+)/.exec(u.pathname)
-    if (m) return id(m[1])
-  }
-  return null
-}
 
 // The package passes on whichever unit YouTube's caption format is in: srv3 is
 // in milliseconds, the classic one in seconds (parseTranscriptXml, 1.3.1). A cue

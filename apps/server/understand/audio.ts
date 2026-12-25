@@ -5,7 +5,7 @@ import type { ItemAudio } from '@kothai/api'
 import * as ai from '../ai/index.ts'
 import type { Item } from '../core/db/items.ts'
 import { jobState } from '../core/db/job-progress.ts'
-import { youtubeVideoId } from '../links/youtube.ts'
+import { youtubeVideoId } from '@kothai/api/youtube'
 
 // Longer than this, an episode waits for the person's word: one six-hour stream
 // shared by accident must not be a surprise on a bill.

@@ -139,10 +139,10 @@ export function MainPanel({
   slidesLoading?: boolean
   passage: Citation | null
 }): ReactElement {
-  if (['image', 'pdf', 'note', 'audio'].includes(item.type)) return <OwnPanel item={item} passage={passage} />
+  if (['image', 'pdf', 'note'].includes(item.type)) return <OwnPanel item={item} passage={passage} />
   const brand = sourceGlyph(item)
   if (brand === 'github') return <GithubPanel item={item} />
   if (brand === 'reddit') return <RedditPanel item={item} />
-  if (isMediaFirst(item)) return <MediaPanel item={item} slidesLoading={slidesLoading} />
+  if (isMediaFirst(item) && brand !== 'youtube') return <MediaPanel item={item} slidesLoading={slidesLoading} />
   return <ArticlePanel item={item} passage={passage} />
 }

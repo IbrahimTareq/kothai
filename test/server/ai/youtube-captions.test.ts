@@ -6,6 +6,7 @@
 // touches the network.
 import { test, mock } from 'node:test'
 import assert from 'node:assert/strict'
+import { youtubeVideoId } from '@kothai/api/youtube'
 import type { TranscriptResponse } from 'youtube-transcript'
 
 const WATCH = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ'
@@ -27,7 +28,7 @@ mock.module('youtube-transcript', {
   },
 })
 
-const { youtubeVideoId, fetchYouTubeCaptions } = await import('../../../apps/server/links/youtube.ts')
+const { fetchYouTubeCaptions } = await import('../../../apps/server/links/youtube.ts')
 
 // ---- pure helpers --------------------------------------------------------
 

@@ -57,11 +57,11 @@ const asking = new Map<string, Promise<UIItem>>()
 const mapSpace = (s: SentSpace): Space => ({ ...s, covers: s.covers.map(mapItem) })
 const one = async (answer: Promise<{ item: ItemDetail }>): Promise<UIItem> => {
   const { item } = await answer
-  const { problem, text, textSource, points, highlights, passages } = item
+  const { problem, text, textSource, points, highlights, passages, audio } = item
   // Its passages are where it can be cited (UIItem.indexed), not what an
   // answer was given.
   const card = mapItem({ ...item, passages: undefined })
-  return { ...card, problem, text, textSource, points, highlights, indexed: passages }
+  return { ...card, problem, text, textSource, points, highlights, audio, indexed: passages }
 }
 
 // The message to show for a failed call. `byCode` maps a server code to the
@@ -105,6 +105,7 @@ export const API = {
   updateItem: (id: string, patch: { tags?: string[]; note?: string }) => one(api.updateItem(id, patch)),
   relabelItem: (id: string) => one(api.relabelItem(id)),
   loadSlides: (id: string) => one(api.loadSlides(id)),
+  transcribe: (id: string) => one(api.transcribe(id)),
   addHighlight: (id: string, range: { start: number; end: number }) => one(api.addHighlight(id, range)),
   removeHighlight: (id: string, hid: string) => one(api.removeHighlight(id, hid)),
   removeFound: (id: string, find: number) => one(api.removeFound(id, find)),
