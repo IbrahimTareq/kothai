@@ -49,9 +49,6 @@ export interface Hit {
   passages: HitPassage[]
 }
 
-// How many items an answer can draw on, unless the caller asks for its own
-// number: MCP's `limit` goes to 20.
-const TOP_K = 10
 const PER_ITEM = 3
 // The board's "Similar in meaning", below what matches the words.
 const SIMILAR = 24
@@ -95,20 +92,19 @@ export function search({
   meaning,
   kinds,
   within,
-  top = TOP_K,
+  top,
 }: {
   userId: string
   text: string
   question?: string
-  use: Use
   meaning: QueryMeaning | null
   kinds?: string[] // kinds of find (place, recipe…), for MCP
   // The items a search may find: what the board's filters leave (its meaning
   // side only: its words are filtered by the board), or MCP's item kind and
   // `since`. Narrowed before ranking, so a match outside cannot take a place.
   within?: Set<string>
-  top?: number
-}): Hit[] {
+  // `top`: how many items Ask and MCP are given. The board takes all it finds.
+} & ({ use: 'board'; top?: never } | { use: Exclude<Use, 'board'>; top: number })): Hit[] {
   if (use === 'board') return onBoard(userId, text, meaning, within)
   // A kind of find searches only `found` passages of that kind (spec §7). They
   // are the candidates on both sides, before ranking as with `within`: filtered

@@ -63,7 +63,9 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
       description:
         "Search the person's Kothai library (links, videos, pictures, files and notes they saved) by words and by meaning. Each result has the passages that matched and a link that opens the best one.",
       inputSchema: {
-        query: z.string().min(1),
+        // A leaked key could otherwise send up to 4 MiB a call to the embedder
+        // and the re-rank.
+        query: z.string().min(1).max(2000),
         kind: z.enum([...Object.keys(ITEM_KINDS), ...FIND_KINDS]).optional(),
         since: z
           .string()

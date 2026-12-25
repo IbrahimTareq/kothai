@@ -252,7 +252,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     // should cost what the connector can do (search and read), never a write, a
     // wipe, or a full key minted at /api/v1/keys. A save key cannot reach /mcp:
     // the rule above already refuses it everything but saving.
-    if (who.scope === 'mcp' && !(method === 'POST' && (p === '/mcp' || pathToken !== undefined)))
+    // By address, not method: only POST is routed there, so the rest get the
+    // table's 405. Streamable HTTP asks that of a server without a GET stream,
+    // and the 401 they got, to the SDK client's GET after `initialize`, can
+    // send a client with OAuth support off to sign in.
+    if (who.scope === 'mcp' && !(p === '/mcp' || pathToken !== undefined))
       return fail(res, 401, 'auth_required', 'This key is for an assistant, at POST /mcp. It opens nothing else.')
 
     const route = match(routes, method, p)

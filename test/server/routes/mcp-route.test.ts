@@ -116,6 +116,12 @@ test('search by an item kind lists only items of that kind, and `since` only the
   assert.equal((await searched({ query: 'lisbon', since: '2026-01-01' })).length, 2)
 })
 
+// A leaked key could otherwise send megabytes a call to the embedder and the re-rank.
+test('a search query over 2000 characters is a tool error', async () => {
+  assert.equal((await tool('search', { query: 'a'.repeat(2000) })).isError, false)
+  assert.equal((await tool('search', { query: 'a'.repeat(2001) })).isError, true)
+})
+
 // Ask stops at ten; an assistant may ask for up to twenty.
 test('search answers as many as `limit` asks, eight unless asked', async () => {
   for (let i = 0; i < 25; i++) library.save({ title: `Lisbon note ${i}` })

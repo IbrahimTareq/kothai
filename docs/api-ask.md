@@ -33,6 +33,6 @@ Answers `{ answer, sources, chatId }`. With the header `Accept: text/event-strea
 
 An answer that needs no model, and one about a picture, come as plain JSON either way. Closing the connection stops the model, and the question is not recorded.
 
-Sources are the items whose passages the model was given, numbered in the order it cites them.
+Sources are the items whose passages the model was given. An `[n]` in the answer names the passage with that `n` in `sources[].passages`, numbered in the order the model was shown them. A source with `passages: []` has no number. A chat saved before passages were cited has no `passages`, and there `[n]` is the nth source.
 
 Returns `409` with `llm_off` if the language model is off, or `vision_off` for a picture when the vision model is.

@@ -1,6 +1,6 @@
-// What Ask puts in front of the answer model: the passages a search found
-// (search.ts), as many as there is room for, each under the number the answer
-// cites it by.
+// What Ask puts in front of the answer model: the passages a search found and
+// the re-rank kept (rerank.ts), as many as there is room for, each under the
+// number the answer cites it by.
 import { clip, passageBody } from '../ai/prompts.ts'
 import { getItem } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
@@ -18,7 +18,8 @@ const CONTEXT_CHARS = 12_000
 // Less than this of a passage is a scrap, not evidence.
 const SCRAP = 200
 
-// `hits`: search({ use: 'ask' }), best first.
+// `hits`: rerank()'s, its items and each one's passages in the model's order
+// (search's, if it fell back). The passages chosen are re-sorted by `pos`.
 export function answerContext(userId: string, hits: Hit[]): Found[] {
   // A card that says nothing past its item's title and address is not shown to
   // the model, so it gets no room and no number: a number the model never saw

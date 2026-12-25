@@ -12,7 +12,7 @@ import { fresh, save, u } from '../../helpers/library.ts'
 
 beforeEach(fresh)
 
-const byWords = (q: string) => answerContext(u, search({ userId: u, text: q, use: 'ask', meaning: null }))
+const byWords = (q: string) => answerContext(u, search({ userId: u, text: q, use: 'ask', meaning: null, top: 10 }))
 const texts = (found: { passages: { text: string }[] }[]) => found.flatMap(f => f.passages.map(p => p.text))
 
 // ---- what the model is given ----------------------------------------------------

@@ -14,6 +14,8 @@ export const CANDIDATES = 30
 // How many Ask keeps, as many as search gave it before (find/search.ts's
 // TOP_K). Here, so that the eval keeps what the route keeps.
 export const ASK_ITEMS = 10
+// Only this many of an item's passages go to the model, so its third reaches
+// Ask and MCP only when the re-rank falls back on search's order.
 const SHOWN = 2
 const CHARS = 280
 

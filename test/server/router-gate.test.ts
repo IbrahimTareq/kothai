@@ -89,14 +89,24 @@ test('an mcp key is refused everywhere else', async () => {
   fresh()
   const { token } = createKey(lib.u || u, 'Claude', 'mcp')
   await tryEach(bearer(token), (m, p) => m === 'POST' && p.startsWith('/mcp'))
-  for (const [method, path] of [
-    ['GET', '/'],
-    ['GET', '/mcp'],
-    ['GET', `/mcp/${token}`],
-  ]) {
-    const r = await call(method, path, undefined, method === 'GET' && path === `/mcp/${token}` ? nobody : bearer(token))
-    assert.deepEqual([r.status, r.body.code], [401, 'auth_required'], `${method} ${path}`)
-  }
+  const r = await call('GET', '/', undefined, bearer(token))
+  assert.deepEqual([r.status, r.body.code], [401, 'auth_required'], 'GET /')
+})
+
+// Streamable HTTP has a server without a GET stream answer 405. The SDK client
+// sends that GET right after `initialize`, and a 401 there can send a client
+// with OAuth support off to sign in.
+test('an mcp key is told /mcp has no GET or DELETE', async () => {
+  fresh()
+  const { token } = createKey(lib.u || u, 'Claude', 'mcp')
+  for (const method of ['GET', 'DELETE'])
+    for (const [path, headers] of [
+      ['/mcp', bearer(token)],
+      [`/mcp/${token}`, nobody],
+    ] as const) {
+      const r = await call(method, path, undefined, headers)
+      assert.deepEqual([r.status, r.body.code], [405, 'method_not_allowed'], `${method} ${path}`)
+    }
 })
 
 test("a full key's token in the path is refused", async () => {

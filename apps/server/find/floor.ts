@@ -70,7 +70,7 @@ const CONTROL_QUESTIONS = [
 
 // Above the noise by this much. Set by `pnpm eval:search --margin-sweep`: the
 // smallest margin at which every no-answer question in the test set returns
-// nothing while every answered one keeps its source. 0.02 until that run.
+// nothing while every answered one keeps its source.
 //
 // No margin from 0.00 to 0.08 did that, on 2026-12-24 (eval copy, 1,913 items,
 // text-embedding-3-small; noise 0.263, the same re-embedded and within 0.002
@@ -80,6 +80,9 @@ const CONTROL_QUESTIONS = [
 // empty, 64 found, 52 cited. The five still answered ("a recipe for haggis",
 // "how to replace a car clutch") come back at every floor up to 0.343, so a
 // margin is not what will keep them out.
+//
+// So it was chosen by the fallback rule: the most no-answer questions left
+// empty while losing the fewest found. It gave up 1 cited (52 against 53).
 //
 // The smallest, because that is the direction to err in. Too low and some noise
 // reaches the prompt, where the empty-context instruction and the words' own

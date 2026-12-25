@@ -242,12 +242,12 @@ test('board meaning hits fill to 24 past long items and items found by words', (
 // Decision 7: on a question the library has no answer to, meaning finds nothing,
 // and the one word that happens to match ("revolution") would be the whole answer.
 
-const byWords = (q: string) => search({ userId: u, text: q, use: 'ask', meaning: null })
+const byWords = (q: string) => search({ userId: u, text: q, use: 'ask', meaning: null, top: 10 })
 // A follow-up is searched for with the turn before it in front
 // (ai/prompts.ts's retrievalQuery), and with nothing by meaning.
 const followUp = (before: string, question: string) =>
-  search({ userId: u, text: `${before}\n${question}`, question, use: 'ask', meaning: meaning() })
-const byBoth = (q: string) => search({ userId: u, text: q, use: 'ask', meaning: meaning() })
+  search({ userId: u, text: `${before}\n${question}`, question, use: 'ask', meaning: meaning(), top: 10 })
+const byBoth = (q: string) => search({ userId: u, text: q, use: 'ask', meaning: meaning(), top: 10 })
 // The rule that holds beside a meaning hit: a far-off item found by meaning
 // alone, and left out of what is checked.
 const aside = () => near(0.9, { id: 'aside', title: 'elsewhere' })
@@ -256,7 +256,7 @@ const beside = (q: string) => byBoth(q).filter(h => h.itemId !== 'aside')
 test('a meaning hit under the floor is dropped', () => {
   near(0.55, { id: 'under', title: 'a' })
   near(0.65, { id: 'over', title: 'b' })
-  const ask = search({ userId: u, text: 'dinner ideas', use: 'ask', meaning: meaning(0.6) })
+  const ask = search({ userId: u, text: 'dinner ideas', use: 'ask', meaning: meaning(0.6), top: 10 })
   const board = search({ userId: u, text: 'dinner ideas', use: 'board', meaning: meaning(0.6) })
   assert.deepEqual(ids(ask), ['over'])
   assert.deepEqual(ids(board), ['over'])
@@ -323,7 +323,14 @@ test('by words alone, an item titled or tagged with a word comes before one that
 test('by words alone, a follow-up still finds by its own words', () => {
   save({ id: 'porto', title: 'Best hotels in Porto' })
   const before = 'cheap lisbon flights'
-  const hits = search({ userId: u, text: `${before}\nand hotels?`, question: 'and hotels?', use: 'ask', meaning: null })
+  const hits = search({
+    userId: u,
+    text: `${before}\nand hotels?`,
+    question: 'and hotels?',
+    use: 'ask',
+    meaning: null,
+    top: 10,
+  })
   assert.deepEqual(ids(hits), ['porto'])
 })
 
@@ -372,14 +379,16 @@ test('a kind of find searches only live finds of that kind, by words and by mean
   db().prepare('UPDATE found SET removed_at = ? WHERE id = ?').run(new Date().toISOString(), gone.id)
   writeWords(u, 'gone')
   for (const m of [meaning(), null]) {
-    const hits = search({ userId: u, text: 'coffee', use: 'mcp', meaning: m, kinds: ['place'] })
+    const hits = search({ userId: u, text: 'coffee', use: 'mcp', meaning: m, kinds: ['place'], top: 10 })
     assert.deepEqual(ids(hits), ['trip'])
     assert.deepEqual(
       hits[0].passages.map(p => [p.kind, p.foundId]),
       [['found', place.id]],
     )
   }
-  assert.deepEqual(ids(search({ userId: u, text: 'coffee', use: 'mcp', meaning: null, kinds: ['recipe'] })), ['jelly'])
+  assert.deepEqual(ids(search({ userId: u, text: 'coffee', use: 'mcp', meaning: null, kinds: ['recipe'], top: 10 })), [
+    'jelly',
+  ])
 })
 
 // MCP's item kinds (a video, a file) and `since` narrow what is searched, not
@@ -390,7 +399,7 @@ test('mcp searches only `within`, by words and by meaning, before the top is cut
   for (let i = 0; i < 30; i++) near(0.9, { title: `Lisbon flights ${i}` })
   const within = new Set([video.id])
   for (const m of [meaning(), null])
-    assert.deepEqual(ids(search({ userId: u, text: 'lisbon', use: 'mcp', meaning: m, within })), [video.id])
+    assert.deepEqual(ids(search({ userId: u, text: 'lisbon', use: 'mcp', meaning: m, within, top: 10 })), [video.id])
 })
 
 test('mcp answers as many items as `top` asks, past the ten Ask takes', () => {

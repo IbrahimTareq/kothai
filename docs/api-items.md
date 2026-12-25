@@ -112,7 +112,7 @@ A save is old when all of these hold:
 
 | Endpoint | Description |
 |---|---|
-| `GET /api/v1/items/:id` | One item in full: also its `text`, where that came from (`textSource`), `imageText`, `tagsEdited`, `importedAt`, its key `points` and its `highlights` (`{ id, quote, start, end, page }`: `start` and `end` are offsets into `text`, null when the quote is no longer in it; `page` is for PDFs) |
+| `GET /api/v1/items/:id` | One item in full: also its `text`, where that came from (`textSource`), `imageText`, `tagsEdited`, `importedAt`, its key `points` and its `highlights` (`{ id, quote, start, end, page }`: `start` and `end` are offsets into `text`, null when the quote is no longer in it; `page` is for PDFs). With `?passages=1`, also its `passages`, in reading order (`{ id, kind, text, at, page, foundId }`): the pieces an answer can cite. They are sent only when asked |
 | `PATCH /api/v1/items/:id` | Change `{ tags?, note? }`. Tags changed here are yours, and never relabelled in bulk |
 | `DELETE /api/v1/items/:id` | Move it to the trash. After 30 days there it is deleted for good, with its pictures |
 | `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags |
