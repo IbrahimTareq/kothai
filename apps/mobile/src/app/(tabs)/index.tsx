@@ -11,6 +11,7 @@ import { Chip, Field, IconButton, Message } from '../../ui/controls'
 import { Fab, FAB_SPACE } from '../../ui/Fab'
 import { FadeScrollRow } from '../../ui/FadeScrollRow'
 import { FilterSheet } from '../../ui/FilterSheet'
+import { Importing } from '../../ui/Importing'
 import { Title } from '../../ui/Header'
 import { useTabBarSpace } from '../../ui/TabBar'
 import { Wall } from '../../ui/Wall'
@@ -89,6 +90,10 @@ export default function Everything() {
                 {on.length > 1 ? <Chip label="Clear" onPress={() => narrow(NONE)} /> : null}
               </FadeScrollRow>
             ) : null}
+            {/* Hidden and not taken down under a search: it is counting. */}
+            <View style={q || on.length ? { display: 'none' } : undefined}>
+              <Importing pending={list.isPlaceholderData ? undefined : list.first?.pending} />
+            </View>
           </>
         }
         empty={

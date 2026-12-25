@@ -206,6 +206,9 @@ on is a pill under the search, with a cross.
 **What is still on its way says so** (`ui/Working.tsx`): the mark's pen going round, and a
 few words for what is coming, where it will come.
 
+A big import is a line over Everything (`ui/Importing.tsx`): the loop drawn as far as it
+has come, how many are left and for how long, and that it is done.
+
 **A card pulled down is read afresh** (`ui/PullAgain.tsx`): the mark's loop is drawn as
 far as it is pulled, and closed, with a buzz, letting go does it.
 

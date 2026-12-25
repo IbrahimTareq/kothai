@@ -24,12 +24,15 @@ export function Loop({
   size = 60,
   pen = 3.5,
   color,
+  track,
 }: {
   drawn: SharedValue<number>
   size?: number
   pen?: number
   color?: string
+  track?: boolean // the rest of the way, faint
 }) {
+  const c = useColors()
   const right = useAnimatedStyle(() => ({
     transform: [{ rotateZ: `${interpolate(drawn.get(), [0.15, 0.575], [-180, 0], 'clamp')}deg` }],
   }))
@@ -46,6 +49,9 @@ export function Loop({
         transform: [{ rotateZ: TILT }, { scaleY: FLAT }],
       }}
     >
+      {track ? (
+        <View style={[StyleSheet.absoluteFill, { borderWidth: pen, borderRadius: size / 2, borderColor: c.line }]} />
+      ) : null}
       <Half side="right" turn={right} {...look} />
       <Half side="left" turn={left} {...look} />
     </View>
