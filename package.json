@@ -21,6 +21,7 @@
     "lint:tokens": "node scripts/lint-tokens.ts",
     "lint:shape": "node scripts/lint-shape.ts",
     "eval:search": "node scripts/eval-search.ts",
+    "eval:transcripts": "node scripts/eval-transcripts.ts",
     "format": "biome format --write .",
     "lint": "biome check ."
   },

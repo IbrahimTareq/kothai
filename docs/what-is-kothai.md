@@ -11,7 +11,8 @@ In case you're wondering, Kothai is Bengali for "where". It's the question you e
 - **Two-phase saving.** A card appears the moment you hit Enter. Models catch up in the background.
 - **Search everything.** Every word has to match, in any order, anywhere in the item. The last one matches as you type. Paste a link to find the card saved for it.
 - **Ask your archive.** Finds by meaning and by words, reads the part of an article that fits, cited answers, no hallucination beyond your data.
-- **Links turn into cards.** Metadata, YouTube captions, and full article text get fetched and indexed.
+- **Links turn into cards.** Metadata, video transcripts, and full article text get fetched and indexed.
+- **Listen and watch.** Podcasts and YouTube videos come with everything said in them. Press a line to play from there, or ask about that one save.
 - **What a save names, listed.** Places open in Google Maps, recipes unfold, and films, books and products are named on the card. Needs a model.
 - **Spaces.** Collections with optional tag rules and a freeform canvas view.
 - **Declutter.** Old saves you never open, a pile at a time.
@@ -19,6 +20,14 @@ In case you're wondering, Kothai is Bengali for "where". It's the question you e
 - **Swappable models.** Four roles (language, embedding, vision, speech), each on its own endpoint if you like, all changeable live.
 - **Runs on modest hardware.** About 300 MB of RAM, since inference happens on the endpoint. A Raspberry Pi 5 is plenty.
 - **Your data stays yours.** One SQLite file, JSON export in a click, hot backups with no downtime.
+
+## Listening and watching
+
+Save a YouTube video or a podcast episode, from Apple Podcasts or the show's own page, or upload an audio file (MP3, M4A, WAV or OGG, up to 200 MB). Open it and you find a summary, the key points and the whole transcript, with the time beside each paragraph. Press a time to play from there. On the phone, an episode goes on playing with the screen off.
+
+**Ask about this**, on any save with text, answers from that save alone. Each answer cites the passages it came from, and pressing one takes you to that moment. Your past chats about a save are kept with it.
+
+A YouTube video's own captions cost nothing. Podcasts, audio files and videos without captions need a [speech model](models.md), at about $0.27 an hour with OpenAI. Anything over two hours waits until you press **Transcribe**, which shows what it will cost first, and at most the first four hours are kept. Spotify doesn't let other apps read its episodes: share those from Apple Podcasts or the show's site instead.
 
 ## Decluttering, and the trash
 

@@ -1,7 +1,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import type { Item, SourcePassage } from '@kothai/api'
-import { bestFirst, chooseMargin, citesAnswer, judge, report } from '../../scripts/eval/judge.ts'
+import { bestFirst, chooseMargin, citesAnswer, heardIn, judge, report } from '../../scripts/eval/judge.ts'
 import type { Question, Ranked, SweepRow } from '../../scripts/eval/judge.ts'
 
 const question = (over: Partial<Question> = {}): Question => ({
@@ -132,4 +132,16 @@ test('citesAnswer: citing only a passage without it is not cited', () => {
 
 test('citesAnswer: a number the sources do not hold opens nothing', () => {
   assert.deepEqual(citesAnswer('Somewhere [7].', sources, 'pasta alla norma'), { numbers: [7], cited: false })
+})
+
+test('heardIn: a paragraph is heard when most of its opening is, in order', () => {
+  const said = 'Right. Which brings us to coffee, and the half-life of it.'
+  assert.equal(heardIn(said, 'at night. right, which brings it to coffee and the half'), true)
+  assert.equal(heardIn(said, 'coffee to us brings which right'), false)
+  assert.equal(heardIn(said, 'something else entirely was being said to us'), false)
+})
+
+test('heardIn: a paragraph of fewer than four words needs all of them', () => {
+  assert.equal(heardIn('Nunca más.', 'y dijo nunca más, señor'), true)
+  assert.equal(heardIn('Nunca más.', 'y dijo nunca'), false)
 })

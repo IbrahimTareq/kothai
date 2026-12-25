@@ -134,3 +134,20 @@ export function citesAnswer(text: string, sources: Item[], answer: string): { nu
   const cited = numbers.some(n => normalise(table.get(n)?.passage?.text ?? '').includes(wanted))
   return { numbers, cited }
 }
+
+// Whether a transcript's paragraph is what was heard around its time: of its
+// first six words, four among the recording's, in their order. Two runs of
+// a speech model never agree on every word, so not all six.
+export function heardIn(paragraph: string, heard: string): boolean {
+  const wordsOf = (s: string): string[] => normalise(s).match(/[\p{L}\p{N}]+/gu) ?? []
+  const wanted = wordsOf(paragraph).slice(0, 6)
+  let left = wordsOf(heard)
+  let found = 0
+  for (const word of wanted) {
+    const at = left.indexOf(word)
+    if (at === -1) continue
+    left = left.slice(at + 1)
+    found++
+  }
+  return found >= Math.min(4, wanted.length)
+}
