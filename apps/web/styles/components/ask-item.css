@@ -1,0 +1,16 @@
+/* ask-item.css — a chat about the open save, in the item view's sidebar.
+   Part of the Kothai design system. Loaded via index.css. */
+.exp-shell.asking .exp-side{width:calc(var(--space-40) * 10)}
+.ask-item{flex:1;min-height:0;display:flex;flex-direction:column;padding:0 var(--space-20) var(--space-20)}
+.ask-item-bar{display:flex;align-items:center;gap:var(--space-4);min-height:var(--control-xl)}
+/* Its first line starts at the top: an empty chat with its list at the foot of
+   the panel read as one that had been scrolled. */
+.ask-item-thread{flex:1;min-height:0;overflow-y:auto;display:flex;flex-direction:column;gap:var(--space-20);
+  padding:var(--space-8) 0 var(--space-20)}
+.ask-item-thread:has(>.chat-row){gap:0}
+.ask-item-box{flex-shrink:0;display:flex;align-items:flex-end;gap:var(--space-8)}
+.ask-item-box .field{flex:1;min-width:0;min-height:0;resize:none;field-sizing:content;scrollbar-width:none}
+.ask-item .msg-user-row{align-self:flex-end;max-width:85%}
+.ask-item .msg-user{max-width:100%}
+.ask-item .msg-user-row .msg-time{text-align:end}
+.ask-item .msg-foot{margin-top:var(--space-8)}

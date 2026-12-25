@@ -5,9 +5,11 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon } from '../components/icons'
 import { CAT } from '../domain/categories'
+import { AskItem } from '../components/AskItem'
 import { CitedPassage } from '../components/Cited'
 import { FoundSection } from '../components/Found'
 import { HighlightsSection } from '../components/Highlights'
+import { useFullItem } from './ArticlePanel'
 import { MainPanel } from './MainPanel'
 import { relTime } from '../util/format'
 import { isMediaFirst, sourceGlyph, sourceLabel } from '../domain/source'
@@ -47,6 +49,8 @@ interface ExpandedProps {
   slidesLoading?: boolean
   // The passage an Ask citation opened this at (`?passage=`), or none.
   passage?: Citation | null
+  // No model to answer: "Ask about this" is not offered.
+  llmOff?: boolean
 }
 
 export function ExpandedView({
@@ -61,8 +65,15 @@ export function ExpandedView({
   onRemoveFrom,
   onNav,
   slidesLoading,
-  passage = null,
+  passage: opened = null,
+  llmOff = false,
 }: ExpandedProps) {
+  // Of the save it was opened on: a swipe to the next leaves the chat behind, and
+  // the passage its answer opened.
+  const [chat, setChat] = useState<{ on: string; passage: Citation | null } | null>(null)
+  const asking = chat?.on === item.id
+  const passage = (asking && chat.passage) || opened
+  const hasText = Boolean(useFullItem(item)?.item?.text?.trim())
   const [tags, setTags] = useState<string[]>(item.tags || [])
   const [note, setNote] = useState<string>(item.note || '')
   const [adding, setAdding] = useState(false)
@@ -224,6 +235,12 @@ export function ExpandedView({
   // the reading, repo and post stages do, and so does a PDF.
   const original = item.type === 'image' || isMediaFirst(item) ? (item.url ?? item.file) : null
 
+  const ask = hasText && !asking && !llmOff && (
+    <Button size={staged ? 'lg' : undefined} onClick={() => setChat({ on: item.id, passage: null })}>
+      Ask about this
+    </Button>
+  )
+
   // Follows the drag 1:1 and fades toward (never quite reaching) transparent,
   // so the board underneath is visibly there before the release decides
   // whether the gesture actually commits.
@@ -236,7 +253,7 @@ export function ExpandedView({
       title={title}
       onClose={onClose}
       overlayClassName="exp-overlay"
-      className={`exp-shell${staged ? ' reading' : ''}${dragging ? ' dragging' : ''}`}
+      className={`exp-shell${staged ? ' reading' : ''}${asking ? ' asking' : ''}${dragging ? ' dragging' : ''}`}
       style={shellStyle}
     >
       <Button size="icon" className="exp-close" aria-label="Close" onClick={onClose}>
@@ -253,143 +270,155 @@ export function ExpandedView({
         onPointerUp={onGestureEnd}
         onPointerCancel={onGestureCancel}
       >
-        <MainPanel item={item} slidesLoading={slidesLoading} passage={passage} />
+        <MainPanel item={item} slidesLoading={slidesLoading} passage={passage} ask={staged ? ask : null} />
       </div>
 
       <aside className="exp-side">
-        <div className="exp-side-scroll">
-          {!staged && <h2 className="exp-title">{title}</h2>}
-          <div className="exp-meta">
-            {item.url ? (
-              <a className="exp-src" href={item.url} target="_blank" rel="noreferrer">
-                {srcInner}
-              </a>
-            ) : (
-              <span className="exp-src">{srcInner}</span>
-            )}
-            <span>{relTime(item.ts)}</span>
-          </div>
-          {!staged && item.summary && <p className="exp-gist">{item.summary}</p>}
-          {passage !== null && <CitedPassage item={item} passage={passage} inText={staged} />}
-          <FoundSection finds={item.found} onRemove={f => onRemoveFind(item, f)} />
-          <HighlightsSection id={item.id} />
-          {/* Labels, not titles, and no rules or counts: hardly an item has a note or
+        {asking ? (
+          <AskItem
+            key={item.id}
+            item={item}
+            onCite={p => setChat({ on: item.id, passage: { ...p } })}
+            onClose={() => setChat(null)}
+          />
+        ) : (
+          <>
+            <div className="exp-side-scroll">
+              {!staged && <h2 className="exp-title">{title}</h2>}
+              <div className="exp-meta">
+                {item.url ? (
+                  <a className="exp-src" href={item.url} target="_blank" rel="noreferrer">
+                    {srcInner}
+                  </a>
+                ) : (
+                  <span className="exp-src">{srcInner}</span>
+                )}
+                <span>{relTime(item.ts)}</span>
+              </div>
+              {!staged && item.summary && <p className="exp-gist">{item.summary}</p>}
+              {passage !== null && <CitedPassage item={item} passage={passage} inText={staged} />}
+              <FoundSection finds={item.found} onRemove={f => onRemoveFind(item, f)} />
+              <HighlightsSection id={item.id} />
+              {/* Labels, not titles, and no rules or counts: hardly an item has a note or
               a space, and three titled boxes made reading one look like filling in a form. */}
-          <section className="exp-sec">
-            <h3 className="exp-sec-h eyebrow">Tags</h3>
-            <div className="exp-tags">
-              {tags.map(t => (
-                <Chip compact key={t} removeLabel={`Remove tag ${t}`} onRemove={() => removeTag(t)}>
-                  {t}
-                </Chip>
-              ))}
-              {adding ? (
-                <input
-                  className="exp-tag-input"
-                  autoFocus
-                  value={draft}
-                  aria-label="New tag"
-                  placeholder="Tag…"
-                  onChange={e => setDraft(e.target.value)}
-                  onKeyDown={e => {
-                    if (e.key === 'Enter') addTag()
-                    if (e.key === 'Escape') {
-                      setAdding(false)
-                      setDraft('')
-                    }
-                  }}
-                  onBlur={addTag}
+              <section className="exp-sec">
+                <h3 className="exp-sec-h eyebrow">Tags</h3>
+                <div className="exp-tags">
+                  {tags.map(t => (
+                    <Chip compact key={t} removeLabel={`Remove tag ${t}`} onRemove={() => removeTag(t)}>
+                      {t}
+                    </Chip>
+                  ))}
+                  {adding ? (
+                    <input
+                      className="exp-tag-input"
+                      autoFocus
+                      value={draft}
+                      aria-label="New tag"
+                      placeholder="Tag…"
+                      onChange={e => setDraft(e.target.value)}
+                      onKeyDown={e => {
+                        if (e.key === 'Enter') addTag()
+                        if (e.key === 'Escape') {
+                          setAdding(false)
+                          setDraft('')
+                        }
+                      }}
+                      onBlur={addTag}
+                    />
+                  ) : (
+                    <Chip compact add onClick={() => setAdding(true)}>
+                      + Tag
+                    </Chip>
+                  )}
+                  {/* the only sign a re-tag took, now that it is asked for from a menu */}
+                  {item.pending && <span className="exp-tagging">Tagging…</span>}
+                </div>
+              </section>
+
+              <section className="exp-sec">
+                <h3 className="exp-sec-h eyebrow">{item.type === 'note' ? 'Text' : 'Note'}</h3>
+                {/* a note's own words are what the page is for, so they keep the field's box */}
+                <Textarea
+                  className={item.type === 'note' ? 'exp-text' : 'exp-note'}
+                  rows={1}
+                  aria-label={item.type === 'note' ? 'Text' : 'Note'}
+                  placeholder={item.type === 'note' ? 'Type the note…' : 'Add a note…'}
+                  value={note}
+                  onChange={e => setNote(e.target.value)}
+                  onBlur={commitNote}
                 />
-              ) : (
-                <Chip compact add onClick={() => setAdding(true)}>
-                  + Tag
-                </Chip>
-              )}
-              {/* the only sign a re-tag took, now that it is asked for from a menu */}
-              {item.pending && <span className="exp-tagging">Tagging…</span>}
+              </section>
+
+              <section className="exp-sec">
+                <h3 className="exp-sec-h eyebrow">Spaces</h3>
+                <div className="exp-tags">
+                  {inSpaces.map(c => (
+                    <Chip compact key={c.id} removeLabel={`Remove from ${c.name}`} onRemove={() => leave(c)}>
+                      {c.tags.length > 0 && <Icon name="spark" size={11} />}
+                      <span className="exp-space">{spaceLabel(spaces, c.id)}</span>
+                    </Chip>
+                  ))}
+                  <Menu
+                    empty={spaces.length ? 'In every space' : 'No spaces yet'}
+                    trigger={
+                      <Chip compact add>
+                        + Add to space
+                      </Chip>
+                    }
+                    items={byPath(openSpaces, spaces).map(c => ({
+                      key: c.id,
+                      label: spaceLabel(spaces, c.id),
+                      trailing: c.tags.length > 0 && (
+                        <span title="Smart space">
+                          <Icon name="spark" size={11} />
+                        </span>
+                      ),
+                      onSelect: () => onAddTo(c.id, item.id),
+                    }))}
+                  />
+                </div>
+              </section>
             </div>
-          </section>
 
-          <section className="exp-sec">
-            <h3 className="exp-sec-h eyebrow">{item.type === 'note' ? 'Text' : 'Note'}</h3>
-            {/* a note's own words are what the page is for, so they keep the field's box */}
-            <Textarea
-              className={item.type === 'note' ? 'exp-text' : 'exp-note'}
-              rows={1}
-              aria-label={item.type === 'note' ? 'Text' : 'Note'}
-              placeholder={item.type === 'note' ? 'Type the note…' : 'Add a note…'}
-              value={note}
-              onChange={e => setNote(e.target.value)}
-              onBlur={commitNote}
-            />
-          </section>
-
-          <section className="exp-sec">
-            <h3 className="exp-sec-h eyebrow">Spaces</h3>
-            <div className="exp-tags">
-              {inSpaces.map(c => (
-                <Chip compact key={c.id} removeLabel={`Remove from ${c.name}`} onRemove={() => leave(c)}>
-                  {c.tags.length > 0 && <Icon name="spark" size={11} />}
-                  <span className="exp-space">{spaceLabel(spaces, c.id)}</span>
-                </Chip>
-              ))}
+            <div className="exp-side-actions">
+              {!staged && ask}
+              {original && (
+                <Button asChild>
+                  <a href={original} target="_blank" rel="noopener noreferrer">
+                    {brand && <Icon name={`open-${brand}`} />}
+                    {!item.url ? 'Open image' : brand ? `Open on ${sourceLabel(item)}` : 'Open original'}
+                  </a>
+                </Button>
+              )}
               <Menu
-                empty={spaces.length ? 'In every space' : 'No spaces yet'}
+                empty=""
+                align="end"
+                onOpenChange={open => !open && setCopied(null)}
                 trigger={
-                  <Chip compact add>
-                    + Add to space
-                  </Chip>
+                  <Tooltip label="More">
+                    <Button size="icon" tone="ghost" className="exp-more" aria-label="Item actions">
+                      <Icon name="more" size={16} />
+                    </Button>
+                  </Tooltip>
                 }
-                items={byPath(openSpaces, spaces).map(c => ({
-                  key: c.id,
-                  label: spaceLabel(spaces, c.id),
-                  trailing: c.tags.length > 0 && (
-                    <span title="Smart space">
-                      <Icon name="spark" size={11} />
-                    </span>
-                  ),
-                  onSelect: () => onAddTo(c.id, item.id),
-                }))}
+                items={[
+                  // stays open, so its row can say whether the copy took
+                  ...(item.url ? [{ key: 'copy', label: copyLabel, keepOpen: true, onSelect: copyLink }] : []),
+                  ...(item.pending ? [] : [{ key: 'retag', label: 'Re-tag', onSelect: () => onRetag(item.id) }]),
+                  {
+                    key: 'delete',
+                    label: 'Delete',
+                    onSelect: () => {
+                      onDelete(item)
+                      onClose()
+                    },
+                  },
+                ]}
               />
             </div>
-          </section>
-        </div>
-
-        <div className="exp-side-actions">
-          {original && (
-            <Button asChild>
-              <a href={original} target="_blank" rel="noopener noreferrer">
-                {brand && <Icon name={`open-${brand}`} />}
-                {!item.url ? 'Open image' : brand ? `Open on ${sourceLabel(item)}` : 'Open original'}
-              </a>
-            </Button>
-          )}
-          <Menu
-            empty=""
-            align="end"
-            onOpenChange={open => !open && setCopied(null)}
-            trigger={
-              <Tooltip label="More">
-                <Button size="icon" tone="ghost" className="exp-more" aria-label="Item actions">
-                  <Icon name="more" size={16} />
-                </Button>
-              </Tooltip>
-            }
-            items={[
-              // stays open, so its row can say whether the copy took
-              ...(item.url ? [{ key: 'copy', label: copyLabel, keepOpen: true, onSelect: copyLink }] : []),
-              ...(item.pending ? [] : [{ key: 'retag', label: 'Re-tag', onSelect: () => onRetag(item.id) }]),
-              {
-                key: 'delete',
-                label: 'Delete',
-                onSelect: () => {
-                  onDelete(item)
-                  onClose()
-                },
-              },
-            ]}
-          />
-        </div>
+          </>
+        )}
       </aside>
     </Dialog>
   )

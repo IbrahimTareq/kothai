@@ -2,7 +2,7 @@
 // itself. A brand-specific card (GitHub repo, Reddit post), a media reel, the
 // article, or what was saved as itself (OwnPanel). Expanded.tsx holds the
 // overlay and the sidebar around it.
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { Icon } from '../components/icons'
 import { Carousel } from '../components/Carousel'
 import { ArticlePanel } from './ArticlePanel'
@@ -134,15 +134,17 @@ export function MainPanel({
   item,
   slidesLoading,
   passage,
+  ask,
 }: {
   item: UIItem
   slidesLoading?: boolean
   passage: Citation | null
+  ask?: ReactNode // the button that opens a chat about it, for a stage that reads
 }): ReactElement {
-  if (['image', 'pdf', 'note'].includes(item.type)) return <OwnPanel item={item} passage={passage} />
+  if (['image', 'pdf', 'note'].includes(item.type)) return <OwnPanel item={item} passage={passage} ask={ask} />
   const brand = sourceGlyph(item)
   if (brand === 'github') return <GithubPanel item={item} />
   if (brand === 'reddit') return <RedditPanel item={item} />
   if (isMediaFirst(item) && brand !== 'youtube') return <MediaPanel item={item} slidesLoading={slidesLoading} />
-  return <ArticlePanel item={item} passage={passage} />
+  return <ArticlePanel item={item} passage={passage} ask={ask} />
 }

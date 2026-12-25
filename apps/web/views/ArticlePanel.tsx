@@ -11,7 +11,7 @@
 // button (the page's one filled control is Capture). Under that, the article as it was saved, so it
 // still reads once its site is gone.
 import { useCallback, useEffect, useMemo, useState } from 'react'
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import type { Mark } from '@kothai/api/highlights'
 import { isMarkdown } from '@kothai/api/markdown'
 import { youtubeVideoId } from '@kothai/api/youtube'
@@ -28,7 +28,15 @@ import type { Citation, UIItem } from '../types'
 import { Button } from '../ui/Button'
 
 // `passage`: the one an Ask citation opened (Cited.tsx).
-export function ArticlePanel({ item, passage }: { item: UIItem; passage?: Citation | null }): ReactElement {
+export function ArticlePanel({
+  item,
+  passage,
+  ask,
+}: {
+  item: UIItem
+  passage?: Citation | null
+  ask?: ReactNode
+}): ReactElement {
   const brand = sourceGlyph(item)
   const full = useFullItem(item, Boolean(passage))
   const hl = useHighlighting(item.id, full?.item)
@@ -58,13 +66,16 @@ export function ArticlePanel({ item, passage }: { item: UIItem; passage?: Citati
       <h2 className="exp-article-title">{item.title || item.host || 'Untitled'}</h2>
       <Lede note={item.note || ''} gist={item.summary || ''} />
       <KeyPoints points={full?.item?.points ?? []} />
-      {item.url && !video && (
-        <Button asChild size="lg">
-          <a href={item.url} target="_blank" rel="noopener noreferrer">
-            <Icon name={brand ? `open-${brand}` : 'article'} size={brand ? 18 : 14} /> Read the original
-          </a>
-        </Button>
-      )}
+      <div className="exp-article-ways">
+        {item.url && !video && (
+          <Button asChild size="lg">
+            <a href={item.url} target="_blank" rel="noopener noreferrer">
+              <Icon name={brand ? `open-${brand}` : 'article'} size={brand ? 18 : 14} /> Read the original
+            </a>
+          </Button>
+        )}
+        {ask}
+      </div>
       {!video && listen.player}
       {listen.state}
       {saved && (

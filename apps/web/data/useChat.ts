@@ -34,7 +34,9 @@ const MAX_COMPOSER_H = 200
 // server titles such a chat (core/db/chats.ts).
 const IMAGE_ONLY = 'Image question'
 
-export function useChat(nav: string) {
+// `itemId`: a chat about one save (AskItem.tsx). Its list holds that save's chats
+// alone, and it leaves the address bar to the save.
+export function useChat(nav: string, itemId: string | null = null) {
   const [thread, setThread] = useState<ThreadMsg[]>([])
   const [chatId, setChatId] = useState<string | null>(null) // active server-side chat
   const [savedTitle, setSavedTitle] = useState('') // the open chat's, as it was loaded
@@ -75,14 +77,14 @@ export function useChat(nav: string) {
   // Refreshes reload however much is already on screen, so answering a question
   // doesn't collapse a list the reader had expanded.
   const loadChats = (limit = CHAT_PAGE) =>
-    API.chats({ limit }).then(({ chats, total, next }) => {
+    API.chats({ limit, item: itemId ?? undefined }).then(({ chats, total, next }) => {
       setChatList(chats)
       setChatTotal(total)
       chatNext.current = next
     })
   const refreshChats = () => loadChats(Math.max(CHAT_PAGE, chatList.length)).catch(() => {})
   const loadMoreChats = () =>
-    API.chats({ cursor: chatNext.current ?? undefined })
+    API.chats({ cursor: chatNext.current ?? undefined, item: itemId ?? undefined })
       .then(({ chats, total, next }) => {
         setChatTotal(total)
         chatNext.current = next
@@ -96,6 +98,9 @@ export function useChat(nav: string) {
   useEffect(() => {
     if (nav === 'core') loadChats().catch(() => {})
   }, [nav])
+  const goTo = (path: string, how: 'pushState' | 'replaceState') => {
+    if (!itemId && location.pathname !== path) history[how](null, '', path)
+  }
 
   // Ask: query the vault; used by the Ask (core) view composer.
   // `ask` is a question re-asked rather than typed; anything else sends what is
@@ -136,7 +141,7 @@ export function useChat(nav: string) {
     }
     try {
       const { chatId: cid } = await API.ask(
-        { question: raw, image: img, chatId: into },
+        { question: raw, image: img, chatId: into, ...(itemId && { itemId }) },
         {
           onSources: items => patch({ cited: items.map(mapItem) }),
           onDelta: t => {
@@ -152,7 +157,7 @@ export function useChat(nav: string) {
         setChatId(cid)
         // The chat only exists once the server has recorded it, so this is the
         // first moment the question has an address worth keeping.
-        if (location.pathname !== chatPath(cid)) history.replaceState(null, '', chatPath(cid))
+        goTo(chatPath(cid), 'replaceState')
       }
       patch({ pending: false, streaming: false, lead: acc, q: raw, ts: Date.now() })
       refreshChats()
@@ -207,18 +212,18 @@ export function useChat(nav: string) {
       // Deleted or unknown id: drop back to a blank Ask rather than stranding
       // the reader on a URL that resolves to nothing.
       clearChat()
-      if (location.pathname !== '/ask') history.replaceState(null, '', '/ask')
+      goTo('/ask', 'replaceState')
     }
   }
 
   const openChat = (c: ChatSummary) => {
-    if (location.pathname !== chatPath(c.id)) history.pushState(null, '', chatPath(c.id))
+    goTo(chatPath(c.id), 'pushState')
     return showChat(c.id)
   }
 
   const newChat = () => {
     clearChat()
-    if (location.pathname !== '/ask') history.pushState(null, '', '/ask')
+    goTo('/ask', 'pushState')
     focusComposer()
   }
   // A search that found nothing, asked instead: a conversation of its own. The

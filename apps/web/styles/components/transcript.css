@@ -2,8 +2,9 @@
    said in it under the times it was said.
    Part of the Kothai design system. Loaded via index.css. */
 /* It stays at the top while its transcript is read: an hour of speech is thirty
-   screens, and pausing it should not take a scroll back up. */
-.player-audio{display:block;width:100%;position:sticky;top:0;z-index:var(--z-sticky);
+   screens, and pausing it should not take a scroll back up. Above the
+   stage's own padding, or the text went by over it. */
+.player-audio{display:block;width:100%;position:sticky;top:calc(var(--space-8) - var(--space-40));z-index:var(--z-sticky);
   background:var(--bg-raise);border-radius:var(--radius-full)}
 .player-video{position:relative;width:100%;aspect-ratio:16/9;overflow:hidden;
   border-radius:var(--radius-sm);background:var(--letterbox)}

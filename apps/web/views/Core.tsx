@@ -2,9 +2,8 @@
 // history. What an answer looks like is Answer.tsx.
 import { useState, useRef, useLayoutEffect } from 'react'
 import { Icon } from '../components/icons'
-import { clockTime } from '../util/format'
 import { ChatBar, ChatRow } from '../components/Chats'
-import { AiAnswer } from '../components/Answer'
+import { Thread } from '../components/Thread'
 import type { ChatSummary } from '@kothai/api'
 import type { Citation, ThreadMsg, UIItem } from '../types'
 import { Button } from '../ui/Button'
@@ -222,39 +221,7 @@ export function CoreView({
               aria-relevant="additions text"
               aria-label="Conversation"
             >
-              {thread.map((m, i) =>
-                m.role === 'user' ? (
-                  <div key={i} className="msg-user-row">
-                    <div className="msg-user">
-                      {m.img && <img className="msg-img" src={m.img} alt="attachment" />}
-                      {m.text}
-                    </div>
-                    {m.ts ? <div className="msg-time meta">{clockTime(m.ts)}</div> : null}
-                  </div>
-                ) : (
-                  <div key={i} className="msg-ai">
-                    <div className="ai-body">
-                      {m.pending ? (
-                        <div className="thinking">
-                          <span></span>
-                          <span></span>
-                          <span></span>
-                          {warming && <span className="warming">{warming}</span>}
-                        </div>
-                      ) : m.failed || (m.stopped && !m.lead) ? (
-                        // Failed, or stopped before it said anything: a state,
-                        // not a reply, so none of the answer furniture applies.
-                        <div className={`msg-state${m.failed ? ' failed' : ''}`}>
-                          <span>{m.failed ? m.lead : 'Stopped.'}</span>
-                          {m.ts ? <span className="msg-time meta">{clockTime(m.ts)}</span> : null}
-                        </div>
-                      ) : (
-                        <AiAnswer m={m} jumpTo={jumpTo} />
-                      )}
-                    </div>
-                  </div>
-                ),
-              )}
+              <Thread {...{ thread, warming, jumpTo }} />
             </div>
             {!pinned && (
               <Tooltip label="Latest">

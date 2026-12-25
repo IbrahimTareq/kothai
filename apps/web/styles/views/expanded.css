@@ -93,6 +93,8 @@
 .exp-article-src{display:inline-flex;align-items:center;gap:var(--space-8);color:var(--ink-mute);
   font-size:var(--text-xs)}
 .exp-article-title{margin:0;font-size:var(--text-3xl);color:var(--ink)}
+.exp-article-ways{display:flex;flex-wrap:wrap;gap:var(--space-10)}
+.exp-article-ways:empty{display:none}
 .exp-article-lede{margin:0;max-width:52ch;font-size:var(--text-md);line-height:var(--leading-normal);
 color:var(--ink-dim)}
 /* your own words lead in ink, and the gist sits under them a step dimmer */
@@ -229,6 +231,15 @@ a.exp-src:hover{color:var(--ink);text-decoration:underline;text-underline-offset
      keyboard to press Escape on — this is the only way out. Fixed, so it stays
      while a reading panel scrolls. */
   .exp-close{position:fixed;background:var(--bg-raise)}
+  /* here the whole panel scrolls, with no padding of its own to rise above */
+  .player-audio{top:0}
+
+  /* With a chat open the two share the screen, the save above and the chat below
+     it, so a citation moves words that are in sight: at the end of one long
+     scroll, the chat would be an hour of transcript away. */
+  .exp-shell.reading.asking{display:flex;overflow:hidden}
+  .exp-shell.reading.asking .exp-main{flex:1;min-height:0;overflow:auto}
+  .exp-shell.asking .exp-side{flex:0 0 55%;width:100%}
 }
 
 /* carousel deck — multi-image (Instagram sidecar) posts.

@@ -27,9 +27,9 @@ export function useListen(
   useEffect(() => setNow(null), [item.id])
 
   // A citation opens the moment, paused.
-  const cited = marks.find(m => m.id === CITED)?.start
+  const cited = marks.find(m => m.id === CITED)
   useEffect(() => {
-    const at = text && cited !== undefined ? timeAt(text, cited) : null
+    const at = text && cited ? timeAt(text, cited.start) : null
     if (at !== null) player.current?.seek(at)
   }, [text, cited])
 

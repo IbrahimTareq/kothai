@@ -48,7 +48,9 @@ function SourceLink({
 //
 // A number names a passage, and an item can have several: its tile is drawn
 // once, under the lowest of them, and opens the item itself.
-export function AiAnswer({ m, jumpTo }: { m: ThreadMsg; jumpTo: Jump }) {
+//
+// `sources`: not drawn when every answer is from the one save already open.
+export function AiAnswer({ m, jumpTo, sources = true }: { m: ThreadMsg; jumpTo: Jump; sources?: boolean }) {
   const [showOthers, setShowOthers] = useState(false)
   const cited = m.cited || []
   const table = citeTable(cited)
@@ -63,7 +65,7 @@ export function AiAnswer({ m, jumpTo }: { m: ThreadMsg; jumpTo: Jump }) {
   return (
     <>
       <div className={`ai-lead${m.streaming ? ' streaming' : ''}`}>{renderLead(m, jumpTo)}</div>
-      {!m.streaming && featured.length > 0 && (
+      {!m.streaming && sources && featured.length > 0 && (
         <div className="preview-list">
           {featured.map(f => (
             <PreviewCard key={f.item.id} n={f.n} item={f.item} onJump={jumpTo} />
@@ -73,7 +75,7 @@ export function AiAnswer({ m, jumpTo }: { m: ThreadMsg; jumpTo: Jump }) {
       {!m.streaming && (
         <div className="msg-foot">
           {m.stopped && <span className="msg-stopped-tag">Stopped</span>}
-          {others.length > 0 && (
+          {sources && others.length > 0 && (
             <Button size="xs" tone="ghost" onClick={() => setShowOthers(v => !v)} aria-expanded={showOthers}>
               <span className="also-caret">
                 <Icon name="chevron" size={14} />

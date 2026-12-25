@@ -148,7 +148,10 @@ export function ChatRow({
           held an icon, the meta and two buttons beside it, which on a phone
           gave the title 83px of 334: twelve characters, and these titles nearly
           all open "what content did I save about…". */}
-      <span className="chat-title">{chat.title}</span>
+      <span className="chat-title">
+        {chat.title}
+        {chat.item && <span className="chat-about">{chat.item.title}</span>}
+      </span>
       <span className="chat-when meta">{relTime(Date.parse(chat.updatedAt))}</span>
       <ChatMenu title={chat.title} setMode={setMode} />
     </div>

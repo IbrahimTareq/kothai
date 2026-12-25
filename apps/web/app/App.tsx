@@ -471,6 +471,7 @@ export default function App() {
           onNav={navExpanded}
           slidesLoading={slidesLoading === expanded.id}
           passage={openPassage}
+          llmOff={llmOff}
         />
       )}
 

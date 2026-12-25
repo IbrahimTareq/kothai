@@ -85,6 +85,8 @@
 .chat-row:hover .chat-title{text-decoration:underline;text-decoration-color:var(--ink-faint);text-underline-offset:.2em}
 .chat-title{flex:1;min-width:0;font-size:var(--text-sm);overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .chat-when{flex-shrink:0;color:var(--ink-mute)}
+/* the save a chat is about, under its title: a step quieter, and cut the same way */
+.chat-about{display:block;font-size:var(--text-xs);color:var(--ink-mute);overflow:hidden;text-overflow:ellipsis}
 
 /* ask thread */
 .thread{width:min(720px,100%);margin-top:var(--space-24);display:flex;flex-direction:column;

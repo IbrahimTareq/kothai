@@ -24,6 +24,7 @@
 @import "./components/capture.css";
 @import "./views/expanded.css";
 @import "./components/transcript.css";
+@import "./components/ask-item.css";
 @import "./views/spaces.css";
 @import "./views/declutter.css";
 @import "./views/canvas.css";

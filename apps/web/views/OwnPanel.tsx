@@ -1,7 +1,7 @@
 // OwnPanel.tsx — the expanded stage for what was saved as itself rather than
 // linked: an image, a PDF or a note. Each has no page to go back to, so the
 // stage is the thing itself.
-import type { ReactElement } from 'react'
+import type { ReactElement, ReactNode } from 'react'
 import { useCitedMarks } from '../components/Cited'
 import { useHighlighting } from '../components/HighlightPill'
 import { Icon } from '../components/icons'
@@ -15,7 +15,15 @@ import { useFullItem } from './ArticlePanel'
 
 // `passage`: the one an Ask citation opened (Cited.tsx); only a PDF's text
 // draws it.
-export function OwnPanel({ item, passage }: { item: UIItem; passage?: Citation | null }): ReactElement {
+export function OwnPanel({
+  item,
+  passage,
+  ask,
+}: {
+  item: UIItem
+  passage?: Citation | null
+  ask?: ReactNode
+}): ReactElement {
   const title = item.title || 'Untitled'
   if (item.type === 'image')
     return (
@@ -32,12 +40,22 @@ export function OwnPanel({ item, passage }: { item: UIItem; passage?: Citation |
         <Markdown text={item.note || ''} />
       </div>
     )
-  return <PdfPanel item={item} title={title} passage={passage} />
+  return <PdfPanel item={item} title={title} passage={passage} ask={ask} />
 }
 
 // Its text, key points and why it could not be read are on the item in full,
 // not on its card.
-function PdfPanel({ item, title, passage }: { item: UIItem; title: string; passage?: Citation | null }): ReactElement {
+function PdfPanel({
+  item,
+  title,
+  passage,
+  ask,
+}: {
+  item: UIItem
+  title: string
+  passage?: Citation | null
+  ask?: ReactNode
+}): ReactElement {
   const fresh = useFullItem(item, Boolean(passage))
   const full = fresh?.item
   const hl = useHighlighting(item.id, full)
@@ -52,13 +70,16 @@ function PdfPanel({ item, title, passage }: { item: UIItem; title: string; passa
       <h2 className="exp-article-title">{title}</h2>
       <Lede note={item.note || ''} gist={item.summary || ''} />
       <KeyPoints points={full?.points ?? []} />
-      {item.file && (
-        <Button asChild size="lg">
-          <a href={item.file} target="_blank" rel="noopener noreferrer">
-            <Icon name="article" size={14} /> Open PDF
-          </a>
-        </Button>
-      )}
+      <div className="exp-article-ways">
+        {item.file && (
+          <Button asChild size="lg">
+            <a href={item.file} target="_blank" rel="noopener noreferrer">
+              <Icon name="article" size={14} /> Open PDF
+            </a>
+          </Button>
+        )}
+        {ask}
+      </div>
       {problem && <p className="exp-article-problem">{problem}</p>}
       {fresh && !full && <p className="exp-article-problem">Couldn’t load the saved copy.</p>}
       {full?.textSource === 'file' && full.text && (
