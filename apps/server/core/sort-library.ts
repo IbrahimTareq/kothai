@@ -158,10 +158,11 @@ export function startSort(userId: string): { id: string } | 'busy' | 'too_few' {
 export function lastSort(userId: string): SpaceSort | null {
   const sort = latestSort(userId)
   if (!sort) return null
-  const { state, done, total, error, filed } = sort
+  const { state, at, done, total, error, filed } = sort
   const names = new Map(spaces.all(userId).map(s => [s.id, s.name]))
   return {
     state,
+    at,
     done,
     total,
     left: total - new Set(filed.flatMap(f => f.added)).size,

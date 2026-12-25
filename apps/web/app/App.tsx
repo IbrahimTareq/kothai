@@ -40,19 +40,7 @@ const boardAt = () => boardOf(location.search, k => KNOWN_TYPES.has(k) || Boolea
 export default function App() {
   const { llmOff, llmWarming, upgradeNeeded, keywordOnly, backupFailure, unreachable, needsSetup, setNeedsSetup } =
     useStatusPoll()
-  const {
-    spaces,
-    reloadSpaces,
-    createSpace,
-    renameSpace,
-    describeSpace,
-    saveCanvas,
-    editSpaceTags,
-    deleteSpace,
-    moveSpace,
-    addToSpace,
-    removeFromSpace,
-  } = useSpaces()
+  const { spaces, reloadSpaces, createSpace, addToSpace, removeFromSpace, ...spaceEdits } = useSpaces()
   const [expanded, setExpanded] = useState<UIItem | null>(null)
   // nav/mode are the two-part app location; seed them from the URL so deep links
   // and refreshes land on the right screen.
@@ -362,7 +350,7 @@ export default function App() {
           ) : navTab === 'settings' ? (
             <SettingsView {...{ nav, navigate, theme, setTheme }} />
           ) : nav === 'spaces' ? (
-            <SpacesView {...{ spaces, createSpace, navigate }} />
+            <SpacesView {...{ spaces, createSpace, navigate, reloadSpaces }} />
           ) : nav === 'declutter' ? (
             <DeclutterView {...declutter} onExpand={openExpanded} onAll={() => navigate('all')} />
           ) : nav.startsWith('space:') ? (
@@ -378,13 +366,8 @@ export default function App() {
                 addToSpace,
                 removeFromSpace,
                 offer: writes.offer,
-                renameSpace,
-                describeSpace,
-                editSpaceTags,
-                saveCanvas,
-                deleteSpace,
                 createSpace,
-                moveSpace,
+                ...spaceEdits,
                 navigate,
                 notesRef: spaceNotesRef,
               }}

@@ -15,12 +15,22 @@ interface SpaceActionsProps {
   spaces: Space[]
   onRename: () => void
   onDescribe: () => void
+  onAuto: (auto: boolean) => void
   onNewSub: () => void
   onMove: (parentId: string | null) => void
   onDelete: () => void
 }
 
-export function SpaceActions({ space, spaces, onRename, onDescribe, onNewSub, onMove, onDelete }: SpaceActionsProps) {
+export function SpaceActions({
+  space,
+  spaces,
+  onRename,
+  onDescribe,
+  onAuto,
+  onNewSub,
+  onMove,
+  onDelete,
+}: SpaceActionsProps) {
   const [armed, setArmed] = useState(false)
   const [moving, setMoving] = useState(false) // the menu is showing where the space can go
   // What to open once the menu has gone: each puts a field on the page, which the
@@ -48,6 +58,8 @@ export function SpaceActions({ space, spaces, onRename, onDescribe, onNewSub, on
     ...(moves.length
       ? [{ key: 'move', label: 'Move to…', trailing: '›', keepOpen: true, onSelect: () => setMoving(true) }]
       : []),
+    // What the sort goes by is the name and the description.
+    { key: 'auto', label: 'Kothai adds to this', checked: space.auto, onSelect: () => onAuto(!space.auto) },
     // Arms before it fires: one pick from a menu should not lose a space.
     { key: 'delete', label: 'Delete', onSelect: () => setArmed(true) },
   ]

@@ -6,7 +6,7 @@
 // the whole feature, not a slice of one.
 //
 // Two write postures, deliberately different:
-//   - rename / describe / saveCanvas are optimistic. They are local edits the
+//   - rename / describe / setSpaceAuto / saveCanvas are optimistic. They are local edits the
 //     server cannot disagree with, so the UI moves first and a failed request
 //     is swallowed. delete moves first too, then refetches either way: the
 //     server lifts the space's sub-spaces up a level, which the client cannot
@@ -18,7 +18,7 @@
 // On failure the second group refetches rather than guessing, which is what
 // `refetch` is: the same four-line recovery that used to be written out at
 // each of those call sites.
-import { useEffect, useState } from 'react'
+import { useCallback, useEffect, useState } from 'react'
 import type { CanvasDoc } from '@kothai/api'
 import { API } from './api'
 import type { Space } from '../types'
@@ -29,6 +29,7 @@ export interface SpaceSource {
   createSpace: (name: string, tags: string[], parentId?: string) => Promise<Space>
   renameSpace: (id: string, name: string) => void
   describeSpace: (id: string, description: string) => void
+  setSpaceAuto: (id: string, auto: boolean) => void
   saveCanvas: (id: string, canvas: CanvasDoc) => void
   editSpaceTags: (id: string, tags: string[]) => Promise<void>
   moveSpace: (id: string, parentId: string | null) => Promise<void>
@@ -40,11 +41,12 @@ export interface SpaceSource {
 export function useSpaces(): SpaceSource {
   const [spaces, setSpaces] = useState<Space[]>([])
 
-  const refetch = () => {
+  // One function for good: an effect that calls it runs again for a new one.
+  const refetch = useCallback(() => {
     API.spaces()
       .then(setSpaces)
       .catch(() => {})
-  }
+  }, [])
   const sync = (c: Space) => setSpaces(prev => prev.map(x => (x.id === c.id ? c : x)))
   // Await the server and adopt its answer; on failure fall back to the truth.
   const commit = async (run: () => Promise<Space>) => {
@@ -55,7 +57,7 @@ export function useSpaces(): SpaceSource {
     }
   }
 
-  useEffect(refetch, [])
+  useEffect(refetch, [refetch])
 
   return {
     spaces,
@@ -72,6 +74,10 @@ export function useSpaces(): SpaceSource {
     describeSpace: (id, description) => {
       setSpaces(prev => prev.map(c => (c.id === id ? { ...c, description: description || undefined } : c)))
       API.updateSpace(id, { description }).catch(refetch)
+    },
+    setSpaceAuto: (id, auto) => {
+      setSpaces(prev => prev.map(c => (c.id === id ? { ...c, auto } : c)))
+      API.updateSpace(id, { auto }).catch(refetch)
     },
     // The mounted canvas is the authority for the space it shows; this only
     // keeps the app's copy current so leaving and returning shows the latest

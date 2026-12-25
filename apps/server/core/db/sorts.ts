@@ -12,6 +12,7 @@ export interface FiledSpace {
 interface Sort {
   id: string
   state: 'running' | 'done' | 'failed' | 'undone'
+  at: string
   done: number
   total: number
   error: string | null
@@ -33,6 +34,7 @@ export function latestSort(userId: string): Sort | null {
         id: String(r.id),
         // The schema's CHECK holds it to these.
         state: r.state as Sort['state'],
+        at: String(r.at),
         done: Number(r.done),
         total: Number(r.total),
         error: r.error === null ? null : String(r.error),

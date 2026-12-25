@@ -35,6 +35,7 @@ interface SpaceViewProps {
   offer: (text: string, undo: () => void) => void
   renameSpace: (id: string, name: string) => void
   describeSpace: (id: string, description: string) => void
+  setSpaceAuto: (id: string, auto: boolean) => void
   editSpaceTags: (id: string, tags: string[]) => void
   saveCanvas: (id: string, doc: CanvasDoc) => void
   deleteSpace: (id: string) => void
@@ -60,6 +61,7 @@ export function SpaceView({
   offer,
   renameSpace,
   describeSpace,
+  setSpaceAuto,
   editSpaceTags,
   saveCanvas,
   deleteSpace,
@@ -214,6 +216,7 @@ export function SpaceView({
               spaces={spaces}
               onRename={startRename}
               onDescribe={() => setDescribing(true)}
+              onAuto={auto => setSpaceAuto(space.id, auto)}
               onNewSub={newSub}
               onMove={parentId => moveSpace(space.id, parentId)}
               onDelete={del}

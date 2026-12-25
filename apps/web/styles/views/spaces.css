@@ -26,6 +26,9 @@
 .space-draft { cursor: default; }
 .space-draft .tile-media { background: none; border: 1px solid var(--line); }
 .space-draft .field { width: 100%; }
+/* What "Sort my saves" is doing or did. */
+.sort-line { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); font-size: var(--text-sm); color: var(--ink-dim); }
+.empty-ways { display: flex; flex-wrap: wrap; gap: var(--space-8); }
 
 /* ---- Collection detail ---- */
 .collection-view { display: flex; flex-direction: column; height: 100%; padding-top: var(--topbar-h); }

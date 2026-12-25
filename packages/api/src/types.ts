@@ -225,6 +225,7 @@ export interface Space {
 // The last press of "Sort my saves", or what it is doing.
 export interface SpaceSort {
   state: 'running' | 'done' | 'failed' | 'undone'
+  at: string // when it was asked for
   done: number // saves judged so far, of `total`
   total: number
   left: number // that fit nowhere, once done

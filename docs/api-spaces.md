@@ -68,6 +68,7 @@ Sorts the library: the language model picks 8 to 15 Spaces, and puts every save 
 | Field | What it is |
 |---|---|
 | `state` | `running`, `done`, `failed` or `undone` |
+| `at` | when it was asked for |
 | `done`, `total` | saves judged so far, of how many |
 | `left` | saves that fit nowhere, once `done` |
 | `spaces` | `{ id, name, made, count }` for each Space filled. `made` when it is new |

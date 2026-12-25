@@ -3,6 +3,8 @@
 // draws the spaces inside it with the same SpaceGrid.
 import { useState } from 'react'
 import { Icon } from '../components/icons'
+import { SpaceSortLine } from '../components/SpaceSortLine'
+import { useSpaceSort } from '../data/useSpaceSort'
 import type { Space, UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { PageHeader } from '../ui/PageHeader'
@@ -12,6 +14,7 @@ interface SpacesViewProps {
   spaces: Space[]
   createSpace: (name: string, tags: string[]) => Promise<Space>
   navigate: (next: string) => void
+  reloadSpaces: () => void
 }
 
 // A space's cover is a set, not a picture: its newest three members (withCovers
@@ -113,8 +116,9 @@ export function SpaceGrid({ spaces, all, creating, onCreate, onCancel, navigate 
 
 // The Spaces landing: the top level only. A space inside another is reached
 // through it, so listing it here too would show it twice.
-export function SpacesView({ spaces, createSpace, navigate }: SpacesViewProps) {
+export function SpacesView({ spaces, createSpace, navigate, reloadSpaces }: SpacesViewProps) {
   const [creating, setCreating] = useState(false)
+  const sorting = useSpaceSort(reloadSpaces)
   const roots = spaces.filter(c => !c.parentId)
 
   const create = async (name: string) => {
@@ -130,17 +134,38 @@ export function SpacesView({ spaces, createSpace, navigate }: SpacesViewProps) {
     </Button>
   )
 
+  const sortSaves = (
+    <Button disabled={sorting.running} onClick={sorting.start}>
+      Sort my saves
+    </Button>
+  )
+
   return (
     <div className="spaces-view">
       {/* A bare number: "Spaces 7 spaces" said the word twice. With none yet,
           the message below holds the button, so the header does not repeat it. */}
-      <PageHeader title="Spaces" meta={roots.length || null} actions={roots.length > 0 && newSpace} />
+      <PageHeader
+        title="Spaces"
+        meta={roots.length || null}
+        actions={
+          roots.length > 0 && (
+            <>
+              {sortSaves}
+              {newSpace}
+            </>
+          )
+        }
+        summary={<SpaceSortLine {...sorting} />}
+      />
 
       <div className="gal-scroll">
         {roots.length === 0 && !creating ? (
           <div className="empty">
-            <p>No spaces yet</p>
-            {newSpace}
+            <p>No spaces yet. Kothai can sort your saves into spaces for you, or make one yourself.</p>
+            <div className="empty-ways">
+              {sortSaves}
+              {newSpace}
+            </div>
           </div>
         ) : (
           <SpaceGrid
