@@ -481,6 +481,8 @@ export function useTrash(looking = true) {
   })
   const empty = useMutation({
     mutationFn: (through: string) => api.emptyTrash(through),
+    onSuccess: ({ deleted }) =>
+      say(`Deleted ${deleted === 1 ? '1 save' : `${deleted.toLocaleString('en')} saves`} for good`),
     onError: e => say(`Not emptied. ${e.message}`),
     onSettled: settled,
   })

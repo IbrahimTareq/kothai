@@ -7,7 +7,7 @@ import { sourceLabel } from '../lib/source'
 import { daysLeft } from '../lib/standing'
 import { PAGE, radius } from '../theme'
 import { useConfirm } from '../ui/Confirm'
-import { Message } from '../ui/controls'
+import { Button, Message } from '../ui/controls'
 import { Bar } from '../ui/Header'
 import { Picture } from '../ui/Picture'
 import { Text } from '../ui/Text'
@@ -19,24 +19,22 @@ export default function Trash() {
   const busy = restore.isPending || empty.isPending
   const ask = (items: TrashedItem[]) =>
     confirm({
-      title: 'Empty the trash?',
+      title: 'Delete everything in the trash?',
       body: `${items.length === 1 ? 'The save in it is' : `All ${items.length.toLocaleString('en')} saves in it are`} deleted for good. This cannot be undone.`,
-      confirm: 'Empty trash',
+      confirm: 'Delete everything',
       // The first is the newest: one deleted elsewhere since is not in this list, and stays.
       onConfirm: () => empty.mutate(items[0].deletedAt),
     })
   return (
     <>
-      <Bar title="Trash">
-        {data?.length ? <Word inBar label="Empty" busy={busy} onPress={() => ask(data)} /> : null}
-      </Bar>
+      <Bar title="Trash" />
       {data ? (
         <FlatList
           data={data}
           keyExtractor={i => i.id}
           renderItem={({ item }) => <Trashed item={item} busy={busy} onRestore={() => restore.mutate(item.id)} />}
           ListEmptyComponent={<Message title="Nothing in the trash" body="What you delete waits here for 30 days." />}
-          contentContainerStyle={{ paddingHorizontal: PAGE, paddingTop: 8, paddingBottom: insets.bottom + 24 }}
+          contentContainerStyle={{ paddingHorizontal: PAGE, paddingTop: 8, paddingBottom: 24 }}
         />
       ) : error ? (
         <Message
@@ -44,6 +42,19 @@ export default function Trash() {
           body={error.message}
           action={{ label: 'Try again', onPress: () => refetch() }}
         />
+      ) : null}
+      {/* A button of its own. It was the word "Empty" in the bar, which beside "Trash"
+          read as how the trash is, and Ibrahim asked for what it does (2026-12-26). */}
+      {data?.length ? (
+        <View style={{ paddingHorizontal: PAGE, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
+          <Button
+            tone="line"
+            icon="trash"
+            label="Delete everything"
+            busy={empty.isPending}
+            onPress={() => busy || ask(data)}
+          />
+        </View>
       ) : null}
     </>
   )
@@ -71,19 +82,7 @@ function Trashed({ item, busy, onRestore }: { item: TrashedItem; busy: boolean; 
   )
 }
 
-function Word({
-  label,
-  about,
-  inBar,
-  busy,
-  onPress,
-}: {
-  label: string
-  about?: string
-  inBar?: boolean
-  busy: boolean
-  onPress: () => void
-}) {
+function Word({ label, about, busy, onPress }: { label: string; about?: string; busy: boolean; onPress: () => void }) {
   return (
     <Pressable
       onPress={onPress}
@@ -94,7 +93,6 @@ function Word({
         minHeight: 44,
         justifyContent: 'center',
         paddingLeft: 12,
-        paddingRight: inBar ? 12 : 0,
         opacity: busy || pressed ? 0.5 : 1,
       })}
     >
