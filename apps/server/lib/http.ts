@@ -6,6 +6,7 @@ import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
+import { createGzip, gzip } from 'node:zlib'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Stats } from 'node:fs'
 import type { z } from 'zod'
@@ -27,11 +28,37 @@ const MIME: Record<string, string> = {
   '.woff2': 'font/woff2',
 }
 
+// ---- compression -------------------------------------------------------
+
+// Smaller than this, a body fits in one packet either way.
+const WORTH_PACKING = 1024
+// Text only: pictures, PDFs and audio are compressed already.
+const TEXT = /^(text\/|image\/svg)/
+
+// "gzip;q=0" is how a client says it does not take it.
+const takesGzip = (req: IncomingMessage): boolean =>
+  String(req.headers['accept-encoding'] ?? '')
+    .split(',')
+    .some(e => /^\s*gzip\s*(;\s*q=(1|0\.0*[1-9]).*)?$/i.test(e))
+
 // ---- tiny helpers ------------------------------------------------------
 export function json(res: ServerResponse, code: number, obj: unknown): void {
   const body = JSON.stringify(obj)
-  res.writeHead(code, { 'Content-Type': 'application/json; charset=utf-8' })
-  res.end(body)
+  const type = { 'Content-Type': 'application/json; charset=utf-8' }
+  if (Buffer.byteLength(body) < WORTH_PACKING) {
+    res.writeHead(code, type)
+    return void res.end(body)
+  }
+  const vary = { ...type, Vary: 'Accept-Encoding' }
+  if (!takesGzip(res.req)) {
+    res.writeHead(code, vary)
+    return void res.end(body)
+  }
+  // The head goes now, not when the packing is done: a handler that fails after
+  // answering must find the answer begun (router.ts), not send a second one.
+  res.writeHead(code, { ...vary, 'Content-Encoding': 'gzip' })
+  // Off the main thread, which every other request is waiting for.
+  gzip(body, (err, packed) => (err ? res.destroy(err) : res.end(packed)))
 }
 
 // Every refusal carries a code, which is what a client branches on; the words are
@@ -156,12 +183,25 @@ export async function sendFile(
 ): Promise<void> {
   if (!existsSync(filePath)) return fail(res, 404, 'not_found', 'Not found')
   const stat = statSync(filePath)
-  const etag = etagFor(stat)
-  const all = { ...headers, ETag: etag, 'Last-Modified': new Date(stat.mtimeMs).toUTCString() }
+  const text = TEXT.test(headers['Content-Type']) && stat.size >= WORTH_PACKING
+  // Never a part: a range counts the file's own bytes.
+  const pack = text && !req.headers.range && takesGzip(req)
+  // A strong ETag promises the same bytes, and packed they are others.
+  const etag = pack ? etagFor(stat).replace(/"$/, '-gz"') : etagFor(stat)
+  const all = {
+    ...headers,
+    ETag: etag,
+    'Last-Modified': new Date(stat.mtimeMs).toUTCString(),
+    ...(text && { Vary: 'Accept-Encoding' }),
+  }
   if (isFresh(req, etag, stat.mtimeMs)) {
     res.writeHead(304, all)
     res.end()
     return
+  }
+  if (pack) {
+    res.writeHead(200, { ...all, 'Content-Encoding': 'gzip' })
+    return await pipeline(createReadStream(filePath), createGzip(), res)
   }
   // Streamed, not read whole: an audio file is up to 200 MB.
   const { size } = stat
