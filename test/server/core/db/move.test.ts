@@ -138,6 +138,7 @@ test('every field of a note arrives', () => {
     transcribedAt: null,
     glancedAt: null,
     likely: null,
+    sortedAt: null,
     highlights: [],
     found: [],
     fetchTries: 2,
@@ -276,6 +277,7 @@ test('spaces keep members, hand removals, nesting, rules and canvas', () => {
     itemIds: ['c', 'a'],
     removedIds: ['b'],
     count: 2,
+    auto: false,
     canvas,
   })
   assert.equal(spaces.get(u, 'parent')?.description, 'all of it')

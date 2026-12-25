@@ -97,3 +97,10 @@ test('items are put in and taken out by address, and the list carries each space
   assert.equal((await call('DELETE', `/api/v1/spaces/${id}`)).status, 200)
   assert.equal((await call('DELETE', `/api/v1/spaces/${id}`)).body.code, 'not_found')
 })
+
+test('the switch that lets Kothai add to a space is an update of its own', async () => {
+  fresh()
+  const { id } = spaces.create(u, { name: 'Trip' })
+  assert.equal((await patch(id, { auto: true })).code, 200)
+  assert.equal(spaces.get(u, id)?.auto, true)
+})

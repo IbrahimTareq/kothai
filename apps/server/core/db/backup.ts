@@ -100,7 +100,7 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
         `id, type, url, canonical_url, title, summary, category, note, account, site_title, site_text, site_name,
            image_text, image_source, tags_edited, created_at, imported_at, updated_at, fetched_at, extracted_at,
            labelled_at, slides_checked_at, fetch_tries, points, pointed_at, deleted_at, trashed, opened_at, kept_at,
-           audio_url, audio_seconds, audio_note, transcribed_at, glanced_at, likely`,
+           audio_url, audio_seconds, audio_note, transcribed_at, glanced_at, likely, sorted_at`,
         'WHERE deleted_at IS NULL OR trashed = 1 ORDER BY seq',
         { ...user, rev },
       )
@@ -109,7 +109,7 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
       copy('annotations', 'id, item_id, quote, prefix, suffix, start, "end", page, created_at', '', user)
       const spaces = copy(
         'spaces',
-        'id, parent_id, name, description, rule_tags, canvas, created_at',
+        'id, parent_id, name, description, rule_tags, canvas, created_at, auto',
         'WHERE deleted_at IS NULL ORDER BY seq',
         { ...user, rev },
       )

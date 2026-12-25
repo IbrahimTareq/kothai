@@ -105,6 +105,7 @@ export function check(u: string, from: OldLibrary): void {
       itemIds,
       removedIds: unique(s.removedIds).filter(id => notes.has(id) && !itemIds.includes(id)),
       count: itemIds.length,
+      auto: false,
       ...(s.parentId ? { parentId: s.parentId } : {}),
       ...(s.description ? { description: s.description } : {}),
       ...(s.canvas ? { canvas: s.canvas } : {}),

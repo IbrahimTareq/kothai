@@ -335,3 +335,12 @@ test('another user sees and changes nothing', () => {
   assert.deepEqual(space(c.id).itemIds, [])
   assert.equal(space(c.id).name, 'Mine')
 })
+
+test('a space made by hand is not one Kothai adds to, until its switch is put on', () => {
+  fresh()
+  const made = spaces.create(u, { name: 'Trip' })
+  assert.equal(made.auto, false)
+  assert.equal(spaces.update(u, made.id, { auto: true })?.auto, true)
+  const theirs = spaces.create(u, { name: 'Coffee', description: 'Beans and brewing.', auto: true })
+  assert.deepEqual([theirs.auto, theirs.description], [true, 'Beans and brewing.'])
+})

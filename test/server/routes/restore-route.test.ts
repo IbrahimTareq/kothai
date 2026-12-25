@@ -351,7 +351,8 @@ test('where each passage is comes back with it', async () => {
 // so the copy can name columns the backup was made without.
 // What 011 added, taken off a backup made now to make an older one: left on,
 // the step that adds it cannot run again.
-const BEFORE_EXTRACT = `ALTER TABLE chat_messages DROP COLUMN show; DROP INDEX chats_by_item; ALTER TABLE chats DROP COLUMN item_id;
+const BEFORE_EXTRACT = `ALTER TABLE spaces DROP COLUMN auto; DROP TABLE sorts;
+  ALTER TABLE chat_messages DROP COLUMN show; DROP INDEX chats_by_item; ALTER TABLE chats DROP COLUMN item_id;
   ALTER TABLE items DROP COLUMN audio_url; ALTER TABLE items DROP COLUMN audio_seconds;
   ALTER TABLE items DROP COLUMN audio_note; ALTER TABLE items DROP COLUMN transcribed_at;
   ALTER TABLE settings DROP COLUMN speech; DROP TABLE shown; ALTER TABLE passages DROP COLUMN found_id; DROP TABLE found;
@@ -483,6 +484,21 @@ test('opened and kept times survive a restore', async () => {
       opened_at: opened,
       kept_at: kept,
     },
+  )
+})
+
+test('a restore keeps which spaces Kothai adds to, and which saves it has sorted', async () => {
+  const { id } = add('https://x/1')
+  const sortedAt = '2026-12-26T00:00:00.000Z'
+  items.patchItem(u, id, { sortedAt })
+  spaces.create(u, { name: 'Coffee', auto: true })
+  const backup = await takeBackup()
+  empty()
+  await restored(backup)
+  assert.equal(items.getItem(u, id)?.sortedAt, sortedAt)
+  assert.deepEqual(
+    spaces.all(u).map(s => [s.name, s.auto]),
+    [['Coffee', true]],
   )
 })
 

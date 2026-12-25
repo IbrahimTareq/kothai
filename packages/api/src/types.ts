@@ -216,6 +216,7 @@ export interface Space {
   tags: string[] // an item with any of these is added by itself; empty for none
   itemIds: string[] // newest first
   removedIds: string[] // taken out by hand, so never added by a tag again
+  auto: boolean // Kothai sorts new saves into it
   count: number
   covers: Item[] // the newest few, for a tile
   canvas?: CanvasDoc // absent until first saved

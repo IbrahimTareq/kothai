@@ -156,7 +156,17 @@ test('a library replaced elsewhere reloads the page: every view holds the old on
 })
 
 const space = (itemIds: string[]) =>
-  ({ id: 's', name: 'S', itemIds, removedIds: [], tags: [], count: itemIds.length, covers: [], createdAt: '' }) as const
+  ({
+    id: 's',
+    name: 'S',
+    itemIds,
+    removedIds: [],
+    tags: [],
+    count: itemIds.length,
+    auto: false,
+    covers: [],
+    createdAt: '',
+  }) as const
 type Members = Parameters<typeof useSpaceMembers>
 const members = (p: { space: Members[0] }) => useSpaceMembers(p.space, true)
 const idsOf = (n: number, from = 0) => all.slice(from, n).map(i => i.id)

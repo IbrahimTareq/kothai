@@ -48,6 +48,7 @@ export const bodies = {
       description: z.string(),
       tags: z.array(z.string()),
       parentId: z.string().nullable(),
+      auto: z.boolean(),
       canvas: z.unknown(), // cleaned by the server's lib/canvas.ts
     })
     .partial(),

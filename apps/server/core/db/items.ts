@@ -49,6 +49,7 @@ interface Columns {
   glancedAt: string | null // read without its video (020)
   likely: boolean | null // looks to name something worth reading it for (021)
   labelledAt: string | null
+  sortedAt: string | null // put in the spaces it belongs in, or found to belong in none (022)
   slidesCheckedAt: string | null
   pointedAt: string | null
   audioUrl: string | null // an episode's, on its own host
@@ -109,6 +110,7 @@ const COLUMN: Record<keyof Columns, string> = {
   glancedAt: 'glanced_at',
   likely: 'likely',
   labelledAt: 'labelled_at',
+  sortedAt: 'sorted_at',
   slidesCheckedAt: 'slides_checked_at',
   pointedAt: 'pointed_at',
   audioUrl: 'audio_url',
@@ -173,6 +175,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
     glancedAt: maybe(r.glanced_at),
     likely: r.likely === null ? null : r.likely === 1,
     labelledAt: maybe(r.labelled_at),
+    sortedAt: maybe(r.sorted_at),
     slidesCheckedAt: maybe(r.slides_checked_at),
     pointedAt: maybe(r.pointed_at),
     audioUrl: maybe(r.audio_url),

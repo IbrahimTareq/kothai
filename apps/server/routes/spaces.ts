@@ -50,6 +50,7 @@ export async function handleUpdateSpace(userId: string, req: IncomingMessage, re
   }
   if (fields.description !== undefined) patch.description = fields.description.trim().slice(0, 500)
   if (fields.tags) patch.tags = normalizeTags(fields.tags, { max: 40 })
+  if (fields.auto !== undefined) patch.auto = fields.auto
   if (fields.parentId === null) patch.parentId = null
   else if (fields.parentId !== undefined) {
     if (!canHold(userId, fields.parentId, id)) return invalid(res, 'invalid parent')

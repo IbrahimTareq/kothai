@@ -12,7 +12,7 @@ import type { ItemCard } from './items.ts'
 // `covers` are still rows of this library here, not what is sent.
 export type Space = Omit<WireSpace, 'covers'>
 // null lifts a space to the top level, or clears its canvas.
-export type SpacePatch = Partial<Pick<Space, 'name' | 'description' | 'tags'>> & {
+export type SpacePatch = Partial<Pick<Space, 'name' | 'description' | 'tags' | 'auto'>> & {
   parentId?: string | null
   canvas?: CanvasDoc | null
 }
@@ -44,6 +44,7 @@ function toSpace(r: Record<string, SQLOutputValue>): Space {
     itemIds,
     removedIds: members(id, 'removed'),
     count: itemIds.length,
+    auto: r.auto === 1,
     ...(r.parent_id ? { parentId: String(r.parent_id) } : {}),
     ...(r.description ? { description: String(r.description) } : {}),
     ...(r.canvas ? { canvas: JSON.parse(String(r.canvas)) } : {}),
@@ -133,15 +134,32 @@ function backfill(userId: string, s: Space): void {
 
 export function create(
   userId: string,
-  { name, tags = [], parentId }: { name: string; tags?: string[]; parentId?: string },
+  {
+    name,
+    tags = [],
+    parentId,
+    description,
+    auto = false,
+  }: { name: string; tags?: string[]; parentId?: string; description?: string; auto?: boolean },
 ): SpaceWithCovers {
   const id = randomUUID()
   return transaction(() => {
     db()
       .prepare(
-        'INSERT INTO spaces (id, user_id, parent_id, name, rule_tags, created_at, rev) VALUES (?, ?, ?, ?, ?, ?, ?)',
+        `INSERT INTO spaces (id, user_id, parent_id, name, description, auto, rule_tags, created_at, rev)
+           VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
       )
-      .run(id, userId, parentId ?? null, name, JSON.stringify(norm(tags)), new Date().toISOString(), nextRev())
+      .run(
+        id,
+        userId,
+        parentId ?? null,
+        name,
+        description || null,
+        Number(auto),
+        JSON.stringify(norm(tags)),
+        new Date().toISOString(),
+        nextRev(),
+      )
     const made = change(userId, id, s => {
       if (s.tags.length) backfill(userId, s)
     })
@@ -161,11 +179,12 @@ const inTrash = (spaceId: string): string[] =>
 // and sanitised the canvas.
 export function update(userId: string, id: string, patch: SpacePatch): SpaceWithCovers | null {
   return change(userId, id, s => {
-    const set = (column: string, value: string | null) =>
+    const set = (column: string, value: string | number | null) =>
       db().prepare(`UPDATE spaces SET ${column} = ? WHERE id = ?`).run(value, id)
     if (patch.name !== undefined) set('name', patch.name)
     if (patch.description !== undefined) set('description', patch.description || null)
     if (patch.parentId !== undefined) set('parent_id', patch.parentId)
+    if (patch.auto !== undefined) set('auto', Number(patch.auto))
     // A device sends its whole canvas, and one that had not heard of a delete
     // drew the card again, to come back with the item when it was restored.
     if (patch.canvas !== undefined) set('canvas', patch.canvas && JSON.stringify(without(patch.canvas, inTrash(id))))
