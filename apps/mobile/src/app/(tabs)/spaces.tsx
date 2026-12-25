@@ -3,7 +3,8 @@ import { RefreshControl, ScrollView } from 'react-native'
 import { useSpaces } from '../../lib/data'
 import { childrenOf } from '../../lib/spaces'
 import { useColors } from '../../theme'
-import { IconButton, Message } from '../../ui/controls'
+import { Message } from '../../ui/controls'
+import { Fab, FAB_SPACE } from '../../ui/Fab'
 import { Title } from '../../ui/Header'
 import { NewSpace, SpaceTiles } from '../../ui/Spaces'
 import { useTabBarSpace } from '../../ui/TabBar'
@@ -18,7 +19,7 @@ export default function Spaces() {
   return (
     <>
       <ScrollView
-        contentContainerStyle={{ paddingBottom: 24 + bottom }}
+        contentContainerStyle={{ paddingBottom: 24 + bottom + FAB_SPACE }}
         showsVerticalScrollIndicator={false}
         refreshControl={
           <RefreshControl
@@ -34,7 +35,7 @@ export default function Spaces() {
           />
         }
       >
-        <Title action={<IconButton icon="add" label="New space" onPress={() => setAdding(true)} />}>Spaces</Title>
+        <Title>Spaces</Title>
         {spaces.isError && !spaces.data ? (
           <Message
             title="Can't reach Kothai"
@@ -51,6 +52,7 @@ export default function Spaces() {
           <SpaceTiles spaces={spaces.data && top} />
         )}
       </ScrollView>
+      <Fab label="New space" onPress={() => setAdding(true)} />
       <NewSpace open={adding} onClose={() => setAdding(false)} />
     </>
   )

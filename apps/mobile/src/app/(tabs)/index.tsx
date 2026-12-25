@@ -3,11 +3,12 @@ import type { Item } from '@kothai/api'
 import { router } from 'expo-router'
 import { useDeferredValue, useEffect, useRef, useState } from 'react'
 import { View } from 'react-native'
-import { useHasPiles, useItems } from '../../lib/data'
+import { useItems } from '../../lib/data'
 import { filters, type Filter } from '../../lib/source'
 import { PAGE } from '../../theme'
 import { BringBack } from '../../ui/BringBack'
-import { Chip, Field, IconButton, Message } from '../../ui/controls'
+import { Chip, Field, Message } from '../../ui/controls'
+import { Fab, FAB_SPACE } from '../../ui/Fab'
 import { FadeScrollRow } from '../../ui/FadeScrollRow'
 import { Title } from '../../ui/Header'
 import { useTabBarSpace } from '../../ui/TabBar'
@@ -27,7 +28,6 @@ export default function Everything() {
     ...(filter?.type ? { type: filter.type } : {}),
     ...(filter?.source ? { source: filter.source } : {}),
   })
-  const piles = useHasPiles(list.isSuccess)
   const bottom = useTabBarSpace()
   const wall = useRef<FlashListRef<Item>>(null)
   const chips = useDeferredValue(filters(list.first?.facets ?? { types: {}, sources: {} }, filter))
@@ -37,60 +37,56 @@ export default function Everything() {
   }
 
   return (
-    <Wall
-      ref={wall}
-      list={list}
-      bottom={bottom}
-      header={
-        <>
-          <Title
-            count={list.first?.total}
-            action={
-              piles ? <IconButton icon="declutter" label="Declutter" onPress={() => router.push('/declutter')} /> : null
-            }
-          >
-            Everything
-          </Title>
-          <View style={{ paddingHorizontal: PAGE }}>
-            <Field
-              value={typed}
-              onChangeText={setTyped}
-              placeholder="Search"
-              accessibilityLabel="Search everything"
-              returnKeyType="search"
-              clearButtonMode="while-editing"
-              autoCapitalize="none"
-              autoCorrect={false}
-            />
-          </View>
-          <FadeScrollRow
-            showsHorizontalScrollIndicator={false}
-            keyboardShouldPersistTaps="handled"
-            contentContainerStyle={{ gap: 8, paddingHorizontal: PAGE, paddingVertical: 14 }}
-          >
-            <Chip label="All" on={!filter} onPress={() => pick()} />
-            {chips.map(f => (
-              <Chip
-                key={f.label}
-                label={f.label}
-                on={f.label === filter?.label}
-                onPress={() => pick(f.label === filter?.label ? undefined : f)}
+    <>
+      <Wall
+        ref={wall}
+        list={list}
+        bottom={bottom + FAB_SPACE}
+        header={
+          <>
+            <Title count={list.first?.total}>Everything</Title>
+            <View style={{ paddingHorizontal: PAGE }}>
+              <Field
+                value={typed}
+                onChangeText={setTyped}
+                placeholder="Search"
+                accessibilityLabel="Search everything"
+                returnKeyType="search"
+                clearButtonMode="while-editing"
+                autoCapitalize="none"
+                autoCorrect={false}
               />
-            ))}
-          </FadeScrollRow>
-          {q || filter ? null : <BringBack loaded={list.isSuccess} />}
-        </>
-      }
-      empty={
-        q || filter ? (
-          <Message title="Nothing found" body={q ? `Nothing here matches “${q}”` : undefined} />
-        ) : (
-          <Message
-            title="Nothing saved yet"
-            body="Share something to Kothai from any app, or tap + to add a link, a note or a photo"
-          />
-        )
-      }
-    />
+            </View>
+            <FadeScrollRow
+              showsHorizontalScrollIndicator={false}
+              keyboardShouldPersistTaps="handled"
+              contentContainerStyle={{ gap: 8, paddingHorizontal: PAGE, paddingVertical: 14 }}
+            >
+              <Chip label="All" on={!filter} onPress={() => pick()} />
+              {chips.map(f => (
+                <Chip
+                  key={f.label}
+                  label={f.label}
+                  on={f.label === filter?.label}
+                  onPress={() => pick(f.label === filter?.label ? undefined : f)}
+                />
+              ))}
+            </FadeScrollRow>
+            {q || filter ? null : <BringBack loaded={list.isSuccess} />}
+          </>
+        }
+        empty={
+          q || filter ? (
+            <Message title="Nothing found" body={q ? `Nothing here matches “${q}”` : undefined} />
+          ) : (
+            <Message
+              title="Nothing saved yet"
+              body="Share something to Kothai from any app, or tap + to add a link, a note or a photo"
+            />
+          )
+        }
+      />
+      <Fab label="Save something" onPress={() => router.push('/capture')} />
+    </>
   )
 }

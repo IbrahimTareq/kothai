@@ -1,25 +1,30 @@
-import { Stack } from 'expo-router'
+import { useNavigationState } from 'expo-router/react-navigation'
 import { useEffect, useRef } from 'react'
 import { AccessibilityInfo, View } from 'react-native'
-import { useSafeAreaInsets } from 'react-native-safe-area-context'
-import { usePile } from '../lib/data'
-import { place } from '../lib/deck'
-import { sourceLabel } from '../lib/source'
-import { PAGE, radius } from '../theme'
-import { Button, Chip, Message } from '../ui/controls'
-import { Bar } from '../ui/Header'
-import { Skeleton } from '../ui/Skeleton'
-import { SwipeCard } from '../ui/SwipeCard'
+import { usePile } from '../../lib/data'
+import { place } from '../../lib/deck'
+import { sourceLabel } from '../../lib/source'
+import { PAGE, radius } from '../../theme'
+import { Button, Chip, Message } from '../../ui/controls'
+import { Title } from '../../ui/Header'
+import { Skeleton } from '../../ui/Skeleton'
+import { SwipeCard } from '../../ui/SwipeCard'
+import { useTabBarSpace } from '../../ui/TabBar'
+import { Text } from '../../ui/Text'
 
+// A sitting lasts while its tab is the one chosen, a card opened over it included.
+// Ending it is what sends its last swipes and asks the library again, and a tab
+// is never taken down by itself.
 export default function Declutter() {
-  const insets = useSafeAreaInsets()
+  const chosen = useNavigationState(tabs => tabs.routes[tabs.index].name === 'declutter')
+  return chosen ? <Pile /> : <Title>Declutter</Title>
+}
+
+function Pile() {
+  const bottom = useTabBarSpace()
   const { deck, looking, trouble, swipe, undo, another } = usePile()
   const { cards, past } = deck
   const [top] = cards
-  // The bar cuts a long title at its end, which is where the count is.
-  const topic = deck.topic ?? 'Odds and ends'
-  const name = topic.length > 20 ? `${topic.slice(0, 19).trimEnd()}…` : topic
-
   // To a screen reader on a button, one card gives way to the next in silence.
   const last = useRef(top)
   useEffect(() => {
@@ -30,16 +35,15 @@ export default function Declutter() {
 
   return (
     <View style={{ flex: 1, overflow: 'hidden' }}>
-      {/* On iOS 26 a swipe right anywhere goes back, which is also how a card is kept. */}
-      <Stack.Screen options={{ fullScreenGestureEnabled: false }} />
-      <Bar title={top ? `${name} · ${place(deck)} of ${deck.size}` : 'Declutter'}>
-        {top ? (
-          <View style={{ paddingRight: PAGE - 4 }}>
-            <Chip label="Another topic" onPress={looking ? undefined : another} />
-          </View>
-        ) : null}
-      </Bar>
-      <View style={{ flex: 1, margin: PAGE, marginTop: 8 }}>
+      <Title action={top ? <Chip label="Another topic" onPress={looking ? undefined : another} /> : null}>
+        Declutter
+      </Title>
+      {top ? (
+        <Text tone="mute" numberOfLines={1} style={{ paddingHorizontal: PAGE }}>
+          {`${place(deck)} of ${deck.size} · ${deck.topic ?? 'Odds and ends'}`}
+        </Text>
+      ) : null}
+      <View style={{ flex: 1, margin: PAGE, marginTop: 12 }}>
         {top ? null : looking ? (
           <Skeleton height={0} style={{ flex: 1, borderRadius: radius.card }} />
         ) : trouble ? (
@@ -62,7 +66,7 @@ export default function Declutter() {
             flexDirection: 'row',
             gap: 8,
             paddingHorizontal: PAGE,
-            paddingBottom: Math.max(insets.bottom, PAGE),
+            paddingBottom: bottom + PAGE,
           }}
         >
           <Button

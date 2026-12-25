@@ -26,7 +26,6 @@ const ICONS = {
   send: { ios: 'arrow.up', android: 'arrow_upward' },
   scan: { ios: 'qrcode.viewfinder', android: 'qr_code_scanner' },
   stop: { ios: 'stop.fill', android: 'stop' },
-  declutter: { ios: 'rectangle.stack', android: 'stacks' },
   trash: { ios: 'trash', android: 'delete' },
 } as const satisfies Record<string, SymbolViewProps['name']>
 

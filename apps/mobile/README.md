@@ -19,10 +19,10 @@ share sheet.
   whose button opens the app (`kothai://phone`, `src/app/phone.tsx`). Any web
   page can open such a link, so it asks first and sends nothing until the tap.
   On a phone connected elsewhere, it offers to switch.
-- **Declutter**, the button beside Everything's title, deals old saves of one
+- **Declutter**, a tab, deals old saves of one
   topic a card at a time: right keeps, left lets go to the trash, and Undo goes
   back to the start of the sitting (`src/lib/deck.ts`). A server without it
-  answers 404, and there is then no button.
+  answers 404, which the tab says.
 - Reading needs a connection. Saving does not: a save waits on the phone and
   goes when the server can be reached.
 
