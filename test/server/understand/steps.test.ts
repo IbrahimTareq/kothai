@@ -36,6 +36,7 @@ import { claim, fail, reclaimExpired } from '../../../apps/server/core/db/jobs.t
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { FeatureDisabledError } from '../../../apps/server/ai/roles.ts'
 import { plainText } from '@kothai/api/markdown'
+import { transcriptOf } from '@kothai/api/transcript'
 import { YtDlpFailed } from '../../../apps/server/lib/ytdlp.ts'
 
 // Imported late: it must meet the stand-ins the helper has just installed.
@@ -1141,6 +1142,51 @@ test('a transcript is owed points, counted on its words', async () => {
 test('the call reads at most 12,000 characters', async () => {
   await reading('article', `**${'a'.repeat(20_000)}**`)
   assert.deepEqual(calls.points, ['a'.repeat(12_000)])
+})
+
+// A talk's point is as likely to come in its last ten minutes as in its first.
+const talk = (minutes: number) =>
+  transcriptOf(
+    Array.from({ length: minutes }, (_, i) => ({
+      at: i * 60,
+      text:
+        i === minutes - 1 ? 'And that is why the zebra has stripes.' : `Minute ${i}. ${'So it goes on. '.repeat(40)}`,
+    })),
+  )
+
+test('a transcript’s title and points are written from all of it', async () => {
+  const { id } = add({
+    type: 'video',
+    url: YT,
+    fetchedAt: 'x',
+    siteTitle: 'A talk',
+    siteText: 'About it. '.repeat(500),
+  })
+  setContent(u, id, 'transcript', talk(100))
+  queue(id, 'label')
+  await work()
+  assert.ok(get(id).labelledAt)
+  const [{ text }] = calls.classify
+  assert.ok(text.length <= 3_000 && text.includes('zebra') && text.includes('Minute 0.'), 'the label’s 3,000')
+  assert.ok(text.startsWith(`${YT}\n\nA talk`))
+  assert.equal(calls.points[0], plainText(talk(100)), 'the points read it whole')
+})
+
+test('a model on this machine is given a transcript in parts, 12,000 characters at most', async t => {
+  process.env.KOTHAI_AI_BASE_URL = 'http://ollama:11434/v1'
+  t.after(() => delete process.env.KOTHAI_AI_BASE_URL)
+  await reading('transcript', talk(100), { type: 'video', url: YT })
+  assert.ok(calls.points[0].length <= 12_000)
+  assert.ok(calls.points[0].includes('zebra'))
+})
+
+test('an article is still read from its opening alone', async () => {
+  const { id } = add({ fetchedAt: 'x' })
+  setContent(u, id, 'article', `${'So it goes on. '.repeat(4_000)}zebra`)
+  queue(id, 'label')
+  await work()
+  assert.ok(calls.classify[0].text.includes('zebra'), 'the prompt cuts it (ai/prompts.ts)')
+  assert.equal(calls.points[0].length, 12_000)
 })
 
 // Left unmarked, a model that answered too little was asked again for ever.

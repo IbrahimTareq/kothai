@@ -2,6 +2,7 @@
 // item carries by now.
 import * as ai from '../ai/index.ts'
 import { getItem, patchItem, setTags } from '../core/db/items.ts'
+import type { Item } from '../core/db/items.ts'
 import type { Job } from '../core/db/jobs.ts'
 import * as spaces from '../core/db/spaces.ts'
 import { topTags } from '../core/db/tags.ts'
@@ -10,6 +11,17 @@ import { isInstagramPost } from '../lib/ytdlp.ts'
 import { embedKey } from './embed-key.ts'
 import { complete, readable } from './next-step.ts'
 import { matchTags } from './tag-match.ts'
+import { windowsOf } from './windows.ts'
+
+// The prompt takes the first 3,000 characters (classifyUserPrompt). Of what was
+// said in a talk that would be its first minutes, so it is given parts of the
+// whole, after at most half as much of what its page says.
+const LABEL_CHARS = 3_000
+function toLabel(item: Item): string {
+  if (item.content?.source !== 'transcript') return readable(item)
+  const page = readable({ ...item, content: null }).slice(0, LABEL_CHARS / 2)
+  return `${page}\n\n${windowsOf(item.content.text, LABEL_CHARS - page.length - 2)}`
+}
 
 export async function label(job: Job): Promise<void> {
   const { userId } = job
@@ -17,7 +29,7 @@ export async function label(job: Job): Promise<void> {
   if (!item || !ai.roleEnabled('llm')) return void complete(job, () => {})
   const text = readable(item)
   const { title, summary, category, type, tags } = await ai.classify({
-    text,
+    text: toLabel(item),
     now: new Date().toISOString(),
     knownTags: topTags(userId),
     // The poster's own hashtags are candidates, not tags: as many are noise
