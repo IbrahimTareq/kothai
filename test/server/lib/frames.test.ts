@@ -89,6 +89,14 @@ test('a file that is not .mp4, .webm or .mov is refused before ffmpeg runs', asy
   }
 })
 
+test('a duration that is not a positive number is refused before ffmpeg runs', async () => {
+  for (const duration of [0, -1, Number.NaN, Number.POSITIVE_INFINITY]) {
+    const bin = fake('ok')
+    await assert.rejects(pullFrames(video('video.mp4'), out(), duration, { bin }), failed('refused'), String(duration))
+    assert.equal(ran(), false, String(duration))
+  }
+})
+
 const ffmpeg = (() => {
   try {
     execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' })

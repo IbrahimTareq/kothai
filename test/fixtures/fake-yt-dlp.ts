@@ -1,7 +1,7 @@
 // A stand-in for yt-dlp: `<mode> <log file> <yt-dlp args…>`. The mode travels
 // as an argument because the runner passes on nothing but PATH and TMPDIR.
 import { spawn } from 'node:child_process'
-import { writeFileSync } from 'node:fs'
+import { appendFileSync, writeFileSync } from 'node:fs'
 import { join } from 'node:path'
 
 const [mode = '', log = '', ...args] = process.argv.slice(2)
@@ -19,6 +19,14 @@ else if (mode === 'garbage') console.log('not json')
 // As a download does: a file of that many bytes where `-o` says.
 else if (mode.startsWith('write:'))
   writeFileSync(args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4'), Buffer.alloc(Number(mode.slice(6))))
+// A download that announces no size: written on and on, never finished.
+else if (mode === 'flood') {
+  const part = args[args.indexOf('-o') + 1].replace('%(ext)s', 'mp4.part')
+  setInterval(() => appendFileSync(part, Buffer.alloc(256_000)), 20)
+}
+// yt-dlp refusing an announced size: it says so, writes nothing and exits 0.
+else if (mode === 'announced-too-big')
+  console.log('[download] File is larger than max-filesize (2000 bytes > 1000 bytes). Aborting.')
 else if (mode.startsWith('err:')) {
   console.error(mode.slice(4))
   process.exitCode = 1

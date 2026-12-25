@@ -64,8 +64,8 @@ export class YtDlpFailed extends Error {
   reason: Reason
   // judge() in core/jobs.ts reads it: whether the job is tried again.
   transient: boolean
-  constructor(reason: Reason) {
-    super(FAILURES[reason].message)
+  constructor(reason: Reason, message = FAILURES[reason].message) {
+    super(message)
     this.reason = reason
     this.transient = FAILURES[reason].transient
   }
@@ -140,6 +140,8 @@ export async function runYtDlp(
   }
 }
 
+const VIDEO_TOO_BIG = "The post's video is too large to read."
+
 // Downloads a post's video into `dir`, the smallest yt-dlp offers, and
 // resolves with its path. The caller owns `dir` and removes it.
 export async function downloadVideo(
@@ -149,26 +151,61 @@ export async function downloadVideo(
 ): Promise<string> {
   if (!isInstagramPost(url) && !isTikTokPost(url)) throw new YtDlpFailed('refused')
   const maxBytes = opts.maxBytes ?? 100_000_000
-  const flags = ['--ignore-config', '--no-cache-dir', '--no-warnings', '--socket-timeout', '20']
-  // Never the generic extractor: see the top of this file.
-  flags.push('--use-extractors', 'Instagram,TikTok', '--no-playlist')
+  // No progress lines: they count against the output cap, and a long download
+  // printed enough of them to be killed as too-big.
+  const flags = ['--ignore-config', '--no-cache-dir', '--no-warnings', '--no-progress', '--socket-timeout', '20']
+  // Never the generic extractor: see the top of this file. One entry, said
+  // outright: --max-downloads 1 would stop after it with exit 101.
+  flags.push('--use-extractors', 'Instagram,TikTok', '--no-playlist', '--playlist-items', '1')
+  // yt-dlp runs ffmpeg itself to fix up a file or to fetch HLS, with none of the
+  // guards in frames.ts. The image holds ffmpeg now, so it never may: the one
+  // ffmpeg run is the guarded one.
+  flags.push('--fixup', 'never', '--downloader', 'native')
   flags.push('-f', 'worst[ext=mp4]/worst', '--max-filesize', String(maxBytes), '-o', join(dir, 'video.%(ext)s'))
-  await run([...flags, postUrl(url)], opts.bin, opts.deadlineMs ?? 180_000, 5_000_000)
+  // --max-filesize trusts the size the server announces, and only for a plain
+  // download: one that announces none, or comes in HLS or DASH pieces, is
+  // written whole. So the folder is measured while yt-dlp runs, and the run
+  // killed once it passes the cap, before it fills the disk.
+  let over = false
+  let stdout: string
+  try {
+    stdout = await run([...flags, postUrl(url)], opts.bin, opts.deadlineMs ?? 180_000, 5_000_000, () => {
+      over = sizeOf(dir) > maxBytes
+      return over
+    })
+  } catch (e) {
+    throw over ? new YtDlpFailed('too-big', VIDEO_TOO_BIG) : e
+  }
   const name = readdirSync(dir).find(n => n.startsWith('video.'))
+  // Refusing an announced size, yt-dlp writes nothing and exits 0. As a plain
+  // failure it was tried again, and refused again, for ever.
+  if (!name && /File is larger than max-filesize/.test(stdout)) throw new YtDlpFailed('too-big', VIDEO_TOO_BIG)
   if (!name) throw new YtDlpFailed('failed')
   const file = join(dir, name)
-  // --max-filesize trusts the size the server announces, and a file that
-  // announces none is downloaded whole. So the size is checked once it is here.
+  // The last second's growth, which the watch did not see.
   if (statSync(file).size > maxBytes) {
     rmSync(file, { force: true })
-    throw new YtDlpFailed('too-big')
+    throw new YtDlpFailed('too-big', VIDEO_TOO_BIG)
   }
   return file
 }
 
+// Bytes in the files of `dir`. One can be renamed between the listing and its
+// stat (a .part file finishing), and a throw here would be uncaught.
+function sizeOf(dir: string): number {
+  return readdirSync(dir).reduce((sum, n) => sum + (statSync(join(dir, n), { throwIfNoEntry: false })?.size ?? 0), 0)
+}
+
 // Resolves with what yt-dlp printed. Past `outCap` characters of either stream
 // the run is killed as too-big: what it prints is about someone else's post.
-function run(args: string[], bin: string | undefined, deadlineMs: number, outCap: number): Promise<string> {
+// So is it once `over`, asked each second, says so.
+function run(
+  args: string[],
+  bin: string | undefined,
+  deadlineMs: number,
+  outCap: number,
+  over?: () => boolean,
+): Promise<string> {
   // yt-dlp's Linux builds are one-file: a loader unpacks into $TMPDIR/_MEI…,
   // runs the real program as its child and deletes the folder once it exits.
   // Killing only the loader left that child running, reading Instagram outside
@@ -200,6 +237,7 @@ function run(args: string[], bin: string | undefined, deadlineMs: number, outCap
         }
     }
     const timer = setTimeout(() => kill('timeout'), deadlineMs)
+    const watch = over && setInterval(() => over() && kill('too-big'), 1_000)
     for (const name of ['stdout', 'stderr'] as const)
       child[name].setEncoding('utf8').on('data', (chunk: string) => {
         if (cut) return
@@ -211,6 +249,7 @@ function run(args: string[], bin: string | undefined, deadlineMs: number, outCap
       if (settled) return
       settled = true
       clearTimeout(timer)
+      clearInterval(watch)
       if (child.pid) live.delete(child.pid)
       rmSync(tmp, { recursive: true, force: true })
       if (reason) reject(new YtDlpFailed(reason))

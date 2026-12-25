@@ -269,14 +269,52 @@ test('downloadVideo passes -f worst, --max-filesize and -o inside dir, and never
   assert.equal(args()[args().indexOf('-o') + 1], join(into, 'video.%(ext)s'))
   assert.equal(args()[args().indexOf('--use-extractors') + 1], 'Instagram,TikTok')
   assert.ok(!args().includes('--skip-download'))
+  assert.ok(args().includes('--no-progress'))
+  assert.equal(args()[args().indexOf('--playlist-items') + 1], '1')
   assert.equal(args().at(-1), REEL)
+})
+
+// yt-dlp runs ffmpeg itself to fix up a file or fetch HLS, with none of the
+// guards in frames.ts, and the image holds ffmpeg.
+test('downloadVideo never lets yt-dlp run ffmpeg', async () => {
+  await downloadVideo(REEL, mkdtempSync(join(dir, 'video-')), { bin: fake('write:10') })
+  assert.equal(args()[args().indexOf('--fixup') + 1], 'never')
+  assert.equal(args()[args().indexOf('--downloader') + 1], 'native')
+})
+
+// A download that announces no size, or comes in pieces, passes --max-filesize
+// and was written whole until the deadline.
+test('a download growing past maxBytes is killed as too-big, long before its deadline', async () => {
+  const started = Date.now()
+  const into = mkdtempSync(join(dir, 'video-'))
+  await assert.rejects(
+    downloadVideo(REEL, into, { bin: fake('flood'), maxBytes: 1_000_000, deadlineMs: 20_000 }),
+    (e: unknown) => failed('too-big', false)(e) && /video is too large/.test((e as Error).message),
+  )
+  assert.ok(Date.now() - started < 5_000)
+  const { pid } = seen()
+  for (let i = 0; i < 40 && alive(pid); i++) await new Promise(r => setTimeout(r, 50))
+  assert.equal(alive(pid), false)
+})
+
+// yt-dlp's own refusal exits 0 and writes nothing: as a plain failure it was
+// tried again, and refused again, for ever.
+test('a video whose announced size is over the cap is too-big, not tried again', async () => {
+  const into = mkdtempSync(join(dir, 'video-'))
+  await assert.rejects(
+    downloadVideo(REEL, into, { bin: fake('announced-too-big'), maxBytes: 1000 }),
+    failed('too-big', false),
+  )
 })
 
 // --max-filesize trusts the size the server announces, and a file that
 // announces none is downloaded whole.
 test('a video over maxBytes is refused as too-big even when yt-dlp wrote it', async () => {
   const into = mkdtempSync(join(dir, 'video-'))
-  await assert.rejects(downloadVideo(REEL, into, { bin: fake('write:2000'), maxBytes: 1000 }), failed('too-big', false))
+  await assert.rejects(
+    downloadVideo(REEL, into, { bin: fake('write:2000'), maxBytes: 1000 }),
+    (e: unknown) => failed('too-big', false)(e) && /video is too large/.test((e as Error).message),
+  )
   assert.deepEqual(readdirSync(into), [])
 })
 

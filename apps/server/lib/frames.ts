@@ -62,7 +62,8 @@ export function pullFrames(
   opts: { bin?: string; deadlineMs?: number } = {},
 ): Promise<{ file: string; at: number }[]> {
   const demuxer = DEMUXERS[extname(video)]
-  if (!demuxer) return Promise.reject(new FramesFailed('refused'))
+  // A duration of 0 or none made the rate Infinity or NaN.
+  if (!demuxer || !Number.isFinite(duration) || duration <= 0) return Promise.reject(new FramesFailed('refused'))
   const times = frameTimes(duration)
   const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-protocol_whitelist', 'file', '-f', demuxer]
   args.push('-i', video, '-vf', `fps=${times.length / duration},scale=512:-2`)
