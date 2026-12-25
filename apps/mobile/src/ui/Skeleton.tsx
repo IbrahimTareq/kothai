@@ -3,7 +3,7 @@ import type { DimensionValue, StyleProp, ViewStyle } from 'react-native'
 import Animated, { makeMutable, ReduceMotion, useAnimatedStyle, withRepeat, withTiming } from 'react-native-reanimated'
 import { useColors } from '../theme'
 
-// One clock for every block, so they breathe together.
+// One clock for everything that waits, so they breathe together.
 const pulse = makeMutable(1)
 let started = false
 function start() {
@@ -20,6 +20,11 @@ function start() {
   )
 }
 
+export function useBreath() {
+  useEffect(start, [])
+  return useAnimatedStyle(() => ({ opacity: pulse.get() }))
+}
+
 export function Skeleton({
   width = '100%',
   height,
@@ -30,8 +35,7 @@ export function Skeleton({
   style?: StyleProp<ViewStyle>
 }) {
   const c = useColors()
-  useEffect(start, [])
-  const breath = useAnimatedStyle(() => ({ opacity: pulse.get() }))
+  const breath = useBreath()
   return (
     <Animated.View
       accessible={false}

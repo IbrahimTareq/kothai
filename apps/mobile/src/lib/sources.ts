@@ -15,19 +15,24 @@ export function splitSources<T extends { id: string } & Pick<Item, 'passages'>>(
 }
 
 // Text cut at its citations. An [n] that names nothing in `cites` stays as typed.
+// The space before a number goes: it is raised against the word it follows.
 export function splitCites(text: string, cites: ReadonlyMap<number, unknown>): (string | number)[] {
   const out: (string | number)[] = []
   let last = 0
   for (const m of text.matchAll(/\[(\d+)\]/g)) {
     const n = Number(m[1])
     if (!cites.has(n)) continue
-    if (m.index > last) out.push(text.slice(last, m.index))
+    const before = text.slice(last, m.index).replace(/ $/, '')
+    if (before) out.push(before)
     out.push(n)
     last = m.index + m[0].length
   }
   if (last < text.length) out.push(text.slice(last))
   return out
 }
+
+// React Native cannot raise text inside a line, so the digits are raised ones.
+export const raised = (n: number) => String(n).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)])
 
 // Where a citation's number goes: the item, at the passage it names. Its words
 // go too: passage ids are given again once one is removed, and the item screen

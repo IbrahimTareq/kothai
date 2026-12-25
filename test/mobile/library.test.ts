@@ -5,7 +5,7 @@ import { applyChanges, dropItem, pollDelay, similarBelow } from '../../apps/mobi
 import { pictureSource } from '../../apps/mobile/src/lib/picture.ts'
 import { fileName, plainText } from '../../apps/mobile/src/lib/plain.ts'
 import { filters, hostOf, isAwaitingContent, isMediaFirst, sourceLabel } from '../../apps/mobile/src/lib/source.ts'
-import { citeParams, splitCites, splitSources } from '../../apps/mobile/src/lib/sources.ts'
+import { citeParams, raised, splitCites, splitSources } from '../../apps/mobile/src/lib/sources.ts'
 import { childrenOf, spaceLabel } from '../../apps/mobile/src/lib/spaces.ts'
 import { when } from '../../apps/mobile/src/lib/when.ts'
 
@@ -135,7 +135,7 @@ test('citations split from the rest, and unknown numbers stay text', () => {
     ],
   )
   assert.deepEqual(others, [{ id: 'b' }])
-  assert.deepEqual(splitCites('Yes [3]. [9]', citeTable(s)), ['Yes ', 3, '. [9]'])
+  assert.deepEqual(splitCites('Yes [3]. [9]', citeTable(s)), ['Yes', 3, '. [9]'])
 })
 
 const passage = (n: number, id = n * 10, text = `words ${n}`): SourcePassage => ({
@@ -175,7 +175,10 @@ test('splitCites keeps a number that names a passage', () => {
     { id: 'b', passages: [passage(4)] },
   ])
   // Four passages over two sources: [4] is one, [5] is nothing.
-  assert.deepEqual(splitCites('A [4]. [5]', table), ['A ', 4, '. [5]'])
+  assert.deepEqual(splitCites('A [4]. [5]', table), ['A', 4, '. [5]'])
+  // Nothing is left of the space between two.
+  assert.deepEqual(splitCites('A [1] [4]', table), ['A', 1, 4])
+  assert.equal(raised(140), '¹⁴⁰')
 })
 
 test("an old chat's numbers still name items", () => {

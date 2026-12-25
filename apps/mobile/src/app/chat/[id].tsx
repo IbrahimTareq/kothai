@@ -1,19 +1,21 @@
 import { citeTable, type Item } from '@kothai/api'
 import { useLocalSearchParams, router } from 'expo-router'
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
-import { Pressable, ScrollView, View } from 'react-native'
+import { Pressable, ScrollView, useWindowDimensions, View } from 'react-native'
+import Animated from 'react-native-reanimated'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { sourceLabel } from '../../lib/source'
 import { citeParams, splitSources } from '../../lib/sources'
 import { useChat, type Turn } from '../../lib/useChat'
 import { PAGE, radius, useColors } from '../../theme'
+import { BottomSheet } from '../../ui/BottomSheet'
 import { Button, Message } from '../../ui/controls'
 import { Composer } from '../../ui/Composer'
 import { Bar } from '../../ui/Header'
 import { KeyboardAvoider } from '../../ui/KeyboardAvoider'
 import { Markdown } from '../../ui/Markdown'
 import { Picture } from '../../ui/Picture'
-import { Skeleton } from '../../ui/Skeleton'
+import { Skeleton, useBreath } from '../../ui/Skeleton'
 import { Text } from '../../ui/Text'
 
 // A card opens the save itself; a number in the answer opens the passage it names.
@@ -27,6 +29,8 @@ export default function Chat() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   // Follows the answer down until the reader scrolls up to read.
   const follow = useRef(true)
+  // Kept once closed: the sheet still shows it while it slides away.
+  const [sources, setSources] = useState<{ turn?: Turn; open: boolean }>({ open: false })
 
   const first = useRef(q)
   const { ask } = chat
@@ -60,7 +64,14 @@ export default function Chat() {
         ) : chat.saved.isLoading ? (
           <Waiting />
         ) : (
-          chat.turns.map(t => <TurnView key={t.key} turn={t} sources={!chat.aboutOne} retry={() => ask(t.question)} />)
+          chat.turns.map(t => (
+            <TurnView
+              key={t.key}
+              turn={t}
+              openSources={chat.aboutOne ? undefined : () => setSources({ turn: t, open: true })}
+              retry={() => ask(t.question)}
+            />
+          ))
         )}
       </ScrollView>
       <Composer
@@ -73,6 +84,7 @@ export default function Chat() {
           ask(question)
         }}
       />
+      <SourcesSheet {...sources} onClose={() => setSources(s => ({ ...s, open: false }))} />
     </KeyboardAvoider>
   )
 }
@@ -87,17 +99,38 @@ function Waiting() {
   )
 }
 
-function TurnView({ turn, sources, retry }: { turn: Turn; sources: boolean; retry: () => void }) {
-  const [showOthers, setShowOthers] = useState(false)
-  const { cited, others } = splitSources(turn.answer, turn.sources)
-  const table = citeTable(turn.sources)
-  const settled = sources && turn.state !== 'waiting' && turn.state !== 'writing'
+function Thinking() {
+  const breath = useBreath()
   return (
-    <View style={{ gap: 18 }}>
-      <Text variant="title" selectable accessibilityRole="header">
-        {turn.question}
+    <Animated.View style={breath} accessibilityLiveRegion="polite">
+      <Text variant="reading" tone="mute">
+        Kothai is thinking
       </Text>
-      {turn.state === 'waiting' ? <Waiting /> : null}
+    </Animated.View>
+  )
+}
+
+function TurnView({ turn, openSources, retry }: { turn: Turn; openSources?: () => void; retry: () => void }) {
+  const c = useColors()
+  const table = citeTable(turn.sources)
+  const settled = turn.state !== 'waiting' && turn.state !== 'writing'
+  return (
+    <View style={{ gap: 20 }}>
+      <View
+        style={{
+          alignSelf: 'flex-end',
+          maxWidth: '85%',
+          paddingHorizontal: 16,
+          paddingVertical: 10,
+          borderRadius: radius.composer,
+          backgroundColor: c.panel,
+        }}
+      >
+        <Text variant="lead" selectable accessibilityRole="header">
+          {turn.question}
+        </Text>
+      </View>
+      {turn.state === 'waiting' ? <Thinking /> : null}
       {turn.answer ? (
         <Markdown
           text={turn.answer}
@@ -119,52 +152,109 @@ function TurnView({ turn, sources, retry }: { turn: Turn; sources: boolean; retr
           <Button tone="line" label="Ask again" onPress={retry} />
         </View>
       ) : null}
-      {settled && cited.length ? (
-        <View style={{ gap: 8 }}>
-          {cited.map(({ n, item }) => (
-            <Source key={item.id} item={item} n={n} />
-          ))}
-        </View>
-      ) : null}
-      {settled && others.length ? (
-        <View style={{ gap: 8 }}>
-          <Pressable
-            onPress={() => setShowOthers(v => !v)}
-            hitSlop={10}
-            accessibilityRole="button"
-            accessibilityState={{ expanded: showOthers }}
-          >
-            <Text variant="meta" tone="mute">
-              {cited.length ? 'Also considered' : 'Sources searched'} {others.length}
-            </Text>
-          </Pressable>
-          {showOthers ? others.map(item => <Source key={item.id} item={item} />) : null}
-        </View>
-      ) : null}
+      {settled && openSources && turn.sources.length ? <SourcesLine turn={turn} onPress={openSources} /> : null}
     </View>
   )
 }
 
-function Source({ item, n }: { item: Item; n?: number }) {
+// What an answer was drawn from, in one line. A card for each was longer than
+// the answer over it, and the page read as a list of saves.
+function SourcesLine({ turn, onPress }: { turn: Turn; onPress: () => void }) {
   const c = useColors()
+  const { cited, others } = splitSources(turn.answer, turn.sources)
+  const items = cited.length ? cited.map(s => s.item) : others
+  const thumbs = items.filter(i => i.thumb).slice(0, 3)
+  const count = `${items.length} ${items.length === 1 ? 'source' : 'sources'}`
   return (
     <Pressable
-      onPress={() => openItem(item)}
+      onPress={onPress}
+      hitSlop={12}
+      accessibilityRole="button"
+      style={({ pressed }) => ({
+        alignSelf: 'flex-start',
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 8,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      {thumbs.length ? (
+        <View style={{ flexDirection: 'row' }}>
+          {thumbs.map((item, i) => (
+            <Picture
+              key={item.id}
+              path={item.thumb}
+              ratio={1}
+              // The page's own colour, so each is cut out of the one under it.
+              style={{
+                width: 24,
+                marginLeft: i ? -8 : 0,
+                borderWidth: 2,
+                borderColor: c.bg,
+                borderRadius: radius.tile,
+                backgroundColor: c.bg,
+              }}
+            />
+          ))}
+        </View>
+      ) : null}
+      <Text variant="meta" tone="mute">
+        {cited.length ? count : `${count} searched`}
+      </Text>
+    </Pressable>
+  )
+}
+
+function SourcesSheet({ turn, open, onClose }: { turn?: Turn; open: boolean; onClose: () => void }) {
+  const { height } = useWindowDimensions()
+  const { cited, others } = splitSources(turn?.answer ?? '', turn?.sources ?? [])
+  const show = (item: Item) => {
+    onClose()
+    openItem(item)
+  }
+  return (
+    <BottomSheet
+      visible={open}
+      onClose={onClose}
+      scroll
+      maxHeight={height * 0.75}
+      header={
+        <Text variant="title" accessibilityRole="header" style={{ marginTop: 20, marginBottom: 8 }}>
+          {cited.length ? 'Sources' : 'Sources searched'}
+        </Text>
+      }
+    >
+      {cited.map(({ n, item }) => (
+        <Source key={item.id} item={item} n={n} onPress={() => show(item)} />
+      ))}
+      {cited.length && others.length ? (
+        <Text variant="meta" tone="mute" accessibilityRole="header" style={{ marginTop: 20, marginBottom: 4 }}>
+          Also considered
+        </Text>
+      ) : null}
+      {others.map(item => (
+        <Source key={item.id} item={item} onPress={() => show(item)} />
+      ))}
+    </BottomSheet>
+  )
+}
+
+function Source({ item, n, onPress }: { item: Item; n?: number; onPress: () => void }) {
+  return (
+    <Pressable
+      onPress={onPress}
       accessibilityRole="button"
       accessibilityLabel={`${n ? `Source ${n}: ` : ''}${item.title}`}
       style={({ pressed }) => ({
         flexDirection: 'row',
         alignItems: 'center',
         gap: 12,
-        padding: 10,
-        borderWidth: 1,
-        borderColor: c.line2,
-        borderRadius: radius.tile,
-        backgroundColor: c.raise,
+        paddingVertical: 8,
         opacity: pressed ? 0.6 : 1,
       })}
     >
-      {item.thumb ? <Picture path={item.thumb} ratio={1} style={{ width: 48, borderRadius: radius.tile }} /> : null}
+      {/* Empty without a picture, so every title starts at one edge. */}
+      <Picture path={item.thumb} ratio={1} style={{ width: 44, borderRadius: radius.tile }} />
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="ui" numberOfLines={2}>
           {item.title || sourceLabel(item)}

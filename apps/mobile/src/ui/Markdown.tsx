@@ -3,7 +3,7 @@ import { parseMarkdown, type Block, type Inline, type List } from '@kothai/api/m
 import { Fragment, useMemo, type ComponentRef, type ReactNode } from 'react'
 import { Linking, Text as RNText, View } from 'react-native'
 import { ScrollView } from 'react-native-gesture-handler'
-import { splitCites } from '../lib/sources'
+import { raised, splitCites } from '../lib/sources'
 import { fonts, radius, useColors } from '../theme'
 import { Picture } from './Picture'
 import { Text } from './Text'
@@ -165,7 +165,12 @@ function Spans({ spans, ...drawing }: Drawing & { spans: Inline[] }): ReactNode 
         )
       case 'code':
         return (
-          <Text key={i} variant="copy" style={{ fontFamily: fonts.mono, backgroundColor: c.panel }}>
+          <Text
+            key={i}
+            variant="copy"
+            // Its paragraph's line height, as for Cited below.
+            style={{ lineHeight: undefined, fontFamily: fonts.mono, backgroundColor: c.panel }}
+          >
             <Marked text={s.text} at={s.at} marks={marks} />
           </Text>
         )
@@ -188,22 +193,25 @@ function Spans({ spans, ...drawing }: Drawing & { spans: Inline[] }): ReactNode 
   })
 }
 
+// React Native's own Text, as in Marked: ours has a line height, and on Android a
+// list item that opened with a citation took it for every line it had.
 function Cited({ text, cites }: { text: string; cites: Cites }) {
   const c = useColors()
-  return splitCites(text, cites.numbers).map((part, i) =>
+  const parts = splitCites(text, cites.numbers)
+  return parts.map((part, i) =>
     typeof part === 'string' ? (
       <Fragment key={i}>{part}</Fragment>
     ) : (
-      <Text
+      <RNText
         key={i}
-        variant="meta"
         accessibilityRole="link"
         accessibilityLabel={`Source ${part}`}
         onPress={() => cites.open(part)}
-        style={{ fontFamily: fonts.mono, backgroundColor: c.panel }}
+        style={{ color: c.mute }}
       >
-        {`\u00a0${part}\u00a0`}
-      </Text>
+        {/* A thin space here let iPhone show [1][2] as 12, and break between them. */}
+        {`${typeof parts[i - 1] === 'number' ? '\u00a0' : ''}${raised(part)}`}
+      </RNText>
     ),
   )
 }

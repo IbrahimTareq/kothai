@@ -163,6 +163,11 @@ composer. An open chat's bar is all ghost buttons round a quiet title, since the
 title repeats the question under it. A failure or a stop is one line of text
 with none of an answer's furniture.
 
+On a phone the sources are one line under the answer, up to three small pictures
+and a count, and it opens them in a sheet: a card for each ran longer than the
+answer. The question is a bubble on the right, as on the web, and the wait is the
+words "Kothai is thinking".
+
 **A modal is `<Dialog>`** (`apps/web/ui/`, on Radix): the item view and quick
 capture. It traps focus, hides the page behind it from a screen reader, names
 itself with a `title` it reads out but does not show, opens on the panel (or on
