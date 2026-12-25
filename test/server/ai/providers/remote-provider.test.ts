@@ -31,6 +31,7 @@ mock.module('../../../../apps/server/ai/providers/remote-http.ts', {
 
 const { createRemoteProvider } = await import('../../../../apps/server/ai/providers/remote.ts')
 const { KEY_POINTS_PROMPT } = await import('../../../../apps/server/ai/points.ts')
+const { EXTRACT_PROMPT } = await import('../../../../apps/server/ai/extract.ts')
 
 type Route = (req: IncomingMessage, res: ServerResponse, body: unknown) => void
 let routes: Record<string, Route> = {}
@@ -765,7 +766,7 @@ test('extract with no pictures goes to the llm role, not vision', async () => {
   assert.deepEqual(records(seen.messages)[1].content, [{ type: 'text', text: '(no text)' }])
 })
 
-test('extract with pictures but no vision model reads the text alone on the llm role', async () => {
+test('extract with pictures but no vision model reads the text alone on the llm role, and writes no imageText', async () => {
   let seen: Record<string, unknown> = {}
   routes['/chat/completions'] = (_req, res, body) => {
     seen = record(body)
@@ -773,9 +774,10 @@ test('extract with pictures but no vision model reads the text alone on the llm 
   }
   const p = make({ llm: 'llama3.2:3b', embed: 'nomic-embed-text', vision: '' })
   await p.init()
-  await p.extract({ text: 'caption', pictures: [{ absPath: '/nope.png', label: 'Cover' }] })
+  const out = await p.extract({ text: 'caption', pictures: [{ absPath: '/nope.png', label: 'Cover' }] })
   assert.equal(seen.model, 'llama3.2:3b')
   assert.deepEqual(records(seen.messages)[1].content, [{ type: 'text', text: 'caption' }])
+  assert.equal(out.imageText, null, 'a text model was shown no pictures')
 })
 
 test('extract retries once without json_schema on a 400', async () => {
@@ -786,13 +788,28 @@ test('extract retries once without json_schema on a 400', async () => {
       res.writeHead(400, { 'content-type': 'application/json' })
       return res.end(JSON.stringify({ error: 'response_format unsupported' }))
     }
-    okJson(res, chatReply('```json\n{"items":[],"imageText":"a sign"}\n```'))
+    okJson(
+      res,
+      chatReply(
+        '```json\n{"items":[{"kind":"book","name":"Grumpy Monkey","seen_in":"pictures","frame":null}],"imageText":"a sign"}\n```',
+      ),
+    )
   }
+  const dir = mkdtempSync(path.join(tmpdir(), 'kothai-extract-'))
+  const cover = path.join(dir, 'cover.png')
+  writeFileSync(cover, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
   const p = make()
   await p.init()
-  const out = await p.extract({ text: 'hi', pictures: [] })
+  const out = await p.extract({ text: 'hi', pictures: [{ absPath: cover, label: 'Cover' }] })
   assert.equal(bodies.length, 2)
   assert.ok(!bodies[1].response_format, 'retry must drop response_format')
+  // Without the schema, the system prompt is the only thing telling the model the shape.
+  assert.deepEqual(records(bodies[1].messages)[0], { role: 'system', content: EXTRACT_PROMPT })
+  assert.match(EXTRACT_PROMPT, /Return JSON only, no other text, in this shape: \{"items":\[\{"kind"/)
+  assert.deepEqual(
+    out.items.map(i => i.name),
+    ['Grumpy Monkey'],
+  )
   assert.equal(out.imageText, 'a sign')
   assert.equal(p.available(), true, 'the schema 400 must not open the circuit')
 })

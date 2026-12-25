@@ -349,7 +349,13 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       } catch {
         parsed = null
       }
-      return normaliseExtraction(parsed, sent.filter(p => p.frame !== undefined).length)
+      const out = normaliseExtraction(
+        parsed,
+        sent.flatMap(p => (p.frame === undefined ? [] : [p.frame])),
+      )
+      // A text-only read writes no imageText (spec §3): whatever a model says
+      // the pictures show, it was shown none.
+      return sent.length ? out : { ...out, imageText: null }
     },
 
     // The remote endpoint is a plain request/response JSON API — there is no

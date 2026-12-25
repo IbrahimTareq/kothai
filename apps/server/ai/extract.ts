@@ -27,7 +27,7 @@ export interface Extraction {
 }
 
 export const EXTRACT_PROMPT = [
-  'You read a post a person saved: its text (caption, article, captions or note) and any pictures (a cover, slides, or numbered frames from a video).',
+  'You read a post a person saved: its text (caption, article, captions or note) and any pictures (a cover, slides, or numbered frames from a video). Each picture follows its text label: "Cover", "Slide 3" or "Frame 4 at 0:08".',
   'List the things it names or shows, of five kinds:',
   '- place: a specific venue or spot a person could go to (a café, restaurant, shop, mosque, market, park, museum, hotel).',
   '- recipe: a dish the post shows how to make.',
@@ -37,8 +37,8 @@ export const EXTRACT_PROMPT = [
   'List them in the order the post gives them.',
   '"name" is the thing\'s own name as written, not a description of it.',
   '"city" is the common English name of the city a place is in (e.g. "Madinah"); null for every other kind, and null when the post does not make it clear.',
-  '"area" is the neighbourhood, "country" the country, "address" the street address, and "what" the sort of place or product (e.g. "café", "night market", "bookmark"). "ingredients" and "steps" are for recipes, "year" and "director" for films, "author" for books, "brand" for products. Null for any the post does not give.',
-  '"seen_in" is where you read it: "caption" for the text, "pictures" for a cover or slide, "video" for a frame. "frame" is the number of the frame you read it from, or null when it was not read from a frame.',
+  '"area" is the neighbourhood, "country" the country, "address" the street address, and "what" the sort of place or product (e.g. "café", "night market", "bookmark"). "ingredients" and "steps" are for recipes, "year" and "director" for films, "author" for books, "brand" for products. Null for any of these the post does not give, apart from ingredients and steps, which are an empty list.',
+  '"seen_in" is where you read it: "caption" for the text, "pictures" for a cover or slide, "video" for a frame. "frame" is the N in the label "Frame N at m:ss" of the frame you read it from, or null when it was not read from a frame.',
   '"imageText" is the text visible in the pictures, transcribed exactly as written (overlay captions, titles, on-screen labels, signs, packaging), then one or two sentences of what they show: setting, people, objects, activity. Ignore player and app chrome: play buttons, usernames, follow buttons, view/like/comment counts, progress bars, watermarks. Null when there are no pictures.',
   'Precision matters more than recall. A wrong item is worse than a missing one: when unsure, leave it out.',
   '- A landmark used as a design or motif is not a place: a pencil sharpener shaped like Mount Fuji is a product, and Mount Fuji is not listed.',
@@ -48,6 +48,7 @@ export const EXTRACT_PROMPT = [
   '- A dish served at a restaurant or bakery is the restaurant or bakery, as a place, not a recipe.',
   '- Give ingredients and steps only when the post shows them. Never make up ingredients or steps; give an empty list when the post shows none.',
   'If the post names nothing of these kinds, return an empty list.',
+  'Return JSON only, no other text, in this shape: {"items":[{"kind":"place","name":"…","city":null,"area":null,"country":null,"address":null,"what":null,"year":null,"director":null,"author":null,"brand":null,"ingredients":[],"steps":[],"seen_in":"caption","frame":null}],"imageText":null}. "kind" is one of place, recipe, film, book, product.',
 ].join('\n')
 
 const KINDS: FoundKind[] = ['place', 'recipe', 'film', 'book', 'product']
@@ -101,7 +102,7 @@ const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'obj
 const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
 const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : [])
 
-function item(raw: unknown, frames: number): Extracted | null {
+function item(raw: unknown, frames: number[]): Extracted | null {
   if (!isRecord(raw)) return null
   const kind = KINDS.find(k => k === raw.kind)
   const name = str(raw.name)
@@ -112,17 +113,20 @@ function item(raw: unknown, frames: number): Extracted | null {
     else if (str(raw[field])) details[field] = str(raw[field])
   }
   const city = kind === 'place' ? str(raw.city) || null : null
-  // "Makkah" with city "Makkah", or "china" with country "China": in the test a
-  // model listed a destination city as a place. Only places carry either field.
+  // A backstop; the prompt carries the rule. "Makkah" with city "Makkah", or
+  // "china" with country "China": in the test a model listed a destination city
+  // as a place anyway. Only places carry either field.
   if ([city, details.country].some(other => other && sameFind({ kind, name }, { kind, name: other }))) return null
-  const frame =
-    Number.isInteger(raw.frame) && Number(raw.frame) >= 1 && Number(raw.frame) <= frames ? Number(raw.frame) : null
-  return { kind, name, city, details, seenIn: SEEN.find(s => s === raw.seen_in) ?? 'caption', frame }
+  const seenIn = SEEN.find(s => s === raw.seen_in) ?? 'caption'
+  // Only a video find points at a frame, and only at one that was sent: a frame
+  // on a caption find would give it a frame file it was never read from.
+  const frame = seenIn === 'video' ? (frames.find(n => n === raw.frame) ?? null) : null
+  return { kind, name, city, details, seenIn, frame }
 }
 
-// The model's answer, held to what the found table can store. `frames` is how
-// many frames were sent: a frame number past them points at nothing.
-export function normaliseExtraction(raw: unknown, frames: number): Extraction {
+// The model's answer, held to what the found table can store. `frames` are the
+// numbers of the frames sent: any other frame number points at nothing.
+export function normaliseExtraction(raw: unknown, frames: number[]): Extraction {
   if (!isRecord(raw)) return { items: [], imageText: null }
   const items: Extracted[] = []
   for (const entry of Array.isArray(raw.items) ? raw.items : []) {

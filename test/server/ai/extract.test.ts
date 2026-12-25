@@ -37,7 +37,7 @@ test('normaliseExtraction keeps good items and builds details by kind', () => {
       ],
       imageText: null,
     },
-    0,
+    [],
   )
   assert.deepEqual(out.items, [
     {
@@ -70,7 +70,7 @@ test('it drops unknown kinds, empty names and non-object entries', () => {
         flat({ kind: 'book', name: 'Grumpy Monkey', author: 'Suzanne Lang' }),
       ],
     },
-    0,
+    [],
   )
   assert.deepEqual(
     out.items.map(i => i.name),
@@ -87,7 +87,7 @@ test('a city or country on its own is never a place', () => {
         flat({ kind: 'place', name: 'Quba Mosque', city: 'Madinah' }),
       ],
     },
-    0,
+    [],
   )
   assert.deepEqual(
     out.items.map(i => i.name),
@@ -104,11 +104,44 @@ test('a frame past the last one, or below 1, becomes null', () => {
         flat({ kind: 'product', name: 'C', seen_in: 'video', frame: 3 }),
       ],
     },
-    5,
+    [1, 2, 3, 4, 5],
   )
   assert.deepEqual(
     out.items.map(i => i.frame),
     [null, null, 3],
+  )
+})
+
+test('a frame that was not sent becomes null', () => {
+  const out = normaliseExtraction(
+    {
+      items: [
+        flat({ kind: 'product', name: 'A', seen_in: 'video', frame: 3 }),
+        flat({ kind: 'product', name: 'B', seen_in: 'video', frame: 4 }),
+      ],
+    },
+    [2, 4, 6],
+  )
+  assert.deepEqual(
+    out.items.map(i => i.frame),
+    [null, 4],
+  )
+})
+
+test('only a find seen in the video keeps a frame', () => {
+  const out = normaliseExtraction(
+    {
+      items: [
+        flat({ kind: 'product', name: 'A', seen_in: 'caption', frame: 2 }),
+        flat({ kind: 'product', name: 'B', seen_in: 'pictures', frame: 2 }),
+        flat({ kind: 'product', name: 'C', seen_in: 'video', frame: 2 }),
+      ],
+    },
+    [1, 2],
+  )
+  assert.deepEqual(
+    out.items.map(i => i.frame),
+    [null, null, 2],
   )
 })
 
@@ -121,7 +154,7 @@ test('the same thing twice is kept once, the first', () => {
         flat({ kind: 'product', name: 'Cafe Nour' }),
       ],
     },
-    0,
+    [],
   )
   assert.deepEqual(
     out.items.map(i => [i.kind, i.name, i.details.what]),
@@ -133,18 +166,19 @@ test('the same thing twice is kept once, the first', () => {
 })
 
 test('steps not shown stay empty', () => {
-  const [recipe] = normaliseExtraction({ items: [flat({ kind: 'recipe', name: 'Khachapuri', steps: [''] })] }, 0).items
+  const [recipe] = normaliseExtraction({ items: [flat({ kind: 'recipe', name: 'Khachapuri', steps: [''] })] }, []).items
   assert.deepEqual(recipe.details.steps, [])
 })
 
 test('imageText is trimmed text or null', () => {
-  assert.equal(normaliseExtraction({ items: [], imageText: '  KUNAFA  ' }, 0).imageText, 'KUNAFA')
-  assert.equal(normaliseExtraction({ items: [], imageText: '   ' }, 0).imageText, null)
-  assert.equal(normaliseExtraction({ items: [], imageText: 4 }, 0).imageText, null)
+  assert.equal(normaliseExtraction({ items: [], imageText: '  KUNAFA  ' }, []).imageText, 'KUNAFA')
+  assert.equal(normaliseExtraction({ items: [], imageText: '   ' }, []).imageText, null)
+  assert.equal(normaliseExtraction({ items: [], imageText: 4 }, []).imageText, null)
 })
 
 test('a non-object answer is no items and null imageText', () => {
-  for (const raw of [null, 'oops', 7, []]) assert.deepEqual(normaliseExtraction(raw, 3), { items: [], imageText: null })
+  for (const raw of [null, 'oops', 7, []])
+    assert.deepEqual(normaliseExtraction(raw, [1, 2, 3]), { items: [], imageText: null })
 })
 
 test('EXTRACT_PROMPT forbids the test’s wrong finds', () => {
@@ -156,6 +190,21 @@ test('EXTRACT_PROMPT forbids the test’s wrong finds', () => {
   assert.match(EXTRACT_PROMPT, /brand/)
   assert.match(EXTRACT_PROMPT, /steps only when/i)
   assert.match(EXTRACT_PROMPT, /city or country on its own is never a place/i)
+})
+
+// Without json_schema, the prompt is the only contract: a model never told the
+// shape answered in prose, which read as nothing found.
+test('EXTRACT_PROMPT asks for JSON only, in the schema’s shape', () => {
+  assert.match(EXTRACT_PROMPT, /Return JSON only/)
+  const shape = EXTRACT_PROMPT.slice(EXTRACT_PROMPT.indexOf('{"items"'))
+  const example = JSON.parse(shape.slice(0, shape.indexOf('}]') + '}],"imageText":null}'.length))
+  assert.deepEqual(Object.keys(example), Object.keys(EXTRACT_SCHEMA.properties))
+  assert.deepEqual(Object.keys(example.items[0]), Object.keys(EXTRACT_SCHEMA.properties.items.items.properties))
+  assert.match(EXTRACT_PROMPT, /"kind" is one of place, recipe, film, book, product/)
+})
+
+test('EXTRACT_PROMPT gives ingredients and steps as an empty list, never null', () => {
+  assert.match(EXTRACT_PROMPT, /apart from ingredients and steps, which are an empty list/)
 })
 
 test('EXTRACT_SCHEMA is strict: every property required, none extra', () => {
