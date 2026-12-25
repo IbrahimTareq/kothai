@@ -1,17 +1,18 @@
-// GET /files/:id: a picture or PDF an item or a chat owns.
+// GET /files/:id: a picture, PDF or recording an item or a chat owns.
 import { open } from 'node:fs/promises'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { UPLOAD_DIR } from '../config.ts'
 import { fileFor } from '../core/db/files.ts'
+import { audioKind } from '../lib/audio.ts'
 import { fail, sendFile } from '../lib/http.ts'
 
 // Anything else is sent as bytes to download. A restored backup is a file
 // anyone could have made and names its own files, roles and all: an x.html
 // among them, served as a page, would run with this person's session. A saved
 // original's name comes from its bytes at upload, but a restored one's does
-// not, so a PDF is shown only when its own first bytes say so, and sandboxed
-// even then.
+// not, so a PDF is shown, and a recording played, only when its own first bytes
+// say so, and a PDF sandboxed even then.
 const IMAGES: Record<string, string> = {
   '.png': 'image/png',
   '.jpg': 'image/jpeg',
@@ -19,14 +20,15 @@ const IMAGES: Record<string, string> = {
   '.gif': 'image/gif',
   '.webp': 'image/webp',
 }
+const AUDIO = { mp3: 'audio/mpeg', m4a: 'audio/mp4', wav: 'audio/wav', ogg: 'audio/ogg' }
 
-// A file that cannot be opened is no PDF; sendFile then answers it 404.
-async function startsAsPdf(at: string): Promise<boolean> {
+// Nothing of a file that cannot be opened; sendFile then answers it 404.
+async function headOf(at: string): Promise<Buffer> {
   const file = await open(at).catch(() => null)
-  if (!file) return false
+  if (!file) return Buffer.alloc(0)
   try {
-    const { buffer, bytesRead } = await file.read(Buffer.alloc(5), 0, 5, 0)
-    return bytesRead === 5 && buffer.toString('latin1') === '%PDF-'
+    const { buffer, bytesRead } = await file.read(Buffer.alloc(16), 0, 16, 0)
+    return buffer.subarray(0, bytesRead)
   } finally {
     await file.close()
   }
@@ -53,7 +55,11 @@ export async function handleFile(userId: string, req: IncomingMessage, res: Serv
   const file = fileFor(userId, id)
   if (!file) return fail(res, 404, 'not_found', 'file not found')
   const at = path.join(UPLOAD_DIR, path.basename(file.name))
-  const pdf = file.role === 'original' && file.name.toLowerCase().endsWith('.pdf') && (await startsAsPdf(at))
+  const ext = path.extname(file.name).toLowerCase()
+  const head = file.role === 'original' ? await headOf(at) : Buffer.alloc(0)
+  const pdf = ext === '.pdf' && head.toString('latin1', 0, 5) === '%PDF-'
+  const sound = audioKind(head)
+  const audio = sound && ext === `.${sound}` ? AUDIO[sound] : undefined
   await sendFile(req, res, at, {
     ...(pdf
       ? {
@@ -61,7 +67,7 @@ export async function handleFile(userId: string, req: IncomingMessage, res: Serv
           'Content-Disposition': inlineAs(file.title),
           'Content-Security-Policy': 'sandbox',
         }
-      : { 'Content-Type': IMAGES[path.extname(file.name).toLowerCase()] ?? 'application/octet-stream' }),
+      : { 'Content-Type': IMAGES[ext] ?? audio ?? 'application/octet-stream' }),
     'X-Content-Type-Options': 'nosniff',
     // The id outlives the picture, which is replaced when a page is read again,
     // so these get a short freshness window and then revalidate — a 304 is ~200

@@ -15,7 +15,7 @@ mock.module('../../../apps/server/lib/ssrf.ts', {
     },
   },
 })
-const { findAudio, SPOTIFY_NOTE } = await import('../../../apps/server/links/podcast.ts')
+const { findAudio } = await import('../../../apps/server/links/podcast.ts')
 const { fetchLinkMeta } = await import('../../../apps/server/links/meta.ts')
 
 const PAGE = 'https://show.example/episodes/sleep'
@@ -173,13 +173,10 @@ test('an article keeps its article, whatever plays on its page', async () => {
 })
 
 test('a Spotify episode says why it has no transcript', async () => {
-  assert.equal(
-    SPOTIFY_NOTE,
-    "Spotify doesn't let other apps read its episodes. Share it from Apple Podcasts or the show's site.",
-  )
+  const why = "Spotify doesn't let other apps read its episodes. Share it from Apple Podcasts or the show's site."
   const episode = 'https://open.spotify.com/episode/4rOoJ6Egrf8K2IrywzwOMk'
   answers[episode] = html(page('<title>An episode</title>'))
-  assert.equal((await fetchLinkMeta(episode, 'n')).audioNote, SPOTIFY_NOTE)
+  assert.equal((await fetchLinkMeta(episode, 'n')).audioNote, why)
   const song = 'https://open.spotify.com/track/4rOoJ6Egrf8K2IrywzwOMk'
   answers[song] = html(page('<title>A song</title>'))
   assert.equal((await fetchLinkMeta(song, 'n')).audioNote, undefined)

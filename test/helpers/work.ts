@@ -4,7 +4,7 @@
 // Import this before any module under test: it installs the mocks.
 import { mock } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync } from 'node:fs'
+import { mkdirSync, mkdtempSync, writeFileSync } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
 import type { LinkMeta } from '../../apps/server/links/meta.ts'
@@ -35,6 +35,47 @@ export const web = {
   },
 }
 const quiet = { ...web }
+
+// An episode's sound. Downloads write a file, a cut writes a piece for each of
+// `pieces`: what the job does with them is what is under test.
+const saveSound = (dir: string) => {
+  const file = path.join(dir, 'audio')
+  writeFileSync(file, 'ID3 the sound of it')
+  return file
+}
+export const sound = {
+  download: async (_url: string, dir: string): Promise<string> => saveSound(dir),
+  youtube: async (_id: string, dir: string): Promise<string> => saveSound(dir),
+  pieces: [{ at: 0, seconds: 40 }],
+}
+const usualSound = { ...sound }
+export const asksForSound: string[] = [] // every download, in order
+const audioLib = await import('../../apps/server/lib/audio.ts')
+mock.module('../../apps/server/lib/audio.ts', {
+  namedExports: {
+    ...audioLib,
+    downloadAudio: (url: string, dir: string) => {
+      asksForSound.push(url)
+      return sound.download(url, dir)
+    },
+    cutAudio: async (_file: string, dir: string) =>
+      sound.pieces.map((p, i) => {
+        const file = path.join(dir, `p-${String(i).padStart(4, '0')}.mp3`)
+        writeFileSync(file, `piece ${i}`)
+        return { file, ...p }
+      }),
+  },
+})
+const ytdlp = await import('../../apps/server/lib/ytdlp.ts')
+mock.module('../../apps/server/lib/ytdlp.ts', {
+  namedExports: {
+    ...ytdlp,
+    downloadYouTubeAudio: (id: string, dir: string) => {
+      asksForSound.push(`youtube ${id}`)
+      return sound.youtube(id, dir)
+    },
+  },
+})
 
 const ssrf = await import('../../apps/server/lib/ssrf.ts')
 // The real guard, for a test whose web.net puts it in front of a local server.
@@ -84,6 +125,7 @@ export const model = {
   embed: (async () => [1, 0, 0]) as Provider['embedText'],
   points: (async () => ['One.', 'Two.', 'Three.']) as Provider['keyPoints'],
   extract: (async () => ({ items: [], imageText: null })) as Provider['extract'],
+  transcribe: (async ({ file }) => `Said in ${path.basename(file, '.mp3')}.`) as Provider['transcribe'],
   perMinute: null as number | null,
 }
 const usual = { ...model }
@@ -91,6 +133,7 @@ export const calls = {
   classify: [] as Parameters<Provider['classify']>[0][],
   embed: [] as string[],
   points: [] as string[],
+  transcribe: [] as string[],
   extract: [] as Parameters<Provider['extract']>[0][],
 }
 
@@ -98,6 +141,8 @@ export let u = ''
 export async function reset(): Promise<void> {
   await runner.stopJobs()
   Object.assign(web, quiet)
+  Object.assign(sound, usualSound)
+  asksForSound.length = 0
   Object.assign(model, usual, { on: { llm: true, embed: true, vision: true, speech: false } })
   asked.length = 0
   for (const list of Object.values(calls)) list.length = 0
@@ -124,6 +169,10 @@ export async function reset(): Promise<void> {
             return model.points(text)
           },
           speechPrice: () => model.perMinute,
+          transcribe: args => {
+            calls.transcribe.push(path.basename(args.file))
+            return model.transcribe(args)
+          },
           extract: args => {
             calls.extract.push(args)
             return model.extract(args)

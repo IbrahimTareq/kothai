@@ -1,6 +1,7 @@
 // App.tsx — Kothai shell: capture console, reactor states, gallery, ask thread.
 import { useState, useEffect, useRef } from 'react'
-import { Icon, CAT } from '../components/icons'
+import { Icon } from '../components/icons'
+import { CAT } from '../domain/categories'
 import { API } from '../data/api'
 import { useItems, type ItemSource } from '../data/useItems'
 import { boardQuery } from '../domain/boardQuery'

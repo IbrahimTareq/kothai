@@ -19,7 +19,9 @@ const clock = (at: number) => `${Math.floor(at / 60)}:${String(Math.floor(at % 6
 // post names. A note's text is the note.
 export function extractInput(item: Item, frames: { file: string; at: number }[]): ExtractArgs {
   const { source, text: body = '' } = item.content ?? {}
-  const read = (isMarkdown(source) ? plainText(body) : body).slice(0, READ_CHARS)
+  // An episode's show notes say what it names. Its first ten minutes name its
+  // sponsors.
+  const read = item.audioUrl ? '' : (isMarkdown(source) ? plainText(body) : body).slice(0, READ_CHARS)
   const text = (item.type === 'note' ? [item.note, read] : [item.siteTitle, item.siteText, read])
     .filter(Boolean)
     .join('\n\n')

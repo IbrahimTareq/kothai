@@ -9,7 +9,7 @@ export interface Route {
 }
 
 // Storable types get their own filtered gallery at /type/<type>.
-const TYPES = ['link', 'video', 'image', 'pdf', 'note']
+const TYPES = ['link', 'video', 'image', 'pdf', 'note', 'audio']
 
 // Settings is an index of these pages, each at /settings/<page>.
 const SETTINGS_PAGES = ['ai', 'import', 'backups', 'trash', 'keys']

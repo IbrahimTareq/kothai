@@ -18,6 +18,7 @@ const ICONS = {
   link: { ios: 'link', android: 'link' },
   note: { ios: 'text.alignleft', android: 'notes' },
   pdf: { ios: 'doc.text', android: 'description' },
+  audio: { ios: 'waveform', android: 'graphic_eq' },
   article: { ios: 'doc.plaintext', android: 'article' },
   check: { ios: 'checkmark', android: 'check' },
   copy: { ios: 'doc.on.doc', android: 'content_copy' },

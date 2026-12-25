@@ -165,7 +165,7 @@ test('an image whose pixels do not decode is refused, not a 500', async t => {
   const file = upload(Buffer.concat([good.subarray(0, ihdrEnd), idat, good.subarray(-12)]))
   await assert.rejects(save(u, { kind: 'file', type: 'image', ext: 'png', path: file, name: 'a.png' }), {
     code: 'unsupported_file',
-    message: 'Kothai saves images (JPEG, PNG, WebP, GIF) and PDFs.',
+    message: 'Kothai saves images (JPEG, PNG, WebP, GIF), PDFs and audio (MP3, M4A, WAV, OGG).',
   })
   assert.match(
     logged.calls.map(c => c.arguments.join(' ')).join('\n'),

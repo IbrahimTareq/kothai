@@ -133,6 +133,9 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     deleteItem: (id: string) => call<{ ok: true }>('DELETE', `/items/${at(id)}`, { keepalive: true }),
     // Labels it again, discarding its current tags.
     relabelItem: (id: string) => post<OneItem>(`/items/${at(id)}/relabel`),
+    // Transcribes an episode or an audio file that waits for a word (`audio.state`
+    // is `ask` or `failed`). Asked twice, it is done once.
+    transcribe: (id: string) => post<OneItem>(`/items/${at(id)}/transcribe`),
     // Fetches an Instagram post's slides, once. Answers with the item either
     // way: without slides if it was a single picture.
     loadSlides: (id: string) => post<OneItem>(`/items/${at(id)}/slides`),

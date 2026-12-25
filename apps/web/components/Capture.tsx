@@ -5,7 +5,8 @@
 // input the user still has to retry from — and a file saved while typed text
 // keeps the box open.
 import { useRef, useState } from 'react'
-import { Icon, CAT } from './icons'
+import { Icon } from './icons'
+import { CAT } from '../domain/categories'
 import { captureKind, detectType, enterSaves } from '../domain/detect'
 import type { ItemType } from '@kothai/api'
 import { Button } from '../ui/Button'
@@ -128,7 +129,7 @@ export function CaptureModal({ onClose, onSave }: CaptureModalProps) {
           <input
             className="sr-only"
             type="file"
-            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf"
+            accept="image/jpeg,image/png,image/webp,image/gif,application/pdf,audio/mpeg,audio/mp4,audio/x-m4a,audio/wav,audio/ogg"
             disabled={saving}
             onChange={e => {
               const file = e.target.files?.[0]

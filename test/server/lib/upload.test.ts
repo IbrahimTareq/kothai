@@ -2,7 +2,8 @@
 // bytes, and how much of it is read before the server stops listening.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs'
+import { execFileSync } from 'node:child_process'
+import { mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import http from 'node:http'
 import type { AddressInfo } from 'node:net'
 import net from 'node:net'
@@ -63,12 +64,16 @@ test('the kind comes from the bytes: JPEG, PNG, WebP, GIF, PDF and HEIC are told
   assert.deepEqual(await kindOf(bytes('%PDF-1.7\n')), { type: 'pdf', ext: 'pdf' })
   for (const brand of ['heic', 'heix', 'mif1', 'msf1'])
     await assert.rejects(kindOf(ftyp(brand)), { code: 'heic' }, brand)
-  // A RIFF that is not WebP (a WAV), an MP4, a ZIP and HTML.
-  for (const other of [bytes('RIFF', [1, 2, 3, 4], 'WAVEfmt '), ftyp('isom'), bytes('PK\x03\x04'), bytes('<html>')])
+  assert.deepEqual(await kindOf(bytes('ID3', [4, 0])), { type: 'audio', ext: 'mp3' })
+  assert.deepEqual(await kindOf(bytes('RIFF', [1, 2, 3, 4], 'WAVEfmt ')), { type: 'audio', ext: 'wav' })
+  assert.deepEqual(await kindOf(bytes('OggS', [0])), { type: 'audio', ext: 'ogg' })
+  assert.deepEqual(await kindOf(ftyp('M4A ')), { type: 'audio', ext: 'm4a' })
+  // A RIFF that is neither, a QuickTime film, a ZIP and HTML.
+  for (const other of [bytes('RIFF', [1, 2, 3, 4], 'AVI LIST'), ftyp('qt  '), bytes('PK\x03\x04'), bytes('<html>')])
     await assert.rejects(kindOf(other), { code: 'unsupported_file' })
   await assert.rejects(kindOf(bytes()), { code: 'empty' })
   // Only the files kept above are left; every refused one went.
-  assert.equal(readdirSync(UPLOADS).length, 6)
+  assert.equal(readdirSync(UPLOADS).length, 10)
   for (const f of readdirSync(UPLOADS)) rmSync(path.join(UPLOADS, f))
 })
 
@@ -154,4 +159,40 @@ test('a client that hangs up mid-upload leaves no temp file', async t => {
   socket.destroy()
   await assert.rejects(outcome as Promise<unknown>)
   assert.deepEqual(readdirSync(UPLOADS), kept)
+})
+
+test('audio may be 200 MB, and nothing else may', async () => {
+  const kept = readdirSync(UPLOADS)
+  const of = (head: Buffer, mb: number) =>
+    receiveFile(
+      Readable.from(
+        (function* () {
+          yield head
+          for (let i = 0; i < mb; i++) yield Buffer.alloc(MB)
+        })(),
+      ),
+    )
+  const { path: file } = await of(bytes('ID3', [4, 0], 'and enough to tell'), 60)
+  rmSync(file)
+  await assert.rejects(of(bytes('ID3', [4, 0], 'and enough to tell'), 201), { code: 'too_large' })
+  await assert.rejects(of(bytes('%PDF-1.7\n and enough to tell'), 60), { code: 'too_large' })
+  assert.deepEqual(readdirSync(UPLOADS), kept)
+})
+
+// A phone's voice memo and a film can have the very same first bytes: what is in
+// an MP4 is said further in.
+test('an MP4 with a picture in it is a film, not a recording', async t => {
+  const make = (...args: string[]) => {
+    const at = path.join(DATA, `made-${args.length}.mp4`)
+    execFileSync('ffmpeg', ['-y', '-loglevel', 'error', '-f', 'lavfi', '-i', 'sine=duration=1', ...args, at])
+    return readFileSync(at)
+  }
+  try {
+    execFileSync('ffmpeg', ['-version'], { stdio: 'ignore' })
+  } catch {
+    return t.skip('ffmpeg is not installed')
+  }
+  assert.deepEqual(await kindOf(make('-c:a', 'aac')), { type: 'audio', ext: 'm4a' })
+  const film = make('-f', 'lavfi', '-i', 'testsrc=duration=1:size=64x64', '-pix_fmt', 'yuv420p')
+  await assert.rejects(kindOf(film), { code: 'unsupported_file' })
 })

@@ -19,6 +19,11 @@ const { setOriginal, setThumb } = await import('../../../apps/server/core/db/fil
 const { db } = await import('../../../apps/server/core/db/open.ts')
 const chats = await import('../../../apps/server/core/db/chats.ts')
 
+// What an audio file says of itself depends on whether a speech model is on.
+const { initProvider } = await import('../../../apps/server/ai/index.ts')
+const { provider } = await import('../../helpers/providers.ts')
+await initProvider({}, { load: () => provider() })
+
 const put = (name: string, bytes = name) => writeFileSync(path.join(UPLOADS, name), bytes)
 const thumbOf = async (id: string) => String(record((await call('GET', `/api/v1/items/${id}`)).body.item).thumb)
 
@@ -149,4 +154,60 @@ test('an old chat shows the picture asked about and the cards cited, by id', asy
 test('the old address of pictures is gone', async () => {
   put('meta-e.jpg')
   assert.notEqual((await call('GET', '/uploads/meta-e.jpg')).text, 'meta-e.jpg')
+})
+
+// ---- audio ---------------------------------------------------------------------
+
+// A player asks for the part it is at: without ranges, Safari plays nothing and
+// a tap at the fortieth minute downloads the first thirty-nine.
+test('a part of an audio file can be asked for', async () => {
+  fresh()
+  const sound = `ID3${Array.from({ length: 500 }, (_, i) => String.fromCharCode(97 + (i % 26))).join('')}`
+  put('orig-e.mp3', sound)
+  const { id } = save({ type: 'audio', url: null })
+  setOriginal(library.u, id, 'orig-e.mp3')
+  const url = String(record((await call('GET', `/api/v1/items/${id}`)).body.item).file)
+  const ask = async (range?: string, more = {}) => {
+    const r = await call('GET', url, undefined, { ...(range && { range }), ...more })
+    return { ...r, part: r.headers.get('content-range'), length: r.headers.get('content-length') }
+  }
+  const whole = await ask()
+  assert.deepEqual([whole.status, whole.text, whole.part], [200, sound, null])
+  assert.deepEqual(
+    [whole.headers.get('content-type'), whole.headers.get('accept-ranges'), whole.length],
+    ['audio/mpeg', 'bytes', '503'],
+  )
+  const some = await ask('bytes=100-199')
+  assert.deepEqual(
+    [some.status, some.text, some.part, some.length],
+    [206, sound.slice(100, 200), 'bytes 100-199/503', '100'],
+  )
+  assert.deepEqual(
+    [(await ask('bytes=500-')).text, (await ask('bytes=500-9999')).part],
+    [sound.slice(500), 'bytes 500-502/503'],
+  )
+  assert.equal((await ask('bytes=-3')).text, sound.slice(-3))
+  const past = await ask('bytes=503-')
+  assert.deepEqual([past.status, past.part], [416, 'bytes */503'])
+  // Not one this answers: the whole, as if it had not been asked.
+  for (const odd of ['bytes=5-2', 'bytes=0-1,5-6', 'pages=1-2', 'bytes=x'])
+    assert.equal((await ask(odd)).status, 200, odd)
+  // The rest of a file that has been replaced since is not the rest of this one.
+  assert.equal((await ask('bytes=100-199', { 'if-range': '"another"' })).status, 200)
+  assert.equal((await ask('bytes=100-199', { 'if-range': whole.headers.get('etag') ?? '' })).status, 206)
+})
+
+test('a file named audio is served as audio only when its bytes are', async () => {
+  fresh()
+  const type = async (name: string, bytes: string) => {
+    put(name, bytes)
+    const { id } = save({ type: 'audio', url: null })
+    setOriginal(library.u, id, name)
+    const item = record((await call('GET', `/api/v1/items/${id}`)).body.item)
+    return (await call('GET', String(item.file))).headers.get('content-type')
+  }
+  assert.equal(await type('orig-f.wav', 'RIFF1234WAVEfmt '), 'audio/wav')
+  assert.equal(await type('orig-f.ogg', 'OggS and so on'), 'audio/ogg')
+  assert.equal(await type('orig-f.m4a', '\0\0\0 ftypM4A '), 'audio/mp4')
+  assert.equal(await type('orig-f.mp3', '<script>alert(1)</script>'), 'application/octet-stream')
 })

@@ -1,6 +1,6 @@
 // What an item needs next: one answer, from what it already carries and which
-// AI roles are on. A save runs fetch (or read, for a PDF), extract, label,
-// points (a long read's), index, each queued when the one before it ends.
+// AI roles are on. A save runs fetch (or read, for a PDF), transcribe
+// (audio), extract, label, points (a long read's), index, each queued when the one before it ends.
 import * as ai from '../ai/index.ts'
 import type { Role } from '../ai/roles.ts'
 import type { Trigger } from '../ai/usage.ts'
@@ -12,6 +12,7 @@ import type { Job, Kind } from '../core/db/jobs.ts'
 import { withAccountTag } from '../data/tags.ts'
 import { isMarkdown, plainText } from '@kothai/api/markdown'
 import { isInstagramPost } from '../lib/ytdlp.ts'
+import { ASK_PAST, soundOf } from './audio.ts'
 import { extractInput } from './extract-input.ts'
 import { readFrames } from './frames.ts'
 import { writeWords } from './words.ts'
@@ -66,10 +67,17 @@ function hasInput(item: Item, on: Record<Role, boolean>): boolean {
 // extracted_at null on every save, and a re-tag or an import must not have a
 // model read them all again.
 // Indexing is always owed, because this is asked when something has changed.
-export function nextSteps(item: Item, on: Record<Role, boolean>, opts: { extract: boolean }): Kind[] {
+export function nextSteps(
+  item: Item,
+  on: Record<Role, boolean>,
+  opts: { extract: boolean; transcribe?: boolean },
+): Kind[] {
   const steps: Kind[] = []
   if (item.url && !item.fetchedAt && !item.fetchTries) steps.push('fetch')
   if (item.type === 'pdf' && !item.fetchedAt && !item.fetchTries) steps.push('read')
+  // Before the rest, which read what it writes. Costs by the minute, so a long
+  // one waits for the person (ASK_PAST), and only a save sets one off.
+  if (opts.transcribe && on.speech && soundOf(item) && (item.audioSeconds ?? 0) <= ASK_PAST) steps.push('transcribe')
   if (opts.extract && !item.extractedAt && hasInput(item, on)) steps.push('extract')
   if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
   if (on.llm && needsPoints(item)) steps.push('points')
@@ -107,7 +115,10 @@ export function queueNext(job: Job): void {
   const { priority, reason } = job
   const has = jobKinds(job.itemId)
   const on = rolesOn()
-  const owed: Kind[] = reason === 'boot' ? ['index'] : nextSteps(item, on, { extract: extractFollows(reason, on) })
+  const owed: Kind[] =
+    reason === 'boot'
+      ? ['index']
+      : nextSteps(item, on, { extract: extractFollows(reason, on), transcribe: reason === 'save' })
   // With nothing to label it from, a post keeps the tags its import gave it and
   // gets the one thing that is known for certain.
   if (job.kind === 'fetch' && reason !== 'boot' && on.llm && !hasEvidence(item) && !item.tagsEdited)

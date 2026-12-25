@@ -23,7 +23,14 @@ import type { HitPassage } from '../find/search.ts'
 import { isSecureRequest } from '../lib/auth.ts'
 
 // What an item is, as an assistant asks: a PDF is a file to anyone outside.
-const ITEM_KINDS: Record<string, ItemType> = { link: 'link', video: 'video', image: 'image', file: 'pdf', note: 'note' }
+const ITEM_KINDS: Record<string, ItemType> = {
+  link: 'link',
+  video: 'video',
+  image: 'image',
+  file: 'pdf',
+  note: 'note',
+  audio: 'audio',
+}
 const FIND_KINDS = ['place', 'recipe', 'film', 'book', 'product']
 // A book saved whole is millions of characters, and an assistant's context
 // holds a fraction of that.

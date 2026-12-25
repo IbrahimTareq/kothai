@@ -9,16 +9,18 @@ import type { RemoteEndpoint } from './remote-endpoint.ts'
 import { postForm, RemoteError, TIMEOUTS } from './remote-http.ts'
 import type { TranscribeArgs } from './types.ts'
 
-export function speechForm(audio: Blob, name: string, model: string): FormData {
+// The words heard in `audio`, '' for a silence, or null when the answer holds no
+// text at all: whatever is there is no speech service.
+export async function sendSpeech(
+  baseUrl: string,
+  audio: Blob,
+  { name, model, ...opts }: { name: string; model: string } & Parameters<typeof postForm>[3],
+): Promise<string | null> {
   const form = new FormData()
   form.set('file', audio, name)
   form.set('model', model)
   form.set('response_format', 'json')
-  return form
-}
-
-// The text, or null when the answer holds none. A silence is an empty text.
-export const heard = (res: unknown): string | null => {
+  const res = await postForm(baseUrl, '/audio/transcriptions', form, { timeoutMs: TIMEOUTS.speech, ...opts })
   const text = typeof res === 'object' && res !== null && 'text' in res ? res.text : null
   return typeof text === 'string' ? text.trim() : null
 }
@@ -33,15 +35,15 @@ export function createSpeech(
     speechPrice,
     async transcribe({ file, seconds }: TranscribeArgs): Promise<string> {
       const ep = guard('speech')
-      const form = speechForm(await openAsBlob(file), path.basename(file), modelName())
+      const audio = await openAsBlob(file)
       const price = speechPrice()
       return call('speech', ep, async () => {
-        const res = await postForm(ep.baseUrl, '/audio/transcriptions', form, {
+        const text = await sendSpeech(ep.baseUrl, audio, {
+          name: path.basename(file),
+          model: modelName(),
           apiKey: ep.apiKey,
-          timeoutMs: TIMEOUTS.speech,
           costUsd: price === null ? null : (seconds / 60) * price,
         })
-        const text = heard(res)
         if (text === null) throw new RemoteError('bad_response', 'The speech model answered with no text.')
         return text
       })

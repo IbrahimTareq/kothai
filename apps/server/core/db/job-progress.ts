@@ -41,12 +41,19 @@ export const jobKinds = (itemId: string): Set<Kind> =>
       .map(r => r.kind as Kind),
   )
 
-// Items whose extract is still to run, for the frames waiting for it.
-export const extractsWaiting = (): Set<string> =>
+// How an item's job of one kind stands: a failed one is replaced, so there is at
+// most the one waiting beside the one running.
+export const jobState = (itemId: string, kind: Kind): string | null => {
+  const r = db().prepare('SELECT state FROM jobs WHERE item_id = ? AND kind = ? LIMIT 1').get(itemId, kind)
+  return r ? String(r.state) : null
+}
+
+// Items whose job of this kind is still to run, for the files waiting for it.
+export const itemsWaiting = (kind: Kind): Set<string> =>
   new Set(
     db()
-      .prepare("SELECT item_id FROM jobs WHERE kind = 'extract' AND state IN ('waiting', 'running')")
-      .all()
+      .prepare("SELECT item_id FROM jobs WHERE kind = ? AND state IN ('waiting', 'running')")
+      .all(kind)
       .map(r => String(r.item_id)),
   )
 

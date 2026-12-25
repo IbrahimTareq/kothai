@@ -9,6 +9,7 @@ export const TYPES: { key: ItemType; one: string; many: string }[] = [
   { key: 'image', one: 'Image', many: 'Images' },
   { key: 'pdf', one: 'PDF', many: 'PDFs' },
   { key: 'note', one: 'Note', many: 'Notes' },
+  { key: 'audio', one: 'Audio', many: 'Audio' },
 ]
 export const SOURCES = [
   { key: 'reels', label: 'Reels' },

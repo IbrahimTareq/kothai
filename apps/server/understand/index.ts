@@ -1,7 +1,8 @@
 // The steps an item goes through after it is saved, and what runs them.
-import { extractsWaiting } from '../core/db/job-progress.ts'
+import { itemsWaiting } from '../core/db/job-progress.ts'
 import { startJobs } from '../core/jobs.ts'
 import type { Handlers } from '../core/jobs.ts'
+import { audioFolder } from '../core/work-folder.ts'
 import { extractJob } from './extract.ts'
 import { fetchImage, fetchPage } from './fetch.ts'
 import { sweepFrames } from './frames.ts'
@@ -10,6 +11,7 @@ import { label } from './label.ts'
 import { queueNext } from './next-step.ts'
 import { pointsJob } from './points.ts'
 import { readPdfJob } from './read.ts'
+import { transcribeJob } from './transcribe.ts'
 
 const handlers: Handlers = {
   fetch: fetchPage,
@@ -19,6 +21,7 @@ const handlers: Handlers = {
   index: indexItem,
   read: readPdfJob,
   points: pointsJob,
+  transcribe: transcribeJob,
 }
 
 // A step that fails still lets the item go on: a link whose page is gone is
@@ -30,7 +33,10 @@ const handlers: Handlers = {
 // good. sweepFrames picks its folders before it awaits, so the runner can
 // start beside it: a folder a fetch makes from then on is not among them.
 export function startWork(options: { now?: () => number } = {}): void {
-  const waiting = extractsWaiting()
-  sweepFrames(id => waiting.has(id)).catch(e => console.error('[frames] could not sweep:', e))
+  const extracts = itemsWaiting('extract')
+  sweepFrames(id => extracts.has(id)).catch(e => console.error('[frames] could not sweep:', e))
+  // An episode's pieces, the same way.
+  const transcripts = itemsWaiting('transcribe')
+  audioFolder.sweep(id => transcripts.has(id)).catch(e => console.error('[audio] could not sweep:', e))
   startJobs(handlers, { ...options, onFail: queueNext })
 }

@@ -3,7 +3,8 @@
 // and an editable metadata sidebar (title, source, tags, mind note, actions)
 // on the right.
 import { useEffect, useRef, useState } from 'react'
-import { Icon, CAT } from '../components/icons'
+import { Icon } from '../components/icons'
+import { CAT } from '../domain/categories'
 import { CitedPassage } from '../components/Cited'
 import { FoundSection } from '../components/Found'
 import { HighlightsSection } from '../components/Highlights'
@@ -214,7 +215,9 @@ export function ExpandedView({
   const title = item.title || 'Untitled'
   // The article and PDF stages print the title and the gist themselves; no other stage does.
   const staged =
-    item.type === 'pdf' || (item.type === 'link' && !['github', 'reddit'].includes(brand ?? '') && !isMediaFirst(item))
+    item.type === 'pdf' ||
+    item.type === 'audio' ||
+    (item.type === 'link' && !['github', 'reddit'].includes(brand ?? '') && !isMediaFirst(item))
 
   // The way out to the thing itself, unless the stage has its own button for it:
   // the reading, repo and post stages do, and so does a PDF.

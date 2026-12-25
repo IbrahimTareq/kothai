@@ -91,6 +91,14 @@ export async function downloadAudio(
   }
 }
 
+// Whether an MP4 holds moving pictures, and not only a cover (V leaves those out).
+// Without ffprobe nobody can tell, and nothing here can transcribe it either.
+export async function isFilm(file: string): Promise<boolean> {
+  const args = ['-v', 'error', '-protocol_whitelist', 'file', '-f', DEMUXERS.m4a, '-select_streams', 'V']
+  args.push('-show_entries', 'stream=index', '-of', 'csv=p=0', file)
+  return (await runFfmpeg('ffprobe', args, 15_000).catch(() => '')).trim() !== ''
+}
+
 // Of the file cutAudio's first run wrote: 48,000 bits a second, always.
 const secondsOf = (whole: string) => {
   const size = statSync(whole, { throwIfNoEntry: false })?.size

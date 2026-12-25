@@ -25,11 +25,11 @@ import { writeWords } from './understand/words.ts'
 export type SaveInput =
   | { kind: 'link'; url: string; note?: string }
   | { kind: 'note'; text: string }
-  | { kind: 'file'; type: 'image' | 'pdf'; ext: string; path: string; name: string } // path: a temp file this call takes over
+  | { kind: 'file'; type: 'image' | 'pdf' | 'audio'; ext: string; path: string; name: string } // path: a temp file this call takes over
 
 type FileInput = Extract<SaveInput, { kind: 'file' }>
 
-const UNTITLED = { image: 'Untitled image', pdf: 'Untitled PDF' }
+const UNTITLED = { image: 'Untitled image', pdf: 'Untitled PDF', audio: 'Untitled recording' }
 
 // A link's note is clipped as an edit of it is; a note card's text is the
 // whole thing, so it gets far more room (routes/items.ts clips edits the same).
@@ -54,7 +54,7 @@ async function moveIn(id: string, input: FileInput, written: string[]) {
   const at = path.join(UPLOAD_DIR, original)
   written.push(at)
   await rename(input.path, at)
-  if (input.type === 'pdf') return { original, thumb: null }
+  if (input.type !== 'image') return { original, thumb: null }
   // The upload decoded only its header: pixels behind it that do not decode
   // showed here, as a 500 with sharp's own message. That message now goes to
   // the log only: the refusal alone left no trace of why.
@@ -108,7 +108,7 @@ export async function saveCapture(
       if (files) setOriginal(u, id, files.original)
       if (files?.thumb) setThumb(u, id, files.thumb)
       const on = rolesOn()
-      const [first] = nextSteps(found(u, id), on, { extract: extractFollows('save', on) })
+      const [first] = nextSteps(found(u, id), on, { extract: extractFollows('save', on), transcribe: true })
       // Labelled here rather than in the route, so a save by any way in counts
       // as a save: the chat bot's did too, through this function.
       queue(u, id, first, { priority: PRIORITY.now, reason: 'save' })

@@ -1,7 +1,8 @@
 // HTTP plumbing shared by the router and route handlers: JSON responses,
 // request-body parsing, pasted-image persistence, and static file serving.
-import { readFile, writeFile } from 'node:fs/promises'
-import { existsSync, statSync } from 'node:fs'
+import { writeFile } from 'node:fs/promises'
+import { createReadStream, existsSync, statSync } from 'node:fs'
+import { pipeline } from 'node:stream/promises'
 import path from 'node:path'
 import { randomUUID } from 'node:crypto'
 import { fileURLToPath } from 'node:url'
@@ -130,6 +131,21 @@ function isFresh(req: IncomingMessage, etag: string, mtimeMs: number): boolean {
   return Number.isFinite(since) && Math.floor(mtimeMs / 1000) <= Math.floor(since / 1000)
 }
 
+// The part a player asks for, to start in the middle of an episode: its first and
+// last byte. Null for the whole file, which is also the answer to a range this
+// does not read (several at once, or backwards) and to the rest of a file that
+// has been replaced since (If-Range). RFC 9110, section 14.
+function askedPart(req: IncomingMessage, etag: string, size: number): [number, number] | 'past' | null {
+  const [, from, to] = /^bytes=(\d*)-(\d*)$/.exec(req.headers.range ?? '') ?? []
+  if (!from && !to) return null
+  if (req.headers['if-range'] && req.headers['if-range'] !== etag) return null
+  // "-500" is the last 500.
+  const start = from ? Number(from) : Math.max(0, size - Number(to))
+  const end = from && to ? Math.min(Number(to), size - 1) : size - 1
+  if (start >= size) return 'past'
+  return end < start ? null : [start, end]
+}
+
 // A file with its validators. The whole point of the gallery: on a revisit,
 // hundreds of thumbnails answer 304 instead of re-sending their bytes.
 export async function sendFile(
@@ -147,9 +163,22 @@ export async function sendFile(
     res.end()
     return
   }
-  const data = await readFile(filePath)
-  res.writeHead(200, all)
-  res.end(data)
+  // Streamed, not read whole: an audio file is up to 200 MB.
+  const { size } = stat
+  const part = askedPart(req, etag, size)
+  if (part === 'past') {
+    res.writeHead(416, { 'Content-Range': `bytes */${size}` })
+    return void res.end()
+  }
+  const [start, end] = part ?? [0, size - 1]
+  res.writeHead(part ? 206 : 200, {
+    ...all,
+    'Accept-Ranges': 'bytes',
+    'Content-Length': end - start + 1,
+    ...(part && { 'Content-Range': `bytes ${start}-${end}/${size}` }),
+  })
+  if (size === 0) return void res.end()
+  await pipeline(createReadStream(filePath, { start, end }), res)
 }
 
 // The built client, from ./dist.

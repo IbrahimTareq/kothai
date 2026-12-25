@@ -24,6 +24,7 @@ import { BadBody, fail, json, readBodyAs } from '../lib/http.ts'
 import { receiveFile } from '../lib/upload.ts'
 import { isInstagramPost } from '../lib/ytdlp.ts'
 import { relabel } from '../understand/requests.ts'
+import { askForTranscript } from '../understand/transcribe.ts'
 import { writeWords } from '../understand/words.ts'
 import { changesCursor } from './changes.ts'
 import { decodeCursor, encodeCursor } from './cursor.ts'
@@ -141,7 +142,7 @@ export const answer = (res: ServerResponse, item: Item | null) => {
 // card updates as each lands (`pending` flags it). A failure anywhere just
 // leaves the heuristic version; the item itself is never lost.
 //
-// JSON is a link or a note; octet-stream is an image or a PDF, the file itself
+// JSON is a link or a note; octet-stream is an image, a PDF or audio, the file itself
 // as the body (the router lets nothing else change data).
 export async function handleSaveItem(who: Who, req: IncomingMessage, res: ServerResponse) {
   const clientId = String(req.headers['x-kothai-client-id'] ?? '') || undefined
@@ -256,6 +257,15 @@ export async function handleUpdateItem(userId: string, req: IncomingMessage, res
 // Label one item again, discarding its current tags: the "Re-tag" button in
 // the item's detail view.
 export const handleRelabelItem = (userId: string, res: ServerResponse, id: string) => answer(res, relabel(userId, id))
+
+// "Transcribe": an episode too long to be transcribed without asking, one saved
+// before a speech model was connected, or one that failed.
+export function handleTranscribe(userId: string, res: ServerResponse, id: string) {
+  const asked = askForTranscript(userId, id)
+  if (asked === 'speech_off') return fail(res, 409, asked, 'Connect a speech model in Settings to get a transcript.')
+  if (asked === 'no_audio') return fail(res, 409, asked, 'There is no audio here to transcribe.')
+  answer(res, asked === 'not_found' ? null : asked)
+}
 
 export function handleDeleteItem(userId: string, res: ServerResponse, id: string) {
   const ok = trashItem(userId, id)

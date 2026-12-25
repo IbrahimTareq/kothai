@@ -2,13 +2,15 @@
 // opened as is theirs to say; this is how a run is started, stopped and ended.
 import { spawn } from 'node:child_process'
 
-export class FfmpegFailed extends Error {
+class Failed extends Error {
   reason: 'missing' | 'timeout' | 'failed'
-  constructor(reason: FfmpegFailed['reason']) {
+  constructor(reason: Failed['reason']) {
     super(`ffmpeg: ${reason}`)
     this.reason = reason
   }
 }
+
+export type FfmpegFailed = Failed
 
 // Runs still going, by process group. The group is ffmpeg's own, so a server
 // that exits does not take it along: one hook kills them all, as in ytdlp.ts.
@@ -52,12 +54,12 @@ export function runFfmpeg(bin: string, args: string[], deadlineMs: number, outCa
         }
     }, deadlineMs)
     let settled = false
-    const settle = (reason: FfmpegFailed['reason'] | null) => {
+    const settle = (reason: Failed['reason'] | null) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
       if (child.pid) live.delete(child.pid)
-      if (reason) reject(new FfmpegFailed(reason))
+      if (reason) reject(new Failed(reason))
       else resolve(out)
     }
     child.on('error', (e: NodeJS.ErrnoException) => settle(e.code === 'ENOENT' ? 'missing' : 'failed'))

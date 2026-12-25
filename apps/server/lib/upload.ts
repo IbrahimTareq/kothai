@@ -12,9 +12,10 @@ import { Transform } from 'node:stream'
 import { pipeline } from 'node:stream/promises'
 import sharp from 'sharp'
 import { UPLOAD_DIR } from '../config.ts'
+import { type AudioKind, audioKind, isFilm } from './audio.ts'
 import { BadBody } from './http.ts'
 
-const LIMITS = { image: 25 * 1024 * 1024, pdf: 50 * 1024 * 1024 }
+const LIMITS = { image: 25 * 1024 * 1024, pdf: 50 * 1024 * 1024, audio: 200 * 1024 * 1024 }
 
 // Bytes cap a file, not what it decodes to: a 1 MB PNG of 16000×16000 took
 // 4.2 s and 1.2 GB of memory to make its thumb, on the save request. Checked
@@ -24,6 +25,7 @@ export const MAX_PIXELS = 100_000_000
 type Sniffed =
   | { type: 'image'; ext: 'jpg' | 'png' | 'webp' | 'gif' }
   | { type: 'pdf'; ext: 'pdf' }
+  | { type: 'audio'; ext: AudioKind }
   | { type: 'heic' }
   | null
 
@@ -38,13 +40,14 @@ function sniff(head: Buffer): Sniffed {
   if (at(0, 6) === 'GIF87a' || at(0, 6) === 'GIF89a') return { type: 'image', ext: 'gif' }
   if (at(0, 5) === '%PDF-') return { type: 'pdf', ext: 'pdf' }
   if (at(4, 8) === 'ftyp' && HEIC_BRANDS.includes(at(8, 12))) return { type: 'heic' }
-  return null
+  const audio = audioKind(head)
+  return audio && { type: 'audio', ext: audio }
 }
 
 const refuse = {
-  too_large: 'That file is too big. Images can be up to 25 MB, PDFs up to 50 MB.',
+  too_large: 'That file is too big. Images can be up to 25 MB, PDFs up to 50 MB and audio up to 200 MB.',
   heic: "Kothai can't read HEIC photos yet. Save it as JPEG first.",
-  unsupported_file: 'Kothai saves images (JPEG, PNG, WebP, GIF) and PDFs.',
+  unsupported_file: 'Kothai saves images (JPEG, PNG, WebP, GIF), PDFs and audio (MP3, M4A, WAV, OGG).',
   empty: "There's nothing in that file.",
 }
 // Exported for capture.ts, which refuses an image whose pixels do not decode
@@ -69,14 +72,15 @@ export async function receiveFile(
   const file = path.join(UPLOAD_DIR, `${TEMP}${randomUUID()}`)
   let size = 0
   let head = Buffer.alloc(0)
-  // A PDF's cap until the first bytes say it is an image, then an image's.
+  // A PDF's cap until the first bytes say what it is, then that kind's own.
   let cap = LIMITS.pdf
   const count = new Transform({
     transform(chunk: Buffer, _encoding, done) {
       size += chunk.length
       if (head.length < HEAD) {
         head = Buffer.concat([head, chunk]).subarray(0, HEAD)
-        if (head.length === HEAD && sniff(head)?.type === 'image') cap = LIMITS.image
+        const type = head.length === HEAD ? sniff(head)?.type : undefined
+        if (type && type !== 'heic') cap = LIMITS[type]
       }
       if (size > cap) return done(refused('too_large'))
       done(null, chunk)
@@ -89,6 +93,8 @@ export async function receiveFile(
     if (!sniffed) throw refused('unsupported_file')
     if (sniffed.type === 'heic') throw refused('heic')
     if (sniffed.type === 'image') await decodable(file)
+    // A phone's voice memo and a film can open with the same bytes.
+    if (sniffed.ext === 'm4a' && (await isFilm(file))) throw refused('unsupported_file')
     return { path: file, sniffed }
   } catch (e) {
     await rm(file, { force: true })

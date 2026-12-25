@@ -2,7 +2,8 @@
 // buttons, the saves it cites as tiles, and the ones it only searched as rows.
 import { Fragment, useState, useRef, useEffect } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
-import { Icon, CAT } from './icons'
+import { Icon } from './icons'
+import { CAT } from '../domain/categories'
 import { renderBlocks } from './Markdown'
 import { clockTime, relTime } from '../util/format'
 import { citeTable } from '@kothai/api'

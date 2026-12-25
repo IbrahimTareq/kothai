@@ -46,7 +46,9 @@ export async function label(job: Job): Promise<void> {
     const labelledAt = readable(now) === text ? new Date().toISOString() : null
     // The model only tells a link from a video. A note, an image or a PDF is
     // what it was saved as: taking the model's word made each one a link.
-    const retype = now.type === 'link' || now.type === 'video' ? { type } : {}
+    // Nor an episode, which some shows also film: called a video, its page was a
+    // picture to press with no transcript under it.
+    const retype = (now.type === 'link' || now.type === 'video') && !now.audioUrl ? { type } : {}
     // A note's title is its first line, as the person wrote it (spec §3).
     const retitle = now.type === 'note' ? {} : { title }
     patchItem(userId, item.id, { ...retitle, summary, category, ...retype, labelledAt })

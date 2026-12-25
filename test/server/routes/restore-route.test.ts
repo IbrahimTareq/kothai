@@ -373,6 +373,20 @@ test('a backup from before passages knew their place restores', async () => {
   assert.deepEqual(places(), [[null, null]])
 })
 
+test('an episode comes back with its audio and its transcript, and is not transcribed again', async () => {
+  const { id } = add('https://show.example/1', { audioUrl: 'https://cdn.example/a.mp3', audioSeconds: 2400 })
+  items.setContent(u, id, 'transcript', '[0:00] what was said')
+  items.patchItem(u, id, { transcribedAt: 'then', audioNote: 'a note' })
+  const backup = await takeBackup()
+  empty()
+  await restored(backup)
+  const back = items.getItem(u, id)
+  assert.deepEqual(
+    [back?.audioUrl, back?.audioSeconds, back?.audioNote, back?.transcribedAt, back?.content?.source],
+    ['https://cdn.example/a.mp3', 2400, 'a note', 'then', 'transcript'],
+  )
+})
+
 // Deleted when it says, not now: a restore that began the thirty days again
 // would otherwise look the same.
 function trashAt(id: string, at: string) {

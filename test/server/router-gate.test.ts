@@ -45,7 +45,7 @@ test('a save-only key refused elsewhere is told what it can do', async () => {
   const r = await call('GET', '/api/v1/items', undefined, { authorization: `Bearer ${token}` })
   assert.equal(
     r.body.error,
-    'This key can only save links, notes, images and PDFs, with POST /api/v1/items. It cannot read anything.',
+    'This key can only save links, notes and files, with POST /api/v1/items. It cannot read anything.',
   )
 })
 

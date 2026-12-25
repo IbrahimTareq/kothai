@@ -8,8 +8,6 @@
 // already exactly what `p` below sets, so they drop straight in and take the
 // app's lighter default stroke weight.
 import type { ReactElement, SVGProps } from 'react'
-import type { ItemType } from '@kothai/api'
-import type { Category } from '../types'
 
 interface IconProps {
   name: string
@@ -99,6 +97,13 @@ export function Icon({ name, size = 18, stroke = 1.6 }: IconProps): ReactElement
         <svg {...p} aria-hidden="true">
           <rect x="3.5" y="5.5" width="17" height="13" rx="2.5" />
           <path d="M10.5 9.5l4 2.5-4 2.5z" fill="currentColor" stroke="none" />
+        </svg>
+      )
+    // lucide: audio-lines
+    case 'audio':
+      return (
+        <svg {...p} aria-hidden="true">
+          <path d="M2 10v3M6 6v11M10 3v18M14 8v7M18 5v13M22 10v3" />
         </svg>
       )
     // open book — the source mark on a link tile that has no platform behind it
@@ -383,17 +388,3 @@ export function Icon({ name, size = 18, stroke = 1.6 }: IconProps): ReactElement
       ) : null
   }
 }
-
-// Category registry. `core` and `ask` are modes, not storable types. Written
-// out rather than cast from a list: a cast let ItemType gain image, pdf and
-// note with no entry here, and `CAT[it.type].label` threw on a cited note.
-// Labels are plural; a card drops the trailing "s" for one item.
-export const CAT: Record<ItemType, Category> = {
-  link: { id: 'link', label: 'Links', glyph: 'link' },
-  video: { id: 'video', label: 'Videos', glyph: 'video' },
-  image: { id: 'image', label: 'Images', glyph: 'image' },
-  pdf: { id: 'pdf', label: 'PDFs', glyph: 'article' },
-  note: { id: 'note', label: 'Notes', glyph: 'edit' },
-}
-
-export const CATEGORIES: Category[] = Object.values(CAT)

@@ -10,7 +10,8 @@ import { useScrollEdges } from '../layout/useScrollEdges'
 import type { UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { SectionHeader } from '../ui/SectionHeader'
-import { CAT, Icon } from './icons'
+import { Icon } from './icons'
+import { CAT } from '../domain/categories'
 
 export function BringBack({
   picks,

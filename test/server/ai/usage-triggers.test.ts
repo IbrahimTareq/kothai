@@ -113,7 +113,7 @@ test('a job’s model calls are recorded under what set the job off, however muc
     queue(u, id, 'label', { priority: 10, reason })
     return settled(id, 'label')
   })
-  startJobs({ fetch: run, image: run, extract: run, label: run, index: run, read: run, points: run })
+  startJobs({ fetch: run, image: run, extract: run, label: run, index: run, read: run, points: run, transcribe: run })
   await Promise.all(wait)
   await stopJobs()
   const rows = db().prepare('SELECT triggered_by FROM ai_usage ORDER BY triggered_by').all()

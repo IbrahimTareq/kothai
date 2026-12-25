@@ -57,11 +57,18 @@ function fakeRes(): { raw: ServerResponse; sent: Sent } {
     sent.headers = Object.fromEntries(Object.entries(headers || {}).map(([k, v]) => [k.toLowerCase(), String(v)]))
     return raw
   }
-  raw.end = (body?: unknown) => {
-    // node's end() also accepts a callback as its first argument; sendFile
-    // only ever passes the bytes or nothing, and a callback is not a body.
-    sent.body = typeof body === 'string' || Buffer.isBuffer(body) ? body : undefined
+  // A file is streamed: its chunks, then an end with nothing, and whoever is
+  // piping waits to be told that it has all gone.
+  const chunks: Buffer[] = []
+  raw.write = (chunk: unknown) => {
+    chunks.push(Buffer.from(chunk as Buffer))
+    return true
+  }
+  raw.end = () => {
+    sent.body = chunks.length ? Buffer.concat(chunks) : undefined
     sent.ended = true
+    raw.emit('finish')
+    raw.emit('close')
     return raw
   }
   return { raw, sent }

@@ -5,7 +5,7 @@ import { Pressable, View } from 'react-native'
 import { useBringBack } from '../lib/useBringBack'
 import { sourceLabel } from '../lib/source'
 import { PAGE, radius, useColors } from '../theme'
-import { MARK } from './Card'
+import { markOf } from './Card'
 import { FadeScrollRow } from './FadeScrollRow'
 import { Icon } from './Icon'
 import { Picture } from './Picture'
@@ -65,7 +65,7 @@ export function BringBack({ loaded }: { loaded: boolean }) {
                     backgroundColor: c.panel,
                   }}
                 >
-                  <Icon name={MARK[item.type]} size={20} color={c.mute} />
+                  <Icon name={markOf(item)} size={20} color={c.mute} />
                 </View>
               )}
               <View style={{ flex: 1, gap: 3 }}>

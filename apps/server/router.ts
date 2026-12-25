@@ -24,6 +24,7 @@ import {
   handleOpened,
   handleRelabelItem,
   handleSaveItem,
+  handleTranscribe,
   handleSimilar,
   handleUpdateItem,
 } from './routes/items.ts'
@@ -95,6 +96,7 @@ export const routes: Route[] = [
   ['PATCH', '/api/v1/items/:id', c => handleUpdateItem(c.userId, c.req, c.res, c.params.id)],
   ['DELETE', '/api/v1/items/:id', c => handleDeleteItem(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/relabel', c => handleRelabelItem(c.userId, c.res, c.params.id)],
+  ['POST', '/api/v1/items/:id/transcribe', c => handleTranscribe(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/slides', c => handleItemSlides(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/opened', c => handleOpened(c.userId, c.res, c.params.id)],
   ['POST', '/api/v1/items/:id/highlights', c => handleAddHighlight(c.userId, c.req, c.res, c.params.id)],
@@ -246,7 +248,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
     if (who.renew) res.setHeader('Set-Cookie', who.renew)
     // A save-only key opens this one route and no other. A key pasted into a
     // Shortcut or a script can leak, and a leak should cost junk items and
-    // disk — up to 50 MB a request since files are saved, for as long as the
+    // disk — up to 200 MB a request since audio is saved, for as long as the
     // key is not deleted — not the library itself: it cannot read, export,
     // wipe, or reach /api/v1/keys to mint a full one. One fixed route, not an
     // allowlist: a list is what goes stale when a route is added.
@@ -255,7 +257,7 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
         res,
         401,
         'auth_required',
-        'This key can only save links, notes, images and PDFs, with POST /api/v1/items. It cannot read anything.',
+        'This key can only save links, notes and files, with POST /api/v1/items. It cannot read anything.',
       )
     // An mcp key opens the connector and no other route. It sits in an
     // assistant's settings or in an address pasted into claude.ai, so a leak

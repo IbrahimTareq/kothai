@@ -1,7 +1,8 @@
 // Gallery.tsx — the Everything grid: search box, type/source filter chips,
 // column toggle, item board, and capture FAB.
 import { type ReactNode, useRef } from 'react'
-import { Icon, CAT, CATEGORIES } from '../components/icons'
+import { Icon } from '../components/icons'
+import { CAT, CATEGORIES } from '../domain/categories'
 import { SOURCES } from '../domain/source'
 import { ItemCard } from '../components/Cards'
 import { WindowedBoard } from '../components/Board'

@@ -4,7 +4,8 @@
 import { Fragment } from 'react'
 import type { ReactElement } from 'react'
 import { FoundLine } from './Found'
-import { Icon, CAT } from './icons'
+import { Icon } from './icons'
+import { CAT } from '../domain/categories'
 import { imgGradient } from '../util/format'
 import { isMediaFirst, isAwaitingContent, sourceGlyph, sourceLabel } from '../domain/source'
 import type { UIItem } from '../types'
@@ -176,11 +177,12 @@ export function CardInner({ item, overlay }: { item: UIItem; overlay?: ReactElem
       )
     case 'pdf':
     case 'note':
+    case 'audio':
       return <OwnTile item={it} overlay={overlay} />
   }
 }
 
-// A PDF or a note, in the headline tile's shell (Cards.tsx gives both the
+// A PDF, a note or a recording, in the headline tile's shell (Cards.tsx gives both the
 // .linktile class), marked by what it is since it came from nowhere. A note's
 // title is its own first line, so what follows the title is what is shown.
 function OwnTile({ item, overlay }: { item: UIItem; overlay?: ReactElement }): ReactElement {

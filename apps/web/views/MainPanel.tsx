@@ -139,8 +139,7 @@ export function MainPanel({
   slidesLoading?: boolean
   passage: Citation | null
 }): ReactElement {
-  if (item.type === 'image' || item.type === 'pdf' || item.type === 'note')
-    return <OwnPanel item={item} passage={passage} />
+  if (['image', 'pdf', 'note', 'audio'].includes(item.type)) return <OwnPanel item={item} passage={passage} />
   const brand = sourceGlyph(item)
   if (brand === 'github') return <GithubPanel item={item} />
   if (brand === 'reddit') return <RedditPanel item={item} />

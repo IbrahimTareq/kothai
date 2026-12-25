@@ -5,8 +5,8 @@ import { getAiConfig } from '../config.ts'
 import { ENDPOINTS, endpointAt } from './endpoints.ts'
 import type { Endpoint } from './endpoints.ts'
 import { listModels } from './providers/remote-endpoint.ts'
-import { postForm, postJson, RemoteError, TIMEOUTS } from './providers/remote-http.ts'
-import { heard, speechForm } from './providers/remote-speech.ts'
+import { postJson, RemoteError, TIMEOUTS } from './providers/remote-http.ts'
+import { sendSpeech } from './providers/remote-speech.ts'
 import type { ModelSelection } from './providers/types.ts'
 import { ROLES } from './roles.ts'
 import type { Role } from './roles.ts'
@@ -100,9 +100,8 @@ export async function tryKey(t: {
   }
   try {
     if (t.role === 'speech') {
-      const form = speechForm(silence(), 'silence.wav', t.model)
-      const opts = { apiKey: t.apiKey, timeoutMs: TIMEOUTS.speech, retries: 0 }
-      return heard(await postForm(t.baseUrl, '/audio/transcriptions', form, opts)) === null ? notAi : null
+      const as = { name: 'silence.wav', model: t.model, apiKey: t.apiKey, retries: 0 }
+      return (await sendSpeech(t.baseUrl, silence(), as)) === null ? notAi : null
     }
     // As long as a real read gets: an Ollama loads the model on its first call.
     const res = await postJson(t.baseUrl, path, body, { apiKey: t.apiKey, timeoutMs: TIMEOUTS.classify, retries: 0 })

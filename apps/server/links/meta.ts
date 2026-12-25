@@ -9,7 +9,7 @@ import type { Article } from './article.ts'
 import { canonicalUrl } from './canonical.ts'
 import { decodeEntities } from './entities.ts'
 import { MAX_HTML, get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
-import { findAudio, isAppleEpisode, SPOTIFY_NOTE, isSpotifyEpisode } from './podcast.ts'
+import { findAudio, isAppleEpisode, whyNoAudio } from './podcast.ts'
 import type { Audio } from './podcast.ts'
 import { fetchPost } from './post.ts'
 import { readArticle } from './read-article.ts'
@@ -316,7 +316,7 @@ export async function fetchLinkMeta(
       meta.siteText = mergeSiteText(desc, oembedDesc)
       thumbUrl = thumbUrl || metaTag(html, 'og:image') || metaTag(html, 'twitter:image')
       meta.article = article
-      if (isSpotifyEpisode(url)) meta.audioNote = SPOTIFY_NOTE
+      meta.audioNote = whyNoAudio(url) ?? undefined
       // The episode's page is kept whatever its audio does: the fetch is tried
       // again for that alone (understand/fetch.ts).
       meta.audio = await findAudio(url, { html, contentType, title, article: article !== null }).catch(e => {

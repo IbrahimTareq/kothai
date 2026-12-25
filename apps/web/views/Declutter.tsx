@@ -27,7 +27,7 @@ function PileCard({
   const title = item.title || item.host || sourceLabel(item)
   const brand = sourceGlyph(item)
   // As on the board (Cards.tsx): a headline tile draws its own source mark.
-  const headline = (item.type === 'link' && !isMediaFirst(item)) || item.type === 'pdf' || item.type === 'note'
+  const headline = (item.type === 'link' && !isMediaFirst(item)) || ['pdf', 'note', 'audio'].includes(item.type)
   return (
     <div className="pile-card">
       {/* Beside the card's corner button, not round it: a button holding a

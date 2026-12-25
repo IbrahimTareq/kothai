@@ -102,7 +102,7 @@ Object.assign(stubs, {
     }),
   },
   '../ui/Notice': { useNotice: () => (words: string) => said.push(words) },
-  './Card': { MARK: {} },
+  './Card': { markOf: () => 'link' },
   './FadeScrollRow': { FadeScrollRow: host('section') },
   './Icon': { Icon: () => null },
   './Picture': { Picture: () => null },

@@ -198,12 +198,12 @@ test('a HEIC photo, a ZIP and a 26 MB image are refused with their own messages'
   const zip = await send(Buffer.from('PK\x03\x04rest of it', 'latin1'))
   assert.deepEqual(
     [zip.status, zip.body.code, zip.body.error],
-    [415, 'unsupported_file', 'Kothai saves images (JPEG, PNG, WebP, GIF) and PDFs.'],
+    [415, 'unsupported_file', 'Kothai saves images (JPEG, PNG, WebP, GIF), PDFs and audio (MP3, M4A, WAV, OGG).'],
   )
   const big = await send(Buffer.concat([await png(), Buffer.alloc(26 * 1024 * 1024)]))
   assert.deepEqual(
     [big.status, big.body.code, big.body.error],
-    [413, 'too_large', 'That file is too big. Images can be up to 25 MB, PDFs up to 50 MB.'],
+    [413, 'too_large', 'That file is too big. Images can be up to 25 MB, PDFs up to 50 MB and audio up to 200 MB.'],
   )
   assert.equal(countItems(library.u), 0)
   assert.deepEqual(left(), [])

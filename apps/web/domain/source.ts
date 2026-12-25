@@ -44,7 +44,7 @@ const LABELS: Record<Brand, string> = {
 // What was saved as itself came from nowhere, and is named by what it is. The
 // singulars of CAT's labels (components/icons.tsx), which this module, kept
 // free of JSX for its tests, cannot import.
-const OWN: Record<string, string> = { image: 'Image', pdf: 'PDF', note: 'Note' }
+const OWN: Record<string, string> = { image: 'Image', pdf: 'PDF', note: 'Note', audio: 'Audio' }
 
 // Human label for the item's source (brand name, else the bare host, else the
 // kind of a thing saved as itself, else 'Web').

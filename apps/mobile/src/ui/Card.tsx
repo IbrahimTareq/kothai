@@ -11,13 +11,17 @@ import { Picture } from './Picture'
 import { Skeleton } from './Skeleton'
 import { Text } from './Text'
 
-export const MARK: Record<Item['type'], IconName> = {
+const MARK: Partial<Record<string, IconName>> & Record<Item['type'], IconName> = {
   link: 'article',
   video: 'play',
   image: 'photo',
   pdf: 'pdf',
   note: 'note',
+  audio: 'audio',
 }
+// A newer server can save kinds this app has not heard of: drawn as a file, where
+// an icon with no name left a blank.
+export const markOf = (item: Item): IconName => MARK[item.type] ?? 'pdf'
 
 // The web's cards (apps/web/components/CardBody.tsx): led by the picture when
 // that is what was saved, by the headline otherwise.
@@ -60,7 +64,7 @@ function Media({ item }: { item: Item }) {
         <Picture path={picture} ratio={item.thumbRatio} />
       ) : (
         <View style={[styles.blank, { backgroundColor: c.panel }]}>
-          <Icon name={MARK[item.type]} size={26} color={c.mute} />
+          <Icon name={markOf(item)} size={26} color={c.mute} />
         </View>
       )}
       {item.type === 'video' && picture ? (
@@ -104,7 +108,7 @@ function Headline({ item }: { item: Item }) {
   return (
     <>
       <View style={styles.headline}>
-        <Icon name={MARK[item.type]} size={18} color={c.mute} />
+        <Icon name={markOf(item)} size={18} color={c.mute} />
         <View style={{ gap: 6 }}>
           <Text variant="titleSm" numberOfLines={6}>
             {title}

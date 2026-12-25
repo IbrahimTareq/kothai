@@ -14,11 +14,11 @@ export interface Audio {
   notes: string | null // the show notes, as plain text
 }
 
-export const SPOTIFY_NOTE =
-  "Spotify doesn't let other apps read its episodes. Share it from Apple Podcasts or the show's site."
-
-export const isSpotifyEpisode = (url: string): boolean =>
+// What to tell the person of a link whose audio nobody else may have, or null.
+export const whyNoAudio = (url: string): string | null =>
   /^https?:\/\/open\.spotify\.com\/(?:intl-[\w-]+\/)?(?:episode|show)\//i.test(url)
+    ? "Spotify doesn't let other apps read its episodes. Share it from Apple Podcasts or the show's site."
+    : null
 
 // …/podcast/<name>/id<show>?i=<episode>. Without the ?i= it is a whole show.
 function appleIds(url: string): { show: string; episode: number } | null {
@@ -45,7 +45,7 @@ export async function findAudio(
   page: { html: string; contentType: string; title: string | null; article: boolean },
 ): Promise<Audio | null> {
   if (page.contentType.startsWith('audio/')) return playable(url, url)
-  if (youtubeVideoId(url) || isSpotifyEpisode(url)) return null
+  if (youtubeVideoId(url) || whyNoAudio(url)) return null
   const apple = appleIds(url)
   if (apple) return onApple(apple, { title: page.title, url })
   const said = playable(metaTag(page.html, 'og:audio'), url)
