@@ -30,7 +30,9 @@ jobs:
           cache: npm
           cache-dependency-path: apps/mobile/package-lock.json
       # npm links packages/api without what it imports: tsc stopped at its zod.
-      - run: pnpm install --frozen-lockfile --filter @kothai/api
+      # And all of the repo's own, not that package's alone: the app's tests draw
+      # its screens into linkedom, which only the repo installs.
+      - run: pnpm install --frozen-lockfile
         working-directory: .
       - run: npm ci
       # Bundling is what catches an import Metro cannot resolve; tsc does not.
