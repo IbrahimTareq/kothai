@@ -5,6 +5,7 @@ import { applyChanges, dropItem, pollDelay, similarBelow } from '../../apps/mobi
 import { pictureSource } from '../../apps/mobile/src/lib/picture.ts'
 import { fileName, plainText } from '../../apps/mobile/src/lib/plain.ts'
 import { filters, hostOf, isAwaitingContent, isMediaFirst, sourceLabel } from '../../apps/mobile/src/lib/source.ts'
+import { leaves, VIDEO_PAGE, videoPage } from '../../apps/mobile/src/lib/video.ts'
 import { citeParams, raised, splitCites, splitSources } from '../../apps/mobile/src/lib/sources.ts'
 import { childrenOf, spaceLabel } from '../../apps/mobile/src/lib/spaces.ts'
 import { when } from '../../apps/mobile/src/lib/when.ts'
@@ -268,4 +269,18 @@ test('a similar card changed or deleted elsewhere is told by the poll', () => {
   )
   assert.deepEqual(ids(data), ['b'])
   assert.equal(data.pages[0].items[0].title, 'Edited')
+})
+
+test("a video's page plays that video from the second asked for, and says who is playing it", () => {
+  const page = videoPage('jNQXAC9IVRw', 12.9)
+  assert.match(page, /youtube-nocookie\.com\/embed\/jNQXAC9IVRw\?start=12&amp;/)
+  // Without these YouTube refuses to play it (its error 153).
+  assert.match(page, /origin=https%3A%2F%2Fapp\.kothai\.mobile/)
+  assert.match(page, /name="referrer" content="strict-origin-when-cross-origin"/)
+})
+
+test("only YouTube's links leave the video's page", () => {
+  assert.equal(leaves('https://www.youtube.com/watch?v=jNQXAC9IVRw'), true)
+  assert.equal(leaves(`${VIDEO_PAGE}/`), false)
+  assert.equal(leaves('about:blank'), false)
 })

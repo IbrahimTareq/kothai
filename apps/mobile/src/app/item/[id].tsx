@@ -32,6 +32,7 @@ import { CitedWords, Highlights, Section, TranscriptState, useJump, Words } from
 import { Skeleton } from '../../ui/Skeleton'
 import { SpacePicker } from '../../ui/Spaces'
 import { Text } from '../../ui/Text'
+import { Video } from '../../ui/Video'
 
 type Shown = Item & Partial<ItemDetail>
 type Sheet = 'spaces' | 'tag' | 'note' | null
@@ -162,16 +163,7 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
     if (moment !== null) player.current?.seek(moment)
   }, [moment])
   const video = item && youtubeVideoId(item.url ?? '')
-  const play = useCallback(
-    (seconds: number) => {
-      if (video)
-        Linking.openURL(`https://www.youtube.com/watch?v=${video}&t=${seconds}s`).catch(() =>
-          say('Nothing on this phone opens that link'),
-        )
-      else player.current?.seek(seconds, true)
-    },
-    [video, say],
-  )
+  const play = useCallback((seconds: number) => player.current?.seek(seconds, true), [])
 
   if (!item)
     return error ? (
@@ -214,12 +206,24 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
   )
   return (
     <>
+      {video ? (
+        <Video
+          key={video}
+          id={video}
+          thumb={item.thumb}
+          title={item.title}
+          focused={focused}
+          // The second, not each part of one: the save is drawn again for it.
+          onTime={seconds => setNow(Math.floor(seconds))}
+          ref={player}
+        />
+      ) : null}
       <ScrollView
         ref={jump.scroll}
         contentContainerStyle={{ paddingBottom: (source ? 0 : insets.bottom) + 32 }}
         showsVerticalScrollIndicator={false}
       >
-        <Pictures item={item} />
+        {video ? null : <Pictures item={item} />}
         <View ref={jump.column} onLayout={jump.onLayout} style={{ padding: PAGE, gap: 20 }}>
           <View style={{ gap: 8 }}>
             {item.type === 'image' || (item.type === 'note' && !item.title) ? null : (

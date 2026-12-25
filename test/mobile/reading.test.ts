@@ -64,6 +64,8 @@ let params: Record<string, string> = { id: 'a' }
 let withPassages: boolean[] = []
 const deleted: string[] = []
 const links: string[] = []
+const ran: string[] = [] // in the page a video plays in
+let inFront = true
 const removedFinds: string[] = []
 let pager: { onBegin: (page: number) => void; onTurn: (page: number) => void }
 
@@ -78,6 +80,7 @@ const host =
           Object.assign(node, {
             props,
             scrollTo: (to: { y: number }) => scrolled.push(to),
+            injectJavaScript: (js: string) => ran.push(js),
             measureLayout: (_in: unknown, done: (x: number, y: number) => void) => done(0, node.y ?? 0),
           })
           if (typeof ref === 'function') return ref(node)
@@ -113,12 +116,14 @@ Object.assign(stubs, {
     useWindowDimensions: () => ({ width: 400, height: 900 }),
   },
   'react-native-safe-area-context': { useSafeAreaInsets: () => ({ bottom: 0 }) },
+  'react-native-webview': { WebView: host('main') },
   'expo-file-system': all('Directory', 'File', 'Paths'),
   'react-native-gesture-handler': { ScrollView: host('section') },
   'expo-router': {
     router: { push: (to: object) => pushed.push(to) },
     Stack: { Screen: nothing },
     useLocalSearchParams: () => params,
+    useIsFocused: () => inFront,
   },
   '../../../modules/kothai-share': all('openFile'),
   '../../lib/account': {
@@ -195,6 +200,7 @@ Object.assign(stubs, {
   },
   '../../ui/Picture': all('Picture'),
   './Picture': all('Picture'),
+  './Icon': all('Icon'),
   '../../ui/Skeleton': all('Skeleton'),
   '../../ui/Spaces': all('SpacePicker'),
 })
@@ -666,6 +672,7 @@ const starting = () => {
   status = { currentTime: 0, duration: 0, playing: false, error: null }
   pushed.length = 0
   links.length = 0
+  ran.length = 0
   modes.length = 0
   transcribed.length = 0
 }
@@ -713,13 +720,45 @@ test('an episode heard to its end starts over', async () => {
   })
 })
 
-test('on a video a time opens YouTube at that second', async () => {
+const watched = { ...talk, ...video, audio: { ...AUDIO, src: null } }
+const pageOf = (root: Element) =>
+  (hosts(root).find(h => h.props.onMessage)?.props.source as { html: string } | undefined)?.html
+
+test('a video plays in its card, and a time moves it there', async () => {
   starting()
-  await mount({ ...talk, ...video, audio: { ...AUDIO, src: null } }, async root => {
+  await mount(watched, async root => {
+    assert.equal(pageOf(root), undefined, 'YouTube is asked for nothing until play is pressed')
     await press(root, 'Play from 12:34')
-    assert.deepEqual(links, ['https://www.youtube.com/watch?v=dQw4w9WgXcQ&t=754s'])
-    assert.equal(labelled(root, 'Play'), undefined, 'no player of our own')
+    const page = pageOf(root)
+    assert.match(page ?? '', /embed\/dQw4w9WgXcQ\?start=754&/)
+    await press(root, 'Play from 0:00')
+    assert.deepEqual(ran, ["command('seekTo',0,true);command('playVideo');true"])
+    assert.equal(pageOf(root), page, 'moved, not loaded again')
+    const web = hosts(root).find(h => h.props.onMessage)
+    assert.ok(web)
+    await act(async () => (web.props.onMessage as (e: object) => void)({ nativeEvent: { data: '760.2' } }))
+    const on = hosts(root).filter(h => (h.props.accessibilityState as { selected?: boolean } | undefined)?.selected)
+    assert.deepEqual(
+      on.map(h => h.props.accessibilityLabel),
+      ['Play from 12:34'],
+    )
+    assert.deepEqual(links, [], 'the YouTube app is not opened')
   })
+})
+
+test('a video with no transcript plays too, and pauses under another screen', async () => {
+  starting()
+  try {
+    await mount({ ...video, audio: undefined }, async root => {
+      await press(root, 'Play Title')
+      assert.ok(pageOf(root))
+      inFront = false
+      await act(async () => rerender())
+      assert.deepEqual(ran, ["command('pauseVideo');true"])
+    })
+  } finally {
+    inFront = true
+  }
 })
 
 test('a citation into a transcript goes there, and starts nothing', async () => {
