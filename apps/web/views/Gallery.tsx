@@ -57,6 +57,8 @@ interface GalleryViewProps {
   slots: Slot[]
   /** Found by meaning and not by the search's words: shown under the exact ones. */
   similar: UIItem[]
+  /** Still asking for `similar`: an empty board waits for it before saying so. */
+  similarPending: boolean
   total: number
   ready: boolean
   /** The board could not be loaded, and the way to ask for it again. */
@@ -103,6 +105,7 @@ export function GalleryView({
   deleteItem,
   slots,
   similar,
+  similarPending,
   total,
   ready,
   failed,
@@ -292,7 +295,7 @@ export function GalleryView({
             <p>Couldn’t load your saves</p>
             <Button onClick={retry}>Try again</Button>
           </div>
-        ) : total === 0 && ready && similar.length === 0 ? (
+        ) : total === 0 && ready && similar.length === 0 && !similarPending ? (
           <div className="empty">
             {/* Each empty names its cause and its way out. One message covered
                 all three, and on Everything it read "No everything match this

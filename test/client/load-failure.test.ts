@@ -74,6 +74,11 @@ test('a search found only by meaning shows that section, not an empty board', ()
   assert.doesNotMatch(board({ ready: true, search: 'that pasta thing' }), /Similar in meaning/)
 })
 
+test('a search with nothing exact says nothing matches only once similar has answered', () => {
+  assert.doesNotMatch(board({ ready: true, search: 'pasta', similarPending: true }), /Nothing matches/)
+  assert.match(board({ ready: true, search: 'pasta', similarPending: false }), /Nothing matches/)
+})
+
 test('the first status poll that fails is said, until one succeeds', async () => {
   mock.timers.enable({ apis: ['setTimeout'] })
   let up = false

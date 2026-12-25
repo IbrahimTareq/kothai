@@ -23,8 +23,12 @@ export interface ItemSource {
   /** Every item the query matches is loaded. */
   complete: boolean
   /** What a search found by meaning and not by its words, best first: none
-   *  until the exact list is all loaded, and none that is in it. */
+   *  until the exact list is all loaded and its own answer is in, and none that
+   *  is in it. The last search's stay while the next one's first page loads. */
   similar: UIItem[]
+  /** The similar request is still out: with nothing exact, the board cannot yet
+   *  say that nothing matches. */
+  similarPending: boolean
   /** Notes still waiting for their labelling pass, and how long the rate so
    *  far says that will take (null until there is a rate). */
   pendingTotal: number
@@ -66,6 +70,9 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
   const [ready, setReady] = useState(false)
   const [failed, setFailed] = useState(false)
   const [similar, setSimilar] = useState<UIItem[]>([])
+  const [similarPending, setSimilarPending] = useState(false)
+  // Its last request failed: whatever asks for the first page again asks for it too.
+  const similarLost = useRef(false)
   const rerender = () => bump(v => v + 1)
   // Serialize the query so effect deps compare by value, and debounce q.
   const [live, setLive] = useState(query)
@@ -136,19 +143,34 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
   // (see beginQuery in pager.ts), but `ready` still drops: it means "these
   // slots are the CURRENT query's", and Spaces' canvas relies on that to know
   // every member has loaded before it reconciles and autosaves.
+  // Its own request, sent with the first page: it embeds the search, and the
+  // exact list must not wait on that (spec §4).
+  const askSimilar = () => {
+    const gen = pager.current.generation
+    const { q, type, source, space } = JSON.parse(key) as PagerQuery
+    similarLost.current = false
+    setSimilarPending(!!q?.trim())
+    if (!q?.trim()) return setSimilar([])
+    API.similar({ q, type, source, space, exclude: pager.current.excluded().join(',') || undefined })
+      .then(items => gen === pager.current.generation && setSimilar(items))
+      // The section is absent, as when nothing is similar, until the board's
+      // next first-page retry asks again.
+      .catch(() => {
+        if (gen !== pager.current.generation) return
+        similarLost.current = true
+        setSimilar([])
+      })
+      .finally(() => gen === pager.current.generation && setSimilarPending(false))
+  }
   const restart = () => {
-    const gen = pager.current.beginQuery()
+    pager.current.beginQuery()
     wanted.current = 0
     setReady(false)
-    setSimilar([])
     fetchPage()
-    // Its own request, sent with the first page: it embeds the search, and the
-    // exact list must not wait on that (spec §4).
-    const { q, type, source, space } = JSON.parse(key) as PagerQuery
-    if (q?.trim())
-      API.similar({ q, type, source, space, exclude: pager.current.excluded().join(',') || undefined })
-        .then(items => gen === pager.current.generation && setSimilar(items))
-        .catch(() => {}) // the section is absent, as it is when nothing is similar
+    askSimilar()
+  }
+  const retrySimilar = () => {
+    if (similarLost.current) askSimilar()
   }
   useEffect(() => {
     if (enabled) restart()
@@ -180,7 +202,10 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
         // failed is asked for again here, because nothing else would: the board
         // stayed blank, or kept the last filter's cards, until a reload.
         if (pager.current.replacing) {
-          if (!pager.current.loading) fetchPage()
+          if (!pager.current.loading) {
+            fetchPage()
+            retrySimilar()
+          }
         } else {
           const req = pager.current.requestCounts()
           const d = await API.changes(pager.current.since)
@@ -188,7 +213,14 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
           // Asked for one query and answered after another began: its first page
           // carries all of this and starts from later.
           else if (gen === pager.current.generation) {
-            pager.current.applyDelta({ ...d, items: d.items.map(mapItem) }, JSON.parse(key), Date.now(), req)
+            const items = d.items.map(mapItem)
+            pager.current.applyDelta({ ...d, items }, JSON.parse(key), Date.now(), req)
+            // A similar card is a copy the pager does not hold: an edit or a
+            // delete from elsewhere reaches it only here.
+            if (items.length || d.deleted.length) {
+              const fresh = new Map(items.map(i => [i.id, i]))
+              setSimilar(s => s.filter(i => !d.deleted.includes(i.id)).map(i => fresh.get(i.id) ?? i))
+            }
             pager.current.since = d.cursor
             // Enrichment can turn a fresh link into a video, and another device
             // can add or delete, so any change can move a chip's count.
@@ -228,9 +260,17 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
         if (pager.current.loading) return
         setFailed(false)
         fetchPage()
+        retrySimilar()
       },
       complete: pager.current.complete,
-      similar: pager.current.complete ? similar.filter(i => !hidden.has(i.id)) : [],
+      // The last search's stay up with its cards until the first page lands
+      // (beginQuery), then wait for their own answer: blanked on each keystroke,
+      // a search found only by meaning flickered as it was typed.
+      similar:
+        pager.current.replacing || (pager.current.complete && !similarPending)
+          ? similar.filter(i => !hidden.has(i.id))
+          : [],
+      similarPending,
       pendingTotal: pager.current.pendingTotal,
       pendingEta: pager.current.pendingEta(Date.now()),
       ensure: (first: number, last: number) => {
@@ -277,6 +317,9 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
       },
       patchLocal: (id: string, patch: Partial<UIItem>) => {
         pager.current.patchLocal(id, patch)
+        // The item view opens the card it is handed, and saves its next edit
+        // from it: a stale similar card's next tag edit erased the last one.
+        setSimilar(s => s.map(i => (i.id === id ? { ...i, ...patch } : i)))
         rerender()
       },
       refreshCounts,
@@ -296,6 +339,7 @@ export function useItems(query: PagerQuery, enabled = true, members?: number): I
       key,
       tickCount,
       similar,
+      similarPending,
       held.join(),
     ],
   )

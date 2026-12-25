@@ -337,3 +337,76 @@ test('a similar card deleted leaves at once, comes back on Undo, and stays gone 
   await wait(5000)
   assert.deepEqual(similarOf(board.now()), ['s2'])
 })
+
+// The item view opens the card it is handed, and saved its next edit over the
+// last one: a similar card was a copy that no edit reached.
+test('a similar card patched here shows the patch', async () => {
+  have = []
+  similar = () => [meant('s1')]
+  const board = await mount(() => useItems({ q: 'pasta' }), {})
+  await act(async () => board.now().patchLocal('s1', { note: 'mine', tags: ['dinner'] }))
+  const [card] = board.now().similar
+  assert.deepEqual([card.note, card.tags], ['mine', ['dinner']])
+})
+
+test('a similar card changed or deleted elsewhere is told by the poll', async () => {
+  have = []
+  similar = () => [meant('s1'), meant('s2')]
+  const board = await mount(() => useItems({ q: 'pasta' }), {})
+  changes = () => delta([{ ...meant('s2'), title: 'Renamed' }], ['s1'])
+  await wait(5000)
+  assert.deepEqual(
+    board.now().similar.map(i => [i.id, i.title]),
+    [['s2', 'Renamed']],
+  )
+})
+
+// "Nothing matches" and its Ask showed while meaning was still being asked.
+test('a search with nothing exact is still waiting while similar is out', async () => {
+  have = []
+  let arrive = (_: unknown) => {}
+  similar = () => new Promise(done => (arrive = done))
+  const board = await mount(() => useItems({ q: 'pasta' }), {})
+  assert.deepEqual([board.now().ready, board.now().total, board.now().similarPending], [true, 0, true])
+  arrive([])
+  await settle()
+  assert.equal(board.now().similarPending, false)
+})
+
+test('a similar request that fails settles too', async () => {
+  have = []
+  similar = () => {
+    throw new TypeError('offline')
+  }
+  const board = await mount(() => useItems({ q: 'pasta' }), {})
+  assert.equal(board.now().similarPending, false)
+})
+
+for (const by of ['the poll', 'Try again'])
+  test(`offline, similar is asked for again with the board (${by})`, async () => {
+    have = []
+    failNext = 1
+    similar = () => {
+      throw new TypeError('offline')
+    }
+    const board = await mount(() => useItems({ q: 'pasta' }), {})
+    similar = () => [meant('s1')]
+    if (by === 'the poll') await wait(5000)
+    else {
+      await act(async () => board.now().retry())
+      await settle()
+    }
+    assert.deepEqual(similarOf(board.now()), ['s1'])
+  })
+
+// Blanked on each keystroke, a search found only by meaning flickered as it was typed.
+test('what was similar stays up until the next search has its first page', async () => {
+  have = []
+  similar = () => [meant('s1')]
+  const board = await mount((p: { q: string }) => useItems(p), { q: 'past' })
+  similar = () => new Promise(() => {})
+  failNext = 1
+  await board.render({ q: 'pasta' })
+  await wait(150)
+  assert.deepEqual([board.now().ready, similarOf(board.now())], [false, ['s1']])
+})

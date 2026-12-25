@@ -146,6 +146,7 @@ export default function App() {
     const sync = () => {
       const fresh =
         (notes.slots.find(s => !isPlaceholder(s) && s.id === expanded.id) as UIItem | undefined) ??
+        notes.similar.find(s => s.id === expanded.id) ??
         (spaceNotesRef.current?.slots.find(s => !isPlaceholder(s) && s.id === expanded.id) as UIItem | undefined)
       if (fresh && !fresh.pending) setExpanded(fresh)
       // No board polls for a pile, so a re-tag there kept its spinner until closed.
@@ -158,7 +159,7 @@ export default function App() {
     sync()
     const id = window.setInterval(sync, 2000)
     return () => clearInterval(id)
-  }, [expanded, notes.slots])
+  }, [expanded, notes.slots, notes.similar])
   // Tells Declutter when it was last looked at. A lost one only means it may be offered sooner.
   useEffect(() => {
     if (expanded) API.markOpened(expanded.id).catch(() => {})
@@ -439,6 +440,7 @@ export default function App() {
                 deleteItem,
                 slots: notes.slots,
                 similar: notes.similar,
+                similarPending: notes.similarPending,
                 total: notes.total,
                 ready: notes.ready,
                 failed: notes.failed,
