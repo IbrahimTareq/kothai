@@ -66,12 +66,19 @@ function playable(src: string | null, base: string): Audio | null {
 const attribute = (tag: string, name: string): string | null =>
   new RegExp(`\\s${name}\\s*=\\s*["']([^"']*)["']`, 'i').exec(tag)?.[1].replaceAll('&amp;', '&') ?? null
 
+// A show's page has one. Each is searched for its end, so a page of 140,000 with
+// none held the whole server for 20 s (final review of this work).
+const PLAYERS = 10
+
 // The first <audio>'s own address, or that of the first <source> inside it.
 function playerSrc(html: string): string | null {
+  const lower = html.toLowerCase()
+  let seen = 0
   for (const { tag, end } of openingTags(html, 'audio')) {
+    if (++seen > PLAYERS) return null
     const src = attribute(tag, 'src')
     if (src) return src
-    const close = html.toLowerCase().indexOf('</audio', end)
+    const close = lower.indexOf('</audio', end)
     for (const source of openingTags(html.slice(end, close === -1 ? end : close), 'source')) {
       const inner = attribute(source.tag, 'src')
       if (inner) return inner

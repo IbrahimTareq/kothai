@@ -38,6 +38,7 @@ export interface ChatMessage {
   createdAt: string | null
 }
 export interface Chat extends Omit<ChatSummary, 'questions'> {
+  itemId: string | null // the save it is about, though it is in the trash
   messages: ChatMessage[]
 }
 
@@ -90,6 +91,7 @@ const aboutOf = (r: Record<string, SQLOutputValue>): ChatSummary['item'] =>
 function toChat(r: Record<string, SQLOutputValue>): Chat {
   return {
     item: aboutOf(r),
+    itemId: r.item_id === null ? null : String(r.item_id),
     id: String(r.id),
     title: String(r.title),
     createdAt: String(r.created_at),

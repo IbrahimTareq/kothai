@@ -79,11 +79,14 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
   const chatId = asked ? asked.id : null
   if (!question && !imageData) return fail(res, 400, 'invalid_input', 'Ask a question.')
   // A chat stays on the save it began on, or on everything.
-  if (asked && fields.itemId && fields.itemId !== asked.item?.id)
+  if (asked && fields.itemId && fields.itemId !== asked.itemId)
     return fail(res, 400, 'invalid_input', 'This chat is about something else.')
-  const itemId = asked ? asked.item?.id : fields.itemId
+  // One in the trash is still what it is about: read as null, a follow-up was
+  // answered from the whole library.
+  const itemId = asked ? asked.itemId : fields.itemId
   const about = itemId ? getItem(u, itemId) : null
-  if (itemId && !about) return fail(res, 404, 'not_found', 'item not found')
+  if (itemId && !about)
+    return fail(res, 404, 'not_found', asked ? 'The save this chat is about was deleted.' : 'item not found')
   if (about && !about.content?.text.trim()) return fail(res, 409, 'no_text', 'This save has no text to ask about.')
 
   // Feature gates: structured codes so the client can render a disabled state.

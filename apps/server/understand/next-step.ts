@@ -60,6 +60,13 @@ function hasInput(item: Item, on: Record<Role, boolean>): boolean {
   return (on.llm && text !== '') || (on.vision && pictures.length > 0)
 }
 
+// More than show notes, which run to 3,000 characters (four shows' own pages,
+// 2026-12-25): an essay somebody also reads aloud, or a page that already prints
+// what was said. The transcript replaced those for good without a word.
+const NOTES_CHARS = 4_000
+const isLongRead = ({ content }: Item): boolean =>
+  content?.source === 'article' && plainText(content.text).length > NOTES_CHARS
+
 // Every step still owed, in order. A fetch that has been tried and failed is
 // not owed: its own job is trying again, and the rest goes on without it. A
 // PDF's read is its fetch: `fetchedAt` says its text has been got.
@@ -77,7 +84,8 @@ export function nextSteps(
   if (item.type === 'pdf' && !item.fetchedAt && !item.fetchTries) steps.push('read')
   // Before the rest, which read what it writes. Costs by the minute, so a long
   // one waits for the person (ASK_PAST), and only a save sets one off.
-  if (opts.transcribe && on.speech && soundOf(item) && (item.audioSeconds ?? 0) <= ASK_PAST) steps.push('transcribe')
+  const wanted = opts.transcribe && on.speech && soundOf(item) && !isLongRead(item)
+  if (wanted && (item.audioSeconds ?? 0) <= ASK_PAST) steps.push('transcribe')
   if (opts.extract && !item.extractedAt && hasInput(item, on)) steps.push('extract')
   if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
   if (on.llm && needsPoints(item)) steps.push('points')

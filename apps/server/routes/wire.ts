@@ -58,7 +58,7 @@ export const toDetail = (i: Item): ItemDetail => ({
 
 export const toSpace = ({ covers, ...space }: SpaceWithCovers): Space => ({ ...space, covers: covers.map(toItem) })
 
-export const toChat = ({ messages, ...chat }: Chat): WireChat => ({
+export const toChat = ({ messages, itemId: _, ...chat }: Chat): WireChat => ({
   ...chat,
   messages: messages.map(m =>
     m.role === 'user'

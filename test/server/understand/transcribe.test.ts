@@ -22,6 +22,7 @@ import {
 } from '../../helpers/work.ts'
 import { paragraphsOf } from '@kothai/api/transcript'
 import type { NewItem } from '../../../apps/server/core/db/items.ts'
+import { addHighlight } from '../../../apps/server/core/db/annotations.ts'
 import { setOriginal } from '../../../apps/server/core/db/files.ts'
 import { setContent } from '../../../apps/server/core/db/items.ts'
 import { removeItem } from '../../../apps/server/core/remove-item.ts'
@@ -192,6 +193,63 @@ test('its folder goes with its item, and at start when nothing waits for it', as
   while (left().includes('left-behind')) await new Promise(r => setTimeout(r, 2))
   await stopJobs()
   assert.deepEqual(left(), [waiting])
+})
+
+// Out of credit for a day, then topped up: "Try again" after a restart paid for
+// all ten again (final review of this work).
+test('one that failed for good keeps what was paid for through a restart', async () => {
+  sound.pieces = minutes(10)
+  let refuse = true
+  model.transcribe = async ({ file }) => {
+    if (refuse && path.basename(file) === 'p-0008.mp3')
+      throw Object.assign(new Error('no credit'), { transient: false })
+    return 'Said.'
+  }
+  const id = episode()
+  queue(id, 'transcribe')
+  await work()
+  assert.equal(state(id), 'failed')
+  const paid = calls.transcribe.length
+  startWork()
+  await new Promise(r => setTimeout(r, 50))
+  await stopJobs()
+  refuse = false
+  askForTranscript(u, id)
+  await work()
+  assert.equal(state(id), 'done')
+  assert.equal(new Set(calls.transcribe).size, 10)
+  assert.ok(calls.transcribe.length <= paid + 2, `${calls.transcribe.length} calls, ${paid} before`)
+})
+
+// ---- a page with something to read ----------------------------------------------------
+
+test('a page long enough to read is replaced only when asked, and says so', async () => {
+  const id = episode()
+  setContent(u, id, 'article', 'An essay read aloud by its writer. '.repeat(150))
+  queue(id, 'fetch')
+  await work()
+  assert.deepEqual([asksForSound, get(id).content?.source], [[], 'article'])
+  assert.equal(state(id), 'ask')
+  assert.equal(audioOf(get(id)).note, 'The transcript will replace the article here.')
+  askForTranscript(u, id)
+  await work()
+  assert.deepEqual([state(id), get(id).content?.source, audioOf(get(id)).note], ['done', 'transcript', null])
+})
+
+test('show notes give way to the transcript', async () => {
+  const id = episode({ fetchedAt: null })
+  setContent(u, id, 'article', 'Notes of the show. '.repeat(100))
+  web.page = episodePage()
+  queue(id, 'fetch')
+  await work()
+  assert.equal(get(id).content?.source, 'transcript')
+})
+
+test('a page with a highlight keeps its words', async () => {
+  const id = episode()
+  setContent(u, id, 'article', 'Notes of the show.')
+  addHighlight(u, id, 0, 5)
+  assert.equal(askForTranscript(u, id), 'no_audio')
 })
 
 // ---- what there is to hear ---------------------------------------------------------

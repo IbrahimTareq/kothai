@@ -70,17 +70,21 @@ const YOUTUBE = 'https://www.youtube-nocookie.com'
 // script would run in this page, with the person's session.
 function Video({ id, item, onTime, ref }: Props & { id: string }): ReactElement {
   const frame = useRef<HTMLIFrameElement>(null)
-  const start = useRef(0)
-  const [on, setOn] = useState(false)
+  const next = useRef(0)
+  // The second it was opened at, kept as it was: the frame's address made again
+  // from the last place gone to loaded it anew at each pressed time, and started
+  // a paused video when a citation moved it (final review of this work).
+  const [opened, setOpened] = useState<number | null>(null)
+  const on = opened !== null
   const tell = (message: object) => frame.current?.contentWindow?.postMessage(JSON.stringify(message), YOUTUBE)
   const command = (func: string, ...args: unknown[]) => tell({ event: 'command', func, args })
   useImperativeHandle(ref, () => ({
     seek(seconds, play) {
-      start.current = seconds
+      next.current = seconds
       if (on) {
         command('seekTo', seconds, true)
         if (play) command('playVideo')
-      } else if (play) setOn(true)
+      } else if (play) setOpened(seconds)
     },
   }))
   const heard = useRef(onTime)
@@ -96,7 +100,7 @@ function Video({ id, item, onTime, ref }: Props & { id: string }): ReactElement 
     return () => window.removeEventListener('message', listen)
   }, [on])
   const query = new URLSearchParams({
-    start: String(Math.floor(start.current)),
+    start: String(Math.floor(opened ?? 0)),
     autoplay: '1',
     enablejsapi: '1',
     playsinline: '1',
@@ -119,7 +123,7 @@ function Video({ id, item, onTime, ref }: Props & { id: string }): ReactElement 
       ) : (
         <>
           {item.thumb && <img src={item.thumb} alt="" />}
-          <Button className="player-start" aria-label="Play" onClick={() => setOn(true)}>
+          <Button className="player-start" aria-label="Play" onClick={() => setOpened(next.current)}>
             <Icon name="play" size={30} />
           </Button>
         </>

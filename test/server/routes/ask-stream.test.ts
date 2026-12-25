@@ -570,6 +570,17 @@ test('a chat stays on the save it began on', async t => {
   assert.equal(no.res.status, 400, 'nor does one about everything become one about this')
 })
 
+test('a chat about a save now in the trash is not answered from the rest', async t => {
+  onModelAt(t, HOSTED)
+  const itemId = talk(minutes(3))
+  talk(minutes(3), 'other')
+  const { frames } = await askStream({ question: 'what is it about?', itemId })
+  const chatId = frames.at(-1)?.data.chatId
+  trashItem(library.u, itemId)
+  const r = await fetch(base, { method: 'POST', body: JSON.stringify({ question: 'and then?', chatId }) })
+  assert.deepEqual([r.status, (await jsonBody(r)).error], [404, 'The save this chat is about was deleted.'])
+})
+
 test('a save that is gone is a 404, and one with nothing to read is said to have none', async () => {
   const ask = async (itemId: string) => {
     const r = await fetch(base, { method: 'POST', body: JSON.stringify({ question: 'q', itemId }) })

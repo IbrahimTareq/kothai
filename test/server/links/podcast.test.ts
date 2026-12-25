@@ -124,6 +124,16 @@ test('a page with an article is an episode only when it says so or its feed does
   )
 })
 
+// 280 KB of them held the server 1.8 s and 1 MB 20 s, with nobody able to use it.
+test('a page of nothing but players does not hold the server', async () => {
+  const pages = ['<audio>'.repeat(140_000), `${'<audio>'.repeat(10_000)}${'<source>'.repeat(20_000)}</audio>`]
+  for (const markup of pages) {
+    const began = performance.now()
+    assert.equal(await at(markup), null)
+    assert.ok(performance.now() - began < 1_000, `${Math.round(performance.now() - began)} ms`)
+  }
+})
+
 test('neither Spotify nor YouTube is asked for audio', async () => {
   const preview = page('<meta property="og:audio" content="https://p.scdn.co/preview.mp3">')
   for (const url of [

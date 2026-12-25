@@ -338,3 +338,26 @@ test('how far the transcript is, in words', async () => {
     assert.deepEqual(words(root, '[role=alert]'), ['No.'])
   })
 })
+
+// Its address was made again from the last place gone to, so each pressed time
+// reloaded the frame, and a citation into a paused video started it.
+test('an open video is moved by messages alone: its frame is never loaded again', async () => {
+  const { at } = paragraphsOf(TEXT)[1]
+  const passages = [{ id: 4, kind: 'body', text: 'She said *sleep*', at, page: null, foundId: null }]
+  detail = full({ ...video, audio: { ...AUDIO, src: null }, passages })
+  const view = (passage: { id: number; text: null } | null) => createElement(MainPanel, { item: { ...video }, passage })
+  const host = document.getElementById('root') as unknown as Element
+  const root = createRoot(host)
+  await act(async () => root.render(view(null)))
+  await press(all(host, 'button[aria-label="Play"]')[0])
+  const src = () => host.querySelector('iframe')?.getAttribute('src')
+  const opened = src()
+  assert.ok(opened)
+  await press(all(host, 'button[aria-label="Play from 1:02:03"]')[0])
+  await act(async () => root.render(view(null)))
+  assert.equal(src(), opened, 'a pressed time')
+  await act(async () => root.render(view({ id: 4, text: null })))
+  await act(async () => root.render(view({ id: 4, text: null })))
+  assert.equal(src(), opened, 'a citation')
+  await act(async () => root.unmount())
+})

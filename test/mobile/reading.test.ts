@@ -702,6 +702,17 @@ test('the paragraph being played is marked', async () => {
   })
 })
 
+test('an episode heard to its end starts over', async () => {
+  starting()
+  await mount(talk, async root => {
+    await press(root, 'Play')
+    status = { ...status, currentTime: 899.8, duration: 900, playing: false }
+    await act(async () => rerender())
+    await press(root, 'Play')
+    assert.ok(players[0].did.slice(-3).includes('seek 0'), players[0].did.join(', '))
+  })
+})
+
 test('on a video a time opens YouTube at that second', async () => {
   starting()
   await mount({ ...talk, ...video, audio: { ...AUDIO, src: null } }, async root => {

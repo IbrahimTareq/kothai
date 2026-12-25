@@ -106,7 +106,8 @@ export function Player({
   const toggle = () => {
     if (!on) return setWanted(true)
     if (status.playing) player.pause()
-    else go(now)
+    // At its end there is nothing left to play from there.
+    else go(total && now >= total - 1 ? 0 : now)
   }
   const skip = (by: number) => seek(Math.max(0, Math.min(total || now + by, now + by)), on && status.playing)
   return (
