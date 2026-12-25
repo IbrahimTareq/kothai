@@ -6,10 +6,10 @@
 import * as ai from '../ai/index.ts'
 import { clip, passageBody } from '../ai/prompts.ts'
 import { getItem } from '../core/db/items.ts'
+import { localModel } from '../understand/windows.ts'
 import type { Hit, HitPassage } from './search.ts'
 
-// How many items search hands over. Shown two passages each at 280
-// characters, that is about 4.5k tokens a question.
+// How many items search hands over.
 export const CANDIDATES = 30
 // How many Ask keeps, as many as search gave it before (find/search.ts's
 // TOP_K). Here, so that the eval keeps what the route keeps.
@@ -17,7 +17,13 @@ export const ASK_ITEMS = 10
 // Only this many of an item's passages go to the model, so its third reaches
 // Ask and MCP only when the re-rank falls back on search's order.
 const SHOWN = 2
-const CHARS = 280
+// Characters of each. A caption's detail comes after its opening, and 1,788 of
+// 1,884 saves in a real library are longer than the 280 all were once cut to:
+// "How spicy is the Bajpayee kachori?" let go of the one save that says, five
+// times out of five, since the warning is 900 in. About 4k tokens a question. A
+// model on this machine may hold 8,192 and cuts the rest off without a word.
+const CHARS = 1000
+const CHARS_LOCAL = 280
 
 type Turn = { role: string; text: string }
 const ASKED = 500 // characters of each question before it
@@ -41,11 +47,12 @@ export async function rerank(
 ): Promise<Hit[]> {
   if (!hits.length) return []
   if (!ai.roleEnabled('llm')) return hits.slice(0, keep)
+  const chars = localModel() ? CHARS_LOCAL : CHARS
   const shown = hits.flatMap(hit => {
     const item = getItem(userId, hit.itemId)
     if (!item) return []
     const title = item.title || item.siteTitle || ''
-    return hit.passages.slice(0, SHOWN).map(p => ({ hit, p, title, text: clip(passageBody(p, item), CHARS) }))
+    return hit.passages.slice(0, SHOWN).map(p => ({ hit, p, title, text: clip(passageBody(p, item), chars) }))
   })
   // A failure falls back on search's order and never empties the answer: words
   // and meaning still found something. Only the model's "none" does.

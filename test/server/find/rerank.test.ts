@@ -103,18 +103,33 @@ test('with the language model off, nothing is asked', async () => {
   assert.equal(asked.length, 0)
 })
 
+// A caption said how spicy a kachori is 900 characters in: cut at 280, the save
+// was let go of and Ask answered "I can't tell from your saves".
+test('a detail deep in a caption is seen, but not by a small model on this machine', async t => {
+  t.after(() => delete process.env.KOTHAI_AI_BASE_URL)
+  const hits = [hit('Lucknow', `${'Four places to eat. '.repeat(45)}The kachori is fiery.`)]
+  const seen = async (url: string) => {
+    process.env.KOTHAI_AI_BASE_URL = url
+    asked = []
+    await rerank(u, 'how spicy is the kachori?', hits, 10)
+    return asked[0].candidates[0].text
+  }
+  assert.match(await seen('https://api.anthropic.com/v1'), /fiery/)
+  assert.equal((await seen('http://ollama:11434/v1')).length, 280)
+})
+
 test('nothing found asks nothing', async () => {
   assert.deepEqual(await rerank(u, 'q', [], 10), [])
   assert.equal(asked.length, 0)
 })
 
-test('at most two passages per item, each clipped to 280 characters, are shown', async () => {
-  const long = 'x'.repeat(400)
+test('at most two passages per item, each clipped, are shown', async () => {
+  const long = 'x'.repeat(1400)
   await rerank(u, 'q', [hit('Pasta', long, 'second', 'third'), hit('Bread', 'Proof overnight.')], 10)
   assert.deepEqual(
     asked[0].candidates.map(c => [c.n, c.title, c.text]),
     [
-      [1, 'Pasta', 'x'.repeat(280)],
+      [1, 'Pasta', 'x'.repeat(1000)],
       [2, 'Pasta', 'second'],
       [3, 'Bread', 'Proof overnight.'],
     ],

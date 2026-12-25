@@ -236,7 +236,7 @@ async function confirmSpend(model: string): Promise<void> {
   // in; a list of numbers out.
   if (ai.roleEnabled('llm')) {
     const calls = used.length * (values['margin-sweep'] ? 9 : 1)
-    const each = RERANK_PROMPT.length + CANDIDATES * 2 * (280 + 60)
+    const each = RERANK_PROMPT.length + CANDIDATES * 2 * (1000 + 60)
     chat += charged(`re-rank ${calls} times`, Math.round((calls * each + questioned) / 4), calls * 20)
   }
   if (asked.length) {
