@@ -12,8 +12,10 @@ In case you're wondering, Kothai is Bengali for "where". It's the question you e
 - **Search everything.** Every word has to match, in any order, anywhere in the item. The last one matches as you type. Paste a link to find the card saved for it.
 - **Ask your archive.** Finds by meaning and by words, reads the part of an article that fits, cited answers, no hallucination beyond your data.
 - **Links turn into cards.** Metadata, YouTube captions, and full article text get fetched and indexed.
+- **What a save names, listed.** Places open in Google Maps, recipes unfold, and films, books and products are named on the card. Needs a model.
 - **Spaces.** Collections with optional tag rules and a freeform canvas view.
 - **Declutter.** Old saves you never open, a pile at a time.
+- **Worth another look.** Three old saves a week, brought back because they are like something you just saved.
 - **Swappable models.** Three roles (language, embedding, vision), each on its own endpoint if you like, all changeable live.
 - **Runs on modest hardware.** About 300 MB of RAM, since inference happens on the endpoint. A Raspberry Pi 5 is plenty.
 - **Your data stays yours.** One SQLite file, JSON export in a click, hot backups with no downtime.
@@ -25,3 +27,9 @@ In case you're wondering, Kothai is Bengali for "where". It's the question you e
 A save is old when you saved it over six months ago and have not opened it in the last six. One with a highlight or a note of yours, or in a space you fill by hand, is never offered, and one you keep is not offered again for a year.
 
 Everything you delete goes to the trash, from a pile or anywhere else. **Settings → Trash** lists it, and puts back what you want back. After 30 days it is deleted for good.
+
+## Worth another look
+
+Above **Everything**, up to three old saves come back each week, each with the recent save it is like. They are ones you saved over six months ago and have not opened since. If too few fit, some may be from the last few months.
+
+They are matched by the tags they share with your newest saves, so no AI is asked and nothing is sent anywhere. The same three stay until Monday, and none returns for a year. **Hide** puts the row away until Monday, on every device. A library of 30 saves or fewer has no row yet.

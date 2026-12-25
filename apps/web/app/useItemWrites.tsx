@@ -40,6 +40,7 @@ import {
   type SetStateAction,
 } from 'react'
 import { createPortal } from 'react-dom'
+import type { Found } from '@kothai/api'
 import { API } from '../data/api'
 import type { ItemSource } from '../data/useItems'
 import { Button } from '../ui/Button'
@@ -211,6 +212,24 @@ export function useItemWrites(
         () => update(id, { tags: before.tags ?? [] }),
       )
   }
+  // Off the card at once. Undo waits for the removal to land, or the two could
+  // arrive the other way round. What the server holds is drawn after either, not
+  // a list remembered here: a second find may have been removed meanwhile.
+  const removeFind = (item: UIItem, find: Found) => {
+    const settle = (it: UIItem) => patch(item.id, { found: it.found })
+    patch(item.id, { found: item.found?.filter(f => f.id !== find.id) })
+    const gone = API.removeFound(item.id, find.id).catch(() => {
+      fail(`Could not remove ${find.name}`)
+      return API.item(item.id).then(settle, () => patch(item.id, { found: item.found }))
+    })
+    offer(
+      <>
+        Removed <b>{find.name}</b>
+      </>,
+      () =>
+        gone.then(() => API.restoreFound(item.id, find.id)).then(settle, () => fail(`Could not put back ${find.name}`)),
+    )
+  }
   // Answers whether the link was already saved. That card is updated where it
   // is: inserting it would put an old card at the top as if it were new.
   const save = async (input: string | File): Promise<boolean> => {
@@ -263,5 +282,5 @@ export function useItemWrites(
       </span>
     </>
   )
-  return { save, remove, update, retag, patch, offer, fail, say, bar: host ? createPortal(bar, host) : bar }
+  return { save, remove, update, removeFind, retag, patch, offer, fail, say, bar: host ? createPortal(bar, host) : bar }
 }

@@ -1,0 +1,19 @@
+/* "Worth another look": three tiles in a row above Everything, scrolling
+   sideways where three do not fit. */
+.bring{margin-bottom:var(--space-40)}
+.bring-h{position:relative;margin-bottom:var(--space-16)}
+/* on the heading's line, which stands above its own padding */
+.bring-h .btn{position:absolute;right:calc(-1 * var(--space-8));top:calc(50% - var(--space-6));transform:translateY(-50%)}
+.bring-row{display:grid;grid-template-columns:repeat(3,minmax(17rem,1fr));gap:var(--space-20);overflow-x:auto;scrollbar-width:none}
+.bring-row::-webkit-scrollbar{display:none}
+.bring-tile{display:flex;align-items:center;gap:var(--space-14);min-width:0;border-radius:var(--radius-sm);color:var(--ink);text-decoration:none}
+.bring-tile:hover .bring-title{text-decoration:underline;text-underline-offset:2px}
+.bring-pic{flex:none;display:grid;place-items:center;width:calc(2 * var(--space-32));aspect-ratio:1;overflow:hidden;
+  border-radius:var(--radius-sm);background:var(--panel-2);color:var(--ink-mute)}
+.bring-pic img{width:100%;height:100%;object-fit:cover}
+.bring-words{min-width:0;display:flex;flex-direction:column;gap:var(--space-4)}
+.bring-title,.bring-why{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden;overflow-wrap:anywhere}
+/* a third line, where a tile is narrow: the date ends it, and two cut that off */
+.bring-why{-webkit-line-clamp:3;line-clamp:3}
+.bring-title{font-size:var(--text-sm);line-height:var(--leading-snug)}
+.bring-why{font-size:var(--text-xs);line-height:var(--leading-snug);color:var(--ink-mute)}

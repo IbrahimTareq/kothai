@@ -25,13 +25,13 @@
 }
 /* Mask stops are alpha, not colour — the black end is "keep", the transparent
    end is "fade out" — so these follow no theme and need no token. */
-.gal-filters.fade-r{
+:is(.gal-filters,.bring-row).fade-r{
   -webkit-mask-image:linear-gradient(to right,#000 calc(100% - var(--space-32)),transparent);  /* token-lint-ignore: mask stop, an alpha ramp rather than a themed colour */
   mask-image:linear-gradient(to right,#000 calc(100% - var(--space-32)),transparent)}  /* token-lint-ignore: mask stop, an alpha ramp rather than a themed colour */
-.gal-filters.fade-l{
+:is(.gal-filters,.bring-row).fade-l{
   -webkit-mask-image:linear-gradient(to left,#000 calc(100% - var(--space-32)),transparent);  /* token-lint-ignore: mask stop, an alpha ramp rather than a themed colour */
   mask-image:linear-gradient(to left,#000 calc(100% - var(--space-32)),transparent)}  /* token-lint-ignore: mask stop, an alpha ramp rather than a themed colour */
-.gal-filters.fade-l.fade-r{
+:is(.gal-filters,.bring-row).fade-l.fade-r{
   -webkit-mask-image:linear-gradient(to right,transparent,#000 var(--space-32),#000 calc(100% - var(--space-32)),transparent);  /* token-lint-ignore: mask stop, an alpha ramp rather than a themed colour */
   mask-image:linear-gradient(to right,transparent,#000 var(--space-32),#000 calc(100% - var(--space-32)),transparent)}  /* token-lint-ignore: mask stop, an alpha ramp rather than a themed colour */
 .fc-count{color:var(--ink-mute)}

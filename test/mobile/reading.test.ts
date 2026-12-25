@@ -62,6 +62,8 @@ let beside = ['a']
 let params: Record<string, string> = { id: 'a' }
 let withPassages: boolean[] = []
 const deleted: string[] = []
+const links: string[] = []
+const removedFinds: string[] = []
 let pager: { onBegin: (page: number) => void; onTurn: (page: number) => void }
 
 const host =
@@ -93,7 +95,7 @@ Object.assign(stubs, {
     ScrollView: host('section'),
     Pressable: host('button'),
     TextInput: nothing,
-    Linking: {},
+    Linking: { openURL: async (url: string) => links.push(url) },
     useColorScheme: () => scheme,
     useWindowDimensions: () => ({ width: 400, height: 900 }),
   },
@@ -115,6 +117,7 @@ Object.assign(stubs, {
       update: {},
       slides: { isIdle: false },
       remove: { mutate: () => deleted.push(id) },
+      removeFind: (f: { name: string }) => removedFinds.push(f.name),
     }),
     useBeside: (id: string) => ({ ids: beside, at: beside.indexOf(id) }),
     useSpaces: () => ({ data: [] }),
@@ -133,6 +136,8 @@ Object.assign(stubs, {
   '../../ui/controls': { ...all('Button', 'Chip', 'Field', 'Message'), IconButton: host('i') },
   '../../ui/Header': { Bar: ({ children }: Props) => children },
   '../../ui/Notice': { useNotice: () => nothing },
+  './Notice': { useNotice: () => nothing },
+  './controls': { IconButton: host('i') },
   '../../ui/Pager': {
     Pager: ({ children, ...props }: Omit<Props, 'children'> & typeof pager & { children: () => ReactNode }) => {
       pager = props
@@ -555,4 +560,39 @@ test('a swipe away and back opens the cited save at the top', async () => {
     params = { id: 'a' }
     beside = ['a']
   }
+})
+
+test('what a save names is listed above its words, and a place opens in Google Maps', async () => {
+  const found = [
+    { id: 1, kind: 'place', name: 'Al Baik', city: 'Madinah', details: { what: 'fast food' } },
+    { id: 2, kind: 'recipe', name: 'Nabidh', city: null, details: { ingredients: ['7 dates'], steps: ['Soak'] } },
+  ]
+  await mount({ found }, async root => {
+    inOrder(root, ['1 place', 'Al Baik', 'fast food · Madinah', '1 recipe', 'Nabidh', 'The gist.', 'Tags'])
+    assert.doesNotMatch(root.textContent ?? '', /7 dates/)
+    const press = (test: (h: Host) => boolean) =>
+      act(async () => (hosts(root).find(test) as Host & { props: { onPress: () => void } }).props.onPress())
+    await press(h => h.props.accessibilityRole === 'link')
+    assert.deepEqual(links, ['https://www.google.com/maps/search/?api=1&query=Al+Baik%2C+Madinah'])
+    await press(h => h.tagName === 'BUTTON' && !!h.textContent?.startsWith('Nabidh'))
+    inOrder(root, ['Nabidh', '7 dates', '1.  Soak'])
+    await press(h => h.props.label === 'Remove Al Baik')
+    assert.deepEqual(removedFinds, ['Al Baik'])
+  })
+  // An older server sends no list.
+  await mount({}, root => assert.doesNotMatch(root.textContent ?? '', /place|recipe/))
+})
+
+test('a find has no × until the save is here in full, and a bare place reads cleanly', async () => {
+  const found = [{ id: 1, kind: 'place', name: 'Al Baik', city: null, details: {} }]
+  partly = true
+  await mount({ found }, root => {
+    assert.match(root.textContent ?? '', /Al Baik/)
+    assert.ok(!hosts(root).some(h => h.props.label === 'Remove Al Baik'))
+  })
+  partly = false
+  await mount({ found }, root => {
+    assert.ok(hosts(root).some(h => h.props.label === 'Remove Al Baik'))
+    assert.ok(hosts(root).some(h => h.props.accessibilityLabel === 'Al Baik. Open in Google Maps'))
+  })
 })

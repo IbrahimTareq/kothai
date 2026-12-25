@@ -226,6 +226,14 @@ export async function handleItemSlides(userId: string, res: ServerResponse, id: 
   answer(res, getItem(u, id) ?? item)
 }
 
+// What a person changes of an item by hand is searched, so the index follows it.
+// Inside the caller's transaction: an edit must not be saved and left unfindable.
+export function reindexed(userId: string, id: string): Item | null {
+  writeWords(userId, id)
+  queue(userId, id, 'index', { priority: PRIORITY.edit, reason: 'tag-edit' })
+  return getItem(userId, id)
+}
+
 // The two fields a person edits: the tags, and their own note.
 export async function handleUpdateItem(userId: string, req: IncomingMessage, res: ServerResponse, id: string) {
   const { tags, note } = await readBodyAs(req, bodies.updateItem)
@@ -240,10 +248,7 @@ export async function handleUpdateItem(userId: string, req: IncomingMessage, res
     // (capture.ts saveAgain): an edit of one word must not cut what was there.
     const room = before.type === 'note' ? 100_000 : Math.max(4000, before.note.length)
     if (note !== undefined) patchItem(u, id, { note: note.slice(0, room) })
-    // Both are searched, so the index follows the edit.
-    writeWords(u, id)
-    queue(u, id, 'index', { priority: PRIORITY.edit, reason: 'tag-edit' })
-    return getItem(u, id)
+    return reindexed(u, id)
   })
   answer(res, item)
 }

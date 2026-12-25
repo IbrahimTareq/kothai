@@ -1,5 +1,5 @@
 // Everything the screens read from the server and change on it.
-import { ApiRequestError, type Item, type ItemDetail, type ItemsQuery, type Space } from '@kothai/api'
+import { ApiRequestError, type Found, type Item, type ItemDetail, type ItemsQuery, type Space } from '@kothai/api'
 import {
   useInfiniteQuery,
   useMutation,
@@ -152,7 +152,11 @@ export function useItems(query: Query) {
       setPulling(true)
       // Only the top page is asked for again, not every page scrolled through.
       client.setQueryData<ListData>(key, d => d && { pages: d.pages.slice(0, 1), pageParams: d.pageParams.slice(0, 1) })
-      await Promise.all([list.refetch(), client.invalidateQueries({ queryKey: ['spaces'] })])
+      await Promise.all([
+        list.refetch(),
+        client.invalidateQueries({ queryKey: ['spaces'] }),
+        client.invalidateQueries({ queryKey: ['bring-back'] }),
+      ])
       setPulling(false)
     },
   }
@@ -207,11 +211,56 @@ export function useItemActions(id: string) {
     onSuccess: () => {
       editLists(client, d => dropItem(d, id))
       client.invalidateQueries({ queryKey: ['spaces'] })
+      client.invalidateQueries({ queryKey: ['bring-back'] })
       say('Deleted')
     },
     onError: e => say(`Not deleted. ${e.message}`),
   })
-  return { update, slides, remove }
+  // A find that is wrong, off the card at once. Undo waits for the removal to
+  // land, or the two could arrive the other way round.
+  const show = (edit: (finds: Found[]) => Found[]) => {
+    const off = <T extends Pick<Item, 'id' | 'found'>>(i: T): T =>
+      i.id === id ? { ...i, found: edit(i.found ?? []) } : i
+    for (const key of [
+      ['item', id],
+      ['item', id, 'passages'],
+    ])
+      client.setQueryData<ItemDetail>(key, had => had && off(had))
+    editLists(client, d => ({ ...d, pages: d.pages.map(p => ({ ...p, items: p.items.map(off) })) }))
+  }
+  // An answer the server read before the removal would put it back: those on
+  // their way are dropped before it is taken off, and again once it has landed.
+  const takeOff = async (find: Found) => {
+    await client.cancelQueries({ queryKey: ['item', id] })
+    show(finds => finds.filter(f => f.id !== find.id))
+  }
+  const removeFind = (find: Found) => {
+    const removed = async () => {
+      await takeOff(find)
+      try {
+        await api.removeFound(id, find.id)
+        await takeOff(find)
+        return true
+      } catch (e) {
+        // What the server holds, not the list as it was: another may have gone since.
+        api.item(id).then(
+          ({ item }) => keep(item),
+          () => show(finds => [...finds, find]),
+        )
+        say(`Not removed. ${e instanceof Error ? e.message : ''}`)
+        return false
+      }
+    }
+    const gone = removed()
+    say(`Removed ${find.name}`, async () => {
+      if (!(await gone)) return
+      await api.restoreFound(id, find.id).then(
+        ({ item }) => keep(item),
+        e => say(`Not put back. ${e.message}`),
+      )
+    })
+  }
+  return { update, slides, remove, removeFind }
 }
 
 // Whether this server can deal piles: one a release behind answers 404. Asked

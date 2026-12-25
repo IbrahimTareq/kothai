@@ -157,6 +157,25 @@ a.exp-src:hover{color:var(--ink);text-decoration:underline;text-underline-offset
   font-size:var(--text-sm);font-weight:var(--fw-normal);line-height:var(--leading-normal);color:var(--ink-dim)}
 .exp-hl-quote{display:-webkit-box;-webkit-box-orient:vertical;-webkit-line-clamp:2;line-clamp:2;overflow:hidden}
 .exp-hl-gone{font-size:var(--text-xs);color:var(--ink-mute)}
+/* finds: a name with what it is under it, the way out and the way off at the
+   row's end. The × shows on reaching for the row, and always where nothing hovers. */
+.exp-finds{display:flex;flex-direction:column;gap:var(--space-10);margin:0;padding:0;list-style:none;font-size:var(--text-sm);line-height:var(--leading-normal)}
+.exp-find{display:flex;align-items:flex-start;gap:var(--space-8)}
+.exp-find-main{flex:1;min-width:0;overflow-wrap:anywhere;color:var(--ink)}
+.exp-find-about{margin:0;font-size:var(--text-xs);color:var(--ink-mute)}
+.exp-find-map{flex:none;display:inline-flex;align-items:center;gap:var(--space-4);line-height:inherit;color:var(--ink-dim);text-decoration:none}
+.exp-find-map:hover{color:var(--ink);text-decoration:underline;text-underline-offset:2px}
+.btn.exp-find-x{width:var(--space-24);height:var(--space-24);min-height:0;margin-right:calc(-1 * var(--space-6))}
+@media (hover:hover){
+  .exp-find-x{opacity:0;transition:opacity var(--dur-fast)}
+  .exp-find:is(:hover,:focus-within) .exp-find-x{opacity:1}
+}
+@media (hover:none){.btn.exp-find-x{width:var(--control-sm);height:var(--control-sm);margin-block:calc(-1 * var(--space-10))}}
+.exp-recipe>summary{display:flex;align-items:center;gap:var(--space-6);list-style:none;cursor:pointer}
+.exp-recipe>summary::-webkit-details-marker{display:none}
+.exp-recipe>summary svg{flex:none;color:var(--ink-mute)}
+.exp-recipe[open]>summary svg{transform:rotate(180deg)}
+.exp-recipe :is(ul,ol){margin:var(--space-8) 0;padding-left:var(--space-18);color:var(--ink-dim)}
 .exp-tags{display:flex;flex-wrap:wrap;align-items:center;gap:var(--space-8)}
 .exp-tagging{font-size:var(--text-xs);color:var(--ink-mute)}
 /* a space's name is its whole path, which can outrun the sidebar */

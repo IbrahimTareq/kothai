@@ -52,6 +52,8 @@ A page of the library, newest first. Every parameter is optional.
 }
 ```
 
+An item's `found` lists what the save names, in the post's order: `{ id, kind, name, city, details }`, where `kind` is `place`, `recipe`, `film`, `book` or `product`. `details` holds what is known of it, such as `what`, `area` and `country` for a place, or `ingredients` and `steps` for a recipe.
+
 `next` is `null` on the last page. `first` comes only without a `cursor`: the total, how many of each type and source the search matches (whichever are picked), how many items are still being worked on, and where to start asking for [changes](/docs/reference/api).
 
 A page starts after the last item of the one before it, so saves and deletes in between repeat nothing and skip nothing.
@@ -108,6 +110,20 @@ A save is old when all of these hold:
 | `POST /api/v1/declutter/undo` | Put it back as it was: `{ keep, letGo }`, with the `kept` and `letGo` that the decision answered. Answers `{ ok: true }` |
 | `POST /api/v1/items/:id/opened` | Say that you opened an item. Fetching one does not count. Answers `{ ok: true }` |
 
+## Bring back
+
+Three old saves a week that are worth another look, each like something you saved lately. No AI is used.
+
+- A pick was saved over 6 months ago and not opened for 6 months. If that gives fewer than three, saves over 1 month old and not opened for 1 month fill the rest.
+- It shares at least two tags with one of your 30 newest saves, and rare tags count for more. The 30 newest are never picked themselves, so a library of 30 or fewer has no picks.
+- The same three stay all week. A week starts on Monday, in the server's time zone. A save that was shown is not picked again for a year.
+- When fewer fit, there are fewer. Saves in the trash, or with no labels yet, are left out.
+
+| Endpoint | Description |
+|---|---|
+| `GET /api/v1/bring-back` | This week's: `{ week, picks }`. `week` is its Monday, as `2026-12-21`. Each pick is `{ item, because }`, where `because` is the recent save it is like, `{ id, title, createdAt }`, or null when that has been deleted |
+| `POST /api/v1/bring-back/hide` | Hide them until next Monday, on every device: `{ week }`, as it was given. Answers `{ ok: true }` |
+
 ## Other endpoints
 
 | Endpoint | Description |
@@ -119,6 +135,8 @@ A save is old when all of these hold:
 | `POST /api/v1/items/:id/slides` | Fetch an Instagram post's slides, once. Answers with the item |
 | `POST /api/v1/items/:id/highlights` | Highlight `{ start, end }` of an article's or a PDF's `text`, at most 2,000 characters. It merges with the highlights it overlaps. Answers with the item |
 | `DELETE /api/v1/items/:id/highlights/:hid` | Remove a highlight. Answers with the item |
+| `DELETE /api/v1/items/:id/found/:fid` | Take a wrong find off the item. It stays away when the save is read again. Answers with the item |
+| `POST /api/v1/items/:id/found/:fid/restore` | Put a removed find back. Answers with the item |
 | `GET /api/v1/trash` | What is in the trash, last deleted first: `{ items }`, each with its `deletedAt` and `daysLeft` |
 | `POST /api/v1/trash/:id/restore` | Put it back as it was. Answers with the item, or 404 if it is not in the trash |
 | `DELETE /api/v1/trash?through=<deletedAt>` | Empty the trash: everything deleted up to that moment is gone for good, and anything deleted later stays. `through` is required, and is a `deletedAt` exactly as the list gave it, the newest you were shown. Answers `{ deleted }`, how many |

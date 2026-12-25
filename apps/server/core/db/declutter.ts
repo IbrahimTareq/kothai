@@ -1,6 +1,6 @@
 // Which saves are old enough to offer for letting go, and when a person last
 // opened one.
-import { db } from './open.ts'
+import { db, transaction } from './open.ts'
 
 // Saved over six months ago, not opened for as long nor kept for a year, and
 // with no sign that it matters: words of the person's own, wherever they are
@@ -43,7 +43,23 @@ export const oldItems = (
 
 // Changes neither `rev` nor `updated_at`: the item itself did not change, and
 // every other device would fetch it again. False when there is no such live item.
-export const markOpened = (userId: string, id: string): boolean =>
-  db()
-    .prepare('UPDATE items SET opened_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
-    .run(new Date().toISOString(), id, userId).changes > 0
+//
+// One brought back this week (shown.ts) also notes that it was opened: whether
+// that row is worth its place is judged by it, and `opened_at` here holds only
+// the last time.
+export function markOpened(userId: string, id: string, now = Date.now()): boolean {
+  const at = new Date(now).toISOString()
+  return transaction(() => {
+    db()
+      .prepare(
+        `UPDATE shown SET opened_at = ?1 WHERE user_id = ?2 AND item_id = ?3 AND opened_at IS NULL
+           AND shown_at > strftime('%Y-%m-%dT%H:%M:%fZ', ?1, '-7 days')`,
+      )
+      .run(at, userId, id)
+    return (
+      db()
+        .prepare('UPDATE items SET opened_at = ? WHERE id = ? AND user_id = ? AND deleted_at IS NULL')
+        .run(at, id, userId).changes > 0
+    )
+  })
+}

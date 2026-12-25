@@ -17,6 +17,7 @@ import { when } from '../../lib/when'
 import { PAGE, radius } from '../../theme'
 import { BottomSheet } from '../../ui/BottomSheet'
 import { useConfirm } from '../../ui/Confirm'
+import { FoundLists } from '../../ui/Found'
 import { Button, Chip, Field, IconButton, Message } from '../../ui/controls'
 import { Bar } from '../../ui/Header'
 import { Markdown } from '../../ui/Markdown'
@@ -111,7 +112,7 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
   const confirm = useConfirm()
   const say = useNotice()
   const { data: item, error, refetch, isPlaceholderData } = useItem(id, !!cited)
-  const { update, slides } = useItemActions(id)
+  const { update, slides, removeFind } = useItemActions(id)
   const spaces = useSpaces().data ?? []
   const [sheet, setSheet] = useState<Sheet>(null)
   const jump = useJump()
@@ -203,6 +204,8 @@ function Save({ id, focused, cited }: { id: string; focused: boolean; cited: Cit
 
           <Open item={item} />
           {found && !mark ? <CitedWords text={found.passage.text} /> : null}
+          {/* Not off a card still loading: what arrives would put the find back. */}
+          <FoundLists finds={item.found} onRemove={isPlaceholderData ? undefined : removeFind} />
           {/* Your note leads and the gist sits under it; with none, the gist leads. */}
           {item.note ? yours : null}
           <Words item={item} loading={isPlaceholderData} failed={!!error} place={jump.place} cited={mark} />

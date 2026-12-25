@@ -1,5 +1,5 @@
 // What the screens pass around. What the server sends is in packages/api.
-import type { ItemDetail, ItemType, SourcePassage, Space as SentSpace } from '@kothai/api'
+import type { Found, ItemDetail, ItemType, SourcePassage, Space as SentSpace } from '@kothai/api'
 
 export type ViewMode = 'grid4' | 'grid6' | 'grid8'
 export type CaptureMode = 'store' | 'ask'
@@ -39,6 +39,7 @@ export interface UIItem {
   indexed?: ItemDetail['passages']
   passages?: SourcePassage[]
   slides?: string[]
+  found?: Found[] // what the save names; absent on a source of an answer
   siteName?: string | null
   seed?: number
   score?: number

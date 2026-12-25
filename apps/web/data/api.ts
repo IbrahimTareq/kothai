@@ -47,6 +47,7 @@ export function mapItem(i: Item): UIItem {
     // Absent until there are some: what tells App to go and ask for them.
     slides: i.slides.length ? i.slides : undefined,
     siteName: i.siteName,
+    ...(i.found ? { found: i.found } : {}),
     ...(i.passages ? { passages: i.passages } : {}),
   }
 }
@@ -106,8 +107,14 @@ export const API = {
   loadSlides: (id: string) => one(api.loadSlides(id)),
   addHighlight: (id: string, range: { start: number; end: number }) => one(api.addHighlight(id, range)),
   removeHighlight: (id: string, hid: string) => one(api.removeHighlight(id, hid)),
+  removeFound: (id: string, find: number) => one(api.removeFound(id, find)),
+  restoreFound: (id: string, find: number) => one(api.restoreFound(id, find)),
   async trash(): Promise<(UIItem & Pick<TrashedItem, 'deletedAt' | 'daysLeft'>)[]> {
     return (await api.trash()).items.map(i => ({ ...mapItem(i), deletedAt: i.deletedAt, daysLeft: i.daysLeft }))
+  },
+  async bringBack() {
+    const { week, picks } = await api.bringBack()
+    return { week, picks: picks.map(p => ({ ...p, item: mapItem(p.item) })) }
   },
   async nextPile(...args: Parameters<typeof api.nextPile>) {
     const { pile } = await api.nextPile(...args)

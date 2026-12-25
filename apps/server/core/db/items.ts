@@ -61,6 +61,7 @@ export interface ItemCard extends Columns {
   original: StoredFile | null // the image or PDF as it was saved
   slides: StoredFile[]
   typed: string | null
+  found: Found[] // the live ones, in the order the post gives them
   // Work a person is waiting to see is still on its way. A job that has failed
   // once or been put off does not count: its item stopped being "in progress"
   // for them, and the client polls for as long as anything does.
@@ -72,7 +73,6 @@ export interface Item extends ItemCard {
   content: { source: ContentSource; text: string } | null
   problem: string | null // why its PDF could not be read
   highlights: Highlight[] // in text order, those no longer in the text last
-  found: Found[] // the live ones, in the order the post gives them
 }
 
 export type NewItem = Pick<Columns, 'type' | 'url' | 'title'> &
@@ -171,6 +171,7 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
     original: r.original_id ? { id: text(r.original_id), name: text(r.original_name), ratio: null } : null,
     slides: list<StoredFile>(r.slides),
     typed: r.content_source === 'typed' ? text(r.content_text) : null,
+    found: liveFound(text(r.id)),
     pending: r.pending === 1,
   }
 }
@@ -182,7 +183,6 @@ function toItem(r: Record<string, SQLOutputValue>): Item {
     content: source && { source, text: text(r.content_text) },
     problem: maybe(r.problem),
     highlights: list<Highlight>(r.highlights),
-    found: liveFound(text(r.id)),
   }
 }
 

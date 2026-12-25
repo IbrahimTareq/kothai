@@ -1,6 +1,6 @@
 // Gallery.tsx — the Everything grid: search box, type/source filter chips,
 // column toggle, item board, and capture FAB.
-import { useRef } from 'react'
+import { type ReactNode, useRef } from 'react'
 import { Icon, CAT, CATEGORIES } from '../components/icons'
 import { SOURCES } from '../domain/source'
 import { ItemCard } from '../components/Cards'
@@ -83,6 +83,8 @@ interface GalleryViewProps {
   /** Server counts over the search-filtered set, whatever chips are on. */
   facets: Facets
   onExpand: (item: UIItem) => void
+  /** Drawn above the board, and scrolling with it. */
+  lead: ReactNode
   spaces: Space[]
   addToSpace: (cid: string, itemId: string) => void
   removeFromSpace: (cid: string, itemId: string) => void
@@ -122,6 +124,7 @@ export function GalleryView({
   setGalSort,
   facets,
   onExpand,
+  lead,
   spaces,
   addToSpace,
   removeFromSpace,
@@ -319,6 +322,7 @@ export function GalleryView({
           </div>
         ) : (
           <>
+            {total > 0 && lead}
             {/* Nothing exact: the section heads the board, as the empty one would. */}
             {(total > 0 || !ready) && (
               <WindowedBoard

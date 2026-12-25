@@ -5,6 +5,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { Icon, CAT } from '../components/icons'
 import { CitedPassage } from '../components/Cited'
+import { FoundSection } from '../components/Found'
 import { HighlightsSection } from '../components/Highlights'
 import { MainPanel } from './MainPanel'
 import { relTime } from '../util/format'
@@ -12,6 +13,7 @@ import { isMediaFirst, sourceGlyph, sourceLabel } from '../domain/source'
 import { byPath, spaceLabel } from '../domain/spaceTree'
 import { lockAxis, shouldDismiss, navDirection, type Axis } from '../layout/swipe'
 import { useScrollEdges } from '../layout/useScrollEdges'
+import type { Found } from '@kothai/api'
 import type { Citation, Space, UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
@@ -29,6 +31,7 @@ interface ExpandedProps {
   onDelete: (item: UIItem) => void
   onUpdate: (id: string, patch: { tags?: string[]; note?: string }) => void
   onRetag: (id: string) => void
+  onRemoveFind: (item: UIItem, find: Found) => void
   spaces: Space[]
   onAddTo: (cid: string, itemId: string) => void
   onRemoveFrom: (cid: string, itemId: string) => void
@@ -51,6 +54,7 @@ export function ExpandedView({
   onDelete,
   onUpdate,
   onRetag,
+  onRemoveFind,
   spaces,
   onAddTo,
   onRemoveFrom,
@@ -263,6 +267,7 @@ export function ExpandedView({
           </div>
           {!staged && item.summary && <p className="exp-gist">{item.summary}</p>}
           {passage !== null && <CitedPassage item={item} passage={passage} inText={staged} />}
+          <FoundSection finds={item.found} onRemove={f => onRemoveFind(item, f)} />
           <HighlightsSection id={item.id} />
           {/* Labels, not titles, and no rules or counts: hardly an item has a note or
               a space, and three titled boxes made reading one look like filling in a form. */}

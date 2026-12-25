@@ -1,24 +1,12 @@
 // The things found in a save: places, recipes, films, books and products. One a
 // person removes keeps its row, so reading the save again does not bring it back.
+import type { FoundDetails, FoundKind } from '@kothai/api'
 import { db, transaction } from './open.ts'
 import { touchItem } from './items.ts'
 
-export type FoundKind = 'place' | 'recipe' | 'film' | 'book' | 'product'
-export type SeenIn = 'caption' | 'pictures' | 'video'
+export type { FoundDetails, FoundKind }
 
-// Which of these a find has depends on its kind, and each may be missing.
-export interface FoundDetails {
-  area?: string
-  country?: string
-  address?: string
-  what?: string
-  ingredients?: string[]
-  steps?: string[]
-  year?: string
-  director?: string
-  author?: string
-  brand?: string
-}
+export type SeenIn = 'caption' | 'pictures' | 'video'
 
 export interface NewFound {
   kind: FoundKind
@@ -84,5 +72,26 @@ export function replaceFound(userId: string, itemId: string, finds: NewFound[]):
       )
       .run(itemId)
     return liveFound(itemId)
+  })
+}
+
+// Takes a find off its card, or puts it back; false when the save, live, has no
+// such find. The frame it was read from is kept with the row, so that Undo loses
+// nothing, and goes when the save is read again (replaceFound).
+export function setRemoved(userId: string, itemId: string, id: number, removed: boolean): boolean {
+  return transaction(() => {
+    const has = db().prepare('SELECT 1 FROM found WHERE id = ? AND item_id = ?').get(id, itemId)
+    if (!has || !touchItem(userId, itemId)) return false
+    // Read again since it was removed, the save may have another in its place:
+    // a restore finds passages by place, and two in one doubled them.
+    db()
+      .prepare(
+        `UPDATE found SET removed_at = ?1, pos = CASE
+           WHEN ?1 IS NULL AND EXISTS (SELECT 1 FROM found o WHERE o.item_id = ?3 AND o.id <> ?2 AND o.pos = found.pos
+             AND o.removed_at IS NULL) THEN (SELECT max(pos) + 1 FROM found WHERE item_id = ?3) ELSE pos END
+           WHERE id = ?2`,
+      )
+      .run(removed ? new Date().toISOString() : null, id, itemId)
+    return true
   })
 }

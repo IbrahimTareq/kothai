@@ -20,6 +20,7 @@
 @import "./views/gallery.css";
 @import "./views/settings.css";
 @import "./components/card.css";
+@import "./components/bring-back.css";
 @import "./components/capture.css";
 @import "./views/expanded.css";
 @import "./views/spaces.css";

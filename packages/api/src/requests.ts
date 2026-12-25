@@ -40,6 +40,7 @@ export const bodies = {
   addHighlight: z.object({ start: z.number().int().min(0), end: z.number().int().min(1) }),
   // What a person chose of a pile, and the same again to undo it.
   declutter: z.object({ keep: pileIds, letGo: pileIds }),
+  hideBringBack: z.object({ week: z.string().max(10) }),
   createSpace: z.object({ name: z.string(), tags: z.array(z.string()).optional(), parentId: z.string().optional() }),
   updateSpace: z
     .object({

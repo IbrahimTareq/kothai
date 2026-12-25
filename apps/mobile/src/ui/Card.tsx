@@ -1,4 +1,5 @@
 import type { Item } from '@kothai/api'
+import { findsLine } from '@kothai/api/found'
 import { router } from 'expo-router'
 import { memo } from 'react'
 import { Pressable, StyleSheet, View } from 'react-native'
@@ -10,7 +11,7 @@ import { Picture } from './Picture'
 import { Skeleton } from './Skeleton'
 import { Text } from './Text'
 
-const MARK: Record<Item['type'], IconName> = {
+export const MARK: Record<Item['type'], IconName> = {
   link: 'article',
   video: 'play',
   image: 'photo',
@@ -76,10 +77,21 @@ function Media({ item }: { item: Item }) {
           <Text variant="meta" tone="mute" numberOfLines={1}>
             {sourceLabel(item)}
           </Text>
+          <FoundLine item={item} />
         </View>
       )}
     </>
   )
+}
+
+// "7 places": what the save names, counted.
+function FoundLine({ item }: { item: Item }) {
+  const line = findsLine(item.found)
+  return line ? (
+    <Text variant="meta" tone="dim" numberOfLines={1}>
+      {line}
+    </Text>
+  ) : null
 }
 
 function Headline({ item }: { item: Item }) {
@@ -105,6 +117,7 @@ function Headline({ item }: { item: Item }) {
           <Text variant="meta" tone="mute" numberOfLines={1}>
             {source}
           </Text>
+          <FoundLine item={item} />
         </View>
       </View>
       {item.thumb ? <Picture path={item.thumb} ratio={item.thumbRatio} /> : null}

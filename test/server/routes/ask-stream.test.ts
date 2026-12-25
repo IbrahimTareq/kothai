@@ -453,3 +453,14 @@ test('a picture question that fails, or is stopped, leaves no picture behind', a
   await handled
   assert.deepEqual(uploads(), before)
 })
+
+// Sent with them, a find removed after the answer was back on the card each time
+// it was opened from that answer: a card without any is asked for afresh.
+test('sources leave out what the save names, live as in the chat kept of them', async () => {
+  const { replaceFound } = await import('../../../apps/server/core/db/found.ts')
+  replaceFound(library.u, 'n1', [
+    { kind: 'place', name: 'Al Baik', city: null, details: {}, seenIn: 'caption', frameAt: null, frameFile: null },
+  ])
+  const { frames } = await askStream({ question: 'coffee?' })
+  assert.equal('found' in records(frames[0].data.sources)[0], false)
+})

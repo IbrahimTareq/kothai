@@ -3,6 +3,7 @@
 // canvas card (Canvas.tsx) both wrap it in their own chrome.
 import { Fragment } from 'react'
 import type { ReactElement } from 'react'
+import { FoundLine } from './Found'
 import { Icon, CAT } from './icons'
 import { imgGradient } from '../util/format'
 import { isMediaFirst, isAwaitingContent, sourceGlyph, sourceLabel } from '../domain/source'
@@ -81,6 +82,7 @@ function MediaLinkCard({ item, overlay }: { item: UIItem; overlay?: ReactElement
         <div className="card-host">
           <Icon name="external" size={11} /> {item.siteName || item.host}
         </div>
+        <FoundLine item={item} />
       </div>
     </Fragment>
   )
@@ -112,6 +114,7 @@ function LinkTile({ item, overlay }: { item: UIItem; overlay?: ReactElement }): 
         <div className="lt-cap">
           <div className="lt-title">{item.title || item.host}</div>
           <div className="lt-label eyebrow">{label}</div>
+          <FoundLine item={item} />
         </div>
       </div>
       {item.thumb && (
@@ -159,6 +162,7 @@ export function CardInner({ item, overlay }: { item: UIItem; overlay?: ReactElem
             <div className="card-host">
               <Icon name="video" size={11} /> {it.siteName || it.host}
             </div>
+            <FoundLine item={it} />
           </div>
         </Fragment>
       )
@@ -195,6 +199,7 @@ function OwnTile({ item, overlay }: { item: UIItem; overlay?: ReactElement }): R
           <div className="lt-title">{title}</div>
           {rest && <p className="lt-text">{rest}</p>}
           <div className="lt-label eyebrow">{kind.label.replace(/s$/, '')}</div>
+          <FoundLine item={item} />
         </div>
       </div>
     </Fragment>

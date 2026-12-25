@@ -51,7 +51,10 @@ function openStream(res: ServerResponse) {
 // what a citation opens, now and from the chat later.
 const cited = (f: Found): SourcePassage[] =>
   f.passages.map(({ n, id, kind, text, at, page, foundId }) => ({ n, id, kind, text, at, page, foundId }))
-const cards = (found: Found[]): Item[] => found.map(f => ({ ...toItem(f.item), score: f.score, passages: cited(f) }))
+// Without what each names (`found`), as in the chat kept of it: a find removed
+// later came back each time the card was opened from this answer.
+const cards = (found: Found[]): Item[] =>
+  found.map(f => ({ ...toItem(f.item), found: undefined, score: f.score, passages: cited(f) }))
 
 export async function handleAsk(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const u = userId

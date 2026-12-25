@@ -126,6 +126,15 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
         'ORDER BY item_id, pos',
         user,
       )
+      // Only what came back: a save deleted for good leaves its marker behind, and
+      // a row naming it broke the foreign keys and failed the whole restore.
+      copy(
+        'shown',
+        'week, pos, item_id, because_id, shown_at, opened_at, hidden',
+        'WHERE item_id IN (SELECT id FROM main.items)',
+        user,
+      )
+      db().exec('UPDATE main.shown SET because_id = NULL WHERE because_id NOT IN (SELECT id FROM main.items)')
       copyIndex(userId)
       queueMissing(userId)
       return { items: countItems(userId), spaces, chats }

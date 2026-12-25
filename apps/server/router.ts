@@ -28,9 +28,11 @@ import {
   handleUpdateItem,
 } from './routes/items.ts'
 import { handleAddHighlight, handleRemoveHighlight } from './routes/annotations.ts'
+import { handleBringBack, handleHideBringBack } from './routes/bring-back.ts'
 import { handleChanges } from './routes/changes.ts'
 import { handleDeclutter, handleNextPile, handleUndoDeclutter } from './routes/declutter.ts'
 import { handleFile } from './routes/files.ts'
+import { handleSetFound } from './routes/found.ts'
 import { handleImport } from './routes/import.ts'
 import { handleEmptyTrash, handleRestoreItem, handleTrash } from './routes/trash.ts'
 import { handleUsage } from './routes/usage.ts'
@@ -101,6 +103,12 @@ export const routes: Route[] = [
     '/api/v1/items/:id/highlights/:hid',
     c => handleRemoveHighlight(c.userId, c.res, c.params.id, c.params.hid),
   ],
+  ['DELETE', '/api/v1/items/:id/found/:fid', c => handleSetFound(c.userId, c.res, c.params.id, c.params.fid, true)],
+  [
+    'POST',
+    '/api/v1/items/:id/found/:fid/restore',
+    c => handleSetFound(c.userId, c.res, c.params.id, c.params.fid, false),
+  ],
   ['GET', '/api/v1/files/:id', c => handleFile(c.userId, c.req, c.res, c.params.id)],
   ['GET', '/api/v1/changes', c => handleChanges(c.userId, c.res, c.url)],
   ['GET', '/api/v1/trash', c => handleTrash(c.userId, c.res)],
@@ -109,6 +117,8 @@ export const routes: Route[] = [
   ['GET', '/api/v1/declutter', c => handleNextPile(c.userId, c.res, c.url.searchParams)],
   ['POST', '/api/v1/declutter', c => handleDeclutter(c.userId, c.req, c.res)],
   ['POST', '/api/v1/declutter/undo', c => handleUndoDeclutter(c.userId, c.req, c.res)],
+  ['GET', '/api/v1/bring-back', c => handleBringBack(c.userId, c.res)],
+  ['POST', '/api/v1/bring-back/hide', c => handleHideBringBack(c.userId, c.req, c.res)],
 
   ['GET', '/api/v1/spaces', c => handleSpaces(c.userId, c.res)],
   ['POST', '/api/v1/spaces', c => handleCreateSpace(c.userId, c.req, c.res)],

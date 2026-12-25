@@ -81,5 +81,16 @@ export function useExpandedSync(
     }
   }, [expanded?.id])
 
+  // A source of an answer is the item as a chat quoted it, with no finds: opened
+  // from a citation of a place, its card listed no places.
+  const quoted = expanded && !expanded.found ? expanded.id : null
+  useEffect(() => {
+    if (quoted)
+      API.item(quoted).then(
+        it => patchItem(it.id, { found: it.found ?? [] }),
+        () => {},
+      )
+  }, [quoted])
+
   return slidesLoading
 }

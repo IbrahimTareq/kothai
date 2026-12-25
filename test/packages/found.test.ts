@@ -1,0 +1,52 @@
+// How a find reads on a card, the same on the web and the phone.
+import assert from 'node:assert/strict'
+import { test } from 'node:test'
+import type { Found } from '@kothai/api'
+import { aboutFind, findsByKind, findsLine, mapsUrl } from '@kothai/api/found'
+
+let n = 0
+const find = (kind: Found['kind'], name: string, more: Partial<Found> = {}): Found => ({
+  id: ++n,
+  kind,
+  name,
+  city: null,
+  details: {},
+  ...more,
+})
+
+test('finds are headed by kind with a count, in the order the post gives them', () => {
+  const finds = [find('recipe', 'Nabidh'), find('place', 'Al Baik'), find('place', 'Quba Mosque')]
+  assert.deepEqual(
+    findsByKind(finds).map(g => [g.title, g.finds.map(f => f.name)]),
+    [
+      ['1 recipe', ['Nabidh']],
+      ['2 places', ['Al Baik', 'Quba Mosque']],
+    ],
+  )
+  assert.equal(findsLine(finds), '1 recipe · 2 places')
+  // An older server sends none.
+  assert.equal(findsLine(undefined), '')
+})
+
+test('a line says what a find is, each thing once', () => {
+  const baik = find('place', 'Al Baik', { city: 'Madinah', details: { what: 'fast food', area: 'Quba' } })
+  assert.equal(aboutFind(baik), 'fast food · Quba · Madinah')
+  const same = find('place', 'X', { city: 'Singapore', details: { area: 'Singapore', country: 'Singapore' } })
+  assert.equal(aboutFind(same), 'Singapore')
+  // A country only where nothing nearer is known.
+  assert.equal(aboutFind(find('place', 'Alhambra', { details: { country: 'Spain' } })), 'Spain')
+  assert.equal(aboutFind(find('place', 'Y', { city: 'Paris', details: { country: 'France' } })), 'Paris')
+  assert.equal(aboutFind(find('book', 'Grumpy Monkey', { details: { author: 'Suzanne Lang' } })), 'Suzanne Lang')
+  assert.equal(aboutFind(find('film', 'Heat', { details: { year: '1995', director: 'Mann' } })), '1995 · Mann')
+  assert.equal(aboutFind(find('product', 'Pan', { details: { brand: 'Lodge', what: 'skillet' } })), 'Lodge · skillet')
+  assert.equal(aboutFind(find('recipe', 'Nabidh', { details: { steps: ['Soak'] } })), '')
+})
+
+test('a place opens in Google Maps by what is known of it', () => {
+  const url = new URL(
+    mapsUrl(find('place', 'Café & Co', { city: 'Shanghai', details: { area: "Jing'an", country: 'China' } })),
+  )
+  assert.equal(url.origin + url.pathname, 'https://www.google.com/maps/search/')
+  assert.equal(url.searchParams.get('api'), '1')
+  assert.equal(url.searchParams.get('query'), "Café & Co, Jing'an, Shanghai, China")
+})

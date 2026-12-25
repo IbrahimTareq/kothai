@@ -1,3 +1,4 @@
+import type { BringBack } from './bring-back.ts'
 import { readAnswer } from './ask.ts'
 import type { AskListener } from './ask.ts'
 import type { Body } from './requests.ts'
@@ -140,6 +141,9 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // Both answer with the item: a new highlight takes in those it overlaps.
     addHighlight: (id: string, range: Body<'addHighlight'>) => post<OneItem>(`/items/${at(id)}/highlights`, range),
     removeHighlight: (id: string, hid: string) => del<OneItem>(`/items/${at(id)}/highlights/${at(hid)}`),
+    // Both answer with the item. One removed stays away when the save is read again.
+    removeFound: (id: string, find: number) => del<OneItem>(`/items/${at(id)}/found/${find}`),
+    restoreFound: (id: string, find: number) => post<OneItem>(`/items/${at(id)}/found/${find}/restore`),
     changes: (since?: string) => get<Changes>('/changes', { since }),
 
     trash: () => get<{ items: TrashedItem[] }>('/trash'),
@@ -162,6 +166,11 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // was asked for. Those are only for an answer that was lost.
     undoDeclutter: (req: Body<'declutter'>, signal?: AbortSignal) =>
       call<{ ok: true }>('POST', '/declutter/undo', { body: req, signal }),
+    // The week's three old saves worth another look, fewer when fewer fit.
+    bringBack: () => get<BringBack>('/bring-back'),
+    // `week` as `bringBack` gave it, so a row left open over Monday hides itself
+    // and not the new one.
+    hideBringBack: (week: string) => post<{ ok: true }>('/bring-back/hide', { week }),
     // The person opened it. Fetching an item does not say so.
     markOpened: (id: string) => post<{ ok: true }>(`/items/${at(id)}/opened`),
 

@@ -1,3 +1,6 @@
+// Here and not in the repo's test/mobile, as with queries.test.ts: it runs the
+// installed React Query, and passed only where the app had been installed too.
+//
 // What the screens read from the server, with the real React Query: similar
 // cards take edits, deletes and the changes feed as the list's do, and a save
 // opened at a citation shows what is known of it while its passages come.
@@ -11,7 +14,7 @@ import type { createElement as CreateElement } from 'react'
 
 const stubs: Record<string, Record<string, unknown>> = {}
 Object.assign(globalThis, { stubs })
-const data = new URL('../../apps/mobile/src/lib/data.ts', import.meta.url)
+const data = new URL('../src/lib/data.ts', import.meta.url)
 
 registerHooks({
   resolve(specifier, context, next) {
@@ -43,6 +46,7 @@ const { QueryClient, QueryClientProvider } = await import('@tanstack/react-query
 
 const card = (id: string, more: Partial<Item> = {}) =>
   ({ id, type: 'link', title: id, tags: [], createdAt: '2026-12-20T00:00:00.000Z', ...more }) as Item
+const said: { text: string; undo?: () => void }[] = []
 let changes = { cursor: 'b', items: [] as Item[], deleted: [] as string[], pending: 0, spacesChanged: false }
 const api = {
   items: async () => ({
@@ -54,6 +58,8 @@ const api = {
   changes: async () => changes,
   updateItem: async (id: string, patch: object) => ({ item: { ...card(id), ...patch } }),
   deleteItem: async () => ({}),
+  removeFound: async (): Promise<unknown> => ({}),
+  restoreFound: async (): Promise<unknown> => ({}),
   // Never answers: what shows meanwhile is the placeholder.
   item: () => new Promise(() => {}),
 }
@@ -64,10 +70,10 @@ Object.assign(stubs, {
   },
   'expo-router/react-navigation': { useIsFocused: () => true },
   './account': { useAccount: () => ({ api }) },
-  '../ui/Notice': { useNotice: () => () => {} },
+  '../ui/Notice': { useNotice: () => (text: string, undo?: () => void) => said.push({ text, undo }) },
 })
 
-const { useItem, useItemActions, useItems } = await import('../../apps/mobile/src/lib/data.ts')
+const { useItem, useItemActions, useItems } = await import('../src/lib/data.ts')
 
 const q = { q: 'pasta' }
 const similarTitles = (client: InstanceType<typeof QueryClient>) =>
@@ -136,6 +142,88 @@ test('a similar request that fails settles at once', async () => {
     assert.deepEqual(list.similar, [])
   } finally {
     api.similar = kept
+    await shown.unmount()
+    client.clear()
+  }
+})
+
+test('a removed find goes at once, and Undo waits for the removal to land before putting it back', async () => {
+  const client = new QueryClient()
+  const find = (id: number, name: string) => ({ id, kind: 'place' as const, name, city: null, details: {} })
+  const [baik, quba] = [find(1, 'Al Baik'), find(2, 'Quba Mosque')]
+  const whole = card('a', { found: [baik, quba] })
+  client.setQueryData(['item', 'a'], whole)
+  client.setQueryData(['items', {}], { pages: [{ items: [whole], next: null }], pageParams: [null] })
+  const names = () => [
+    (client.getQueryData(['item', 'a']) as Item).found?.map(f => f.name),
+    (client.getQueryData(['items', {}]) as { pages: { items: Item[] }[] }).pages[0].items[0].found?.map(f => f.name),
+  ]
+  const sent: string[] = []
+  let land = () => {}
+  api.removeFound = () => {
+    sent.push('remove')
+    return new Promise(done => {
+      land = () => done({})
+    })
+  }
+  api.restoreFound = async () => {
+    sent.push('restore')
+    return { item: whole }
+  }
+  const shown = await render(client, () => useItemActions('a'))
+  try {
+    const { removeFind } = shown.now() as ReturnType<typeof useItemActions>
+    await act(async () => removeFind(baik))
+    assert.deepEqual(names(), [['Quba Mosque'], ['Quba Mosque']])
+    const { text, undo } = said.at(-1) ?? {}
+    assert.equal(text, 'Removed Al Baik')
+    // Not waited for: it is waiting for the removal.
+    await act(async () => void undo?.())
+    assert.deepEqual(sent, ['remove'])
+    await act(async () => land())
+    assert.deepEqual(sent, ['remove', 'restore'])
+    assert.deepEqual(names(), [
+      ['Al Baik', 'Quba Mosque'],
+      ['Al Baik', 'Quba Mosque'],
+    ])
+    // Refused, out of reach of the server: it comes back, and that is said.
+    api.removeFound = async () => {
+      throw new Error('no network')
+    }
+    const { item } = api
+    api.item = async () => {
+      throw new Error('no network')
+    }
+    await act(async () => removeFind(quba))
+    api.item = item
+    assert.deepEqual(names()[0], ['Al Baik', 'Quba Mosque'])
+    assert.equal(said.at(-1)?.text, 'Not removed. no network')
+  } finally {
+    await shown.unmount()
+    client.clear()
+  }
+})
+
+test('an answer read before a removal landed does not bring the find back', async () => {
+  const client = new QueryClient()
+  const find = (id: number, name: string) => ({ id, kind: 'place' as const, name, city: null, details: {} })
+  const whole = card('a', { found: [find(1, 'Al Baik'), find(2, 'Quba Mosque')] })
+  client.setQueryData(['item', 'a'], whole)
+  let answer = (_: unknown) => {}
+  const { item } = api
+  api.item = () => new Promise(done => (answer = done as typeof answer)) as never
+  api.removeFound = async () => ({})
+  const shown = await render(client, () => ({ item: useItem('a'), actions: useItemActions('a') }))
+  const names = () => (shown.now() as { item: { data?: Item } }).item.data?.found?.map(f => f.name)
+  try {
+    const { actions } = shown.now() as { actions: ReturnType<typeof useItemActions> }
+    await act(async () => actions.removeFind(find(1, 'Al Baik')))
+    await act(() => wait(20))
+    await act(async () => answer({ item: whole }))
+    await act(() => wait(20))
+    assert.deepEqual(names(), ['Quba Mosque'])
+  } finally {
+    api.item = item
     await shown.unmount()
     client.clear()
   }

@@ -351,7 +351,7 @@ test('where each passage is comes back with it', async () => {
 // so the copy can name columns the backup was made without.
 // What 011 added, taken off a backup made now to make an older one: left on,
 // the step that adds it cannot run again.
-const BEFORE_EXTRACT = `ALTER TABLE passages DROP COLUMN found_id; DROP TABLE found;
+const BEFORE_EXTRACT = `DROP TABLE shown; ALTER TABLE passages DROP COLUMN found_id; DROP TABLE found;
   ALTER TABLE items DROP COLUMN extracted_at; ALTER TABLE items ADD COLUMN described_at TEXT;`
 
 test('a backup from before passages knew their place restores', async () => {
@@ -631,4 +631,45 @@ test('removing a file never reaches outside uploads', async () => {
   writeFileSync(outside, '{}')
   await removeUnused(['../credentials.json'])
   assert.ok(existsSync(outside))
+})
+
+test("the week's picks come back with a backup", async () => {
+  const { thisWeek } = await import('../../../apps/server/bringback/weekly.ts')
+  const { removeItem } = await import('../../../apps/server/core/remove-item.ts')
+  const old = '2026-01-01T00:00:00.000Z'
+  const now = Date.parse('2026-12-23T12:00:00.000Z')
+  const labelledAt = old
+  for (let i = 0; i < 30; i++) add(`https://new/${i}`, { labelledAt, createdAt: '2026-12-20T00:00:00.000Z' })
+  const pairs = ['a', 'b', 'c'].map(n => {
+    const tags = [`${n}1`, `${n}2`]
+    return {
+      pick: add(`https://old/${n}`, { labelledAt, tags, createdAt: old }).id,
+      why: add(`https://why/${n}`, { labelledAt, tags, createdAt: '2026-12-22T00:00:00.000Z' }).id,
+    }
+  })
+  const seen = () => thisWeek(u, now).picks.map(p => [p.item.id, p.because?.id ?? null])
+  assert.deepEqual(
+    seen(),
+    pairs.map(p => [p.pick, p.why]),
+  )
+  // Gone for good, a pick is left out, and a reason leaves its pick with none.
+  await removeItem(u, pairs[0].pick)
+  await removeItem(u, pairs[1].why)
+  const backup = await takeBackup()
+  empty()
+  await restored(backup)
+  assert.deepEqual(seen(), [
+    [pairs[1].pick, null],
+    [pairs[2].pick, pairs[2].why],
+  ])
+  // The place left free is filled. By count and not by place, it was given one
+  // already taken, and the row failed for the rest of the week.
+  const tags = ['d1', 'd2']
+  const late = add('https://old/d', { labelledAt, tags, createdAt: old }).id
+  const why = add('https://why/d', { labelledAt, tags, createdAt: '2026-12-22T00:00:00.000Z' }).id
+  assert.deepEqual(seen(), [
+    [pairs[1].pick, null],
+    [pairs[2].pick, pairs[2].why],
+    [late, why],
+  ])
 })

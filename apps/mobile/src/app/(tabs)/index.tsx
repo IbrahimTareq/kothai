@@ -6,6 +6,7 @@ import { View } from 'react-native'
 import { useHasPiles, useItems } from '../../lib/data'
 import { filters, type Filter } from '../../lib/source'
 import { PAGE } from '../../theme'
+import { BringBack } from '../../ui/BringBack'
 import { Chip, Field, IconButton, Message } from '../../ui/controls'
 import { FadeScrollRow } from '../../ui/FadeScrollRow'
 import { Title } from '../../ui/Header'
@@ -77,6 +78,7 @@ export default function Everything() {
               />
             ))}
           </FadeScrollRow>
+          {q || filter ? null : <BringBack loaded={list.isSuccess} />}
         </>
       }
       empty={

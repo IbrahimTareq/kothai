@@ -1,5 +1,6 @@
 // What /api/v1 answers. Server and clients both import these as types only, so a drift between them is a typecheck error rather than a field that
 // silently reads undefined on a phone.
+import type { Found } from './found.ts'
 
 export const API_VERSION = 1
 
@@ -48,6 +49,7 @@ export interface Item {
   fetched: boolean
   score?: number // how well it matched, on the sources of an answer
   passages?: SourcePassage[] // what an answer was given of it; absent in chats from before passages were cited
+  found?: Found[] // absent on the sources of an answer, and from an older server
 }
 
 // Deleted, and kept for 30 days.
