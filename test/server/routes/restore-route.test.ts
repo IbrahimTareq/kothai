@@ -351,7 +351,8 @@ test('where each passage is comes back with it', async () => {
 // so the copy can name columns the backup was made without.
 // What 011 added, taken off a backup made now to make an older one: left on,
 // the step that adds it cannot run again.
-const BEFORE_EXTRACT = `ALTER TABLE items DROP COLUMN audio_url; ALTER TABLE items DROP COLUMN audio_seconds;
+const BEFORE_EXTRACT = `DROP INDEX chats_by_item; ALTER TABLE chats DROP COLUMN item_id;
+  ALTER TABLE items DROP COLUMN audio_url; ALTER TABLE items DROP COLUMN audio_seconds;
   ALTER TABLE items DROP COLUMN audio_note; ALTER TABLE items DROP COLUMN transcribed_at;
   ALTER TABLE settings DROP COLUMN speech; DROP TABLE shown; ALTER TABLE passages DROP COLUMN found_id; DROP TABLE found;
   ALTER TABLE items DROP COLUMN extracted_at; ALTER TABLE items ADD COLUMN described_at TEXT;`
@@ -688,4 +689,18 @@ test("the week's picks come back with a backup", async () => {
     [pairs[2].pick, pairs[2].why],
     [late, why],
   ])
+})
+
+test('a chat about one save comes back on it, and on none when that save is gone', async () => {
+  const kept = add('https://kept.example')
+  const gone = add('https://gone.example')
+  const on = (text: string, id: string) => chats.appendExchange(u, null, { text }, { text: 'a' }, id).id
+  const [a, b] = [on('one', kept.id), on('two', gone.id)]
+  // As an older Kothai, or a hand, could leave it.
+  items.deleteItem(u, gone.id)
+  db().prepare('UPDATE chats SET item_id = ? WHERE id = ?').run(gone.id, b)
+  const backup = await takeBackup()
+  empty()
+  await restored(backup)
+  assert.deepEqual([chats.get(u, a)?.item?.id, chats.get(u, b)?.item], [kept.id, null])
 })

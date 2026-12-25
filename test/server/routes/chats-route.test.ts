@@ -8,7 +8,15 @@ import * as chats from '../../../apps/server/core/db/chats.ts'
 import { newLibraryId } from '../../../apps/server/core/db/open.ts'
 import { call } from '../../helpers/call.ts'
 import { records } from '../../helpers/http.ts'
-import { fresh, u } from '../../helpers/library.ts'
+import { fresh, save, u } from '../../helpers/library.ts'
+import { restoreItem } from '../../../apps/server/bringback/trash.ts'
+import { deleteItem } from '../../../apps/server/core/db/items.ts'
+import { trashItem } from '../../../apps/server/core/db/trash.ts'
+import { initProvider } from '../../../apps/server/ai/index.ts'
+import { provider } from '../../helpers/providers.ts'
+
+// Restoring from the trash asks which models are on.
+await initProvider({}, { load: () => provider() })
 
 const ask = (text: string, id: string | null = null) => chats.appendExchange(u, id, { text }, { text: 'a' }).id
 const titles = (body: Record<string, unknown>) => records(body.chats).map(c => c.title)
@@ -64,4 +72,40 @@ test('deleting a chat deletes the pictures its questions were asked with, and no
   askWith('shared.png', askWith('other.png'))
   assert.equal((await call('DELETE', `/api/v1/chats/${id}`)).status, 200)
   assert.deepEqual(['first.png', 'second.png', 'other.png', 'shared.png'].map(kept), [false, false, true, true])
+})
+
+test('the chats about one save are listed by themselves, and among all with its title', async () => {
+  fresh()
+  const { id } = save({ title: 'A talk', siteTitle: 'The talk' })
+  const about = (text: string) => chats.appendExchange(u, null, { text }, { text: 'a' }, id).id
+  ask('one')
+  about('two')
+  about('three')
+  const mine = (await call('GET', `/api/v1/chats?item=${id}`)).body
+  assert.deepEqual([titles(mine), mine.total], [['three', 'two'], 2])
+  const all = records((await call('GET', '/api/v1/chats')).body.chats)
+  assert.deepEqual(
+    all.map(c => [c.title, c.item]),
+    [
+      ['three', { id, title: 'The talk' }],
+      ['two', { id, title: 'The talk' }],
+      ['one', null],
+    ],
+  )
+  const first = (await call('GET', `/api/v1/chats?item=${id}&limit=1`)).body
+  assert.deepEqual(titles((await call('GET', `/api/v1/chats?item=${id}&limit=1&cursor=${first.next}`)).body), ['two'])
+  assert.deepEqual(titles((await call('GET', '/api/v1/chats?item=nope')).body), [])
+})
+
+test('a chat outlives the save it was about', async () => {
+  fresh()
+  const { id } = save({ title: 'A talk' })
+  const chat = chats.appendExchange(u, null, { text: 'q' }, { text: 'a' }, id)
+  assert.equal(chat.item?.id, id)
+  trashItem(u, id)
+  assert.equal(chats.get(u, chat.id)?.item, null, 'in the trash there is nothing to open')
+  restoreItem(u, id)
+  assert.equal(chats.get(u, chat.id)?.item?.id, id)
+  deleteItem(u, id)
+  assert.deepEqual([chats.get(u, chat.id)?.messages.length, chats.get(u, chat.id)?.item], [2, null])
 })

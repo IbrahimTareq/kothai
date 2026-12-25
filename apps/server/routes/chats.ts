@@ -18,7 +18,8 @@ export function handleChats(userId: string, res: ServerResponse, query: URLSearc
   if (raw !== null && !(typeof at?.pos === 'number' && Number.isInteger(at.pos) && at.library === library))
     return fail(res, 400, 'bad_cursor', 'bad cursor')
   const limit = Math.min(MAX_PAGE, Math.max(1, parseInt(query.get('limit') || '', 10) || MAX_PAGE))
-  const { next, ...page } = chats.list(userId, { before: at && Number(at.pos), limit })
+  const itemId = query.get('item')
+  const { next, ...page } = chats.list(userId, { before: at && Number(at.pos), limit, itemId })
   const body: ChatsPage = { ...page, next: next === null ? null : encodeCursor({ pos: next, library }) }
   json(res, 200, body)
 }

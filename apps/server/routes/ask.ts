@@ -5,9 +5,9 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import * as chats from '../core/db/chats.ts'
-import { countItems } from '../core/db/items.ts'
+import { countItems, getItem } from '../core/db/items.ts'
 import { removeUnused } from '../core/uploads.ts'
-import { answerContext } from '../find/ask.ts'
+import { answerContext, itemContext } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
 import { queryMeaning } from '../find/query.ts'
 import { ASK_ITEMS, CANDIDATES, rerank } from '../find/rerank.ts'
@@ -56,6 +56,18 @@ const cited = (f: Found): SourcePassage[] =>
 const cards = (found: Found[]): Item[] =>
   found.map(f => ({ ...toItem(f.item), found: undefined, score: f.score, passages: cited(f) }))
 
+// The same for one save sent whole: an hour of speech is 200 passages, which would
+// travel with every answer and be kept in the chat with each. A citation finds
+// its passage by the start of its words (citedPassage).
+const START = 160
+const shortened = (found: Found[]): Found[] =>
+  found.map(f => ({ ...f, passages: f.passages.map(p => ({ ...p, text: prompts.clip(p.text, START) })) }))
+// And the chat keeps only those the answer cites.
+function citedBy(answer: string, found: Found[]): Found[] {
+  const numbers = new Set([...answer.matchAll(/\[([\d,;\s–-]+)\]/g)].flatMap(m => m[1].match(/\d+/g) ?? []).map(Number))
+  return found.map(f => ({ ...f, passages: f.passages.filter(p => numbers.has(p.n)) }))
+}
+
 export async function handleAsk(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
   const u = userId
   const fields = await readBodyAs(req, bodies.ask)
@@ -66,6 +78,13 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
   const asked = fields.chatId ? chats.get(u, fields.chatId) : null
   const chatId = asked ? asked.id : null
   if (!question && !imageData) return fail(res, 400, 'invalid_input', 'Ask a question.')
+  // A chat stays on the save it began on, or on everything.
+  if (asked && fields.itemId && fields.itemId !== asked.item?.id)
+    return fail(res, 400, 'invalid_input', 'This chat is about something else.')
+  const itemId = asked ? asked.item?.id : fields.itemId
+  const about = itemId ? getItem(u, itemId) : null
+  if (itemId && !about) return fail(res, 404, 'not_found', 'item not found')
+  if (about && !about.content?.text.trim()) return fail(res, 409, 'no_text', 'This save has no text to ask about.')
 
   // Feature gates: structured codes so the client can render a disabled state.
   if (imageData && !ai.roleEnabled('vision')) {
@@ -96,7 +115,9 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
   res.on('close', onGone)
   req.on('close', onGone)
 
-  let out: ReturnType<typeof openStream> | null = null // set once the stream is open; until then errors are JSON
+  // Set once the stream is open; until then errors are JSON. Cast, or the checker
+  // holds it to null here for good: it is set inside `reply`.
+  let out = null as ReturnType<typeof openStream> | null
 
   // Persist the exchange so chats survive reloads and can be browsed/resumed.
   const record = async (answer: string, sources: Found[], image: string | null = null) => {
@@ -109,6 +130,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
         text: answer,
         sources: sources.map(f => ({ ...f.item, score: f.score, passages: cited(f) })),
       },
+      about?.id,
     )
     if (out) {
       out.send('done', { chatId: chat.id })
@@ -123,6 +145,27 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
       out.send('error', payload)
       out.end()
     } else json(res, code, payload)
+  }
+
+  // The answer written from what was found, as it is written, and kept.
+  const reply = async (sources: Found[], history: ReturnType<typeof chats.recentMessages>) => {
+    // The cards can render while the prose is still arriving, so the sources
+    // go out as soon as retrieval has them rather than with the answer.
+    if (wantsStream) {
+      out = openStream(res)
+      out.send('sources', { sources: cards(about ? shortened(sources) : sources) })
+    }
+    // `out` is a reassigned `let`, so a narrowing on it does not reach inside
+    // the onToken closure; the alias is what makes it a plain non-null capture.
+    const stream = out
+    const answer = await ai.answerStream({
+      question,
+      contextNotes: sources.map(f => ({ ...f.item, passages: f.passages })),
+      history,
+      onToken: stream ? text => stream.send('delta', { text }) : undefined,
+      signal: ctl.signal,
+    })
+    await record(answer, about ? citedBy(answer, sources) : sources)
   }
 
   // Image attached to the question → answer about it directly with the vision model.
@@ -159,29 +202,14 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     // answer a different question than the model is then asked.
     const queryText = prompts.retrievalQuery(question, history)
 
+    if (about) return await reply(await itemContext(u, about, queryText, question), history)
+
     const meaning = await queryMeaning(u, queryText)
     // Thirty, not the ten kept: an answer the model moves up from rank 6-30 is
     // kept (find/rerank.ts). Search goes deeper for it, so this is also a
     // slightly different order when the re-rank falls back on search's.
     const found = search({ userId: u, text: queryText, question, use: 'ask', meaning, top: CANDIDATES })
-    const sources = answerContext(u, await rerank(u, queryText, found, ASK_ITEMS))
-    // The cards can render while the prose is still arriving, so the sources
-    // go out as soon as retrieval has them rather than with the answer.
-    if (wantsStream) {
-      out = openStream(res)
-      out.send('sources', { sources: cards(sources) })
-    }
-    // `out` is a reassigned `let`, so a narrowing on it does not reach inside
-    // the onToken closure; the alias is what makes it a plain non-null capture.
-    const stream = out
-    const answer = await ai.answerStream({
-      question,
-      contextNotes: sources.map(f => ({ ...f.item, passages: f.passages })),
-      history,
-      onToken: stream ? text => stream.send('delta', { text }) : undefined,
-      signal: ctl.signal,
-    })
-    await record(answer, sources)
+    await reply(answerContext(u, await rerank(u, queryText, found, ASK_ITEMS)), history)
   } catch (e) {
     if (e instanceof ai.FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
     if (ctl.signal.aborted) return out ? out.end() : undefined

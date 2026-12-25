@@ -81,8 +81,15 @@ function toMessage(userId: string, r: Record<string, SQLOutputValue>): ChatMessa
   }
 }
 
+// With the save each is about, unless that has gone, to the trash or for good.
+const CHATS = `SELECT c.*, i.id AS about, coalesce(nullif(i.site_title, ''), i.title) AS about_title
+  FROM chats c LEFT JOIN items i ON i.id = c.item_id AND i.deleted_at IS NULL`
+const aboutOf = (r: Record<string, SQLOutputValue>): ChatSummary['item'] =>
+  r.about === null ? null : { id: String(r.about), title: String(r.about_title) }
+
 function toChat(r: Record<string, SQLOutputValue>): Chat {
   return {
+    item: aboutOf(r),
     id: String(r.id),
     title: String(r.title),
     createdAt: String(r.created_at),
@@ -98,28 +105,38 @@ function toChat(r: Record<string, SQLOutputValue>): Chat {
 }
 
 export const all = (userId: string): Chat[] =>
-  db().prepare('SELECT * FROM chats WHERE user_id = ? ORDER BY pos DESC').all(userId).map(toChat)
+  db().prepare(`${CHATS} WHERE c.user_id = ? ORDER BY c.pos DESC`).all(userId).map(toChat)
 
 export function get(userId: string, id: string): Chat | null {
-  const row = db().prepare('SELECT * FROM chats WHERE id = ? AND user_id = ?').get(id, userId)
+  const row = db().prepare(`${CHATS} WHERE c.id = ? AND c.user_id = ?`).get(id, userId)
   return row ? toChat(row) : null
 }
 
 // Without the messages, most recently used first. `before` is the `next` of the
 // page ahead: a chat used since has moved to the front, and is not shown twice.
+// `itemId`: only those about that save.
 export function list(
   userId: string,
-  { before = null, limit = Infinity }: { before?: number | null; limit?: number } = {},
+  {
+    before = null,
+    limit = Infinity,
+    itemId = null,
+  }: { before?: number | null; limit?: number; itemId?: string | null } = {},
 ): { total: number; chats: ChatSummary[]; next: number | null } {
   const rows = db()
     .prepare(
-      `SELECT *, (SELECT count(*) FROM chat_messages WHERE chat_id = chats.id AND role = 'user') AS questions
-         FROM chats WHERE user_id = ? AND pos < coalesce(?, 9e15) ORDER BY pos DESC LIMIT ?`,
+      `${CHATS.replace('c.*,', "c.*, (SELECT count(*) FROM chat_messages WHERE chat_id = c.id AND role = 'user') AS questions,")}
+         WHERE c.user_id = ?1 AND c.pos < coalesce(?2, 9e15) AND (?3 IS NULL OR c.item_id = ?3)
+         ORDER BY c.pos DESC LIMIT ?4`,
     )
-    .all(userId, before, Number.isFinite(limit) ? limit + 1 : -1)
+    .all(userId, before, itemId, Number.isFinite(limit) ? limit + 1 : -1)
   const page = rows.slice(0, limit)
   return {
-    total: Number(db().prepare('SELECT count(*) AS n FROM chats WHERE user_id = ?').get(userId)?.n),
+    total: Number(
+      db()
+        .prepare('SELECT count(*) AS n FROM chats WHERE user_id = ?1 AND (?2 IS NULL OR item_id = ?2)')
+        .get(userId, itemId)?.n,
+    ),
     next: rows.length > limit ? Number(page[page.length - 1].pos) : null,
     chats: page.map(r => ({
       id: String(r.id),
@@ -127,6 +144,7 @@ export function list(
       createdAt: String(r.created_at),
       updatedAt: String(r.updated_at),
       questions: Number(r.questions),
+      item: aboutOf(r),
     })),
   }
 }
@@ -146,13 +164,14 @@ export function recentMessages(
 const nextPos = (userId: string): number =>
   Number(db().prepare('SELECT coalesce(max(pos), 0) + 1 AS n FROM chats WHERE user_id = ?').get(userId)?.n)
 
-// Adds a question and its answer, starting a chat when `chatId` names none,
-// and moves the chat to the front.
+// Adds a question and its answer, starting a chat when `chatId` names none, about
+// `itemId` if that is given, and moves the chat to the front.
 export function appendExchange(
   userId: string,
   chatId: string | null,
   asked: { text: string; image?: string | null },
   answer: { text: string; sources?: (Source | Item)[] },
+  itemId: string | null = null,
 ): Chat {
   return transaction(() => {
     const now = new Date().toISOString()
@@ -160,8 +179,10 @@ export function appendExchange(
     if (!id) {
       id = randomUUID()
       db()
-        .prepare('INSERT INTO chats (id, user_id, title, created_at, updated_at, pos) VALUES (?, ?, ?, ?, ?, 0)')
-        .run(id, userId, titleFrom(asked.text || 'Image question'), now, now)
+        .prepare(
+          'INSERT INTO chats (id, user_id, title, created_at, updated_at, pos, item_id) VALUES (?, ?, ?, ?, ?, 0, ?)',
+        )
+        .run(id, userId, titleFrom(asked.text || 'Image question'), now, now, itemId)
     }
     const add = db().prepare(
       `INSERT INTO chat_messages (id, chat_id, pos, role, text, sources, created_at)

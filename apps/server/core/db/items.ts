@@ -356,6 +356,8 @@ export function deleteItem(userId: string, id: string): boolean {
     // Highlights and finds too: the row stays, so their cascade never fires.
     for (const table of ['item_tags', 'contents', 'files', 'jobs', 'annotations', 'found'])
       db().prepare(`DELETE FROM ${table} WHERE item_id = ?`).run(id)
+    // For the same reason: what was asked about it is kept, as a chat of no save.
+    db().prepare('UPDATE chats SET item_id = NULL WHERE item_id = ?').run(id)
     return true
   })
 }

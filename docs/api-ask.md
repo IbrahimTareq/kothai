@@ -19,6 +19,10 @@ Question answering with retrieval-augmented generation.
       description: 'Continue an existing chat conversation',
       type: 'string',
     },
+    itemId: {
+      description: 'Ask about this save alone. A chat stays on the save it began on, so a follow-up needs only its `chatId`',
+      type: 'string',
+    },
   }}
 />
 
@@ -35,4 +39,6 @@ An answer that needs no model, and one about a picture, come as plain JSON eithe
 
 Sources are the items whose passages the model was given. An `[n]` in the answer names the passage with that `n` in `sources[].passages`, numbered in the order the model was shown them. A source with `passages: []` has no number. A chat saved before passages were cited has no `passages`, and there `[n]` is the nth source.
 
-Returns `409` with `llm_off` if the language model is off, or `vision_off` for a picture when the vision model is.
+A question about one save is answered from all of its text, or from its best passages when the text is longer than about 30,000 words or the language model runs on your own machine. The passages in its `sources` are then cut to their first words, and the chat keeps only the ones the answer cites. `404` when the save is gone, `400` when the chat named is about something else.
+
+Returns `409` with `no_text` when the save has no text of its own, `llm_off` if the language model is off, or `vision_off` for a picture when the vision model is.

@@ -4,6 +4,11 @@
 import { clip, passageBody } from '../ai/prompts.ts'
 import { getItem } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
+import { passagesOf } from '../core/db/passages.ts'
+import type { Passage } from '../core/db/passages.ts'
+import { localModel } from '../understand/windows.ts'
+import { queryMeaning } from './query.ts'
+import { search } from './search.ts'
 import type { Hit, HitPassage } from './search.ts'
 
 export interface Found {
@@ -59,4 +64,42 @@ export function answerContext(userId: string, hits: Hit[]): Found[] {
   // passages in the order they are read.
   let n = 0
   return shown.map(f => ({ ...f, passages: f.passages.sort((a, b) => a.pos - b.pos).map(p => ({ ...p, n: ++n })) }))
+}
+
+// An hour of speech is about 10,000 words, so most episodes and articles are read
+// whole. Counted in characters too: Chinese puts no spaces between its words.
+const WHOLE_WORDS = 30_000
+const WHOLE_CHARS = 200_000
+// As many of an item's passages as fill the room above.
+const OF_ONE = 12
+
+// For a question about one save: all of its text where the model can hold it, so
+// that "what do they agree on?" is answered from everything said. Otherwise the
+// best of its passages. `text` and `question` are search's.
+export async function itemContext(userId: string, item: Item, text: string, question: string): Promise<Found[]> {
+  const body = passagesOf(userId, item.id)
+    .map((p, pos): HitPassage => ({ ...p, kind: p.kind as Passage['kind'], pos }))
+    .filter(p => p.kind === 'body')
+  const { length } = item.content?.text ?? ''
+  const words = item.content?.text.split(/\s+/).length ?? 0
+  if (!localModel() && words < WHOLE_WORDS && length < WHOLE_CHARS)
+    return [{ item, score: 1, passages: body.map((p, i) => ({ ...p, n: i + 1 })) }]
+  const meaning = await queryMeaning(userId, text)
+  const hits = search({
+    userId,
+    text,
+    question,
+    use: 'ask',
+    // No floor: over a library, nothing close enough is an answer in itself, but
+    // this save is the one the person is looking at.
+    meaning: meaning && { ...meaning, floor: -1 },
+    within: new Set([item.id]),
+    top: 1,
+    perItem: OF_ONE,
+  })
+  if (hits.length) return answerContext(userId, hits)
+  // By words alone, and none in common ("is it any good?"): some of all of it.
+  const every = Math.max(1, Math.ceil(body.length / OF_ONE))
+  const passages = body.filter((_, i) => i % every === 0)
+  return answerContext(userId, [{ itemId: item.id, how: 'words', score: 0, passages }])
 }

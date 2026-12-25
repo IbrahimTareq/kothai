@@ -52,7 +52,14 @@ export const bodies = {
     })
     .partial(),
   renameChat: z.object({ title: z.string() }),
-  ask: z.object({ question: z.string(), image: z.string().nullable(), chatId: z.string().nullable() }).partial(),
+  ask: z
+    .object({
+      question: z.string(),
+      image: z.string().nullable(),
+      chatId: z.string().nullable(),
+      itemId: z.string().nullable(), // asks about this save alone
+    })
+    .partial(),
   // `configured` ends first run without connecting anything.
   settings: z.object({ models, configured: z.literal(true) }).partial(),
   // A key alone is enough when it says whose it is. `providerId` when the person

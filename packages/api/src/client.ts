@@ -198,7 +198,8 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
       if (failure) throw new ApiRequestError(res.status, failure.code ?? 'network', failure.error ?? 'Ask failed')
       return { chatId }
     },
-    chats: (o: { cursor?: string; limit?: number } = {}) => get<ChatsPage>('/chats', o),
+    // `item`: only the chats about that save.
+    chats: (o: { cursor?: string; limit?: number; item?: string } = {}) => get<ChatsPage>('/chats', o),
     chat: (id: string) => get<{ chat: Chat }>(`/chats/${at(id)}`),
     renameChat: (id: string, title: string) =>
       call<{ chat: Pick<ChatSummary, 'id' | 'title' | 'updatedAt'> }>('PATCH', `/chats/${at(id)}`, {

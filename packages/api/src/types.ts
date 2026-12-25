@@ -210,6 +210,9 @@ export interface ChatSummary {
   createdAt: string
   updatedAt: string
   questions: number
+  // The one save it is about; null for a chat about everything, and once that
+  // save is gone. Absent from an older server.
+  item?: { id: string; title: string } | null
 }
 
 export interface ChatsPage {

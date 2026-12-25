@@ -4,6 +4,7 @@
 // being written), the deltas reconstruct the answer exactly, and `done` carries
 // the chat id the client needs for follow-up questions.
 import { test, mock, after, beforeEach } from 'node:test'
+import type { TestContext } from 'node:test'
 import assert from 'node:assert/strict'
 import { once } from 'node:events'
 import { mkdirSync, mkdtempSync, readdirSync } from 'node:fs'
@@ -13,6 +14,7 @@ import { createServer } from 'node:http'
 import type { AnswerStreamArgs } from '../../../apps/server/ai/providers/types.ts'
 import { jsonBody, listenOnLoopback, record, records } from '../../helpers/http.ts'
 import { ownerId as me } from '../../../apps/server/core/db/open.ts'
+import { transcriptOf } from '@kothai/api/transcript'
 
 // An attached picture is written to the uploads folder, fixed when config loads.
 process.env.KOTHAI_DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-ask-'))
@@ -68,12 +70,14 @@ mock.module('../../../apps/server/ai/index.ts', {
 // `T | undefined` for the rest of the file.
 const { handleAsk } = await import('../../../apps/server/routes/ask.ts')
 const chats = await import('../../../apps/server/core/db/chats.ts')
-const { saveVector, withoutVector } = await import('../../../apps/server/core/db/passages.ts')
+const { passagesOf, saveVector, withoutVector } = await import('../../../apps/server/core/db/passages.ts')
 const { queue } = await import('../../../apps/server/core/db/jobs.ts')
 const { embedKey } = await import('../../../apps/server/understand/embed-key.ts')
 const settings = await import('../../../apps/server/core/db/settings.ts')
 const library = await import('../../helpers/library.ts')
-const { patchItem } = await import('../../../apps/server/core/db/items.ts')
+const { patchItem, setContent } = await import('../../../apps/server/core/db/items.ts')
+const { trashItem } = await import('../../../apps/server/core/db/trash.ts')
+const { writeWords } = await import('../../../apps/server/understand/words.ts')
 const { toChat } = await import('../../../apps/server/routes/wire.ts')
 const put = library.save
 // Gives each of an item's passages this vector, as the index job would, and the
@@ -463,4 +467,118 @@ test('sources leave out what the save names, live as in the chat kept of them', 
   ])
   const { frames } = await askStream({ question: 'coffee?' })
   assert.equal('found' in records(frames[0].data.sources)[0], false)
+})
+
+// ---- a chat about one save ------------------------------------------------------
+
+const HOSTED = 'https://api.openai.com/v1'
+const LOCAL = 'http://ollama:11434/v1'
+// Where the language model is decides how much of an item it is given.
+const onModelAt = (t: TestContext, url: string) => {
+  process.env.KOTHAI_AI_BASE_URL = url
+  t.after(() => delete process.env.KOTHAI_AI_BASE_URL)
+}
+const minutes = (
+  n: number,
+  say = (i: number) => `Minute ${i} is about nothing much. ${'So it goes on. '.repeat(40)}`,
+) => transcriptOf(Array.from({ length: n }, (_, i) => ({ at: i * 60, text: say(i) })))
+const talk = (text: string, id = 'talk') => {
+  put({ id, title: 'A talk', url: `https://x/${id}` })
+  setContent(library.u, id, 'transcript', text)
+  writeWords(library.u, id)
+  return id
+}
+const given = () => context.flatMap(n => n.passages)
+
+test('a question about one save is answered from it alone, and from all of it', async t => {
+  onModelAt(t, HOSTED)
+  const itemId = talk(minutes(60))
+  put({ id: 'better', title: 'All about zebras', summary: 'zebra zebra zebra', url: 'https://x/z' })
+  const { frames } = await askStream({ question: 'what does it say of zebras?', itemId })
+  assert.deepEqual(ids(frames[0].data.sources), [itemId])
+  const body = passagesOf(library.u, itemId).filter(p => p.kind === 'body')
+  assert.deepEqual(
+    given().map(p => [p.n, p.text]),
+    body.map((p, i) => [i + 1, p.text]),
+  )
+  assert.deepEqual([reranked, embedded], [[], []], 'nothing was searched for')
+})
+
+test('what is sent and kept of it is only what a citation needs', async t => {
+  onModelAt(t, HOSTED)
+  const itemId = talk(minutes(60))
+  answerBehaviour = async () => 'It says so [3], and again [7, 9].'
+  const { frames } = await askStream({ question: 'what is it about?', itemId })
+  const sent = records(records(frames[0].data.sources)[0].passages)
+  assert.equal(sent.length, given().length, 'every number has its passage')
+  assert.ok(JSON.stringify(sent).length < 40_000, 'without the whole hour a second time')
+  // The start of its words is what finds a passage again (citedPassage).
+  for (const [i, p] of sent.entries())
+    assert.ok(given()[i].text.startsWith(String(p.text)) && String(p.text).length > 50)
+  const chat = chats.get(library.u, String(frames.at(-1)?.data.chatId))
+  assert.deepEqual(
+    chat?.messages[1].sources[0].passages?.map(p => p.n),
+    [3, 7, 9],
+  )
+})
+
+for (const [why, url, long] of [
+  ['a model on this machine', LOCAL, 60],
+  ['a text too long to send whole', HOSTED, 400],
+] as const)
+  test(`with ${why}, the best of its passages are found and sent`, async t => {
+    onModelAt(t, url)
+    const itemId = talk(
+      minutes(long, i => `Minute ${i}. ${i === 41 ? 'A zebra crossed the road.' : ''} ${'So it goes on. '.repeat(50)}`),
+    )
+    put({ id: 'better', title: 'All about zebras', summary: 'zebra zebra zebra', url: 'https://x/z' })
+    enabled.embed = false
+    const { frames } = await askStream({ question: 'where was the zebra?', itemId })
+    assert.deepEqual(ids(frames[0].data.sources), [itemId])
+    assert.ok(given().some(p => /zebra crossed/.test(p.text)))
+    assert.ok(given().reduce((n, p) => n + p.text.length, 0) <= 12_000)
+    assert.deepEqual(reranked, [])
+  })
+
+// Over the whole library, nothing close enough is an answer in itself. Of an item
+// the person has open, it is not: they asked about this one.
+test('inside one save, nothing need be close enough', async t => {
+  onModelAt(t, LOCAL)
+  const itemId = talk(minutes(60))
+  embedAs(itemId, [1, 0])
+  embed = async () => [0.1, 0.99]
+  await askStream({ question: 'was it any good', itemId })
+  assert.ok(given().length > 3, `${given().length} passages`)
+  enabled.embed = false
+  await askStream({ question: 'xylophone', itemId })
+  assert.ok(given().length > 3, 'and with no key and no word in common, some of all of it')
+})
+
+test('a chat stays on the save it began on', async t => {
+  onModelAt(t, HOSTED)
+  const itemId = talk(minutes(3))
+  const other = talk(minutes(3), 'other')
+  const first = await askStream({ question: 'what is it about?', itemId })
+  const chatId = first.frames.at(-1)?.data.chatId
+  assert.equal(chats.get(library.u, String(chatId))?.item?.id, itemId)
+  const { frames } = await askStream({ question: 'and then?', chatId })
+  assert.deepEqual(ids(frames[0].data.sources), [itemId])
+  const wrong = await askStream({ question: 'and here?', chatId, itemId: other })
+  assert.equal(wrong.res.status, 400)
+  const general = await askStream({ question: 'what about coffee?' })
+  const no = await askStream({ question: 'and here?', chatId: general.frames.at(-1)?.data.chatId, itemId })
+  assert.equal(no.res.status, 400, 'nor does one about everything become one about this')
+})
+
+test('a save that is gone is a 404, and one with nothing to read is said to have none', async () => {
+  const ask = async (itemId: string) => {
+    const r = await fetch(base, { method: 'POST', body: JSON.stringify({ question: 'q', itemId }) })
+    const { code, error } = await jsonBody(r)
+    return [r.status, code, error]
+  }
+  assert.deepEqual((await ask('nope')).slice(0, 2), [404, 'not_found'])
+  const itemId = talk(minutes(1))
+  trashItem(library.u, itemId)
+  assert.deepEqual((await ask(itemId)).slice(0, 2), [404, 'not_found'])
+  assert.deepEqual(await ask('n1'), [409, 'no_text', 'This save has no text to ask about.'])
 })

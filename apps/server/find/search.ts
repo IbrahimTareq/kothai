@@ -66,6 +66,7 @@ interface Reach {
   depth: number
   within?: Set<string>
   kinds?: string[]
+  perItem: number
 }
 
 // A term present in more than this share of the library carries no information
@@ -93,6 +94,7 @@ export function search({
   kinds,
   within,
   top,
+  perItem = PER_ITEM,
 }: {
   userId: string
   text: string
@@ -103,13 +105,14 @@ export function search({
   // side only: its words are filtered by the board), or MCP's item kind and
   // `since`. Narrowed before ranking, so a match outside cannot take a place.
   within?: Set<string>
+  perItem?: number // passages of each; more for a question about one save (find/ask.ts)
   // `top`: how many items Ask and MCP are given. The board takes all it finds.
 } & ({ use: 'board'; top?: never } | { use: Exclude<Use, 'board'>; top: number })): Hit[] {
   if (use === 'board') return onBoard(userId, text, meaning, within)
   // A kind of find searches only `found` passages of that kind (spec §7). They
   // are the candidates on both sides, before ranking as with `within`: filtered
   // after the top ten, finds outside it were lost.
-  const reach = { depth: top * DEPTH_PER_TOP, within, kinds }
+  const reach = { depth: top * DEPTH_PER_TOP, within, kinds, perItem }
   return asked(userId, text, question, meaning && byMeaning(userId, meaning, reach), reach, top)
 }
 
@@ -183,7 +186,7 @@ function asked(
   const chosen = items.map(([itemId, score]) => ({
     itemId,
     score,
-    ids: [...reciprocalRankFusion(sides.map(s => s.get(itemId) ?? [])).keys()].slice(0, PER_ITEM),
+    ids: [...reciprocalRankFusion(sides.map(s => s.get(itemId) ?? [])).keys()].slice(0, reach.perItem),
   }))
   const read = readPassages(
     userId,
@@ -343,10 +346,10 @@ function ranked(userId: string, worth: Map<string, number>, terms: Found[], { de
 function byMeaning(
   userId: string,
   { model, vector, floor }: QueryMeaning,
-  { depth, within, kinds }: Reach,
+  { depth, within, kinds, perItem }: Reach,
 ): Map<string, Near> {
   const found = new Map<string, Near>()
-  for (const p of similarPassages(userId, model, vector, { floor, limit: depth * PER_ITEM, within, kinds }))
+  for (const p of similarPassages(userId, model, vector, { floor, limit: depth * perItem, within, kinds }))
     found.set(p.itemId, [...(found.get(p.itemId) ?? []), p])
   return found
 }

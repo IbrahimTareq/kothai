@@ -4,7 +4,9 @@ Manage chat conversation history.
 
 ## GET /api/v1/chats
 
-Returns `{ chats, next, total }`, most recently used first. Pass `next` back as `cursor` for the following page; it is `null` on the last. `limit` is at most 200.
+Returns `{ chats, next, total }`, most recently used first. Pass `next` back as `cursor` for the following page; it is `null` on the last. `limit` is at most 200. With `?item=<id>`, only the chats about that save.
+
+Each chat has its `item`, `{ id, title }`: the one save it is about, or `null` when it is about everything or that save is gone.
 
 ## GET /api/v1/chats/:id
 
