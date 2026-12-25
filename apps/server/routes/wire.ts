@@ -4,6 +4,7 @@ import type { Chat as WireChat, Item as WireItem, ItemDetail, Space } from '@kot
 import type { Chat, Source } from '../core/db/chats.ts'
 import type { Item, ItemCard, StoredFile } from '../core/db/items.ts'
 import type { SpaceWithCovers } from '../core/db/spaces.ts'
+import { audioOf } from '../understand/audio.ts'
 
 const fileAt = (f: StoredFile | null): string | null => f && `/api/v1/files/${f.id}`
 
@@ -52,6 +53,7 @@ export const toDetail = (i: Item): ItemDetail => ({
   problem: i.problem,
   points: i.points ? i.points.split('\n') : [],
   highlights: i.highlights,
+  audio: audioOf(i),
 })
 
 export const toSpace = ({ covers, ...space }: SpaceWithCovers): Space => ({ ...space, covers: covers.map(toItem) })

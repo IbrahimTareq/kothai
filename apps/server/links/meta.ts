@@ -7,29 +7,18 @@ import { readCapped } from '../lib/ssrf.ts'
 import { isInstagramPost, isTikTokPost } from '../lib/ytdlp.ts'
 import type { Article } from './article.ts'
 import { canonicalUrl } from './canonical.ts'
-import { MAX_HTML, decodeEntities, get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
+import { decodeEntities } from './entities.ts'
+import { MAX_HTML, get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
+import { findAudio, isAppleEpisode, SPOTIFY_NOTE, isSpotifyEpisode } from './podcast.ts'
+import type { Audio } from './podcast.ts'
 import { fetchPost } from './post.ts'
 import { readArticle } from './read-article.ts'
-import { isWall, openingTags } from './walls.ts'
+import { isWall, metaTag, openingTags } from './walls.ts'
 
 // As much of a page as is read. Past it, res.text() would buffer whatever the
 // site sends; an article is far shorter.
 const MAX_PAGE = 5 * 1024 * 1024
 const MAX_OEMBED = 1024 * 1024 // a few fields of JSON; anything near this is not an answer
-
-// Each tag alone is matched, never the page: a regex over it backtracked, and
-// one unclosed <meta repeated held the server ~80 s per 1 MB read, six reads a page.
-
-// <meta property="og:title" content="..."> (handles either attribute order)
-function metaTag(html: string, prop: string): string | null {
-  const named = new RegExp(`(?:property|name)=["']${prop}["']`, 'i')
-  for (const { tag } of openingTags(html, 'meta')) {
-    if (!named.test(tag)) continue
-    const c = /content=["']([^"']*)["']/i.exec(tag)
-    return c?.[1] ? decodeEntities(c[1]).trim() : null
-  }
-  return null
-}
 
 // The first <title> closed before any other tag opens.
 function titleTag(html: string): string | null {
@@ -205,6 +194,9 @@ export interface LinkMeta {
   wall?: boolean // see walls.ts; nothing here is the saved page's
   moved?: boolean // see movedAway; the page's own fields are left out, as a wall's are
   slides?: (string | null)[] // files in data/uploads, in post order, null where one failed; Instagram only
+  audio?: Audio | null // the episode, when the page is one's
+  audioLater?: boolean // it could not be looked for just now
+  audioNote?: string // why there is none, for the person
   frames?: number // how many this fetch wrote to understand/frames.ts's framesDir; posts only
 }
 
@@ -285,14 +277,23 @@ export async function fetchLinkMeta(
   // description is what's worth having, and oEmbed never provides it.
   try {
     const res = await get(url, 'text/html,*/*')
+    const contentType = res.headers.get('content-type') || ''
+    // An audio file is not a page, and where a tracker in front of it sends us
+    // does not make it a moved one.
+    if (contentType.startsWith('audio/')) {
+      await res.body?.cancel()
+      meta.audio = await findAudio(url, { html: '', contentType, title: null, article: false })
+      return meta
+    }
     const page = await readCapped(res, MAX_PAGE)
     const html = page.slice(0, MAX_HTML)
     // Only parse when the body is actually HTML — a PDF or JSON response can
     // reach here (nothing upstream constrains the URL to a web page), and
     // handing either to Readability is wasted work at best. Mirrors the
-    // content-type check saveThumb already does for images.
-    const isHtml = (res.headers.get('content-type') || '').includes('html')
-    const article = isHtml ? await readArticle(page, url) : null
+    // content-type check saveThumb already does for images. Apple's page for an
+    // episode is a shell around the show notes, which its lookup gives whole.
+    const isHtml = contentType.includes('html')
+    const article = isHtml && !isAppleEpisode(url) ? await readArticle(page, url) : null
     // safeFetch follows each redirect itself, so this is the last address.
     const moved = reread && !answered && movedAway(url, res.url)
     if (moved) {
@@ -307,12 +308,22 @@ export async function fetchLinkMeta(
       meta.siteText = oembedDesc
     } else {
       const title = metaTag(html, 'og:title') || metaTag(html, 'twitter:title') || titleTag(html)
+      // Apple's oEmbed names the show, not the episode.
+      if (isAppleEpisode(url)) meta.siteTitle = title || meta.siteTitle
       meta.siteTitle ||= isTikTokShell(url, title) ? null : title
       if (!meta.siteName) meta.siteName = metaTag(html, 'og:site_name')
       const desc = metaTag(html, 'og:description') || metaTag(html, 'description')
       meta.siteText = mergeSiteText(desc, oembedDesc)
       thumbUrl = thumbUrl || metaTag(html, 'og:image') || metaTag(html, 'twitter:image')
       meta.article = article
+      if (isSpotifyEpisode(url)) meta.audioNote = SPOTIFY_NOTE
+      // The episode's page is kept whatever its audio does: the fetch is tried
+      // again for that alone (understand/fetch.ts).
+      meta.audio = await findAudio(url, { html, contentType, title, article: article !== null }).catch(e => {
+        if (isTransient(e)) meta.audioLater = true
+        return null
+      })
+      if (meta.audio?.notes) meta.siteText = meta.audio.notes
     }
   } catch (e) {
     // oEmbed's weaker signal is still better than nothing. Nothing at all is

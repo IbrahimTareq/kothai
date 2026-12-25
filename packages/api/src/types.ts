@@ -115,6 +115,18 @@ export interface ItemDetail extends Omit<Item, 'passages'> {
   problem: string | null
   points: string[] // key points; empty when there are none
   highlights: Highlight[]
+  audio?: ItemAudio // absent from an older server
+}
+
+// The audio of a podcast episode or an audio file, and how far its transcript
+// is. `ask` waits for the person's word: `costUsd` is what it would cost, null
+// when nobody knows. `off`: no speech model is connected.
+export interface ItemAudio {
+  src: string | null // where it plays from
+  seconds: number | null
+  state: 'none' | 'waiting' | 'ask' | 'off' | 'failed' | 'done'
+  note: string | null // to show the person as it is
+  costUsd: number | null
 }
 
 // A marked passage. `start` and `end` are offsets into `text`.

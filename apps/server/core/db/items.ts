@@ -49,6 +49,10 @@ interface Columns {
   labelledAt: string | null
   slidesCheckedAt: string | null
   pointedAt: string | null
+  audioUrl: string | null // an episode's, on its own host
+  audioSeconds: number | null
+  audioNote: string | null // what to tell the person of it, such as why there is no transcript
+  transcribedAt: string | null
   fetchTries: number
   clientId: string | null // the id the app gave the save, so its retry finds it
 }
@@ -103,6 +107,10 @@ const COLUMN: Record<keyof Columns, string> = {
   labelledAt: 'labelled_at',
   slidesCheckedAt: 'slides_checked_at',
   pointedAt: 'pointed_at',
+  audioUrl: 'audio_url',
+  audioSeconds: 'audio_seconds',
+  audioNote: 'audio_note',
+  transcribedAt: 'transcribed_at',
   fetchTries: 'fetch_tries',
   clientId: 'client_id',
 }
@@ -161,6 +169,10 @@ function toCard(r: Record<string, SQLOutputValue>): ItemCard {
     labelledAt: maybe(r.labelled_at),
     slidesCheckedAt: maybe(r.slides_checked_at),
     pointedAt: maybe(r.pointed_at),
+    audioUrl: maybe(r.audio_url),
+    audioSeconds: r.audio_seconds === null ? null : Number(r.audio_seconds),
+    audioNote: maybe(r.audio_note),
+    transcribedAt: maybe(r.transcribed_at),
     fetchTries: Number(r.fetch_tries),
     clientId: maybe(r.client_id),
     thumb: r.thumb_id
@@ -335,7 +347,7 @@ export function deleteItem(userId: string, id: string): boolean {
       .prepare(
         `UPDATE items SET deleted_at = ?, trashed = 0, rev = ?, url = NULL, canonical_url = NULL, client_id = NULL, title = '', summary = '',
            note = '', account = NULL, site_title = NULL, site_text = NULL, site_name = NULL, image_text = NULL,
-           image_source = NULL, points = '', opened_at = NULL, kept_at = NULL
+           image_source = NULL, audio_url = NULL, audio_note = NULL, points = '', opened_at = NULL, kept_at = NULL
            WHERE id = ? AND user_id = ? AND (deleted_at IS NULL OR trashed = 1)`,
       )
       .run(new Date().toISOString(), nextRev(), id, userId).changes

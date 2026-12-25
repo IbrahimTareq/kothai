@@ -7,6 +7,7 @@
 // choosing, so it never parses: lowercasing, indexOf and regexes that cannot
 // backtrack over the page. Parsing is what froze the server (read-article.ts).
 import { MIN_ARTICLE } from './article.ts'
+import { decodeEntities } from './entities.ts'
 
 // The whole title, give or take punctuation and a "| Site" after it: an
 // article called "Access Denied: how DRM failed" is no wall. Tested on a
@@ -33,6 +34,20 @@ export function* openingTags(html: string, name: string): Generator<{ tag: strin
     yield { tag: html.slice(m.index, end), end }
     open.lastIndex = end
   }
+}
+
+// Each tag alone is matched, never the page: a regex over it backtracked, and
+// one unclosed <meta repeated held the server ~80 s per 1 MB read, six reads a page.
+
+// <meta property="og:title" content="..."> (handles either attribute order)
+export function metaTag(html: string, prop: string): string | null {
+  const named = new RegExp(`(?:property|name)=["']${prop}["']`, 'i')
+  for (const { tag } of openingTags(html, 'meta')) {
+    if (!named.test(tag)) continue
+    const c = /content=["']([^"']*)["']/i.exec(tag)
+    return c?.[1] ? decodeEntities(c[1]).trim() : null
+  }
+  return null
 }
 
 // `text` is the page's article text, empty when it has none. A page with an

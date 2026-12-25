@@ -72,25 +72,6 @@ export function isTransient(e: unknown): boolean {
   return e instanceof Error && (e.name === 'TimeoutError' || e.name === 'AbortError' || e.message === 'fetch failed')
 }
 
-// A number that names no character stays as written: String.fromCodePoint
-// threw a RangeError on a typo'd &#99999999;, and every HTML page's <title>
-// comes through here, so one typo failed the whole fetch (review of 6e3da16).
-// A lone surrogate is no character either.
-const codePoint = (entity: string, n: number) =>
-  n > 0x10ffff || (n >= 0xd800 && n <= 0xdfff) ? entity : String.fromCodePoint(n)
-
-export function decodeEntities(s: string): string {
-  return (s || '')
-    .replace(/&#(\d+);/g, (e, n) => codePoint(e, +n))
-    .replace(/&#x([0-9a-f]+);/gi, (e, n) => codePoint(e, parseInt(n, 16)))
-    .replace(/&amp;/g, '&')
-    .replace(/&lt;/g, '<')
-    .replace(/&gt;/g, '>')
-    .replace(/&quot;/g, '"')
-    .replace(/&apos;/g, "'")
-    .replace(/&nbsp;/g, ' ')
-}
-
 // `key` names the file, not just the note: a note's own thumbnail keys off the
 // bare note id, its carousel slides off `<itemId>-<i>`. Every file still starts
 // `meta-` so the uploads wipe and the per-note delete sweep keep matching them.

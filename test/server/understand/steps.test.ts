@@ -1234,3 +1234,37 @@ test('an article replaced by another kind of text ends with no points', async ()
   assert.deepEqual([get(id).content?.source, get(id).points, get(id).pointedAt], ['captions', '', null])
   assert.deepEqual([calls.points.length, words('Three')], [1, []])
 })
+
+// ---- podcasts -------------------------------------------------------------------
+
+const EPISODE = 'https://show.example/episodes/sleep'
+const AUDIO = { url: 'https://cdn.example/a.mp3', seconds: 2218, notes: 'Show notes.' }
+
+test('an episode’s audio is kept with it, and stays when a later read finds none', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 'Sleep', siteText: 'Show notes.', audio: AUDIO })
+  const { id } = await process1({ url: EPISODE })
+  assert.deepEqual([get(id).audioUrl, get(id).audioSeconds, get(id).audioNote], [AUDIO.url, 2218, null])
+  web.page = async () => ({ ...NOTHING, siteTitle: 'Sleep', audio: null })
+  queue(id, 'fetch')
+  await work()
+  assert.equal(get(id).audioUrl, AUDIO.url)
+})
+
+test('the page is on the card while its audio has to be asked for again', async () => {
+  web.page = async () => ({ ...NOTHING, siteTitle: 'Sleep', audio: null, audioLater: true })
+  const { id } = await process1({ url: EPISODE })
+  assert.equal(get(id).siteTitle, 'Sleep')
+  assert.deepEqual(jobsLeft(), ['fetch waiting 1'])
+  web.page = async () => ({ ...NOTHING, siteTitle: 'Sleep', audio: AUDIO })
+  await work({ now: () => Date.now() + 61_000 })
+  assert.equal(get(id).audioUrl, AUDIO.url)
+})
+
+test('a transcript is not replaced by its page’s article', async () => {
+  const { id } = add({ url: EPISODE, fetchedAt: 'x' })
+  setContent(u, id, 'transcript', '[0:00] what was said')
+  web.page = async () => ({ ...NOTHING, article: article('b'.repeat(5_000)), audio: AUDIO })
+  queue(id, 'fetch')
+  await work()
+  assert.equal(get(id).content?.source, 'transcript')
+})

@@ -84,6 +84,7 @@ export const model = {
   embed: (async () => [1, 0, 0]) as Provider['embedText'],
   points: (async () => ['One.', 'Two.', 'Three.']) as Provider['keyPoints'],
   extract: (async () => ({ items: [], imageText: null })) as Provider['extract'],
+  perMinute: null as number | null,
 }
 const usual = { ...model }
 export const calls = {
@@ -122,6 +123,7 @@ export async function reset(): Promise<void> {
             calls.points.push(text)
             return model.points(text)
           },
+          speechPrice: () => model.perMinute,
           extract: args => {
             calls.extract.push(args)
             return model.extract(args)

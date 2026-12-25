@@ -124,11 +124,26 @@ Three old saves a week that are worth another look, each like something you save
 | `GET /api/v1/bring-back` | This week's: `{ week, picks }`. `week` is its Monday, as `2026-12-21`. Each pick is `{ item, because }`, where `because` is the recent save it is like, `{ id, title, createdAt }`, or null when that has been deleted |
 | `POST /api/v1/bring-back/hide` | Hide them until next Monday, on every device: `{ week }`, as it was given. Answers `{ ok: true }` |
 
+## Audio
+
+A podcast episode's item has its `audio`: `{ src, seconds, state, note, costUsd }`. `src` is where it plays from, on the show's own host. `state` is how far its transcript is:
+
+| `state` | Meaning |
+|---|---|
+| `none` | There is no audio |
+| `waiting` | It is being transcribed, or about to be |
+| `ask` | It waits for your word. `costUsd` is about what it would cost, or `null` when that is not known |
+| `off` | No [speech model](/docs/models#speech) is connected |
+| `failed` | It could not be transcribed |
+| `done` | The transcript is the item's `text`, and `textSource` is `transcript` |
+
+`note` is a sentence to show as it is, such as why a Spotify episode has no transcript. A transcript's `text` is Markdown: each paragraph opens with its time, as `[12:34]`.
+
 ## Other endpoints
 
 | Endpoint | Description |
 |---|---|
-| `GET /api/v1/items/:id` | One item in full: also its `text`, where that came from (`textSource`), `imageText`, `tagsEdited`, `importedAt`, its key `points` and its `highlights` (`{ id, quote, start, end, page }`: `start` and `end` are offsets into `text`, null when the quote is no longer in it; `page` is for PDFs). With `?passages=1`, also its `passages`, in reading order (`{ id, kind, text, at, page, foundId }`): the pieces an answer can cite. They are sent only when asked |
+| `GET /api/v1/items/:id` | One item in full: also its `text`, where that came from (`textSource`), `imageText`, `tagsEdited`, `importedAt`, its key `points` and its `highlights` (`{ id, quote, start, end, page }`: `start` and `end` are offsets into `text`, null when the quote is no longer in it; `page` is for PDFs), and its `audio` (below). With `?passages=1`, also its `passages`, in reading order (`{ id, kind, text, at, page, foundId }`): the pieces an answer can cite. They are sent only when asked |
 | `PATCH /api/v1/items/:id` | Change `{ tags?, note? }`. Tags changed here are yours, and never relabelled in bulk |
 | `DELETE /api/v1/items/:id` | Move it to the trash. After 30 days there it is deleted for good, with its pictures |
 | `POST /api/v1/items/:id/relabel` | Label it again, discarding its tags |

@@ -65,6 +65,8 @@ export async function fetchPage(job: Job): Promise<void> {
       apply(job, meta, text)
       writeWords(job.userId, job.itemId)
     })
+    if (meta.audioLater)
+      throw Object.assign(new Error('The episode’s audio could not be looked up'), { transient: true })
     if (captions && !captions.done)
       throw Object.assign(new Error('YouTube would not give the captions for now'), { transient: true })
     // Only once the text is known, and only for an article that will be
@@ -113,6 +115,9 @@ function apply({ userId, itemId, priority, reason }: Job, meta: LinkMeta, captio
     // save made up. Not on an item that has been here for a while.
     title: (!item.labelledAt && reason !== 'boot' && page.siteTitle) || undefined,
     imageSource: page.thumb ? null : page.thumbSrc || undefined,
+    audioUrl: meta.audio?.url,
+    audioSeconds: meta.audio?.seconds ?? undefined,
+    audioNote: meta.audioNote,
   })
   // Present only for an Instagram post. One slide is a single picture, not a
   // deck. A read with a failed download must not take slides from a stored deck,
@@ -161,13 +166,21 @@ function storeArticle({ userId, itemId }: Job, meta: LinkMeta, captions: string 
   setContent(userId, itemId, 'article', withPictures(article.markdown, fileIds))
 }
 
-// The page's article, when this fetch stores it. Not over a video's transcript,
+// The page's article, when this fetch stores it. Not over a transcript,
 // from a wall or from a page that moved; and a teaser, or a page cut short, must
 // not replace the whole article an earlier fetch kept: a copy under half as long
 // is not taken. Never over a 1.4 note's own text either: setContent keeps that, and the pictures
 // downloaded for it were left as files nothing pointed at (review of 6e3da16).
 function toStore(item: Item, { article, wall, moved }: LinkMeta, captions: string | null): Article | null {
-  if (captions || wall || moved || !article || youtubeVideoId(item.url ?? '') || item.content?.source === 'typed')
+  if (
+    captions ||
+    wall ||
+    moved ||
+    !article ||
+    youtubeVideoId(item.url ?? '') ||
+    item.content?.source === 'typed' ||
+    item.content?.source === 'transcript'
+  )
     return null
   return article.text.length >= textLength(item) / 2 ? article : null
 }

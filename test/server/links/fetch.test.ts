@@ -2,7 +2,8 @@
 // that get() really routes through the SSRF guard in apps/server/lib/ssrf.ts.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import { decodeEntities, isSafeFetchUrl, isTransient, get } from '../../../apps/server/links/fetch.ts'
+import { decodeEntities } from '../../../apps/server/links/entities.ts'
+import { isSafeFetchUrl, isTransient, get } from '../../../apps/server/links/fetch.ts'
 
 test('isSafeFetchUrl: allows http(s), rejects data: URLs and malformed input (attacker-controlled thumb/og:image guard)', () => {
   assert.equal(isSafeFetchUrl('https://scontent.cdninstagram.com/x.jpg'), true)
