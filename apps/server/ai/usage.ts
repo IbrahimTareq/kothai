@@ -12,7 +12,7 @@ import { ownerId } from '../core/db/open.ts'
 import * as store from '../core/db/usage.ts'
 import type { UsageRow } from '../core/db/usage.ts'
 
-export type Step = 'classify' | 'vision' | 'embed' | 'tag-embed' | 'answer' | 'points'
+export type Step = 'classify' | 'vision' | 'embed' | 'tag-embed' | 'answer' | 'points' | 'extract'
 export type Trigger =
   | 'save'
   | 'import'

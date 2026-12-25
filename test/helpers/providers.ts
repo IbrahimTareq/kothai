@@ -47,6 +47,7 @@ export function provider(partial: Partial<Provider> = {}): Provider {
     embedText: async () => [],
     describeImage: async () => '',
     keyPoints: async () => [],
+    extract: async () => ({ items: [], imageText: null }),
     answer: async () => '',
 
     // The optional member (answerStream) is deliberately left

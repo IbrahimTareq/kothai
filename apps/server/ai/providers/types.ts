@@ -10,6 +10,7 @@
 // Nothing here is a fresh vocabulary: the argument types are queried off the
 // prompt builders and the normaliser the provider already forwards to. A
 // contract restated by hand would be a second thing to keep in step.
+import type { ExtractArgs, Extraction } from '../extract.ts'
 import type { normaliseClassification } from '../normalise.ts'
 import type { answerUserPrompt, classifySystemPrompt, classifyUserPrompt } from '../prompts.ts'
 import type { Role, RoleStatus } from '../roles.ts'
@@ -92,6 +93,7 @@ export interface Provider {
   describeImage(args: DescribeImageArgs): Promise<string>
   answer(args: AnswerArgs): Promise<string>
   keyPoints(text: string): Promise<string[]> // [] when the model gave fewer than 3
+  extract(args: ExtractArgs): Promise<Extraction>
 
   // Optional. The endpoint is a plain request/response JSON API with no token
   // channel to forward, so apps/server/ai/index.ts falls back to emitting the

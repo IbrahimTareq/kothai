@@ -28,6 +28,7 @@ export const remoteProvider = {
   describeImage: (...a: Parameters<Provider['describeImage']>) => current().describeImage(...a),
   answer: (...a: Parameters<Provider['answer']>) => current().answer(...a),
   keyPoints: (...a: Parameters<Provider['keyPoints']>) => current().keyPoints(...a),
+  extract: (...a: Parameters<Provider['extract']>) => current().extract(...a),
   shutdown: async () => {
     if (singleton) await singleton.shutdown()
   },

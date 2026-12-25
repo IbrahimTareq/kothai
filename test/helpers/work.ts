@@ -84,6 +84,7 @@ export const model = {
   embed: (async () => [1, 0, 0]) as Provider['embedText'],
   describe: (async () => 'what the picture shows') as Provider['describeImage'],
   points: (async () => ['One.', 'Two.', 'Three.']) as Provider['keyPoints'],
+  extract: (async () => ({ items: [], imageText: null })) as Provider['extract'],
 }
 const usual = { ...model }
 export const calls = {
@@ -91,6 +92,7 @@ export const calls = {
   embed: [] as string[],
   describe: [] as Parameters<Provider['describeImage']>[0][],
   points: [] as string[],
+  extract: [] as Parameters<Provider['extract']>[0][],
 }
 
 export let u = ''
@@ -125,6 +127,10 @@ export async function reset(): Promise<void> {
           keyPoints: text => {
             calls.points.push(text)
             return model.points(text)
+          },
+          extract: args => {
+            calls.extract.push(args)
+            return model.extract(args)
           },
         }),
     },

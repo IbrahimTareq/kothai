@@ -24,6 +24,8 @@ import {
   answerUserPrompt,
 } from '../prompts.ts'
 import { clipToTokens, embedInput } from '../embed-input.ts'
+import { EXTRACT_PROMPT, EXTRACT_SCHEMA, normaliseExtraction } from '../extract.ts'
+import type { ExtractArgs, Extraction } from '../extract.ts'
 import { KEY_POINTS_PROMPT, parsePoints } from '../points.ts'
 import { normaliseClassification, stripThinking } from '../normalise.ts'
 import { postJson, TIMEOUTS, RemoteError } from './remote-http.ts'
@@ -290,6 +292,64 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       // As little reasoning as the model allows, as classify asks.
       const req = { model: modelFor('llm'), messages, reasoning_effort: 'none' }
       return parsePoints(textOf(await call('llm', ep, () => chat(ep, req, TIMEOUTS.classify))))
+    },
+
+    // One call for what a save names and shows. Without a vision model it reads
+    // the text alone: the pictures are dropped, not sent to a model that cannot
+    // see them.
+    async extract({ text, pictures }: ExtractArgs): Promise<Extraction> {
+      const role: Role = pictures.length && this.roleEnabled('vision') ? 'vision' : 'llm'
+      const ep = guard(role)
+      const sent = role === 'vision' ? pictures : []
+      const content: Record<string, unknown>[] = [{ type: 'text', text: text || '(no text)' }]
+      for (const pic of sent) {
+        const bytes = await readFile(pic.absPath)
+        const mime = MIME[path.extname(pic.absPath).toLowerCase()] || 'image/png'
+        const url = `data:${mime};base64,${bytes.toString('base64')}`
+        content.push({ type: 'text', text: pic.label }, { type: 'image_url', image_url: { url, detail: 'low' } })
+      }
+      const messages = [
+        { role: 'system', content: EXTRACT_PROMPT },
+        { role: 'user', content },
+      ]
+      const req = { model: modelFor(role), messages, reasoning_effort: 'none' }
+      let raw = ''
+      try {
+        // As classify: the json_schema probe runs outside call() so a 400
+        // "unsupported" does not open the circuit before the plain retry.
+        raw = textOf(
+          await chat(
+            ep,
+            {
+              ...req,
+              response_format: {
+                type: 'json_schema',
+                json_schema: { name: 'extraction', strict: true, schema: EXTRACT_SCHEMA },
+              },
+            },
+            TIMEOUTS.vision,
+          ),
+        )
+        recordSuccess(role, ep)
+      } catch (e) {
+        // A 400 is the usual "I don't know json_schema" answer, retried once
+        // with plain prompting. That retry is the ONLY outcome that must not
+        // trip the breaker; every other failure (network, auth, 5xx, rate
+        // limit) is a genuine signal and must still be recorded, or a dead
+        // endpoint never opens the circuit and the extract queue never halts.
+        if (!(e instanceof RemoteError) || e.code !== 'bad_request') {
+          if (e instanceof RemoteError) recordFailure(role, ep, e)
+          throw e
+        }
+        raw = textOf(await call(role, ep, () => chat(ep, req, TIMEOUTS.vision)))
+      }
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(stripThinking(raw).replace(/^```(?:json)?\s*|\s*```$/g, ''))
+      } catch {
+        parsed = null
+      }
+      return normaliseExtraction(parsed, sent.filter(p => p.frame !== undefined).length)
     },
 
     // The remote endpoint is a plain request/response JSON API — there is no

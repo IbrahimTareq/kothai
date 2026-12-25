@@ -706,3 +706,93 @@ test('keyPoints asks the language model with as little reasoning as it allows, a
     ],
   )
 })
+
+// ---- extract ----------------------------------------------------------------
+
+const extractReply = chatReply(JSON.stringify({ items: [], imageText: 'KUNAFA' }))
+
+test('extract sends every picture at low detail, labelled, with the json_schema', async () => {
+  const dir = mkdtempSync(path.join(tmpdir(), 'kothai-extract-'))
+  const cover = path.join(dir, 'cover.jpg')
+  const frame = path.join(dir, 'frame.png')
+  writeFileSync(cover, Buffer.from([0xff, 0xd8]))
+  writeFileSync(frame, Buffer.from([0x89, 0x50, 0x4e, 0x47]))
+  let seen: Record<string, unknown> = {}
+  routes['/chat/completions'] = (_req, res, body) => {
+    seen = record(body)
+    okJson(res, extractReply)
+  }
+  const p = make()
+  await p.init()
+  const out = await p.extract({
+    text: 'the caption',
+    pictures: [
+      { absPath: cover, label: 'Cover' },
+      { absPath: frame, label: 'Frame 4 at 0:08', frame: 4 },
+    ],
+  })
+  assert.deepEqual(out, { items: [], imageText: 'KUNAFA' })
+  assert.equal(seen.model, 'llava')
+  assert.equal(seen.reasoning_effort, 'none')
+  const jsonSchema = record(record(seen.response_format).json_schema)
+  assert.equal(jsonSchema.name, 'extraction')
+  assert.equal(jsonSchema.strict, true)
+  const parts = records(records(seen.messages)[1].content)
+  assert.deepEqual(
+    parts.map(p =>
+      p.type === 'text' ? text(p.text) : `${record(p.image_url).detail} ${text(record(p.image_url).url)}`,
+    ),
+    [
+      'the caption',
+      'Cover',
+      'low data:image/jpeg;base64,/9g=',
+      'Frame 4 at 0:08',
+      'low data:image/png;base64,iVBORw==',
+    ],
+  )
+})
+
+test('extract with no pictures goes to the llm role, not vision', async () => {
+  let seen: Record<string, unknown> = {}
+  routes['/chat/completions'] = (_req, res, body) => {
+    seen = record(body)
+    okJson(res, extractReply)
+  }
+  const p = make()
+  await p.init()
+  await p.extract({ text: '', pictures: [] })
+  assert.equal(seen.model, 'llama3.2:3b')
+  assert.deepEqual(records(seen.messages)[1].content, [{ type: 'text', text: '(no text)' }])
+})
+
+test('extract with pictures but no vision model reads the text alone on the llm role', async () => {
+  let seen: Record<string, unknown> = {}
+  routes['/chat/completions'] = (_req, res, body) => {
+    seen = record(body)
+    okJson(res, extractReply)
+  }
+  const p = make({ llm: 'llama3.2:3b', embed: 'nomic-embed-text', vision: '' })
+  await p.init()
+  await p.extract({ text: 'caption', pictures: [{ absPath: '/nope.png', label: 'Cover' }] })
+  assert.equal(seen.model, 'llama3.2:3b')
+  assert.deepEqual(records(seen.messages)[1].content, [{ type: 'text', text: 'caption' }])
+})
+
+test('extract retries once without json_schema on a 400', async () => {
+  const bodies: Record<string, unknown>[] = []
+  routes['/chat/completions'] = (_req, res, body) => {
+    bodies.push(record(body))
+    if (bodies.length === 1) {
+      res.writeHead(400, { 'content-type': 'application/json' })
+      return res.end(JSON.stringify({ error: 'response_format unsupported' }))
+    }
+    okJson(res, chatReply('```json\n{"items":[],"imageText":"a sign"}\n```'))
+  }
+  const p = make()
+  await p.init()
+  const out = await p.extract({ text: 'hi', pictures: [] })
+  assert.equal(bodies.length, 2)
+  assert.ok(!bodies[1].response_format, 'retry must drop response_format')
+  assert.equal(out.imageText, 'a sign')
+  assert.equal(p.available(), true, 'the schema 400 must not open the circuit')
+})

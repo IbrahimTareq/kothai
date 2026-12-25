@@ -1,0 +1,133 @@
+// The extract call: one structured question for what a save names (places,
+// recipes, films, books, products) and what its pictures show. Its prompt's
+// forbidden examples are the wrong finds of the 27-save test
+// (docs/superpowers/research_notes/2026-12-23-phase-3-video-extraction-test.md).
+import { sameFind } from '../core/db/found.ts'
+import type { FoundDetails, FoundKind, SeenIn } from '../core/db/found.ts'
+
+export interface ExtractArgs {
+  text: string
+  // label: 'Cover', 'Slide 3' or 'Frame 4 at 0:08'. A frame also carries its
+  // 1-based number, the one an answer's `frame` points at.
+  pictures: { absPath: string; label: string; frame?: number }[]
+}
+
+export interface Extracted {
+  kind: FoundKind
+  name: string
+  city: string | null
+  details: FoundDetails
+  seenIn: SeenIn
+  frame: number | null
+}
+
+export interface Extraction {
+  items: Extracted[]
+  imageText: string | null
+}
+
+export const EXTRACT_PROMPT = [
+  'You read a post a person saved: its text (caption, article, captions or note) and any pictures (a cover, slides, or numbered frames from a video).',
+  'List the things it names or shows, of five kinds:',
+  '- place: a specific venue or spot a person could go to (a café, restaurant, shop, mosque, market, park, museum, hotel).',
+  '- recipe: a dish the post shows how to make.',
+  '- film: a film or series.',
+  '- book: a book.',
+  '- product: a specific thing a person could buy.',
+  'List them in the order the post gives them.',
+  '"name" is the thing\'s own name as written, not a description of it.',
+  '"city" is the common English name of the city a place is in (e.g. "Madinah"); null for every other kind, and null when the post does not make it clear.',
+  '"area" is the neighbourhood, "country" the country, "address" the street address, and "what" the sort of place or product (e.g. "café", "night market", "bookmark"). "ingredients" and "steps" are for recipes, "year" and "director" for films, "author" for books, "brand" for products. Null for any the post does not give.',
+  '"seen_in" is where you read it: "caption" for the text, "pictures" for a cover or slide, "video" for a frame. "frame" is the number of the frame you read it from, or null when it was not read from a frame.',
+  '"imageText" is the text visible in the pictures, transcribed exactly as written (overlay captions, titles, on-screen labels, signs, packaging), then one or two sentences of what they show: setting, people, objects, activity. Ignore player and app chrome: play buttons, usernames, follow buttons, view/like/comment counts, progress bars, watermarks. Null when there are no pictures.',
+  'Precision matters more than recall. A wrong item is worse than a missing one: when unsure, leave it out.',
+  '- A landmark used as a design or motif is not a place: a pencil sharpener shaped like Mount Fuji is a product, and Mount Fuji is not listed.',
+  '- A city named only as a destination is not a place: a post about a market "in Makkah" lists the market, never Makkah.',
+  '- A city or country on its own is never a place.',
+  '- Never guess a brand onto an unbranded object: a plain lapel microphone is not a RØDE microphone. Give a brand only when it is written or said.',
+  '- A dish served at a restaurant or bakery is the restaurant or bakery, as a place, not a recipe.',
+  '- Give ingredients and steps only when the post shows them. Never make up ingredients or steps; give an empty list when the post shows none.',
+  'If the post names nothing of these kinds, return an empty list.',
+].join('\n')
+
+const KINDS: FoundKind[] = ['place', 'recipe', 'film', 'book', 'product']
+const SEEN: SeenIn[] = ['caption', 'pictures', 'video']
+const TEXT_FIELDS = ['city', 'area', 'country', 'address', 'what', 'year', 'director', 'author', 'brand'] as const
+const LIST_FIELDS = ['ingredients', 'steps'] as const
+
+// Which details each kind keeps. A model fills fields a kind has no use for
+// (an author on a café), and those must not reach the row.
+const DETAILS: Record<FoundKind, (keyof FoundDetails)[]> = {
+  place: ['area', 'country', 'address', 'what'],
+  recipe: ['ingredients', 'steps'],
+  film: ['year', 'director'],
+  book: ['author'],
+  product: ['brand', 'what'],
+}
+
+const nullable = (type: string) => ({ type: [type, 'null'] })
+const strings = { type: ['array', 'null'], items: { type: 'string' } }
+
+// Flat rather than one shape per kind: strict mode on several providers
+// refuses `oneOf`, so normaliseExtraction folds the fields into details.
+const ITEM_PROPERTIES = {
+  kind: { type: 'string', enum: KINDS },
+  name: { type: 'string' },
+  ...Object.fromEntries(TEXT_FIELDS.map(f => [f, nullable('string')])),
+  ...Object.fromEntries(LIST_FIELDS.map(f => [f, strings])),
+  seen_in: { type: 'string', enum: SEEN },
+  frame: nullable('integer'),
+}
+
+export const EXTRACT_SCHEMA = {
+  type: 'object',
+  additionalProperties: false,
+  required: ['items', 'imageText'],
+  properties: {
+    items: {
+      type: 'array',
+      items: {
+        type: 'object',
+        additionalProperties: false,
+        required: Object.keys(ITEM_PROPERTIES),
+        properties: ITEM_PROPERTIES,
+      },
+    },
+    imageText: nullable('string'),
+  },
+}
+
+const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
+const str = (v: unknown): string => (typeof v === 'string' ? v.trim() : '')
+const list = (v: unknown): string[] => (Array.isArray(v) ? v.map(str).filter(Boolean) : [])
+
+function item(raw: unknown, frames: number): Extracted | null {
+  if (!isRecord(raw)) return null
+  const kind = KINDS.find(k => k === raw.kind)
+  const name = str(raw.name)
+  if (!kind || !name) return null
+  const details: FoundDetails = {}
+  for (const field of DETAILS[kind]) {
+    if (field === 'ingredients' || field === 'steps') details[field] = list(raw[field])
+    else if (str(raw[field])) details[field] = str(raw[field])
+  }
+  const city = kind === 'place' ? str(raw.city) || null : null
+  // "Makkah" with city "Makkah", or "china" with country "China": in the test a
+  // model listed a destination city as a place. Only places carry either field.
+  if ([city, details.country].some(other => other && sameFind({ kind, name }, { kind, name: other }))) return null
+  const frame =
+    Number.isInteger(raw.frame) && Number(raw.frame) >= 1 && Number(raw.frame) <= frames ? Number(raw.frame) : null
+  return { kind, name, city, details, seenIn: SEEN.find(s => s === raw.seen_in) ?? 'caption', frame }
+}
+
+// The model's answer, held to what the found table can store. `frames` is how
+// many frames were sent: a frame number past them points at nothing.
+export function normaliseExtraction(raw: unknown, frames: number): Extraction {
+  if (!isRecord(raw)) return { items: [], imageText: null }
+  const items: Extracted[] = []
+  for (const entry of Array.isArray(raw.items) ? raw.items : []) {
+    const found = item(entry, frames)
+    if (found && !items.some(i => sameFind(i, found))) items.push(found)
+  }
+  return { items, imageText: str(raw.imageText) || null }
+}
