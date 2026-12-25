@@ -261,10 +261,13 @@ test('the server environment is not passed on', async () => {
   )
 })
 
-test('downloadVideo passes -f worst, --max-filesize and -o inside dir, and never --skip-download', async () => {
+test('downloadVideo passes -f worst with video, --max-filesize and -o inside dir, and never --skip-download', async () => {
   const into = mkdtempSync(join(dir, 'video-'))
   assert.equal(await downloadVideo(REEL, into, { bin: fake('write:10'), maxBytes: 1000 }), join(into, 'video.mp4'))
-  assert.equal(args()[args().indexOf('-f') + 1], 'worst[ext=mp4]/worst')
+  // An audio-only format can be the worst there is: the post then gave no frames
+  // and nothing said why. `?` keeps a format that names no codec, as Instagram's
+  // can, which a bare !=none would drop.
+  assert.equal(args()[args().indexOf('-f') + 1], 'worst[ext=mp4][vcodec!=?none]/worst[vcodec!=?none]')
   assert.equal(args()[args().indexOf('--max-filesize') + 1], '1000')
   assert.equal(args()[args().indexOf('-o') + 1], join(into, 'video.%(ext)s'))
   assert.equal(args()[args().indexOf('--use-extractors') + 1], 'Instagram,TikTok')
@@ -274,12 +277,21 @@ test('downloadVideo passes -f worst, --max-filesize and -o inside dir, and never
   assert.equal(args().at(-1), REEL)
 })
 
-// yt-dlp runs ffmpeg itself to fix up a file or fetch HLS, with none of the
-// guards in frames.ts, and the image holds ffmpeg.
-test('downloadVideo never lets yt-dlp run ffmpeg', async () => {
+// yt-dlp runs ffmpeg itself to fix up a file, fetch HLS or record a live
+// stream, with none of the guards in frames.ts, and the image holds ffmpeg.
+test('downloadVideo keeps yt-dlp from running ffmpeg', async () => {
   await downloadVideo(REEL, mkdtempSync(join(dir, 'video-')), { bin: fake('write:10') })
   assert.equal(args()[args().indexOf('--fixup') + 1], 'never')
   assert.equal(args()[args().indexOf('--downloader') + 1], 'native')
+  // The native downloader hands a live stream to ffmpeg all the same.
+  assert.equal(args()[args().indexOf('--match-filters') + 1], '!is_live')
+})
+
+// yt-dlp skips it, writes nothing and exits 0: as a plain failure it was tried
+// again for as long as it streamed.
+test('a live stream is skipped, and not tried again', async () => {
+  const into = mkdtempSync(join(dir, 'video-'))
+  await assert.rejects(downloadVideo(REEL, into, { bin: fake('live') }), failed('live', false))
 })
 
 // A download that announces no size, or comes in pieces, passes --max-filesize

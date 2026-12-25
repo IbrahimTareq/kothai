@@ -82,7 +82,6 @@ export const model = {
     tags: ['topic'],
   })) as Provider['classify'],
   embed: (async () => [1, 0, 0]) as Provider['embedText'],
-  describe: (async () => 'what the picture shows') as Provider['describeImage'],
   points: (async () => ['One.', 'Two.', 'Three.']) as Provider['keyPoints'],
   extract: (async () => ({ items: [], imageText: null })) as Provider['extract'],
 }
@@ -90,7 +89,6 @@ const usual = { ...model }
 export const calls = {
   classify: [] as Parameters<Provider['classify']>[0][],
   embed: [] as string[],
-  describe: [] as Parameters<Provider['describeImage']>[0][],
   points: [] as string[],
   extract: [] as Parameters<Provider['extract']>[0][],
 }
@@ -119,10 +117,6 @@ export async function reset(): Promise<void> {
           embedText: (text, opts) => {
             calls.embed.push(text)
             return model.embed(text, opts)
-          },
-          describeImage: args => {
-            calls.describe.push(args)
-            return model.describe(args)
           },
           keyPoints: text => {
             calls.points.push(text)

@@ -24,8 +24,13 @@ export function extractInput(item: Item, frames: { file: string; at: number }[])
     .filter(Boolean)
     .join('\n\n')
   if (item.type === 'pdf') return { text, pictures: [] }
-  if (item.type === 'image')
-    return { text, pictures: item.original ? [{ absPath: uploaded(item.original.name), label: 'Picture' }] : [] }
+  if (item.type === 'image') {
+    // The thumbnail: an original can be 25 MB, over the vision call's 20 MB, or
+    // an animated GIF, which it refuses. Each answered 400 twice and the save
+    // failed for good.
+    const file = item.thumb ?? item.original
+    return { text, pictures: file ? [{ absPath: uploaded(file.name), label: 'Picture' }] : [] }
+  }
   // A deck's slides are the post; its cover is the first of them again.
   if (item.slides.length)
     return { text, pictures: item.slides.map((s, i) => ({ absPath: uploaded(s.name), label: `Slide ${i + 1}` })) }

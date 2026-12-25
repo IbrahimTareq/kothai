@@ -194,7 +194,7 @@ function RetagRow({ onQueued }: { onQueued: () => void }) {
 }
 
 // AI USAGE — where model time and money went over the last 30 days, by step
-// (classify, vision, …) or by what set the work off (a save, an import, a
+// (classify, extract, …) or by what set the work off (a save, an import, a
 // re-tag …). Before this every figure was an estimate from list prices: the
 // app recorded nothing about the calls it made.
 //
@@ -203,7 +203,8 @@ function RetagRow({ onQueued }: { onQueued: () => void }) {
 // it silently, so a partial bill never reads as the whole one.
 const STEPS: Record<string, string> = {
   classify: 'Classify',
-  vision: 'Cover images',
+  extract: 'Reading saves',
+  vision: 'Picture descriptions',
   embed: 'Embeddings',
   'tag-embed': 'Tag matching',
   answer: 'Ask answers',

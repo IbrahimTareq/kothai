@@ -47,7 +47,7 @@ function columnsOf(input: SaveInput): Pick<NewItem, 'type' | 'title' | 'url' | '
 }
 
 // The file moved into uploads as the item's original and, for an image, a
-// thumb made beside it, so `describe` reads it as it reads any link's picture.
+// thumb made beside it, so `extract` reads it as it reads any link's cover.
 // Every path written goes on `written`, for the caller to take back on failure.
 async function moveIn(id: string, input: FileInput, written: string[]) {
   const original = `orig-${id}.${input.ext}`

@@ -421,3 +421,23 @@ test("the download runs inside TikTok's turn", async () => {
   ytdlp = async () => answer
   assert.deepEqual(order, ['metadata', 'download', 'downloaded', 'metadata', 'download', 'downloaded'])
 })
+
+// The download is a second request to the site. With the gap counted from the
+// metadata request, a slow download let the next post follow it at once.
+test('the gap is counted from the end of the download, whether or not it worked', async t => {
+  t.mock.method(console, 'warn', () => {})
+  const usual = download
+  for (const [i, ok] of [true, false].entries()) {
+    time += 60_000
+    download = async dir => {
+      time += 20_000
+      if (!ok) throw new realYtdlp.YtDlpFailed('gone')
+      return usual(dir)
+    }
+    await framed(REEL, reel, `g${i}`)
+    slept = []
+    await framed(REEL, reel, `g${i}-next`, false)
+    assert.ok(slept[0] >= INSTAGRAM_GAP_MS, `${ok}: ${slept[0]}`)
+  }
+  download = usual
+})

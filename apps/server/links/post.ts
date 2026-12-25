@@ -144,7 +144,15 @@ export async function fetchPost(
     const post = site === 'Instagram' || isTikTokPost(url) ? url : await landing(url)
     if (site === 'TikTok' && !isTikTokPost(post)) return post
     const json = await runYtDlp(post)
-    return { json, frames: opts.video ? await saveFrames(post, itemId, json) : 0 }
+    if (!opts.video) return { json, frames: 0 }
+    // The gap is from a turn's last request, and the download is a later one:
+    // counted from the first, a download over 15 s let the next post's request
+    // follow it at once.
+    try {
+      return { json, frames: await saveFrames(post, itemId, json) }
+    } finally {
+      last[site] = (opts.now ?? Date.now)()
+    }
   }
   const answer = site === 'TikTok' ? tiktokTurn.then(ask) : ask()
   // Caught: one post that fails must not fail every TikTok after it.

@@ -56,6 +56,7 @@ const FAILURES = {
   gone: { transient: false, message: 'This post has been removed or made private.' },
   stale: { transient: false, message: "Kothai's post reader is out of date: update Kothai, then try again." },
   failed: { transient: true, message: 'Could not read this post.' },
+  live: { transient: false, message: 'This post is a live stream, which Kothai does not read.' },
 }
 
 type Reason = keyof typeof FAILURES
@@ -158,10 +159,16 @@ export async function downloadVideo(
   // outright: --max-downloads 1 would stop after it with exit 101.
   flags.push('--use-extractors', 'Instagram,TikTok', '--no-playlist', '--playlist-items', '1')
   // yt-dlp runs ffmpeg itself to fix up a file or to fetch HLS, with none of the
-  // guards in frames.ts. The image holds ffmpeg now, so it never may: the one
-  // ffmpeg run is the guarded one.
-  flags.push('--fixup', 'never', '--downloader', 'native')
-  flags.push('-f', 'worst[ext=mp4]/worst', '--max-filesize', String(maxBytes), '-o', join(dir, 'video.%(ext)s'))
+  // guards in frames.ts, and the image holds ffmpeg now. These stop the fix-up,
+  // ordinary HLS and live streams, which go to ffmpeg whatever the downloader.
+  // SAMPLE-AES HLS can still reach ffmpeg inside yt-dlp: the size watch and the
+  // deadline below are what bound that run.
+  flags.push('--fixup', 'never', '--downloader', 'native', '--match-filters', '!is_live')
+  // With video: the worst format can be audio alone, and the post then gave no
+  // frames without a word. The `?` keeps a format that names no codec, as
+  // Instagram's can.
+  const format = 'worst[ext=mp4][vcodec!=?none]/worst[vcodec!=?none]'
+  flags.push('-f', format, '--max-filesize', String(maxBytes), '-o', join(dir, 'video.%(ext)s'))
   // --max-filesize trusts the size the server announces, and only for a plain
   // download: one that announces none, or comes in HLS or DASH pieces, is
   // written whole. So the folder is measured while yt-dlp runs, and the run
@@ -180,6 +187,8 @@ export async function downloadVideo(
   // Refusing an announced size, yt-dlp writes nothing and exits 0. As a plain
   // failure it was tried again, and refused again, for ever.
   if (!name && /File is larger than max-filesize/.test(stdout)) throw new YtDlpFailed('too-big', VIDEO_TOO_BIG)
+  // As with the size: a live stream skipped by the filter is a clean exit.
+  if (!name && /does not pass filter \(!is_live\)/.test(stdout)) throw new YtDlpFailed('live')
   if (!name) throw new YtDlpFailed('failed')
   const file = join(dir, name)
   // The last second's growth, which the watch did not see.

@@ -79,6 +79,15 @@ test('a search’s meaning is recorded as search, and Settings names it', async 
   assert.match(settings, /\n {2}search: '[A-Z]/)
 })
 
+// A step with no label shows in Usage as the raw word: `extract` did.
+test('Settings names every step a model call is recorded under', () => {
+  const src = (p: string) => readFileSync(new URL(`../../../apps/${p}`, import.meta.url), 'utf8')
+  const steps = [...src('server/ai/index.ts').matchAll(/withStep\('([\w-]+)'/g)].map(m => m[1])
+  assert.ok(steps.includes('extract'))
+  const table = src('web/components/settings/AiActivity.tsx').split('const STEPS')[1].split('\n}')[0]
+  for (const step of steps) assert.match(table, new RegExp(`\n {2}'?${step}'?: '[A-Z]`), step)
+})
+
 // An assistant's search embeds the query and re-ranks, and was counted under
 // no trigger at all.
 test('an assistant’s search is recorded as search, at either address', async () => {

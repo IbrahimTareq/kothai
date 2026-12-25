@@ -34,8 +34,9 @@ export function restoreItem(
     // Not 'save': every save from before 011 has extracted_at null, and restored
     // as a save each was read by a paid model, a video downloaded for it first,
     // though old saves wait for the person to ask. Its chain is a save's without
-    // the extract (extractFollows); a trashed link saved again gets its extract
-    // from the save's own fetch (capture.ts).
+    // the extract (extractFollows). A trashed link saved again gets one only if
+    // that save fetches it again, which takes a last fetch over a day old
+    // (saveAgain in capture.ts).
     const how = { priority: PRIORITY.edit, reason: 'restore' } as const
     // As if never tried: a fetch that has failed is not owed, because its own
     // job is trying again, and that job went when the item was trashed.

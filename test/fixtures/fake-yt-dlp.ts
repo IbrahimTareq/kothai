@@ -27,6 +27,8 @@ else if (mode === 'flood') {
 // yt-dlp refusing an announced size: it says so, writes nothing and exits 0.
 else if (mode === 'announced-too-big')
   console.log('[download] File is larger than max-filesize (2000 bytes > 1000 bytes). Aborting.')
+// --match-filters refusing a live stream: the same, in other words.
+else if (mode === 'live') console.log('[download] x does not pass filter (!is_live), skipping ..')
 else if (mode.startsWith('err:')) {
   console.error(mode.slice(4))
   process.exitCode = 1

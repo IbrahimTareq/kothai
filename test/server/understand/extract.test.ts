@@ -91,8 +91,14 @@ test('a note gives its own text', () => {
   assert.deepEqual(got, { text: 'Try Al-Rayah bakery', pictures: [] })
 })
 
-test('an image save gives its original file', () => {
-  const got = extractInput(item({ type: 'image', url: null, thumb: 'small.jpg', original: 'orig.png' }), [])
+// The original can be 25 MB or an animated GIF, which the vision call refuses.
+test('an image save gives its thumbnail, not its original', () => {
+  const got = extractInput(item({ type: 'image', url: null, thumb: 'small.jpg', original: 'orig.gif' }), [])
+  assert.deepEqual(got.pictures, [{ absPath: up('small.jpg'), label: 'Picture' }])
+})
+
+test('an image save with no thumbnail gives its original', () => {
+  const got = extractInput(item({ type: 'image', url: null, original: 'orig.png' }), [])
   assert.deepEqual(got.pictures, [{ absPath: up('orig.png'), label: 'Picture' }])
 })
 

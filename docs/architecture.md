@@ -6,7 +6,7 @@ One Node process serves both the built client and the JSON API on a single port.
 
 **Phase one** runs inside the request. It writes the note using heuristic guesses for type and title. The response returns immediately.
 
-**Phase two** runs from a job list kept in the database: fetch the page, describe its picture when the caption says too little, label it, index it. Each step saves its result and queues the next as one change, so a server killed halfway through an import of thousands carries on where it stopped. Pages are fetched four at a time, Instagram one, AI four (one for Ollama).
+**Phase two** runs from a job list kept in the database: fetch the page, pull out what a new save names from its text and pictures, label it, index it. Each step saves its result and queues the next as one change, so a server killed halfway through an import of thousands carries on where it stopped. Pages are fetched four at a time, Instagram one, AI four (one for Ollama).
 
 What this buys:
 

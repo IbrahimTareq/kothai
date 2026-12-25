@@ -8,7 +8,7 @@ Kothai runs no models itself. Every role calls an OpenAI-compatible endpoint: a 
 |---|---|---|
 | **Language** | Classification, titles, tags, Ask answers | Notes keep their heuristic title; Ask is disabled |
 | **Embedding** | Finding by meaning in Ask | Ask finds by words only |
-| **Vision** | Image captions, thumbnail descriptions | Images are saved but not described |
+| **Vision** | Reading the pictures and video frames of new saves, questions about a picture in Ask | Pictures are saved but not read |
 
 All three are optional. With every role off, Kothai is a working bookmark manager on about 300 MB.
 
