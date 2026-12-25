@@ -136,7 +136,11 @@ export function citedPassage(
   if (!text || !drawn || at === null || (kind !== 'body' && kind !== 'highlight')) return { passage, mark: null }
   const article = isMarkdown(textSource)
   const start = article ? startOf(text, at, passage.text) : at
-  return { passage, mark: { id: CITED, start, end: passageEnd(text, article, start, passage.text) } }
+  const end = passageEnd(text, article, start, passage.text)
+  // A transcript's paragraph opens with its time (transcript.ts), which is drawn as
+  // a button and not among the words.
+  const time = textSource === 'transcript' ? /^\[[\d:]+\] /.exec(text.slice(start, start + 16)) : null
+  return { passage, mark: { id: CITED, start: start + (time?.[0].length ?? 0), end } }
 }
 
 // An article block longer than one piece is cut, and every cut is given the

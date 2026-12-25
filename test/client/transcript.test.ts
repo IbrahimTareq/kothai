@@ -272,6 +272,11 @@ test('a citation into a transcript scrolls there and moves the player, which sta
     assert.equal(audio.currentTime, 754)
     assert.ok(!audio.hasAttribute('autoplay'))
     assert.equal(scrolled.length, 1)
+    assert.equal(
+      scrolled[0].getAttribute('data-at'),
+      String(at + '[12:34] '.length),
+      'its own words, not the last of those before',
+    )
     assert.match(words(root, 'mark.cite-mark').join(''), /She said \*sleep\* is what matters\./)
   })
 })

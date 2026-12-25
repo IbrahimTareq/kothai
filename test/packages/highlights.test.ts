@@ -2,7 +2,7 @@
 // highlight starts and ends; both are offsets into the stored text.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { cut, highlightWords, pdfParagraphs } from '@kothai/api/highlights'
+import { citedPassage, cut, highlightWords, pdfParagraphs } from '@kothai/api/highlights'
 
 test('cut splits a span at a mark’s start and end', () => {
   // "hello world" stored at 100; the mark covers "lo wo".
@@ -113,4 +113,18 @@ test('a highlight across a link with escaped words keeps them', () => {
 test('a highlight with no placed words in it lists its quote as words', () => {
   const md = 'See [a \\[1\\]](https://x.example) and more'
   assert.equal(words(md, md.indexOf('a \\['), md.indexOf('](')), 'a [1]')
+})
+
+// A paragraph's time is drawn as a button, and is no part of the words: marked
+// from the time, a citation scrolled to the end of the paragraph before, and one
+// to the first paragraph went nowhere.
+test('a passage of a transcript is marked from its words, not from its time', () => {
+  const text = '[0:00] One thing.\n\n[12:34] Another \\[thing\\].'
+  const mark = (at: number, words: string) => {
+    const passage = { id: 1, kind: 'body', text: words, at, page: null, foundId: null }
+    const found = citedPassage([passage], { id: 1, text: null }, { text, textSource: 'transcript' })?.mark
+    return found && text.slice(found.start, found.end)
+  }
+  assert.equal(mark(0, '[0:00] One thing.'), 'One thing.')
+  assert.equal(mark(text.indexOf('[12:34]'), '[12:34] Another [thing].'), 'Another \\[thing\\].')
 })
