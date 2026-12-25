@@ -19,9 +19,26 @@ export const ASK_ITEMS = 10
 const SHOWN = 2
 const CHARS = 280
 
-// `question` is what search was given: for a follow-up, with the earlier turn,
-// as "and hotels?" alone has nothing to judge a passage against.
-export async function rerank(userId: string, question: string, hits: Hit[], keep: number): Promise<Hit[]> {
+type Turn = { role: string; text: string }
+const ASKED = 500 // characters of each question before it
+// What a follow-up's candidates are judged by. Every
+// question the prompt shows, not the one before alone: "Which videos?" then
+// "Send it again" names nothing, and every save the chat was about was let go.
+function followUp(question: string, history: Turn[]): string {
+  const asked = history.filter(m => m.role === 'user' && m.text.trim()).map(m => clip(m.text, ASKED))
+  if (!asked.length) return question
+  return `${question}
+(It follows these, oldest first: ${asked.map(q => JSON.stringify(q)).join(', ')}. If it goes back to what they were about, passages that help with them help. If it is about something new, only its own do.)`
+}
+
+// `history`: the chat a follow-up is in.
+export async function rerank(
+  userId: string,
+  question: string,
+  hits: Hit[],
+  keep: number,
+  history: Turn[] = [],
+): Promise<Hit[]> {
   if (!hits.length) return []
   if (!ai.roleEnabled('llm')) return hits.slice(0, keep)
   const shown = hits.flatMap(hit => {
@@ -35,7 +52,7 @@ export async function rerank(userId: string, question: string, hits: Hit[], keep
   let picked: number[] | null
   try {
     picked = await ai.rerank(
-      question,
+      followUp(question, history),
       shown.map(({ title, text }, i) => ({ n: i + 1, title, text })),
     )
   } catch (e) {

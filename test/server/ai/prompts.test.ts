@@ -167,8 +167,16 @@ test('formatHistory labels each turn and keeps only the recent tail', () => {
 })
 
 test('formatHistory clips a very long turn rather than letting it crowd out the notes', () => {
-  const out = formatHistory([{ role: 'ai', text: 'x'.repeat(5000) }])
-  assert.ok(out.length < 600, `history turn grew to ${out.length} chars`)
+  const long = { role: 'ai', text: 'x'.repeat(9000) }
+  const [before, , last] = formatHistory([long, { role: 'user', text: 'again' }, long]).split('\n')
+  assert.ok(before.length < 600, `an older turn grew to ${before.length} chars`)
+  // Kept to repeat or shorten: at 500 characters "send it again" had a fifth of it.
+  assert.ok(last.length > 3000 && last.length < 4100, `the last answer was ${last.length} chars`)
+})
+
+test('formatHistory leaves out the numbers an earlier answer cited by', () => {
+  // This question's notes are numbered anew: [2] was a video on work, then one on war.
+  assert.match(formatHistory([{ role: 'ai', text: 'A reel [1], and two more [2][3].' }]), /A reel, and two more\.$/)
 })
 
 test('answerUserPrompt includes the conversation only when there is one, and before the notes', () => {

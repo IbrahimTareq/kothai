@@ -277,6 +277,32 @@ test('a follow-up is re-ranked with the earlier turn', async () => {
   assert.match(String(reranked.at(-1)), /and hotels\?/)
 })
 
+test('a second follow-up in a row still has the saves the chat is about', async () => {
+  // "Which videos?" then "Send it again" name nothing: ten saves on one person
+  // were answered from four about something else.
+  library.fresh()
+  put({ id: 'h1', title: 'Alex Hormozi on work', summary: 'Evenings count.', url: 'https://x/h1' })
+  put({ id: 'v1', title: 'Send again: a drone clip', url: 'https://x/v1' })
+  const ask = async (question: string, chatId?: string) =>
+    (await askStream({ question, chatId })).frames.at(-1)?.data.chatId as string
+  const chatId = await ask('Alex Hormozi content')
+  await ask('Which ones?', chatId)
+  await ask('Send it again', chatId)
+  assert.ok(context.some(n => n.title === 'Alex Hormozi on work'))
+  assert.match(String(reranked.at(-1)), /Alex Hormozi content/, 'and what they are judged by says so')
+})
+
+test('a save an earlier answer cited is not brought back from the trash', async () => {
+  library.fresh()
+  put({ id: 'h1', title: 'Alex Hormozi on work', summary: 'Evenings count.', url: 'https://x/h1' })
+  put({ id: 'h2', title: 'Another thing', url: 'https://x/h2' })
+  const first = await askStream({ question: 'Alex Hormozi content' })
+  const chatId = first.frames.at(-1)?.data.chatId
+  trashItem(library.u, 'h1')
+  await askStream({ question: 'Send it again', chatId })
+  assert.ok(!context.some(n => n.title === 'Alex Hormozi on work'))
+})
+
 test('a newline in the answer cannot break the frame delimiter', async () => {
   const multiline = 'line one\n\nline two'
   answerBehaviour = async ({ onToken }) => {

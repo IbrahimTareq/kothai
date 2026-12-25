@@ -6,12 +6,15 @@ import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import * as chats from '../core/db/chats.ts'
 import { countItems, getItem } from '../core/db/items.ts'
+import { passagesOf } from '../core/db/passages.ts'
+import type { Passage } from '../core/db/passages.ts'
 import { removeUnused } from '../core/uploads.ts'
 import { answerContext, itemContext } from '../find/ask.ts'
 import type { Found } from '../find/ask.ts'
 import { queryMeaning } from '../find/query.ts'
 import { ASK_ITEMS, CANDIDATES, rerank } from '../find/rerank.ts'
 import { search } from '../find/search.ts'
+import type { Hit, HitPassage } from '../find/search.ts'
 import { fail, json, readBodyAs, saveImage } from '../lib/http.ts'
 import { toItem } from './wire.ts'
 
@@ -62,10 +65,36 @@ const cards = (found: Found[]): Item[] =>
 const START = 160
 const shortened = (found: Found[]): Found[] =>
   found.map(f => ({ ...f, passages: f.passages.map(p => ({ ...p, text: prompts.clip(p.text, START) })) }))
+// The numbers an answer cites: [2], and [2, 3] as some models write it.
+const citedNumbers = (answer: string): Set<number> =>
+  new Set([...answer.matchAll(/\[([\d,;\s–-]+)\]/g)].flatMap(m => m[1].match(/\d+/g) ?? []).map(Number))
 // And the chat keeps only those the answer cites.
 function citedBy(answer: string, found: Found[]): Found[] {
-  const numbers = new Set([...answer.matchAll(/\[([\d,;\s–-]+)\]/g)].flatMap(m => m[1].match(/\d+/g) ?? []).map(Number))
+  const numbers = citedNumbers(answer)
   return found.map(f => ({ ...f, passages: f.passages.filter(p => numbers.has(p.n)) }))
+}
+
+// What a follow-up can go back to: the saves the chat's answers cited, the last
+// answer's first, with the passages it cited as they are now. Only candidates,
+// after what the question itself found: the re-rank lets them go when it has
+// moved on, and without one they are the first to be left out.
+function earlier(userId: string, answers: { text: string; sources: chats.Source[] }[], found: Hit[]): Hit[] {
+  const seen = new Set(found.map(h => h.itemId))
+  const hits: Hit[] = []
+  for (const { text, sources } of answers.toReversed()) {
+    const numbers = citedNumbers(text)
+    for (const { id: itemId, passages = [] } of sources) {
+      const cited = passages.filter(p => numbers.has(p.n))
+      if (!cited.length || seen.has(itemId) || !getItem(userId, itemId)) continue
+      seen.add(itemId)
+      // By their words: an id is given again once its passage is gone.
+      const now = passagesOf(userId, itemId)
+        .map((p, pos): HitPassage => ({ ...p, kind: p.kind as Passage['kind'], pos }))
+        .filter(p => cited.some(c => p.text.startsWith(c.text)))
+      if (now.length) hits.push({ itemId, how: 'words', score: 0, passages: now })
+    }
+  }
+  return hits.slice(0, ASK_ITEMS)
 }
 
 export async function handleAsk(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -212,7 +241,9 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     // kept (find/rerank.ts). Search goes deeper for it, so this is also a
     // slightly different order when the re-rank falls back on search's.
     const found = search({ userId: u, text: queryText, question, use: 'ask', meaning, top: CANDIDATES })
-    await reply(answerContext(u, await rerank(u, queryText, found, ASK_ITEMS)), history)
+    const answers = asked?.messages.slice(-history.length).filter(m => m.role === 'ai') ?? []
+    const candidates = [...found, ...earlier(u, answers, found)]
+    await reply(answerContext(u, await rerank(u, question, candidates, ASK_ITEMS, history)), history)
   } catch (e) {
     if (e instanceof ai.FeatureDisabledError) return failed(409, { error: e.message, code: e.code })
     if (ctl.signal.aborted) return out ? out.end() : undefined

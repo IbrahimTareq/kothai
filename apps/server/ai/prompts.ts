@@ -157,10 +157,13 @@ export function passageBody(
 export function formatHistory(history: HistoryMessage[], { turns = HISTORY_TURNS }: { turns?: number } = {}): string {
   return history
     .slice(-turns * 2)
-    .map(
-      m =>
-        `${m.role === 'ai' ? 'Assistant' : 'You'}: ${clip((m.text || '').replace(/\s+/g, ' ').trim(), HISTORY_CHARS)}`,
-    )
+    .map(({ role, text = '' }, i, all) => {
+      const line = (s: string, max: number) => clip(s.replace(/\s+/g, ' ').trim(), max)
+      if (role !== 'ai') return `You: ${line(text, HISTORY_CHARS)}`
+      // Without its citations: this question's notes are numbered anew.
+      const said = text.replace(/\s*\[[\d,;\s–-]+\]/g, '')
+      return `Assistant: ${line(said, i === all.length - 1 ? LAST_ANSWER_CHARS : HISTORY_CHARS)}`
+    })
     .join('\n')
 }
 
@@ -188,7 +191,12 @@ export function answerUserPrompt({
     // Before the notes, not after: the notes block is the long one, and a
     // model reading top-to-bottom should know what "they" refers to before it
     // starts reading evidence about them.
-    ...(history.length ? [`EARLIER IN THIS CONVERSATION:\n${formatHistory(history)}`] : []),
+    ...(history.length
+      ? [
+          `EARLIER IN THIS CONVERSATION:\n${formatHistory(history)}`,
+          'If the question asks for your last answer again, shorter, longer or put another way, give it that way from what you said above, citing the notes below that say it. Never mention note numbers changing.',
+        ]
+      : []),
     `SAVED NOTES:\n${context || '(no saved notes yet)'}`,
     `QUESTION: ${question}`,
   ].join('\n\n')
@@ -199,6 +207,9 @@ export function answerUserPrompt({
 // tenth retrieved note would otherwise use.
 const HISTORY_TURNS = 3
 const HISTORY_CHARS = 500
+// The last answer nearly whole, to be sent again, shortened or gone on with. At
+// 500 characters a list of ten saves broke off at its second.
+const LAST_ANSWER_CHARS = 4_000
 
 // Pure: the text a follow-up question is RETRIEVED with. Prepending the
 // previous user turn is the cheap half of the same problem the history block
