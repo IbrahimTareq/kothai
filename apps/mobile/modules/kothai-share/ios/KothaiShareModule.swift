@@ -41,6 +41,8 @@ public class KothaiShareModule: Module {
       return try await send(.file(file, name: file.lastPathComponent))
     }
 
+    AsyncFunction("nameOf") { (uri: URL) in uri.lastPathComponent }
+
     AsyncFunction("pending") {
       Outbox(root: groupRoot).pending().count - elsewhere().count
     }

@@ -82,7 +82,6 @@ function Screens() {
           <Stack.Screen name="chats" />
           <Stack.Screen name="search" />
           <Stack.Screen name="trash" />
-          <Stack.Screen name="capture" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack.Protected>
         <Stack.Protected guard={!at} redirectTo="(tabs)">
           <Stack.Screen name="connect" options={{ animation: 'fade' }} />

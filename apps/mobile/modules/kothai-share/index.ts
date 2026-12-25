@@ -21,6 +21,8 @@ export const connected = (): Promise<Credentials | null> => native.connected()
 // that is one link is saved as a link, anything else as a note.
 export const save = (text: string): Promise<Outcome> => native.save(text)
 export const saveFile = (uri: string, name: string, mime: string): Promise<Outcome> => native.saveFile(uri, name, mime)
+// What a picked file is called where it came from.
+export const nameOf = (uri: string): Promise<string | null> => native.nameOf(uri)
 // How many wait to go to this server.
 export const pending = (): Promise<number> => native.pending()
 // The server each save made while connected to another one is for. They stay

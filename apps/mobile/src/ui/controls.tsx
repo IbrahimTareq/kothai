@@ -57,12 +57,14 @@ export function IconButton({
   onPress,
   color,
   size = 22,
+  expanded,
 }: {
   icon: IconName
   label: string
   onPress: () => void
   color?: string
   size?: number
+  expanded?: boolean // of one that shows and hides something
 }) {
   return (
     <Pressable
@@ -70,6 +72,7 @@ export function IconButton({
       hitSlop={4}
       accessibilityRole="button"
       accessibilityLabel={label}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       style={s => [styles.icon, pressed(s.pressed)]}
     >
       <Icon name={icon} size={size} color={color} />

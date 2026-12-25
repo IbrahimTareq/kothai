@@ -55,14 +55,14 @@
       [
         "expo-image-picker",
         {
-          "cameraPermission": "Scan the code that connects this phone to your Kothai.",
+          "cameraPermission": "Take a photo to save, or scan the code that connects this phone to your Kothai.",
           "microphonePermission": "Kothai listens when you tap the microphone, to write down what you say."
         }
       ],
       [
         "expo-camera",
         {
-          "cameraPermission": "Scan the code that connects this phone to your Kothai.",
+          "cameraPermission": "Take a photo to save, or scan the code that connects this phone to your Kothai.",
           "microphonePermission": "Kothai listens when you tap the microphone, to write down what you say.",
           "recordAudioAndroid": false
         }

@@ -63,7 +63,7 @@ export default function PrivacyPage() {
           <h2>Permissions</h2>
           <ul>
             <li>
-              <strong>Camera:</strong> only to scan the code that connects your phone.
+              <strong>Camera:</strong> only to take a photo you save, and to scan the code that connects your phone.
             </li>
             <li>
               <strong>Local network (iPhone):</strong> to reach a server in your home.

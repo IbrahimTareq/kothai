@@ -10,7 +10,8 @@ private val AS_IT_IS = setOf("image/jpeg", "image/png", "image/gif", "image/webp
 /** The server cannot decode HEIC (its sharp has no HEVC), so anything it does not
  *  take becomes a JPEG here. ImageDecoder applies the photo's rotation itself. */
 fun jpegIfNeeded(file: File, mime: String, name: String): Pair<File, String> {
-  if (mime in AS_IT_IS || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return file to name
+  // The app saves PDFs and recordings the same way: decoded as pictures, each failed.
+  if (!mime.startsWith("image/") || mime in AS_IT_IS || Build.VERSION.SDK_INT < Build.VERSION_CODES.P) return file to name
   val bitmap = ImageDecoder.decodeBitmap(ImageDecoder.createSource(file)) { decoder, info, _ ->
     decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
     // A 50-megapixel photo is 200 MB decoded; halved it still outresolves any screen.

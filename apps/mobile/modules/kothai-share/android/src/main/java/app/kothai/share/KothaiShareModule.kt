@@ -50,6 +50,8 @@ class KothaiShareModule : Module() {
       }
     }
 
+    AsyncFunction("nameOf") { uri: String -> nameOf(context, Uri.parse(uri)) }
+
     AsyncFunction("pending") { outboxOf(context).pending().size - elsewhere().size }
 
     AsyncFunction("elsewhere") { elsewhere().mapNotNull { it.server } }

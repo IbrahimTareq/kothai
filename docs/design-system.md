@@ -189,6 +189,13 @@ of times: a press on the words plays from them, the one being said stands out, a
 page goes along until it is scrolled. Not tabs, whose contents people miss,
 nor a sheet, which is not for reading.
 
+**Adding is one box** (`ui/AddSheet.tsx`): a link, a note, speech, photos and files go in
+the same one, wait there to be looked over, and a line under it says what saving would
+do. One that is refused stays with the reason; the rest are saved.
+
+**Everything's filters are put away** behind the glyph in its search. One left on is a dot
+on it.
+
 **A card pulled down is read afresh** (`ui/PullAgain.tsx`): the mark's loop is drawn as
 far as it is pulled, and closed, with a buzz, letting go does it.
 

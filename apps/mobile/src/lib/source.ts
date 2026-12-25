@@ -1,7 +1,7 @@
 // Where a save came from and which card it gets: the web's rules
 // (apps/web/domain/source.ts), for the parts a phone shows.
 import type { Item, ItemType } from '@kothai/api'
-import type { Brand } from '../ui/Icon'
+import type { Brand, IconName } from '../ui/Icon'
 import { ago } from './when.ts'
 
 export const TYPES: { key: ItemType; one: string; many: string }[] = [
@@ -27,6 +27,24 @@ export interface Filter {
   type?: string
   source?: string
 }
+
+const ICONS: Record<string, IconName> = {
+  link: 'link',
+  video: 'play',
+  image: 'photo',
+  pdf: 'pdf',
+  note: 'note',
+  audio: 'audio',
+  reels: 'Instagram',
+  igposts: 'Instagram',
+  tiktok: 'TikTok',
+  x: 'X',
+  reddit: 'Reddit',
+  github: 'GitHub',
+  web: 'web',
+}
+/** None for a kind this app has not heard of yet. */
+export const filterIcon = ({ type, source }: Filter): IconName | undefined => ICONS[source ?? type ?? '']
 
 // Only what the library holds, so no chip opens an empty list. The chosen one
 // always stays: a search can empty it, and it must still be there to turn off.

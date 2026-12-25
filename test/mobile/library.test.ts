@@ -5,11 +5,13 @@ import { applyChanges, dropItem, pollDelay, similarBelow } from '../../apps/mobi
 import { pictureSource } from '../../apps/mobile/src/lib/picture.ts'
 import { fileName, plainText } from '../../apps/mobile/src/lib/plain.ts'
 import {
+  filterIcon,
   filters,
   hostOf,
   isAwaitingContent,
   isMediaFirst,
   savedFrom,
+  SOURCES,
   sourceLabel,
 } from '../../apps/mobile/src/lib/source.ts'
 import { leaves, reelPlayer, tiktokPage, VIDEO_PAGE, videoPage } from '../../apps/mobile/src/lib/video.ts'
@@ -347,4 +349,11 @@ test('a card says where it was saved from, and a note only when', () => {
 test("TikTok's player is framed in a page of the app's own", () => {
   const page = tiktokPage('https://www.tiktok.com/player/v1/7280454702410517768')
   assert.match(page, /<iframe src="https:\/\/www\.tiktok\.com\/player\/v1\/7280454702410517768\?autoplay=1/)
+})
+
+test('every filter has an icon, and one from a newer server does without', () => {
+  const all = filters({ types: { link: 1, video: 1, image: 1, pdf: 1, note: 1, audio: 1 }, sources: {} })
+  const from = SOURCES.map(({ key, label }) => ({ label, source: key }))
+  for (const f of [...all, ...from]) assert.ok(filterIcon(f), f.label)
+  assert.equal(filterIcon({ label: 'Smell', type: 'smell' }), undefined)
 })

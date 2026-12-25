@@ -1,6 +1,7 @@
 package app.kothai.share
 
 import android.app.Activity
+import android.content.Context
 import android.content.Intent
 import android.graphics.Color
 import android.graphics.Typeface
@@ -129,12 +130,10 @@ class ShareActivity : Activity() {
     if (!mayRead(uri.scheme, uri.authority, packageName)) return null
     val mime = contentResolver.getType(uri) ?: intent.type.orEmpty()
     if (!mime.startsWith("image/") && mime != "application/pdf") return null
-    val name = contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
-      ?.use { if (it.moveToFirst()) it.getString(0) else null } ?: "Shared file"
+    val name = nameOf(this, uri) ?: "Shared file"
     val inbox = File(cacheDir, "inbox").apply { mkdirs() }
     val file = File(inbox, UUID.randomUUID().toString())
     contentResolver.openInputStream(uri)?.use { from -> file.outputStream().use { from.copyTo(it) } } ?: return null
-    if (mime == "application/pdf") return Save.Upload(file, name)
     return jpegIfNeeded(file, mime, name).let { (picture, named) -> Save.Upload(picture, named) }
   }
 
@@ -201,6 +200,11 @@ fun message(answers: List<Outcome>, waiting: Boolean, online: Boolean): String {
   if (answers.any { it is Outcome.AlreadySaved }) return "Already saved"
   return if (answers.size == 1) "Saved" else "Saved ${answers.size}"
 }
+
+/** What a file is called where it came from. Its address can be a bare number. */
+fun nameOf(context: Context, uri: Uri): String? =
+  context.contentResolver.query(uri, arrayOf(OpenableColumns.DISPLAY_NAME), null, null, null)
+    ?.use { if (it.moveToFirst()) it.getString(0) else null }
 
 @Suppress("DEPRECATION")
 private fun stream(intent: Intent): Uri? =
