@@ -190,7 +190,7 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
       const res = await send('POST', '/ask', { body: req, accept: 'text/event-stream', signal })
       if (!res.ok || !res.body || !/text\/event-stream/.test(res.headers.get('content-type') ?? '')) {
         const whole = await read<Answer>(res)
-        on.onSources?.(whole.sources)
+        on.onSources?.(whole.sources, whole.show)
         on.onDelta?.(whole.answer)
         return { chatId: whole.chatId }
       }

@@ -141,6 +141,11 @@ test('answerSystemPrompt demands bracket citations of passages', () => {
   assert.match(answerSystemPrompt(), /passage/)
 })
 
+test('only a question that can be answered with saves is told how to show them', () => {
+  assert.match(answerSystemPrompt(true), /^SHOW: /m)
+  assert.doesNotMatch(answerSystemPrompt(), /SHOW/)
+})
+
 test('DESCRIBE_IMAGE_PROMPT is a non-empty instruction', () => {
   assert.ok(DESCRIBE_IMAGE_PROMPT.length > 20)
 })

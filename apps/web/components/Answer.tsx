@@ -2,6 +2,7 @@
 // buttons, the saves it cites as tiles, and the ones it only searched as rows.
 import { Fragment, useState, useRef, useEffect } from 'react'
 import type { ComponentProps, ReactNode } from 'react'
+import { ItemCard } from './Cards'
 import { Icon } from './icons'
 import { CAT } from '../domain/categories'
 import { renderBlocks } from './Markdown'
@@ -50,7 +51,19 @@ function SourceLink({
 // once, under the lowest of them, and opens the item itself.
 //
 // `sources`: not drawn when every answer is from the one save already open.
-export function AiAnswer({ m, jumpTo, sources = true }: { m: ThreadMsg; jumpTo: Jump; sources?: boolean }) {
+//
+// `seeAll`: opens a search of the library, for the rest of the saves shown.
+export function AiAnswer({
+  m,
+  jumpTo,
+  seeAll,
+  sources = true,
+}: {
+  m: ThreadMsg
+  jumpTo: Jump
+  seeAll?: (q: string) => void
+  sources?: boolean
+}) {
   const [showOthers, setShowOthers] = useState(false)
   const cited = m.cited || []
   const table = citeTable(cited)
@@ -61,10 +74,17 @@ export function AiAnswer({ m, jumpTo, sources = true }: { m: ThreadMsg; jumpTo: 
     if (!featured.some(f => f.item.id === item.id)) featured.push({ n, item })
   }
   const featIds = new Set(featured.map(f => f.item.id))
-  const others = cited.filter(c => !featIds.has(c.id))
+  const others = m.show ? [] : cited.filter(c => !featIds.has(c.id))
   return (
     <>
       <div className={`ai-lead${m.streaming ? ' streaming' : ''}`}>{renderLead(m, jumpTo)}</div>
+      {m.show && (
+        <div className="shown">
+          {cited.map(item => (
+            <ItemCard key={item.id} item={item} onExpand={it => jumpTo(it, null)} />
+          ))}
+        </div>
+      )}
       {!m.streaming && sources && featured.length > 0 && (
         <div className="preview-list">
           {featured.map(f => (
@@ -84,7 +104,12 @@ export function AiAnswer({ m, jumpTo, sources = true }: { m: ThreadMsg; jumpTo: 
               <span className="meta">{others.length}</span>
             </Button>
           )}
-          <CopyAnswer text={m.lead || ''} />
+          {m.show?.all && seeAll && (
+            <Button size="xs" tone="ghost" onClick={() => seeAll(m.show!.all!.q)}>
+              See all {m.show.all.total}
+            </Button>
+          )}
+          {!m.show && <CopyAnswer text={m.lead || ''} />}
           {m.ts ? <span className="msg-time meta">{clockTime(m.ts)}</span> : null}
         </div>
       )}

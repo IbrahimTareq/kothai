@@ -116,7 +116,7 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
       copy('space_items', 'space_id, item_id, state, pos', '')
       const chats = copy('chats', 'id, title, created_at, updated_at, pos, item_id', '', user)
       db().exec('UPDATE main.chats SET item_id = NULL WHERE item_id NOT IN (SELECT id FROM main.items)')
-      copy('chat_messages', 'id, chat_id, pos, role, text, sources, created_at', '')
+      copy('chat_messages', 'id, chat_id, pos, role, text, sources, created_at, show', '')
       copy('files', 'id, item_id, message_id, role, pos, name, ratio', '', user)
       // Removed finds too: they are what keeps a find the person removed from
       // coming back when the save is read again. Numbered afresh: found.id is one

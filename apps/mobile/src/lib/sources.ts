@@ -31,6 +31,19 @@ export function splitCites(text: string, cites: ReadonlyMap<number, unknown>): (
   return out
 }
 
+// The best first, each under the shorter column, as the wall lays its own. By
+// shape alone: a caption is about as tall under every card.
+export function twoColumns<T extends Pick<Item, 'thumb' | 'thumbRatio'>>(items: T[]): [T[], T[]] {
+  const columns: [T[], T[]] = [[], []]
+  const tall = [0, 0]
+  for (const item of items) {
+    const at = tall[1] < tall[0] ? 1 : 0
+    columns[at].push(item)
+    tall[at] += (item.thumb ? 1 / (item.thumbRatio ?? 1) : 0.6) + 0.5
+  }
+  return columns
+}
+
 // React Native cannot raise text inside a line, so the digits are raised ones.
 export const raised = (n: number) => String(n).replace(/\d/g, d => '⁰¹²³⁴⁵⁶⁷⁸⁹'[Number(d)])
 

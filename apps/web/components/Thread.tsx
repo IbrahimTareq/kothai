@@ -9,11 +9,13 @@ export function Thread({
   thread,
   warming,
   jumpTo,
+  seeAll,
   sources = true,
 }: {
   thread: ThreadMsg[]
   warming?: string
   jumpTo: (item: UIItem, passage: Citation | null) => void
+  seeAll?: (q: string) => void
   /** Whether answers show what they were drawn from: not when it is all one save. */
   sources?: boolean
 }): ReactElement {
@@ -46,7 +48,7 @@ export function Thread({
                   {m.ts ? <span className="msg-time meta">{clockTime(m.ts)}</span> : null}
                 </div>
               ) : (
-                <AiAnswer m={m} jumpTo={jumpTo} sources={sources} />
+                <AiAnswer m={m} jumpTo={jumpTo} seeAll={seeAll} sources={sources} />
               )}
             </div>
           </div>

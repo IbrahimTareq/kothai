@@ -303,6 +303,83 @@ test('a save an earlier answer cited is not brought back from the trash', async 
   assert.ok(!context.some(n => n.title === 'Alex Hormozi on work'))
 })
 
+// ---- saves shown as the answer ----------------------------------------------
+
+const craft = () => {
+  library.fresh()
+  put({ id: 'c1', title: 'Cricut stickers', summary: 'Peel them.', url: 'https://x/c1' })
+  put({ id: 'c2', title: 'Cricut bookmarks', summary: 'Magnets.', url: 'https://x/c2' })
+  put({ id: 'c3', title: 'Cricut tips', summary: 'For beginners.', url: 'https://x/c3' })
+}
+// Picks saves by title, as the model does by the numbers it is shown, in pieces
+// that cut the marker.
+const shows = (titles: string[], search: string, line: string) => {
+  answerBehaviour = async ({ contextNotes, onToken }) => {
+    const n = titles.map(t => contextNotes.find(c => c.title === t)?.passages[0].n)
+    const text = `SHOW: ${n.join(', ')}\nSEARCH: ${search}\n${line}`
+    for (const piece of text.match(/[\s\S]{1,3}/g) ?? []) onToken?.(piece)
+    return text
+  }
+}
+const said = (frames: { event: string; data: Record<string, unknown> }[]) =>
+  frames
+    .filter(f => f.event === 'delta')
+    .map(f => f.data.text)
+    .join('')
+
+test('asked to see saves, the answer is those saves in order, one line, and the search for the rest', async () => {
+  craft()
+  shows(['Cricut tips', 'Cricut stickers'], 'cricut', 'Two for a first machine [1].')
+  const { frames } = await askStream({ question: 'show me cricut videos' })
+  assert.equal(said(frames), 'Two for a first machine.', 'nobody reads the marker')
+  const last = frames.filter(f => f.event === 'sources').at(-1)?.data
+  assert.deepEqual(ids(last?.sources), ['c3', 'c1'])
+  assert.deepEqual(last?.show, { all: { q: 'cricut', total: 3 } })
+
+  // The chat opened again is the same answer.
+  const chat = chats.get(library.u, String(frames.at(-1)?.data.chatId))
+  assert.ok(chat)
+  const kept = record(toChat(chat).messages[1])
+  assert.deepEqual([kept.text, ids(kept.sources), kept.show], ['Two for a first machine.', ['c3', 'c1'], last?.show])
+})
+
+test('the rest is not offered when there is no more, or when the search does not find these', async () => {
+  craft()
+  const all = async (titles: string[], search: string) => {
+    shows(titles, search, 'Here.')
+    const { frames } = await askStream({ question: 'show me cricut videos' })
+    return record(frames.filter(f => f.event === 'sources').at(-1)?.data.show).all
+  }
+  assert.equal(await all(['Cricut tips', 'Cricut stickers', 'Cricut bookmarks'], 'cricut'), null)
+  assert.equal(await all(['Cricut tips'], 'knitting'), null)
+})
+
+test('a marker that names no save is dropped, and the words are the answer', async () => {
+  craft()
+  answerBehaviour = async ({ onToken }) => {
+    onToken?.('SHOW: 99\nSEARCH: x\nNothing on that.')
+    return 'SHOW: 99\nSEARCH: x\nNothing on that.'
+  }
+  const { frames } = await askStream({ question: 'show me cricut videos' })
+  assert.equal(said(frames), 'Nothing on that.')
+  assert.ok(frames.every(f => !f.data.show))
+})
+
+test('a follow-up to saves that were shown knows which they were', async () => {
+  craft()
+  shows(['Cricut tips', 'Cricut stickers'], 'cricut', 'Two for a first machine.')
+  const first = await askStream({ question: 'show me cricut videos' })
+  let told = ''
+  answerBehaviour = async ({ history, onToken }) => {
+    told = history?.at(-1)?.text ?? ''
+    onToken?.(ANSWER)
+    return ANSWER
+  }
+  await askStream({ question: 'more on the second one', chatId: first.frames.at(-1)?.data.chatId })
+  assert.match(told, /1\. Cricut tips; 2\. Cricut stickers/)
+  assert.ok(context.some(n => n.title === 'Cricut stickers'))
+})
+
 test('a newline in the answer cannot break the frame delimiter', async () => {
   const multiline = 'line one\n\nline two'
   answerBehaviour = async ({ onToken }) => {

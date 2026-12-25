@@ -38,7 +38,8 @@ export interface ProviderStatus {
 // what the contract accepts, and a change to one is a typecheck error in the
 // other.
 export type ClassifyArgs = Parameters<typeof classifySystemPrompt>[0] & Parameters<typeof classifyUserPrompt>[0]
-export type AnswerArgs = Parameters<typeof answerUserPrompt>[0]
+// `canShow`: the saves themselves may be the answer (answerSystemPrompt).
+export type AnswerArgs = Parameters<typeof answerUserPrompt>[0] & { canShow?: boolean }
 
 // Same reasoning for the result: normaliseClassification is the last thing
 // classify() calls, so its return is the shape downstream sees.

@@ -267,7 +267,7 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       return stripThinking(textOf(res))
     },
 
-    async answer({ question, contextNotes, history = [] }: AnswerArgs): Promise<string> {
+    async answer({ question, contextNotes, history = [], canShow }: AnswerArgs): Promise<string> {
       const ep = guard('llm')
       const res = await call('llm', ep, () =>
         chat(
@@ -275,7 +275,7 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
           {
             model: modelFor('llm'),
             messages: [
-              { role: 'system', content: answerSystemPrompt() },
+              { role: 'system', content: answerSystemPrompt(canShow) },
               { role: 'user', content: answerUserPrompt({ question, contextNotes, history }) },
             ],
           },
@@ -383,8 +383,8 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
     // token channel to forward. Emitting the finished answer as a single delta
     // keeps one code path in the route and the client: a remote provider just
     // streams in one piece.
-    async answerStream({ question, contextNotes, history = [], onToken }: AnswerStreamArgs): Promise<string> {
-      const text = await this.answer({ question, contextNotes, history })
+    async answerStream({ question, contextNotes, history = [], canShow, onToken }: AnswerStreamArgs): Promise<string> {
+      const text = await this.answer({ question, contextNotes, history, canShow })
       if (text) onToken?.(text)
       return text
     },

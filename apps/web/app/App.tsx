@@ -347,6 +347,11 @@ export default function App() {
               {...{
                 coreRef,
                 jumpTo,
+                seeAll: (q: string) => {
+                  setGalFilter([])
+                  setSearch(q)
+                  navigate('all')
+                },
                 llmOff,
                 keywordOnly,
                 warming: llmWarming,

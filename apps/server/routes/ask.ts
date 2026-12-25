@@ -1,4 +1,4 @@
-import type { Answer, Item, SourcePassage } from '@kothai/api'
+import type { Answer, Item, Shown, SourcePassage } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
@@ -78,13 +78,13 @@ function citedBy(answer: string, found: Found[]): Found[] {
 // answer's first, with the passages it cited as they are now. Only candidates,
 // after what the question itself found: the re-rank lets them go when it has
 // moved on, and without one they are the first to be left out.
-function earlier(userId: string, answers: { text: string; sources: chats.Source[] }[], found: Hit[]): Hit[] {
+function earlier(userId: string, answers: chats.ChatMessage[], found: Hit[]): Hit[] {
   const seen = new Set(found.map(h => h.itemId))
   const hits: Hit[] = []
-  for (const { text, sources } of answers.toReversed()) {
+  for (const { text, sources, show } of answers.toReversed()) {
     const numbers = citedNumbers(text)
     for (const { id: itemId, passages = [] } of sources) {
-      const cited = passages.filter(p => numbers.has(p.n))
+      const cited = show ? passages : passages.filter(p => numbers.has(p.n))
       if (!cited.length || seen.has(itemId) || !getItem(userId, itemId)) continue
       seen.add(itemId)
       // By their words: an id is given again once its passage is gone.
@@ -95,6 +95,26 @@ function earlier(userId: string, answers: { text: string; sources: chats.Source[
     }
   }
   return hits.slice(0, ASK_ITEMS)
+}
+
+// An answer that shows saves instead of describing them, as answerSystemPrompt
+// asks for it; one in words is null.
+const SHOW = 'SHOW:'
+function readShown(userId: string, answer: string, found: Found[]) {
+  const m = /^\s*SHOW:([^\n]*)(?:\n+\s*SEARCH:([^\n]*))?(?:\n+([\s\S]*))?$/.exec(answer)
+  if (!m) return null
+  const text = (m[3] ?? '').replace(/\s*\[[\d,;\s–-]+\]/g, '').trim()
+  const holding = (n: number) => found.find(f => f.passages.some(p => p.n === n))
+  const picked = (m[1].match(/\d+/g) ?? []).flatMap(n => holding(Number(n)) ?? [])
+  // One known by its title alone has no number to be picked by.
+  const saves = picked.length ? [...new Set([...picked, ...found.filter(f => !f.passages.length)])] : []
+  if (!saves.length) return { text: text || 'Nothing you saved fits that.', sources: found, show: undefined }
+  // The words are the model's: offered only when they do find these, and more.
+  const q = (m[2] ?? '').replace(/["“”.]/g, '').trim()
+  const all = new Set(q ? search({ userId, text: q, use: 'board', meaning: null }).map(h => h.itemId) : [])
+  const known = saves.filter(f => all.has(f.item.id)).length
+  const more = all.size > saves.length && known * 2 >= saves.length
+  return { text, sources: saves, show: { all: more ? { q, total: all.size } : null } satisfies Shown }
 }
 
 export async function handleAsk(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
@@ -152,7 +172,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
   let out = null as ReturnType<typeof openStream> | null
 
   // Persist the exchange so chats survive reloads and can be browsed/resumed.
-  const record = async (answer: string, sources: Found[], image: string | null = null) => {
+  const record = async (answer: string, sources: Found[], image: string | null = null, show?: Shown) => {
     if (ctl.signal.aborted) return out ? out.end() : undefined
     const chat = chats.appendExchange(
       u,
@@ -161,13 +181,14 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
       {
         text: answer,
         sources: sources.map(f => ({ ...f.item, score: f.score, passages: cited(f) })),
+        show,
       },
       about?.id,
     )
     if (out) {
       out.send('done', { chatId: chat.id })
       out.end()
-    } else json(res, 200, { answer, sources: cards(sources), chatId: chat.id } satisfies Answer)
+    } else json(res, 200, { answer, sources: cards(sources), show, chatId: chat.id } satisfies Answer)
   }
 
   // Once the stream is open a failure has to travel down it — the status line
@@ -190,13 +211,31 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     // `out` is a reassigned `let`, so a narrowing on it does not reach inside
     // the onToken closure; the alias is what makes it a plain non-null capture.
     const stream = out
+    let held = ''
+    let inWords = !!about
     const answer = await ai.answerStream({
       question,
       contextNotes: sources.map(f => ({ ...f.item, passages: f.passages })),
       history,
-      onToken: stream ? text => stream.send('delta', { text }) : undefined,
+      canShow: !about,
+      onToken: stream
+        ? text => {
+            // Held back until it cannot be SHOW: nobody is to read the marker.
+            if (!inWords) held += text
+            if (!inWords && SHOW.startsWith(held.trimStart().slice(0, SHOW.length))) return
+            stream.send('delta', { text: inWords ? text : held })
+            inWords = true
+          }
+        : undefined,
       signal: ctl.signal,
     })
+    const shown = about ? null : readShown(u, answer, sources)
+    if (shown) {
+      if (shown.show) stream?.send('sources', { sources: cards(shown.sources), show: shown.show })
+      if (shown.text) stream?.send('delta', { text: shown.text })
+      return await record(shown.text, shown.sources, null, shown.show)
+    }
+    if (!inWords && held) stream?.send('delta', { text: held })
     await record(answer, about ? citedBy(answer, sources) : sources)
   }
 

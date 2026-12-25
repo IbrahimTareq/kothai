@@ -1,7 +1,8 @@
-import type { ApiError, Item } from './types.ts'
+import type { ApiError, Item, Shown } from './types.ts'
 
 export interface AskListener {
-  onSources?: (items: Item[]) => void
+  // Heard again, with `show`, when the saves turn out to be the answer.
+  onSources?: (items: Item[], show?: Shown) => void
   onDelta?: (text: string) => void
 }
 
@@ -29,13 +30,13 @@ export async function readAnswer(
       const event = /^event: (.*)$/m.exec(frame)?.[1]
       const raw = /^data: (.*)$/m.exec(frame)?.[1]
       if (!event || raw == null) continue
-      let d: { sources?: Item[]; text?: string; chatId?: string } & Partial<ApiError>
+      let d: { sources?: Item[]; show?: Shown; text?: string; chatId?: string } & Partial<ApiError>
       try {
         d = JSON.parse(raw)
       } catch {
         continue
       }
-      if (event === 'sources') on.onSources?.(d.sources ?? [])
+      if (event === 'sources') on.onSources?.(d.sources ?? [], d.show)
       else if (event === 'delta') {
         if (d.text) on.onDelta?.(d.text)
       } else if (event === 'done') chatId = d.chatId ?? ''

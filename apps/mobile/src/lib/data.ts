@@ -53,10 +53,12 @@ function useItemPages(query: Query | undefined, enabled = true) {
 // The saves beside an opened one, in the order of the list it was opened from.
 // Never asks for that list, only for more of it: it is up behind the save.
 export function useBeside(id: string, list?: string) {
-  const { data, hasNextPage, isFetching, fetchNextPage } = useItemPages(list ? JSON.parse(list) : undefined, false)
-  const ids = data?.pages.flatMap(p => p.items.map(i => i.id)) ?? []
+  // An answer's saves come as they are (ui/Shown.tsx): no list holds them.
+  const { ids: shown, ...query }: Query & { ids?: string[] } = list ? JSON.parse(list) : {}
+  const { data, hasNextPage, isFetching, fetchNextPage } = useItemPages(list ? query : undefined, false)
+  const ids = shown ?? data?.pages.flatMap(p => p.items.map(i => i.id)) ?? []
   const at = ids.indexOf(id)
-  const more = at >= 0 && at >= ids.length - 3 && hasNextPage && !isFetching
+  const more = !shown && at >= 0 && at >= ids.length - 3 && hasNextPage && !isFetching
   useEffect(() => {
     if (more) fetchNextPage()
   }, [more, fetchNextPage])

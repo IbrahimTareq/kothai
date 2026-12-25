@@ -143,7 +143,7 @@ export function useChat(nav: string, itemId: string | null = null) {
       const { chatId: cid } = await API.ask(
         { question: raw, image: img, chatId: into, ...(itemId && { itemId }) },
         {
-          onSources: items => patch({ cited: items.map(mapItem) }),
+          onSources: (items, show) => patch({ cited: items.map(mapItem), show }),
           onDelta: t => {
             acc += t
             if (timer !== undefined) return
@@ -201,7 +201,7 @@ export function useChat(nav: string, itemId: string | null = null) {
             lastQ = m.text || ''
             return { role: 'user', text: m.text || (m.image ? '' : IMAGE_ONLY), img: m.image, ts }
           }
-          return { role: 'ai', lead: m.text, cited: m.sources.map(mapItem), q: lastQ, ts }
+          return { role: 'ai', lead: m.text, cited: m.sources.map(mapItem), show: m.show, q: lastQ, ts }
         }),
       )
       setChatId(chat.id)

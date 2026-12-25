@@ -168,6 +168,13 @@ and a count, and it opens them in a sheet: a card for each ran longer than the
 answer. The question is a bubble on the right, as on the web, and the wait is the
 words "Kothai is thinking".
 
+**Asked to see saves, the saves are the answer.** "Show me cricut videos" had been
+answered with 1,500 characters describing seven videos. It is now one line and the
+library's own cards, two columns on a phone and three on the web, then "See all 12"
+when a search finds more. Nothing is cited, and the chat opens at the question, not
+at the end: the best are first. Every other question is answered in words, with the
+sources folded.
+
 **A modal is `<Dialog>`** (`apps/web/ui/`, on Radix): the item view and quick
 capture. It traps focus, hides the page behind it from a screen reader, names
 itself with a `title` it reads out but does not show, opens on the panel (or on

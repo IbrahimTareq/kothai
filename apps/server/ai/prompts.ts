@@ -84,7 +84,10 @@ export function classifyUserPrompt({ text }: { text: string }): string {
   return `The item is a saved link (its address comes first), a note the person wrote, or text read from an image or document.\n\nITEM:\n${text.slice(0, 3000)}`
 }
 
-export function answerSystemPrompt(): string {
+// `canShow`: asked to see saves, they are the answer, drawn as cards. Seven
+// Cricut videos came back as 1,500 characters describing what could be looked
+// at. Read by routes/ask.ts, which falls back on words when this is not kept to.
+export function answerSystemPrompt(canShow = false): string {
   return [
     'You are the assistant for a personal notes app.',
     "Answer the user's question using ONLY the saved notes provided as context.",
@@ -92,6 +95,15 @@ export function answerSystemPrompt(): string {
     'Cite each passage you use with its bracket number, e.g. [2], so the passage it came from can be opened.',
     "If the notes don't contain the answer, say so plainly and suggest what to save.",
     'Be concise and direct.',
+    ...(canShow
+      ? [
+          'There is one other way to answer. When the person asks to SEE, find or list their saves ("show me…", "find…", "which videos…", in any language) and not to be told what is in them, the saves are shown to them as cards. Then reply with exactly three lines and nothing else:',
+          'SHOW: the bracket number of one passage from each save that fits, best first, separated by commas. Leave out any that do not fit.',
+          'SEARCH: the one or two words, copied from the saves, that a search for all saves like these would use. The subject only, not its kind: "cricut", not "cricut videos".',
+          'One short sentence on what they are as a group, without numbers, titles or a count.',
+          'If you are unsure which is wanted, or none fit, answer in words as above.',
+        ]
+      : []),
   ].join('\n')
 }
 

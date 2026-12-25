@@ -1,7 +1,7 @@
 // Ask conversations. Each answer keeps the items it cited, and the passages it
 // was given of them, as they were when it was given, so an old chat still reads
 // properly, and opens what it cites, after one is edited or deleted.
-import type { ChatSummary, SourcePassage } from '@kothai/api'
+import type { ChatSummary, SourcePassage, Shown } from '@kothai/api'
 import { randomUUID } from 'node:crypto'
 import type { SQLOutputValue } from 'node:sqlite'
 import { fileFor } from './files.ts'
@@ -35,6 +35,7 @@ export interface ChatMessage {
   text: string
   image: StoredFile | null
   sources: Source[]
+  show: Shown | null
   createdAt: string | null
 }
 export interface Chat extends Omit<ChatSummary, 'questions'> {
@@ -74,6 +75,7 @@ function toMessage(userId: string, r: Record<string, SQLOutputValue>): ChatMessa
     text: String(r.text ?? ''),
     image: r.image === null ? null : fileFor(userId, String(r.image)),
     createdAt: r.created_at === null ? null : String(r.created_at),
+    show: r.show === null ? null : JSON.parse(String(r.show)),
     sources: stored.map(s => ({
       ...s,
       thumb: s.thumb ? fileFor(userId, s.thumb) : null,
@@ -160,7 +162,12 @@ export function recentMessages(
   turns = 3,
 ): { role: ChatMessage['role']; text: string }[] {
   const chat = id ? get(userId, id) : null
-  return chat ? chat.messages.slice(-turns * 2).map(m => ({ role: m.role, text: m.text })) : []
+  if (!chat) return []
+  return chat.messages.slice(-turns * 2).map(m => ({
+    role: m.role,
+    // Its one line names none of them, and "the second one" is about the cards.
+    text: m.show ? `${m.text} (Shown: ${m.sources.map((s, i) => `${i + 1}. ${s.title}`).join('; ')})` : m.text,
+  }))
 }
 
 const nextPos = (userId: string): number =>
@@ -172,7 +179,7 @@ export function appendExchange(
   userId: string,
   chatId: string | null,
   asked: { text: string; image?: string | null },
-  answer: { text: string; sources?: (Source | Item)[] },
+  answer: { text: string; sources?: (Source | Item)[]; show?: Shown },
   itemId: string | null = null,
 ): Chat {
   return transaction(() => {
@@ -187,16 +194,18 @@ export function appendExchange(
         .run(id, userId, titleFrom(asked.text || 'Image question'), now, now, itemId)
     }
     const add = db().prepare(
-      `INSERT INTO chat_messages (id, chat_id, pos, role, text, sources, created_at)
-       VALUES (?, ?, (SELECT coalesce(max(pos), 0) + 1 FROM chat_messages WHERE chat_id = ?), ?, ?, ?, ?)`,
+      `INSERT INTO chat_messages (id, chat_id, pos, role, text, sources, created_at, show)
+       VALUES (?, ?, (SELECT coalesce(max(pos), 0) + 1 FROM chat_messages WHERE chat_id = ?), ?, ?, ?, ?, ?)`,
     )
     const question = randomUUID()
-    add.run(question, id, id, 'user', asked.text, null, now)
+    add.run(question, id, id, 'user', asked.text, null, now, null)
     if (asked.image)
       db()
         .prepare("INSERT INTO files (id, user_id, message_id, role, name) VALUES (?, ?, ?, 'chat', ?)")
         .run(randomUUID(), userId, question, asked.image)
-    add.run(randomUUID(), id, id, 'ai', answer.text, JSON.stringify((answer.sources ?? []).map(snapshot)), now)
+    const sources = JSON.stringify((answer.sources ?? []).map(snapshot))
+    const show = answer.show ? JSON.stringify(answer.show) : null
+    add.run(randomUUID(), id, id, 'ai', answer.text, sources, now, show)
     db().prepare('UPDATE chats SET updated_at = ?, pos = ? WHERE id = ?').run(now, nextPos(userId), id)
     const chat = get(userId, id)
     if (!chat) throw new Error('the chat is gone')

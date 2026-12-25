@@ -1,5 +1,5 @@
 // What the screens pass around. What the server sends is in packages/api.
-import type { Found, ItemAudio, ItemDetail, ItemType, SourcePassage, Space as SentSpace } from '@kothai/api'
+import type { Found, ItemAudio, ItemDetail, ItemType, Shown, SourcePassage, Space as SentSpace } from '@kothai/api'
 
 export type ViewMode = 'grid4' | 'grid6' | 'grid8'
 export type CaptureMode = 'store' | 'ask'
@@ -80,6 +80,7 @@ export interface ThreadMsg {
   pending?: boolean
   lead?: string
   cited?: UIItem[]
+  show?: Shown // `cited` is the answer, drawn as cards
   q?: string
   ts?: number // when the message was sent, for the thread's clock stamps
   stopped?: boolean // the user pressed stop before this answer finished

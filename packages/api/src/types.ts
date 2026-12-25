@@ -225,16 +225,23 @@ export type ChatMessage = { text: string; createdAt: string | null } & (
   | { role: 'user'; image: string | null }
   // `text` is what the person typed, for an item from before Kothai saved links
   // only: once that is deleted, this is the one copy left.
-  | { role: 'ai'; sources: (Item & { text?: string })[] }
+  | { role: 'ai'; sources: (Item & { text?: string })[]; show?: Shown }
 )
 
 export interface Chat extends Omit<ChatSummary, 'questions'> {
   messages: ChatMessage[]
 }
 
+// On an answer whose saves are the answer: its `sources`, in order, to be drawn
+// as cards. `all` is the search that finds the rest, when there are more.
+export interface Shown {
+  all: { q: string; total: number } | null
+}
+
 export interface Answer {
   answer: string
   sources: Item[]
+  show?: Shown
   chatId: string
 }
 

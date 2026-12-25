@@ -351,7 +351,7 @@ test('where each passage is comes back with it', async () => {
 // so the copy can name columns the backup was made without.
 // What 011 added, taken off a backup made now to make an older one: left on,
 // the step that adds it cannot run again.
-const BEFORE_EXTRACT = `DROP INDEX chats_by_item; ALTER TABLE chats DROP COLUMN item_id;
+const BEFORE_EXTRACT = `ALTER TABLE chat_messages DROP COLUMN show; DROP INDEX chats_by_item; ALTER TABLE chats DROP COLUMN item_id;
   ALTER TABLE items DROP COLUMN audio_url; ALTER TABLE items DROP COLUMN audio_seconds;
   ALTER TABLE items DROP COLUMN audio_note; ALTER TABLE items DROP COLUMN transcribed_at;
   ALTER TABLE settings DROP COLUMN speech; DROP TABLE shown; ALTER TABLE passages DROP COLUMN found_id; DROP TABLE found;

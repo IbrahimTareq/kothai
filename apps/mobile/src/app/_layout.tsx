@@ -77,6 +77,7 @@ function Screens() {
           <Stack.Screen name="space/[id]" />
           <Stack.Screen name="chat/[id]" />
           <Stack.Screen name="chats" />
+          <Stack.Screen name="search" />
           <Stack.Screen name="declutter" />
           <Stack.Screen name="capture" options={{ presentation: 'modal', animation: 'slide_from_bottom' }} />
         </Stack.Protected>

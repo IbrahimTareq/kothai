@@ -6,7 +6,7 @@ import { pictureSource } from '../../apps/mobile/src/lib/picture.ts'
 import { fileName, plainText } from '../../apps/mobile/src/lib/plain.ts'
 import { filters, hostOf, isAwaitingContent, isMediaFirst, sourceLabel } from '../../apps/mobile/src/lib/source.ts'
 import { leaves, VIDEO_PAGE, videoPage } from '../../apps/mobile/src/lib/video.ts'
-import { citeParams, raised, splitCites, splitSources } from '../../apps/mobile/src/lib/sources.ts'
+import { citeParams, raised, splitCites, splitSources, twoColumns } from '../../apps/mobile/src/lib/sources.ts'
 import { childrenOf, spaceLabel } from '../../apps/mobile/src/lib/spaces.ts'
 import { when } from '../../apps/mobile/src/lib/when.ts'
 
@@ -283,4 +283,16 @@ test("only YouTube's links leave the video's page", () => {
   assert.equal(leaves('https://www.youtube.com/watch?v=jNQXAC9IVRw'), true)
   assert.equal(leaves(`${VIDEO_PAGE}/`), false)
   assert.equal(leaves('about:blank'), false)
+})
+
+test('saves shown as an answer fill two columns evenly, the best first', () => {
+  const save = (id: string, thumbRatio: number | null) => ({ id, thumb: 'x', thumbRatio })
+  const columns = twoColumns([save('tall', 0.5), save('wide', 2), save('next', 1), save('last', 1)])
+  assert.deepEqual(
+    columns.map(c => c.map(i => i.id)),
+    [
+      ['tall', 'last'],
+      ['wide', 'next'],
+    ],
+  )
 })

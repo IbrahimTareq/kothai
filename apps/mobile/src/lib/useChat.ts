@@ -1,4 +1,4 @@
-import type { Item } from '@kothai/api'
+import type { Item, Shown } from '@kothai/api'
 import { useQuery, useQueryClient } from '@tanstack/react-query'
 import { useRef, useState } from 'react'
 import { useAccount } from './account'
@@ -8,6 +8,7 @@ export interface Turn {
   question: string
   answer: string
   sources: Item[]
+  show?: Shown // the sources are the answer
   state: 'waiting' | 'writing' | 'done' | 'stopped' | 'failed'
   error?: string
 }
@@ -39,7 +40,7 @@ export function useChat(id: string, item?: string) {
           turns.push({ key: `s${i}`, question: m.text || 'A picture', answer: '', sources: [], state: 'done' })
         else {
           const turn = turns.at(-1)
-          if (turn) Object.assign(turn, { answer: m.text, sources: m.sources })
+          if (turn) Object.assign(turn, { answer: m.text, sources: m.sources, show: m.show })
         }
       })
       return { title: chat.title, turns, about: chat.item }
@@ -63,7 +64,7 @@ export function useChat(id: string, item?: string) {
       const done = await api.ask(
         { question, chatId: chatId.current, ...(item && { itemId: item }) },
         {
-          onSources: sources => patch({ sources }),
+          onSources: (sources, show) => patch({ sources, show }),
           onDelta: text => {
             answer += text
             timer ??= setTimeout(() => {

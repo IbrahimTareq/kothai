@@ -15,6 +15,7 @@ import { Bar } from '../../ui/Header'
 import { KeyboardAvoider } from '../../ui/KeyboardAvoider'
 import { Markdown } from '../../ui/Markdown'
 import { Picture } from '../../ui/Picture'
+import { ShownSaves } from '../../ui/Shown'
 import { Skeleton, useBreath } from '../../ui/Skeleton'
 import { Text } from '../../ui/Text'
 
@@ -29,6 +30,15 @@ export default function Chat() {
   const scroll = useRef<ComponentRef<typeof ScrollView>>(null)
   // Follows the answer down until the reader scrolls up to read.
   const follow = useRef(true)
+  // Saves shown as the answer are looked at from the top: followed to their end,
+  // the line about them and the best of them were off the screen.
+  const lastAt = useRef(0)
+  const last = chat.turns.at(-1)
+  const keepUp = () => {
+    if (!follow.current) return
+    if (last?.show) scroll.current?.scrollTo({ y: lastAt.current - PAGE, animated: false })
+    else scroll.current?.scrollToEnd({ animated: false })
+  }
   // Kept once closed: the sheet still shows it while it slides away.
   const [sources, setSources] = useState<{ turn?: Turn; open: boolean }>({ open: false })
 
@@ -53,7 +63,7 @@ export default function Chat() {
         onScroll={({ nativeEvent: e }) => {
           follow.current = e.contentOffset.y + e.layoutMeasurement.height > e.contentSize.height - 80
         }}
-        onContentSizeChange={() => follow.current && scroll.current?.scrollToEnd({ animated: false })}
+        onContentSizeChange={keepUp}
       >
         {chat.saved.isError ? (
           <Message
@@ -68,6 +78,14 @@ export default function Chat() {
             <TurnView
               key={t.key}
               turn={t}
+              onPlace={
+                t === last
+                  ? y => {
+                      lastAt.current = y
+                      keepUp()
+                    }
+                  : undefined
+              }
               openSources={chat.aboutOne ? undefined : () => setSources({ turn: t, open: true })}
               retry={() => ask(t.question)}
             />
@@ -110,12 +128,22 @@ function Thinking() {
   )
 }
 
-function TurnView({ turn, openSources, retry }: { turn: Turn; openSources?: () => void; retry: () => void }) {
+function TurnView({
+  turn,
+  onPlace,
+  openSources,
+  retry,
+}: {
+  turn: Turn
+  onPlace?: (y: number) => void // where it is in the chat
+  openSources?: () => void
+  retry: () => void
+}) {
   const c = useColors()
   const table = citeTable(turn.sources)
   const settled = turn.state !== 'waiting' && turn.state !== 'writing'
   return (
-    <View style={{ gap: 20 }}>
+    <View style={{ gap: 20 }} onLayout={onPlace && (e => onPlace(e.nativeEvent.layout.y))}>
       <View
         style={{
           alignSelf: 'flex-end',
@@ -152,7 +180,11 @@ function TurnView({ turn, openSources, retry }: { turn: Turn; openSources?: () =
           <Button tone="line" label="Ask again" onPress={retry} />
         </View>
       ) : null}
-      {settled && openSources && turn.sources.length ? <SourcesLine turn={turn} onPress={openSources} /> : null}
+      {turn.show ? (
+        <ShownSaves items={turn.sources} all={turn.show.all} />
+      ) : settled && openSources && turn.sources.length ? (
+        <SourcesLine turn={turn} onPress={openSources} />
+      ) : null}
     </View>
   )
 }

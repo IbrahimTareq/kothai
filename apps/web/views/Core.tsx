@@ -19,6 +19,7 @@ interface CoreViewProps {
   coreRef: React.RefObject<HTMLDivElement | null>
   thread: ThreadMsg[]
   jumpTo: (item: UIItem, passage: Citation | null) => void
+  seeAll: (q: string) => void
   pendingImg: string | null
   onImageFile: (file: File | null | undefined) => void
   clearImg: () => void
@@ -39,6 +40,15 @@ interface CoreViewProps {
   connectAi: () => void
 }
 
+// The end of the thread, or, when its last answer is saves shown as cards, the
+// question over them: at the end, the line about them and the best were gone.
+function toLatest(el: HTMLElement) {
+  const asked = el.lastElementChild?.querySelector('.shown') && [...el.querySelectorAll('.msg-user-row')].pop()
+  el.scrollTop = asked
+    ? el.scrollTop + asked.getBoundingClientRect().top - el.getBoundingClientRect().top - 16
+    : el.scrollHeight
+}
+
 export function CoreView({
   onKey,
   text,
@@ -48,6 +58,7 @@ export function CoreView({
   coreRef,
   thread,
   jumpTo,
+  seeAll,
   pendingImg,
   onImageFile,
   clearImg,
@@ -116,14 +127,14 @@ export function CoreView({
   // heavier machinery below only rebuilds when a message is added or removed.
   useLayoutEffect(() => {
     const el = threadRef.current
-    if (el && stick.current) el.scrollTop = el.scrollHeight
+    if (el && stick.current) toLatest(el)
   }, [thread])
 
   useLayoutEffect(() => {
     const el = threadRef.current
     if (!el) return
     const pin = () => {
-      if (stick.current) el.scrollTop = el.scrollHeight
+      if (stick.current) toLatest(el)
     }
     pin()
 
@@ -221,7 +232,7 @@ export function CoreView({
               aria-relevant="additions text"
               aria-label="Conversation"
             >
-              <Thread {...{ thread, warming, jumpTo }} />
+              <Thread {...{ thread, warming, jumpTo, seeAll }} />
             </div>
             {!pinned && (
               <Tooltip label="Latest">
