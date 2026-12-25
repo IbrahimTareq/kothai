@@ -147,8 +147,14 @@ export function clip(text: string | null | undefined, max: number): string {
 // A passage as the prompt says it, on one line. Not the title and the address
 // again: the item's header has just said them. When that leaves nothing,
 // find/ask.ts does not give the passage to the model at all.
-export function passageBody(text: string, { title, url }: { title: string; url: string | null }): string {
-  const said = [title, url].map(s => s && tidy(s))
+//
+// A note is never cut for matching them: it is what the person wrote, and a
+// short note whose text is its title lost its only citable passage.
+export function passageBody(
+  { kind, text }: Pick<Passage, 'kind' | 'text'>,
+  { title, url }: { title: string; url: string | null },
+): string {
+  const said = kind === 'note' ? [] : [title, url].map(s => s && tidy(s))
   return text
     .split('\n')
     .filter(line => !said.includes(line))
@@ -190,7 +196,7 @@ export function answerUserPrompt({
         `(${n.type}, ${n.category}, saved ${date}) ${n.title}`,
         // Tells the model whether it is looking at a reel, a repo or an article.
         ...(n.url ? [`URL: ${n.url}`] : []),
-        ...n.passages.map(p => `[${p.n}] ${LABEL[p.kind]}: ${passageBody(p.text, n)}`),
+        ...n.passages.map(p => `[${p.n}] ${LABEL[p.kind]}: ${passageBody(p, n)}`),
       ].join('\n')
     })
     .join('\n\n')

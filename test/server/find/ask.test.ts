@@ -2,6 +2,7 @@
 // the search finds is test/server/find/search.test.ts.
 import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
+import { answerUserPrompt } from '../../../apps/server/ai/prompts.ts'
 import { answerContext } from '../../../apps/server/find/ask.ts'
 import { search } from '../../../apps/server/find/search.ts'
 import { patchItem } from '../../../apps/server/core/db/items.ts'
@@ -93,4 +94,20 @@ test('a passage with nothing past the title and address gets no number, and its 
     found.flatMap(f => f.passages.map(p => p.n)),
     [1],
   )
+})
+
+// Eval: a short note whose text is its title lost its only citable passage, and
+// note citations went from 3 of 5 to none.
+test('a note whose whole text is its title is numbered, and its line prints it once', () => {
+  save({ id: 'short', title: 'Zebra crossing at five', note: 'Zebra crossing at five' })
+  const found = byWords('zebra')
+  assert.deepEqual(
+    found.flatMap(f => f.passages.map(p => [p.n, p.kind])),
+    [[1, 'note']],
+  )
+  const contextNotes = found.map(f => ({ ...f.item, passages: f.passages }))
+  const lines = answerUserPrompt({ question: 'when?', contextNotes })
+    .split('\n')
+    .filter(line => line.startsWith('['))
+  assert.deepEqual(lines, ["[1] The person's own note: Zebra crossing at five"])
 })

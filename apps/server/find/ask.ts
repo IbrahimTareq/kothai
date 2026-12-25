@@ -22,10 +22,11 @@ const SCRAP = 200
 export function answerContext(userId: string, hits: Hit[]): Found[] {
   // A card that says nothing past its item's title and address is not shown to
   // the model, so it gets no room and no number: a number the model never saw
-  // could still be opened from the sources, and no answer could cite it.
+  // could still be opened from the sources, and no answer could cite it. A note
+  // that only repeats the title keeps its number (passageBody).
   const found = hits.flatMap(({ itemId, score, passages }) => {
     const item = getItem(userId, itemId)
-    return item ? [{ item, score, passages: passages.filter(p => passageBody(p.text, item)) }] : []
+    return item ? [{ item, score, passages: passages.filter(p => passageBody(p, item)) }] : []
   })
   // Best first, but an item's second and third passages each wait three places.
   // Strictly item by item, four long articles used up all the room and the other

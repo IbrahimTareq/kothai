@@ -97,7 +97,7 @@ export async function handleMcp(userId: string, req: IncomingMessage, res: Serve
       const results = hits.flatMap(({ itemId, passages }) => {
         const item = getItem(userId, itemId)
         if (!item) return []
-        const said = passages.map(p => ({ p, body: passageBody(p.text, item) })).filter(s => s.body)
+        const said = passages.map(p => ({ p, body: passageBody(p, item) })).filter(s => s.body)
         const text = [
           item.summary,
           ...said.map(({ p, body }) => `${where(p, item)}: ${body}`),
