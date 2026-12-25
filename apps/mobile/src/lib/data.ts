@@ -238,10 +238,7 @@ export function useItemActions(id: string) {
   // Its page or post fetched again, and read as a new save is.
   const reread = useMutation({
     mutationFn: async () => (await api.rereadItem(id)).item,
-    onSuccess: item => {
-      keep(item)
-      say('Reading it again')
-    },
+    onSuccess: keep, // and the card itself says it is being read
     onError: e => say(`Not read again. ${e.message}`),
   })
   const transcribe = useMutation({ mutationFn: () => api.transcribe(id), onSuccess: ({ item }) => keep(item) })
