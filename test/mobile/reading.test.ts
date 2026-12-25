@@ -715,7 +715,7 @@ test('what a save names is listed under its gist, and a place opens in Google Ma
     const press = (test: (h: Host) => boolean) =>
       act(async () => (hosts(root).find(test) as Host & { props: { onPress: () => void } }).props.onPress())
     await press(h => !!h.props.accessibilityLabel?.toString().endsWith('Open in Google Maps'))
-    assert.deepEqual(links, ['https://www.google.com/maps/search/?api=1&query=Al+Baik%2C+Madinah'])
+    assert.deepEqual(links, ['https://www.google.com/maps/search/?api=1&query=Al+Baik+fast+food%2C+Madinah'])
     await press(h => h.tagName === 'BUTTON' && !!h.textContent?.startsWith('Nabidh'))
     inOrder(root, ['Nabidh', '7 dates', '1.  Soak'])
     await press(h => h.props.label === 'Remove Al Baik')

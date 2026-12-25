@@ -6,6 +6,7 @@ import { EXTRACT_PROMPT, EXTRACT_SCHEMA, normaliseExtraction } from '../../../ap
 const flat = (fields: Record<string, unknown>) => ({
   city: null,
   area: null,
+  region: null,
   country: null,
   address: null,
   what: null,
@@ -30,6 +31,7 @@ test('normaliseExtraction keeps good items and builds details by kind', () => {
           name: 'Quba Mosque',
           city: 'Madinah',
           area: 'Quba',
+          region: 'Madinah Province',
           country: 'Saudi Arabia',
           what: 'mosque',
           author: 'nobody',
@@ -45,7 +47,7 @@ test('normaliseExtraction keeps good items and builds details by kind', () => {
       kind: 'place',
       name: 'Quba Mosque',
       city: 'Madinah',
-      details: { area: 'Quba', country: 'Saudi Arabia', what: 'mosque' },
+      details: { area: 'Quba', region: 'Madinah Province', country: 'Saudi Arabia', what: 'mosque' },
       seenIn: 'caption',
       frame: null,
     },
@@ -85,6 +87,7 @@ test('a city or country on its own is never a place', () => {
       items: [
         flat({ kind: 'place', name: 'Makkah', city: 'Makkah' }),
         flat({ kind: 'place', name: 'china', country: 'China' }),
+        flat({ kind: 'place', name: 'Victoria', region: 'Victoria', country: 'Australia' }),
         flat({ kind: 'place', name: 'Quba Mosque', city: 'Madinah' }),
       ],
     },
@@ -198,6 +201,7 @@ test('EXTRACT_PROMPT forbids the check set’s wrong finds and names its misses'
   assert.match(EXTRACT_PROMPT, /slogan/)
   assert.match(EXTRACT_PROMPT, /hadith collection/)
   assert.match(EXTRACT_PROMPT, /Hashtags count as naming/)
+  assert.match(EXTRACT_PROMPT, /Where a place is comes from the whole post/)
   assert.match(EXTRACT_PROMPT, /every numbered entry is a place/)
 })
 

@@ -33,6 +33,8 @@ test('a line says what a find is, each thing once', () => {
   assert.equal(aboutFind(baik), 'fast food · Quba · Madinah')
   const same = find('place', 'X', { city: 'Singapore', details: { area: 'Singapore', country: 'Singapore' } })
   assert.equal(aboutFind(same), 'Singapore')
+  const ride = find('place', 'Cobden', { details: { region: 'Victoria', country: 'Australia' } })
+  assert.equal(aboutFind(ride), 'Victoria')
   // A country only where nothing nearer is known.
   assert.equal(aboutFind(find('place', 'Alhambra', { details: { country: 'Spain' } })), 'Spain')
   assert.equal(aboutFind(find('place', 'Y', { city: 'Paris', details: { country: 'France' } })), 'Paris')
@@ -61,6 +63,11 @@ test('a place opens in Google Maps by what is known of it', () => {
   assert.equal(url.origin + url.pathname, 'https://www.google.com/maps/search/')
   assert.equal(url.searchParams.get('api'), '1')
   assert.equal(url.searchParams.get('query'), "Café & Co, Jing'an, Shanghai, China")
+  const ride = { what: 'miniature train ride', region: 'Victoria', country: 'Australia' }
+  assert.equal(
+    new URL(mapsUrl(find('place', 'Cobden', { details: ride }))).searchParams.get('query'),
+    'Cobden miniature train ride, Victoria, Australia',
+  )
 })
 
 test('a link opens the address the post showed, and otherwise a search for its name', () => {

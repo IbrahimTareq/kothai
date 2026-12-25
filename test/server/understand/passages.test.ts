@@ -485,6 +485,8 @@ const RECIPE: NewFound = {
 
 test('a find is said as a line a person would search for', () => {
   assert.equal(foundText(find(PLACE)), "Place: Pushing Coffee — café, Jing'an, Shanghai, China")
+  const ride = { ...PLACE, name: 'Cobden', city: null, details: { region: 'Victoria', country: 'Australia' } }
+  assert.equal(foundText(find(ride)), 'Place: Cobden — Victoria, Australia')
   assert.equal(
     foundText(find(RECIPE)),
     'Recipe: Nabidh (date water)\nIngredients: 7 dates; 1 litre water\nSteps: Soak the dates overnight.',

@@ -6,6 +6,7 @@ export type FoundKind = 'place' | 'recipe' | 'film' | 'book' | 'product' | 'link
 // Which of these a find has depends on its kind, and each may be missing.
 export interface FoundDetails {
   area?: string
+  region?: string // a state or province
   country?: string
   address?: string
   what?: string
@@ -55,7 +56,7 @@ const once = (parts: (string | null | undefined)[]) => [...new Set(parts.filter(
 export function aboutFind({ kind, city, details: d }: Found): string {
   const parts = {
     // Nobody needs telling that Paris is in France.
-    place: [d.what, d.area, city, city || d.area ? null : d.country],
+    place: [d.what, d.area, city, city || d.area ? null : (d.region ?? d.country)],
     recipe: [],
     film: [d.year, d.director, d.rating && `IMDb ${d.rating}`],
     book: [d.author],
@@ -65,9 +66,10 @@ export function aboutFind({ kind, city, details: d }: Found): string {
   return once(parts).join(' · ')
 }
 
-/** Google Maps' own search link: it needs no key, and opens the app on a phone. */
+/** Google Maps' own search link: it needs no key, and opens the app on a phone.
+ * With what the place is: "Altona" alone was the suburb, not its railway. */
 export const mapsUrl = ({ name, city, details: d }: Found): string =>
-  `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: once([name, d.area, city, d.country]).join(', ') })}`
+  `https://www.google.com/maps/search/?${new URLSearchParams({ api: '1', query: once([[name, d.what].filter(Boolean).join(' '), d.area, city, d.region, d.country]).join(', ') })}`
 
 /** Where a link goes: the address the post showed, or a search for it by name.
  * One is never made up: a guessed address can be somebody else's. A film goes to

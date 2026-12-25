@@ -67,7 +67,7 @@ export function foundText({ kind, name, city, details: d }: Found): string {
     const said = parts.filter(Boolean).join(', ')
     return said && ` — ${said}`
   }
-  if (kind === 'place') return `Place: ${name}${tail(d.what, d.area, city, d.country)}`
+  if (kind === 'place') return `Place: ${name}${tail(d.what, d.area, city, d.region, d.country)}`
   if (kind === 'product') return `Product: ${name}${tail(d.brand, d.what)}`
   if (kind === 'link') return `Link: ${name}${tail(d.what, d.url)}`
   if (kind === 'book') return `Book: ${name}${d.author ? ` by ${d.author}` : ''}`

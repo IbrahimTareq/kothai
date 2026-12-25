@@ -60,7 +60,10 @@ test('the open item lists its finds above its tags, a place with its way to Goog
     at,
     [...at].sort((a, b) => a - b),
   )
-  assert.match(html, /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=Al\+Baik%2C\+Madinah"/)
+  assert.match(
+    html,
+    /href="https:\/\/www\.google\.com\/maps\/search\/\?api=1&amp;query=Al\+Baik\+fast\+food%2C\+Madinah"/,
+  )
   assert.match(html, /aria-label="Remove Al Baik"/)
   assert.match(html, /The post doesn’t show the steps\./)
 })

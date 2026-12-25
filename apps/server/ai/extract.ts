@@ -42,7 +42,7 @@ export const EXTRACT_PROMPT = [
   'List them in the order the post gives them.',
   '"name" is the thing\'s own name as written, not a description of it.',
   '"city" is the common English name of the city a place is in (e.g. "Madinah"); null for every other kind, and null when the post does not make it clear.',
-  '"area" is the neighbourhood, "country" the country, "address" the street address, and "what" the sort of place or product (e.g. "café", "night market", "bookmark"). "ingredients" and "steps" are for recipes, "year" and "director" for films, "author" for books, "brand" for products. "what" also says in a few words what a link is for (e.g. "open-source Loom alternative"). "url" is a link\'s web address, only when it is written in the text or visible in a picture, copied exactly; null otherwise, and never worked out from the name. Null for any of these the post does not give, apart from ingredients and steps, which are an empty list.',
+  '"area" is the neighbourhood, "region" the state or province, "country" the country, "address" the street address, and "what" the sort of place or product (e.g. "café", "night market", "bookmark"). "ingredients" and "steps" are for recipes, "year" and "director" for films, "author" for books, "brand" for products. "what" also says in a few words what a link is for (e.g. "open-source Loom alternative"). "url" is a link\'s web address, only when it is written in the text or visible in a picture, copied exactly; null otherwise, and never worked out from the name. Null for any of these the post does not give, apart from ingredients and steps, which are an empty list.',
   '"seen_in" is where you read it: "caption" for the text, "pictures" for a cover or slide, "video" for a frame. "frame" is the N in the label "Frame N at m:ss" of the frame you read it from, or null when it was not read from a frame.',
   '"imageText" is the text visible in the pictures, transcribed exactly as written (overlay captions, titles, on-screen labels, signs, packaging), then one or two sentences of what they show: setting, people, objects, activity. Ignore player and app chrome: play buttons, usernames, follow buttons, view/like/comment counts, progress bars, watermarks. Null when there are no pictures.',
   'Precision matters more than recall. A wrong item is worse than a missing one: when unsure, leave it out.',
@@ -50,6 +50,9 @@ export const EXTRACT_PROMPT = [
   '- A city named only as a destination is not a place: a post about a market "in Makkah" lists the market, never Makkah.',
   '- A city or country on its own is never a place.',
   '- Never guess a brand onto an unbranded object: a plain lapel microphone is not a RØDE microphone. Give a brand only when it is written or said.',
+  // "8 rides across Melbourne + Victoria" gave eight bare names, and a map put
+  // Altona in Hamburg and Harcourt in France (2026-12-26).
+  '- Where a place is comes from the whole post, not only the words beside its name: a title, a hashtag or a line about them all says it for each. In "8 rides across Melbourne + Victoria" every place has region "Victoria" and country "Australia". Give a city only to a place that is in that city, and the region and country of a city you know.',
   '- A dish served at a restaurant or bakery is the restaurant or bakery, as a place, not a recipe.',
   // The check set's wrong finds (2026-12-25): a tea bottle used as a prop, a
   // syrup jar on the counter, a novel on a shelf, henna on a market stall,
@@ -64,7 +67,7 @@ export const EXTRACT_PROMPT = [
   '- In an on-screen numbered list of places, every numbered entry is a place, even when its label reads like a food: "4) Kunafa & Arabic coffee" is a place.',
   '- Give ingredients and steps only when the post shows them. Never make up ingredients or steps; give an empty list when the post shows none.',
   'If the post names nothing of these kinds, return an empty list.',
-  'Return JSON only, no other text, in this shape: {"items":[{"kind":"place","name":"…","city":null,"area":null,"country":null,"address":null,"what":null,"year":null,"director":null,"author":null,"brand":null,"url":null,"ingredients":[],"steps":[],"seen_in":"caption","frame":null}],"imageText":null}. "kind" is one of place, recipe, film, book, product, link.',
+  'Return JSON only, no other text, in this shape: {"items":[{"kind":"place","name":"…","city":null,"area":null,"region":null,"country":null,"address":null,"what":null,"year":null,"director":null,"author":null,"brand":null,"url":null,"ingredients":[],"steps":[],"seen_in":"caption","frame":null}],"imageText":null}. "kind" is one of place, recipe, film, book, product, link.',
 ].join('\n')
 
 const KINDS: FoundKind[] = ['place', 'recipe', 'film', 'book', 'product', 'link']
@@ -72,6 +75,7 @@ const SEEN: SeenIn[] = ['caption', 'pictures', 'video']
 const TEXT_FIELDS = [
   'city',
   'area',
+  'region',
   'country',
   'address',
   'what',
@@ -86,7 +90,7 @@ const LIST_FIELDS = ['ingredients', 'steps'] as const
 // Which details each kind keeps. A model fills fields a kind has no use for
 // (an author on a café), and those must not reach the row.
 const DETAILS: Record<FoundKind, (keyof FoundDetails)[]> = {
-  place: ['area', 'country', 'address', 'what'],
+  place: ['area', 'region', 'country', 'address', 'what'],
   recipe: ['ingredients', 'steps'],
   film: ['year', 'director'],
   book: ['author'],
@@ -144,7 +148,8 @@ function item(raw: unknown, frames: number[]): Extracted | null {
   // A backstop; the prompt carries the rule. "Makkah" with city "Makkah", or
   // "china" with country "China": in the test a model listed a destination city
   // as a place anyway. Only places carry either field.
-  if ([city, details.country].some(other => other && sameFind({ kind, name }, { kind, name: other }))) return null
+  if ([city, details.region, details.country].some(other => other && sameFind({ kind, name }, { kind, name: other })))
+    return null
   const seenIn = SEEN.find(s => s === raw.seen_in) ?? 'caption'
   // Only a video find points at a frame, and only at one that was sent: a frame
   // on a caption find would give it a frame file it was never read from.
