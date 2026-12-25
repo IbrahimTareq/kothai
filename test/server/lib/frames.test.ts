@@ -8,7 +8,7 @@ import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { promisify } from 'node:util'
-import { FramesFailed, frameTimes, pullFrames } from '../../../apps/server/lib/frames.ts'
+import { FramesFailed, frameTimes, probeDuration, pullFrames } from '../../../apps/server/lib/frames.ts'
 
 const dir = mkdtempSync(join(tmpdir(), 'kothai-frames-'))
 const fixture = fileURLToPath(new URL('../../fixtures/fake-ffmpeg.ts', import.meta.url))
@@ -186,4 +186,77 @@ test('a run still going when the server exits is killed', async () => {
   const { pid } = seen()
   for (let i = 0; i < 40 && alive(pid); i++) await new Promise(r => setTimeout(r, 50))
   assert.equal(alive(pid), false)
+})
+
+// ---- probeDuration: yt-dlp gives an Instagram reel no duration, so the file is
+// asked. It is the same untrusted file, opened with the same guards.
+
+test('probeDuration passes the plain-video demuxer and file-only protocols, and reads the seconds', async () => {
+  const clip = video('video.mp4')
+  assert.equal(await probeDuration(clip, { bin: fake('says:12.345000\n') }), 12.345)
+  assert.equal(after('-protocol_whitelist'), 'file')
+  assert.equal(after('-f'), 'mov,mp4,m4a,3gp,3g2,mj2')
+  assert.equal(args().at(-1), clip)
+  await probeDuration(video('video.webm'), { bin: fake('says:1') })
+  assert.equal(after('-f'), 'matroska,webm')
+})
+
+test('probeDuration refuses a file that is not .mp4, .webm or .mov before ffprobe runs', async () => {
+  for (const name of ['video.m3u8', 'video.txt', 'video']) {
+    const bin = fake('says:1')
+    await assert.rejects(probeDuration(video(name), { bin }), failed('refused'), name)
+    assert.equal(ran(), false, name)
+  }
+})
+
+test('a duration ffprobe cannot give fails the probe', async () => {
+  for (const said of ['N/A', '', '0', '-3'])
+    await assert.rejects(probeDuration(video('video.mp4'), { bin: fake(`says:${said}`) }), failed('failed'), said)
+})
+
+test('probeDuration kills ffprobe at its deadline', async () => {
+  const started = Date.now()
+  await assert.rejects(probeDuration(video('video.mp4'), { bin: fake('sleep'), deadlineMs: 1_000 }), failed('timeout'))
+  assert.ok(Date.now() - started < 3_000)
+  await new Promise(r => setTimeout(r, 100))
+  assert.equal(alive(seen().pid), false)
+})
+
+test('a missing ffprobe says so, as a missing ffmpeg does', async () => {
+  await assert.rejects(probeDuration(video('video.mp4'), { bin: '/nonexistent' }), failed('missing'))
+})
+
+const ffprobe = (() => {
+  try {
+    execFileSync('ffprobe', ['-version'], { stdio: 'ignore' })
+    return true
+  } catch {
+    return false
+  }
+})()
+
+test('probeDuration reads a real video', async t => {
+  if (!ffprobe || !ffmpeg) return t.skip('ffmpeg or ffprobe is not installed')
+  const clip = join(mkdtempSync(join(dir, 'real-')), 'out.mp4')
+  execFileSync('ffmpeg', [
+    '-loglevel',
+    'error',
+    '-f',
+    'lavfi',
+    '-i',
+    'testsrc=duration=3:size=64x64',
+    '-pix_fmt',
+    'yuv420p',
+    clip,
+  ])
+  assert.ok(Math.abs((await probeDuration(clip)) - 3) < 0.1)
+})
+
+// Followed, the list's own `duration` line comes back as the video's: ffprobe
+// gives a concat list's length only from that line.
+test('a concat list named .mp4 is not followed', async t => {
+  if (!ffprobe || !ffmpeg) return t.skip('ffmpeg or ffprobe is not installed')
+  const list = join(segment(), '..', 'video.mp4')
+  writeFileSync(list, 'ffconcat version 1.0\nfile seg.ts\nduration 4\n')
+  await assert.rejects(probeDuration(list), failed('failed'))
 })

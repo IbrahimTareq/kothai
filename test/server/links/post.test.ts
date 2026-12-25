@@ -37,6 +37,9 @@ let pull = async (dir: string) =>
     writeFileSync(file, '')
     return { file, at }
   })
+// What pullFrames was asked for, and what ffprobe answers.
+let pulledFor: number[] = []
+let probe = async (): Promise<number> => 7.5
 
 const realYtdlp = await import('../../../apps/server/lib/ytdlp.ts')
 mock.module('../../../apps/server/lib/ytdlp.ts', {
@@ -54,7 +57,17 @@ mock.module('../../../apps/server/lib/ytdlp.ts', {
 })
 const realFrames = await import('../../../apps/server/lib/frames.ts')
 mock.module('../../../apps/server/lib/frames.ts', {
-  namedExports: { ...realFrames, pullFrames: async (_video: string, dir: string) => pull(dir) },
+  namedExports: {
+    ...realFrames,
+    pullFrames: async (_video: string, dir: string, duration: number) => {
+      pulledFor.push(duration)
+      return pull(dir)
+    },
+    probeDuration: async () => {
+      order.push('probe')
+      return probe()
+    },
+  },
 })
 const realFetch = await import('../../../apps/server/links/fetch.ts')
 mock.module('../../../apps/server/links/fetch.ts', {
@@ -356,6 +369,48 @@ test('a video post fetched with video:true leaves its frames and no video', asyn
     [],
     'the video and its folder are gone',
   )
+})
+
+// yt-dlp 2026.12.12 gives an Instagram reel no duration: when one was required,
+// no reel in a real run of 27 saves got frames.
+const timeless = { ...(fixture('instagram-reel') as object), duration: null, formats: [{ ext: 'mp4', vcodec: null }] }
+
+test('a reel yt-dlp gives no duration is timed from the downloaded file', async () => {
+  pulledFor = []
+  const meta = await framed(REEL, timeless, 'd1')
+  assert.deepEqual(order, ['download', 'probe'])
+  assert.deepEqual(pulledFor, [7.5])
+  assert.equal(meta.frames, 3)
+  assert.deepEqual(left('d1'), ['f-00000.jpg', 'f-03300.jpg', 'f-06700.jpg'])
+})
+
+test('a listed duration is used as it is, without ffprobe', async () => {
+  pulledFor = []
+  await framed(REEL, reel, 'd2')
+  assert.deepEqual([order, pulledFor], [['download'], [10]])
+})
+
+test('a post with neither a duration nor formats, a photo, is never downloaded', async () => {
+  await framed(REEL, { ...timeless, formats: [] }, 'd3')
+  await framed(REEL, { ...timeless, formats: undefined }, 'd3')
+  assert.deepEqual([order, left('d3')], [[], []])
+})
+
+test('a video ffprobe cannot time keeps its caption and cover; a missing ffprobe fails the fetch', async t => {
+  t.mock.method(console, 'warn', () => {})
+  probe = async () => {
+    throw new realFrames.FramesFailed('failed')
+  }
+  const meta = await framed(REEL, timeless, 'd4')
+  assert.deepEqual([meta.frames, meta.thumb, left('d4')], [0, 'meta-d4.jpg', []])
+  probe = async () => {
+    throw new realFrames.FramesFailed('missing')
+  }
+  answer = timeless
+  await assert.rejects(fetchPost(REEL, 'd5', { ...clock, video: true }), {
+    message: new realFrames.FramesFailed('missing').message,
+  })
+  probe = async () => 7.5
 })
 
 test('without video:true nothing is downloaded', async () => {

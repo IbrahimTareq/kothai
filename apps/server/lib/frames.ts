@@ -52,32 +52,23 @@ process.on('exit', () => {
     }
 })
 
-// JPEGs 512 px wide into `dir`, each with the second it was taken at. A video
-// shorter than `duration` gives fewer: they keep the first times. `bin` exists
-// for tests.
-export function pullFrames(
-  video: string,
-  dir: string,
-  duration: number,
-  opts: { bin?: string; deadlineMs?: number } = {},
-): Promise<{ file: string; at: number }[]> {
-  const demuxer = DEMUXERS[extname(video)]
-  // A duration of 0 or none made the rate Infinity or NaN.
-  if (!demuxer || !Number.isFinite(duration) || duration <= 0) return Promise.reject(new FramesFailed('refused'))
-  const times = frameTimes(duration)
-  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-protocol_whitelist', 'file', '-f', demuxer]
-  args.push('-i', video, '-vf', `fps=${times.length / duration},scale=512:-2`)
-  args.push('-frames:v', String(times.length), '-q:v', '4', join(dir, 'f-%02d.jpg'))
+// One ffmpeg or ffprobe run, its stdout as text. `missing` when the program is
+// not installed, `timeout` at the deadline, `failed` on any other exit.
+function run(bin: string, args: string[], deadlineMs: number): Promise<string> {
   return new Promise((resolve, reject) => {
-    const child = spawn(opts.bin ?? 'ffmpeg', args, {
+    const child = spawn(bin, args, {
       detached: true,
       // Only PATH: the server's environment holds its secrets.
       env: { PATH: process.env.PATH },
-      // Nothing is read from its output, so a file that makes ffmpeg complain
-      // on every frame fills no buffer.
-      stdio: 'ignore',
+      // stderr is never read, so a file that makes ffmpeg complain on every
+      // frame fills no buffer. stdout is ffprobe's answer; ffmpeg writes none.
+      stdio: ['ignore', 'pipe', 'ignore'],
     })
     if (child.pid) live.add(child.pid)
+    let out = ''
+    child.stdout.on('data', (chunk: Buffer) => {
+      if (out.length < 4_096) out += chunk
+    })
     let cut = false
     const timer = setTimeout(() => {
       cut = true
@@ -88,20 +79,54 @@ export function pullFrames(
         } catch {
           // The group is gone already.
         }
-    }, opts.deadlineMs ?? 60_000)
+    }, deadlineMs)
     let settled = false
     const settle = (reason: Reason | null) => {
       if (settled) return
       settled = true
       clearTimeout(timer)
       if (child.pid) live.delete(child.pid)
-      if (reason) return reject(new FramesFailed(reason))
-      const frames = readdirSync(dir)
-        .filter(n => /^f-\d+\.jpg$/.test(n))
-        .sort()
-      resolve(frames.map((name, i) => ({ file: join(dir, name), at: times[i] })))
+      if (reason) reject(new FramesFailed(reason))
+      else resolve(out)
     }
     child.on('error', (e: NodeJS.ErrnoException) => settle(e.code === 'ENOENT' ? 'missing' : 'failed'))
     child.on('close', code => settle(cut ? 'timeout' : code === 0 ? null : 'failed'))
   })
+}
+
+// JPEGs 512 px wide into `dir`, each with the second it was taken at. A video
+// shorter than `duration` gives fewer: they keep the first times. `bin` exists
+// for tests.
+export async function pullFrames(
+  video: string,
+  dir: string,
+  duration: number,
+  opts: { bin?: string; deadlineMs?: number } = {},
+): Promise<{ file: string; at: number }[]> {
+  const demuxer = DEMUXERS[extname(video)]
+  // A duration of 0 or none made the rate Infinity or NaN.
+  if (!demuxer || !Number.isFinite(duration) || duration <= 0) throw new FramesFailed('refused')
+  const times = frameTimes(duration)
+  const args = ['-hide_banner', '-loglevel', 'error', '-nostdin', '-protocol_whitelist', 'file', '-f', demuxer]
+  args.push('-i', video, '-vf', `fps=${times.length / duration},scale=512:-2`)
+  args.push('-frames:v', String(times.length), '-q:v', '4', join(dir, 'f-%02d.jpg'))
+  await run(opts.bin ?? 'ffmpeg', args, opts.deadlineMs ?? 60_000)
+  const frames = readdirSync(dir)
+    .filter(n => /^f-\d+\.jpg$/.test(n))
+    .sort()
+  return frames.map((name, i) => ({ file: join(dir, name), at: times[i] }))
+}
+
+// The video's length in seconds, read from the file itself: yt-dlp 2026.12.12
+// gives an Instagram reel no duration, and without one no reel got frames.
+// Opened with the same guards as pullFrames, for the same reason.
+export async function probeDuration(video: string, opts: { bin?: string; deadlineMs?: number } = {}): Promise<number> {
+  const demuxer = DEMUXERS[extname(video)]
+  if (!demuxer) throw new FramesFailed('refused')
+  const args = ['-v', 'error', '-protocol_whitelist', 'file', '-f', demuxer]
+  args.push('-show_entries', 'format=duration', '-of', 'default=noprint_wrappers=1:nokey=1', video)
+  const duration = Number((await run(opts.bin ?? 'ffprobe', args, opts.deadlineMs ?? 15_000)).trim())
+  // ffprobe prints N/A for a file it opened but could not time.
+  if (!Number.isFinite(duration) || duration <= 0) throw new FramesFailed('failed')
+  return duration
 }

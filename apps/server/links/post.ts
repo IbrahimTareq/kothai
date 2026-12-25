@@ -3,7 +3,7 @@
 // here, and every TikTok short link, which is followed here too.
 import { mkdirSync, mkdtempSync, renameSync, rmSync } from 'node:fs'
 import path from 'node:path'
-import { FramesFailed, pullFrames } from '../lib/frames.ts'
+import { FramesFailed, probeDuration, pullFrames } from '../lib/frames.ts'
 import { downloadVideo, isInstagramPost, isTikTokPost, runYtDlp, YtDlpFailed } from '../lib/ytdlp.ts'
 import { clearFrames, framesDir } from '../understand/frames.ts'
 import { get, isSafeFetchUrl, isTransient, saveThumb } from './fetch.ts'
@@ -86,20 +86,24 @@ async function landing(url: string): Promise<string> {
 
 // A single video's frames, into framesDir as f-<ms>.jpg, and how many. The
 // video is fetched into a folder beside them and removed with it: only the
-// frames wait for extract. A carousel has entries; a photo has no duration.
+// frames wait for extract. A carousel has entries; a photo has no formats.
 async function saveFrames(url: string, itemId: string, json: unknown): Promise<number> {
-  const duration = field(json, 'duration')
-  if (typeof duration !== 'number' || field(json, 'entries') != null) return 0
+  const listed = field(json, 'duration')
+  const known = typeof listed === 'number' && listed > 0 && Number.isFinite(listed)
+  const formats = field(json, 'formats')
+  // Not the duration alone: yt-dlp 2026.12.12 gives an Instagram reel none, and
+  // when it was required no reel got frames. Its formats still say it is a video.
+  if (field(json, 'entries') != null || !(known || (Array.isArray(formats) && formats.length > 0))) return 0
   await clearFrames(itemId)
   const into = framesDir(itemId)
   mkdirSync(path.dirname(into), { recursive: true })
   const tmp = mkdtempSync(path.join(path.dirname(into), 'tmp-'))
   try {
-    // pullFrames refuses a duration of 0 or none too, but only after the
-    // download it would have wasted.
-    if (!(duration > 0 && Number.isFinite(duration))) throw new FramesFailed('refused')
+    const video = await downloadVideo(url, tmp)
+    // The listed duration saves a process; without one, the file says.
+    const duration = known ? listed : await probeDuration(video)
     // ffmpeg numbers its frames f-01, f-02…; the name carries the time instead.
-    const frames = await pullFrames(await downloadVideo(url, tmp), tmp, duration)
+    const frames = await pullFrames(video, tmp, duration)
     mkdirSync(into)
     for (const { file, at } of frames)
       renameSync(file, path.join(into, `f-${String(Math.round(at * 1000)).padStart(5, '0')}.jpg`))
@@ -107,9 +111,9 @@ async function saveFrames(url: string, itemId: string, json: unknown): Promise<n
   } catch (e) {
     // The spec's "if it got the metadata but not the video, extract runs on
     // caption and pictures": a post too big, gone between the two runs, or
-    // with a video ffmpeg cannot read still has its caption and cover, and
-    // failing the fetch would lose those too. A missing ffmpeg is no such
-    // post: it fails every video, and says so.
+    // with a video ffmpeg or ffprobe cannot read still has its caption and
+    // cover, and failing the fetch would lose those too. A missing ffmpeg or
+    // ffprobe is no such post: it fails every video, and says so.
     if (
       !(e instanceof YtDlpFailed || e instanceof FramesFailed) ||
       (e instanceof FramesFailed && e.reason === 'missing')
