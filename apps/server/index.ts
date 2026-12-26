@@ -32,6 +32,7 @@ const { failStopped } = await import('./core/db/sorts.ts')
 const { tidyStoredThumbs } = await import('./links/fetch.ts')
 const { startWork } = await import('./understand/index.ts')
 const { indexIfNeeded } = await import('./understand/requests.ts')
+const { tidyTags } = await import('./understand/tidy-tags.ts')
 const { writeMissingWords } = await import('./understand/words.ts')
 const { sweepUploads } = await import('./lib/upload.ts')
 
@@ -76,6 +77,7 @@ await ai.initProvider(settings.get(ownerId()))
 // usage rows.
 tryTo('start the record of AI calls', startUsageLog)
 tryTo('end a sort the last run stopped in', failStopped)
+tryTo('give each tag one spelling', () => tidyTags(ownerId()))
 // Before the first request: a library just moved is searchable at once.
 tryTo('make the library searchable', () => writeMissingWords(ownerId()))
 // The embedding model can have changed while the server was off, by an

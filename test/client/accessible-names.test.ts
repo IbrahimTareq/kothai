@@ -40,7 +40,7 @@ test('an item card opens through a link named by its title, beside its actions',
 // Every tag chip in the item view was named "Remove tag", so a list of eight
 // read as eight identical buttons.
 test("a tag's remove chip names the tag", () => {
-  assert.match(src('views/Expanded.tsx'), /<Chip compact[^>]*removeLabel=\{`Remove tag \$\{t\}`\}/)
+  assert.match(src('components/ItemTags.tsx'), /<Chip compact[^>]*removeLabel=\{`Remove tag \$\{t\}`\}/)
 })
 
 // Import and Restore hide their file input inside a <label class="btn">: Tab

@@ -1,7 +1,8 @@
 // Single source of truth for tag handling. Pure — no store/model dependency —
 // so generation (the model), collection matching, and manual edits all canonicalize
 // tags the exact same way. Conservative normalization only: no singularization,
-// no synonym maps (deferred).
+// no synonym maps (deferred). Two spellings of one tag
+// are matched by twinKey.
 
 // Canonicalize one tag: lowercase, trim, collapse internal whitespace runs to a
 // single hyphen, collapse repeated hyphens, strip stray leading/trailing ones.
@@ -13,6 +14,13 @@ export function normalizeTag(tag: unknown): string {
     .replace(/\s+/g, '-')
     .replace(/-+/g, '-')
     .replace(/^-+|-+$/g, '')
+}
+
+// The same for two spellings of one tag: "3d-printing" and "3dprinting". Not for
+// handles: @a_b and @ab are two people.
+export function twinKey(tag: string): string {
+  const t = normalizeTag(tag)
+  return t.startsWith('@') ? t : t.replace(/[-_]/g, '') || t
 }
 
 // Normalize a list: drop empties, dedup preserving first-seen order, cap to max.

@@ -19,7 +19,7 @@ import { passagesOf } from '../../../apps/server/core/db/passages.ts'
 import { trashedAtLink } from '../../../apps/server/core/db/links.ts'
 import { currentRev, db, openLibrary, ownerId } from '../../../apps/server/core/db/open.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
-import { topTags } from '../../../apps/server/core/db/tags.ts'
+import { tagCounts } from '../../../apps/server/core/db/tags.ts'
 import { listTrash, setKept, trashItem, untrashItem } from '../../../apps/server/core/db/trash.ts'
 import { mergeDuplicates } from '../../../apps/server/core/merge-duplicates.ts'
 import { removeItem } from '../../../apps/server/core/remove-item.ts'
@@ -75,7 +75,7 @@ test('a trashed item is in no list, count, search, space or tag suggestion', () 
   assert.deepEqual(indexed('text:ouagadougou'), [])
   assert.deepEqual([space(s.id).itemIds, space(s.id).count], [[], 0])
   assert.deepEqual(spaces.all(u)[0].covers, [])
-  assert.deepEqual(topTags(u), [])
+  assert.deepEqual([...tagCounts(u)], [])
   assert.deepEqual(jobs(), [])
   assert.deepEqual(deletedSince(u, since), [id])
   assert.ok(spaces.spacesRev(u) > spacesSince, 'another device hears that the space changed')

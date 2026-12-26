@@ -17,17 +17,20 @@
   "apps/web/components/Chats.tsx": {
     "fields": 1
   },
-  "apps/web/components/settings/ImportSection.tsx": {
+  "apps/web/components/ItemTags.tsx": {
     "fields": 1
   },
-  "apps/web/components/settings/RestoreRow.tsx": {
+  "apps/web/components/Rail.tsx": {
+    "buttons": 1
+  },
+  "apps/web/components/settings/ImportSection.tsx": {
     "fields": 1
   },
   "apps/web/components/settings/ModelPicker.tsx": {
     "buttons": 2
   },
-  "apps/web/components/Rail.tsx": {
-    "buttons": 1
+  "apps/web/components/settings/RestoreRow.tsx": {
+    "fields": 1
   },
   "apps/web/styles/components/capture.css": {
     "sizes": 7
@@ -61,9 +64,6 @@
   },
   "apps/web/views/Core.tsx": {
     "fields": 2
-  },
-  "apps/web/views/Expanded.tsx": {
-    "fields": 1
   },
   "apps/web/views/Gallery.tsx": {
     "fields": 1

@@ -4,10 +4,10 @@ import { decodeEmbedding, encodeEmbedding } from '../../data/embedding.ts'
 import { normalizeTag } from '../../data/tags.ts'
 import { db } from './open.ts'
 
-// The most used, for the model to reuse. Counted as normalised, so "ML" and
-// "ml" are one tag; by count, then by name, so the list does not shuffle. An
-// item in the trash keeps its tags, and they do not count.
-export function topTags(userId: string, limit = 60): string[] {
+// How many saves have each. Counted as normalised, so "ML" and "ml" are one tag.
+// An item in the trash keeps its tags, and they do not count. The most used
+// first, then by name, so the list does not shuffle.
+export function tagCounts(userId: string): Map<string, number> {
   const counts = new Map<string, number>()
   const used = db()
     .prepare(
@@ -19,11 +19,12 @@ export function topTags(userId: string, limit = 60): string[] {
     const tag = normalizeTag(r.tag)
     if (tag) counts.set(tag, (counts.get(tag) ?? 0) + Number(r.n))
   }
-  return [...counts]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-    .slice(0, limit)
-    .map(([tag]) => tag)
+  return new Map([...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0])))
 }
+
+// True the first time it is asked of a library, and never again.
+export const once = (key: string): boolean =>
+  Number(db().prepare("INSERT OR IGNORE INTO meta (key, value) VALUES (?, '1')").run(key).changes) > 0
 
 export function tagVectors(userId: string, model: string): [string, Float32Array][] {
   const out: [string, Float32Array][] = []

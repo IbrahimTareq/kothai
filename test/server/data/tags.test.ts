@@ -2,7 +2,13 @@
 // No filesystem or model access: every function is a pure transform.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
-import { normalizeTag, normalizeTags, extractHashtags, withAccountTag } from '../../../apps/server/data/tags.ts'
+import {
+  normalizeTag,
+  normalizeTags,
+  extractHashtags,
+  twinKey,
+  withAccountTag,
+} from '../../../apps/server/data/tags.ts'
 
 test('normalizeTag: lowercases, trims, collapses whitespace to single hyphen', () => {
   assert.equal(normalizeTag('  Machine   Learning '), 'machine-learning')
@@ -60,4 +66,12 @@ test('withAccountTag: does not duplicate if the tag is already present', () => {
 
 test('withAccountTag: preserves dots/underscores in usernames, only lowercases', () => {
   assert.deepEqual(withAccountTag([], 'Chef.Steps_HQ'), ['@chef.steps_hq'])
+})
+
+test('twinKey: the same for two spellings of one tag, and not for two tags', () => {
+  assert.equal(twinKey('3d-printing'), twinKey('3dprinting'))
+  assert.equal(twinKey('Machine learning'), twinKey('machine-learning'))
+  assert.notEqual(twinKey('c++'), twinKey('c'))
+  // Two people.
+  assert.notEqual(twinKey('@a_b'), twinKey('@ab'))
 })

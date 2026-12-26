@@ -4,7 +4,7 @@
 import type { CanvasDoc, Space as WireSpace } from '@kothai/api'
 import { randomUUID } from 'node:crypto'
 import type { SQLOutputValue } from 'node:sqlite'
-import { normalizeTag } from '../../data/tags.ts'
+import { normalizeTag, twinKey } from '../../data/tags.ts'
 import { db, nextRev, transaction } from './open.ts'
 import { selectCards } from './items.ts'
 import type { ItemCard } from './items.ts'
@@ -108,15 +108,15 @@ function attach(userId: string, spaceId: string, itemIds: string[]): void {
   if (added) touch(spaceId)
 }
 
-// Adds every item whose tags match the rule. Compared as normalised, because
-// an import keeps tags as the person wrote them ("machine learning").
+// Adds every item whose tags match the rule, however they are spelled: an import
+// keeps tags as the person wrote them ("machine learning").
 function backfill(userId: string, s: Space): void {
-  const rule = new Set(s.tags)
+  const rule = new Set(s.tags.map(twinKey))
   const tags = db()
     .prepare('SELECT DISTINCT tag FROM item_tags WHERE user_id = ?')
     .all(userId)
     .map(r => String(r.tag))
-    .filter(t => rule.has(normalizeTag(t)))
+    .filter(t => rule.has(twinKey(t)))
   const matching = db()
     .prepare(
       `SELECT id FROM items WHERE user_id = ? AND deleted_at IS NULL
@@ -271,11 +271,11 @@ export function removeItem(userId: string, id: string, itemId: string): SpaceWit
 
 // Called when an item is imported or labelled.
 export function autoAdd(userId: string, itemId: string, tags: string[]): void {
-  const have = new Set(norm(tags))
+  const have = new Set(norm(tags).map(twinKey))
   if (!have.size) return
   transaction(() => {
     for (const s of rows(userId))
-      if (s.tags.some(t => have.has(t)) && !s.removedIds.includes(itemId)) attach(userId, s.id, [itemId])
+      if (s.tags.some(t => have.has(twinKey(t))) && !s.removedIds.includes(itemId)) attach(userId, s.id, [itemId])
   })
 }
 

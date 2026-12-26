@@ -13,6 +13,7 @@
     "./found": "./src/found.ts",
     "./highlights": "./src/highlights.ts",
     "./spaces": "./src/spaces.ts",
+    "./tags": "./src/tags.ts",
     "./transcript": "./src/transcript.ts",
     "./youtube": "./src/youtube.ts"
   },

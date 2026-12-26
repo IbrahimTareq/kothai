@@ -5,18 +5,21 @@ import { getItem, patchItem, setTags } from '../core/db/items.ts'
 import type { Item } from '../core/db/items.ts'
 import type { Job } from '../core/db/jobs.ts'
 import * as spaces from '../core/db/spaces.ts'
-import { topTags } from '../core/db/tags.ts'
+import { tagCounts } from '../core/db/tags.ts'
 import { extractHashtags, withAccountTag } from '../data/tags.ts'
 import { isInstagramPost } from '../lib/ytdlp.ts'
 import { embedKey } from './embed-key.ts'
 import { complete, readable } from './next-step.ts'
 import { matchTags } from './tag-match.ts'
+import { inLibrarySpelling } from './tidy-tags.ts'
 import { windowsOf } from './windows.ts'
 
 // The prompt takes the first 3,000 characters (classifyUserPrompt). Of what was
 // said in a talk that would be its first minutes, so it is given parts of the
 // whole, after at most half as much of what its page says.
 const LABEL_CHARS = 3_000
+// Shown 60, it made up a new tag for what the 61st already said.
+const KNOWN_TAGS = 200
 function toLabel(item: Item): string {
   if (item.content?.source !== 'transcript') return readable(item)
   const page = readable({ ...item, content: null }).slice(0, LABEL_CHARS / 2)
@@ -31,7 +34,7 @@ export async function label(job: Job): Promise<void> {
   const { title, summary, category, type, tags } = await ai.classify({
     text: toLabel(item),
     now: new Date().toISOString(),
-    knownTags: topTags(userId),
+    knownTags: [...tagCounts(userId).keys()].slice(0, KNOWN_TAGS),
     // The poster's own hashtags are candidates, not tags: as many are noise
     // (#fyp) as are topics, and the model tells them apart.
     candidateTags: item.url && isInstagramPost(item.url) ? extractHashtags(item.siteText) : [],
@@ -58,7 +61,7 @@ export async function label(job: Job): Promise<void> {
     if (now.tagsEdited) return
     // A handle is an identity, not a topic: added as it is, never judged or
     // matched to a neighbour.
-    const all = withAccountTag(matched, now.account)
+    const all = withAccountTag(inLibrarySpelling(tagCounts(userId), matched), now.account)
     setTags(userId, item.id, all, { edited: false })
     spaces.autoAdd(userId, item.id, all)
   })

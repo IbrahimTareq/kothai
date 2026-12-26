@@ -1,3 +1,4 @@
+import { shownTags } from '@kothai/api/tags'
 import { router } from 'expo-router'
 import { useRef, useState, type ComponentRef } from 'react'
 import { Pressable, type TextInput, View } from 'react-native'
@@ -5,18 +6,17 @@ import { BottomSheet } from './BottomSheet'
 import { Button, Chip, Field } from './controls'
 import { Text } from './Text'
 
-const SHOWN = 6
-
 // A save's tags under its gist, as words and not as boxes: they say what it is, as
 // the gist does. Each opens everything that has it; the last changes them. They
 // were in a menu for an evening, then a line that cut them off.
 export function Tags({ tags, onSave }: { tags: string[]; onSave: (tags: string[]) => Promise<unknown> }) {
   const [open, setOpen] = useState(false)
-  const more = tags.length - SHOWN
+  const shown = shownTags(tags)
+  const more = tags.length - shown.length
   return (
     <>
       <View style={{ flexDirection: 'row', flexWrap: 'wrap', columnGap: 12, rowGap: 6 }}>
-        {tags.slice(0, SHOWN).map(t => (
+        {shown.map(t => (
           <Word
             key={t}
             label={`Everything tagged ${t}`}

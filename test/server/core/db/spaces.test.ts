@@ -2,7 +2,7 @@
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
 import { _useMemoryDb, db, ownerId } from '../../../../apps/server/core/db/open.ts'
-import { addItem as addToLibrary, type NewItem } from '../../../../apps/server/core/db/items.ts'
+import { addItem as addToLibrary, setTags, type NewItem } from '../../../../apps/server/core/db/items.ts'
 import { setThumb } from '../../../../apps/server/core/db/files.ts'
 import * as spaces from '../../../../apps/server/core/db/spaces.ts'
 import type { CanvasDoc } from '@kothai/api'
@@ -343,4 +343,13 @@ test('a space made by hand is not one Kothai adds to, until its switch is put on
   assert.equal(spaces.update(u, made.id, { auto: true })?.auto, true)
   const theirs = spaces.create(u, { name: 'Coffee', description: 'Beans and brewing.', auto: true })
   assert.deepEqual([theirs.auto, theirs.description], [true, 'Beans and brewing.'])
+})
+
+test('a rule gathers a tag however it is spelled', () => {
+  fresh('n1', 'n2')
+  setTags(u, 'n1', ['3d-printing'], { edited: false })
+  const s = spaces.create(u, { name: 'Prints', tags: ['3dprinting'] })
+  assert.deepEqual(spaces.get(u, s.id)?.itemIds, ['n1'])
+  spaces.autoAdd(u, 'n2', ['3d-printing'])
+  assert.deepEqual(spaces.get(u, s.id)?.itemIds, ['n2', 'n1'])
 })

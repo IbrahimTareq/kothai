@@ -17,6 +17,7 @@ import { byPath, spaceLabel } from '../domain/spaceTree'
 import { lockAxis, shouldDismiss, navDirection, type Axis } from '../layout/swipe'
 import { useScrollEdges } from '../layout/useScrollEdges'
 import type { Found } from '@kothai/api'
+import { ItemTags } from '../components/ItemTags'
 import type { Citation, Space, UIItem } from '../types'
 import { Button } from '../ui/Button'
 import { Chip } from '../ui/Chip'
@@ -74,13 +75,10 @@ export function ExpandedView({
   const asking = chat?.on === item.id
   const passage = (asking && chat.passage) || opened
   const hasText = Boolean(useFullItem(item)?.item?.text?.trim())
-  const [tags, setTags] = useState<string[]>(item.tags || [])
   const [note, setNote] = useState<string>(item.note || '')
-  const [adding, setAdding] = useState(false)
   const [copied, setCopied] = useState<boolean | null>(null) // test/client/clipboard
   const copyLabel = copied ? 'Copied' : copied === false ? 'Couldn’t copy' : 'Copy link'
   const copyLink = async () => item.url && setCopied(await writeClipboard(item.url))
-  const [draft, setDraft] = useState('')
   const brand = sourceGlyph(item)
 
   // ---- touch gestures on the main panel: swipe down to dismiss, swipe
@@ -122,10 +120,7 @@ export function ExpandedView({
 
   // reset local editing state when a different item is opened
   useEffect(() => {
-    setTags(item.tags || [])
     setNote(item.note || '')
-    setAdding(false)
-    setDraft('')
     // A nav swipe already resets these itself before the item changes, but a
     // deep link or a jump from an Ask citation opens a different item without
     // going through that path — this is the backstop that guarantees no
@@ -133,7 +128,7 @@ export function ExpandedView({
     gesture.current = null
     setDragging(false)
     setDragY(0)
-  }, [item.id, item.tags, item.note])
+  }, [item.id, item.note])
 
   // Only ever attaches on a touch pointer (see the guard in onGestureStart),
   // so a mouse drag — text selection inside a note or a code block, most
@@ -200,17 +195,6 @@ export function ExpandedView({
     setDragY(0)
   }
 
-  const commitTags = (next: string[]) => {
-    setTags(next)
-    onUpdate(item.id, { tags: next })
-  }
-  const addTag = () => {
-    const t = draft.trim()
-    if (t && !tags.includes(t)) commitTags([...tags, t])
-    setDraft('')
-    setAdding(false)
-  }
-  const removeTag = (t: string) => commitTags(tags.filter(x => x !== t))
   const commitNote = () => {
     if (note !== (item.note || '')) onUpdate(item.id, { note: note })
   }
@@ -304,33 +288,7 @@ export function ExpandedView({
               <section className="exp-sec">
                 <h3 className="exp-sec-h eyebrow">Tags</h3>
                 <div className="exp-tags">
-                  {tags.map(t => (
-                    <Chip compact key={t} removeLabel={`Remove tag ${t}`} onRemove={() => removeTag(t)}>
-                      {t}
-                    </Chip>
-                  ))}
-                  {adding ? (
-                    <input
-                      className="exp-tag-input"
-                      autoFocus
-                      value={draft}
-                      aria-label="New tag"
-                      placeholder="Tag…"
-                      onChange={e => setDraft(e.target.value)}
-                      onKeyDown={e => {
-                        if (e.key === 'Enter') addTag()
-                        if (e.key === 'Escape') {
-                          setAdding(false)
-                          setDraft('')
-                        }
-                      }}
-                      onBlur={addTag}
-                    />
-                  ) : (
-                    <Chip compact add onClick={() => setAdding(true)}>
-                      + Tag
-                    </Chip>
-                  )}
+                  <ItemTags key={item.id} tags={item.tags} onSave={next => onUpdate(item.id, { tags: next })} />
                   {/* the only sign a re-tag took, now that it is asked for from a menu */}
                   {item.pending && <span className="exp-tagging">Tagging…</span>}
                 </div>
