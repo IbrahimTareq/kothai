@@ -103,7 +103,7 @@ A save is old when all of these hold:
 - It was saved over 6 months ago.
 - It has not been opened for 6 months, nor kept in a pile or restored from the trash for a year.
 - It has no highlights and no note of yours, and is not a note you typed.
-- It is in no Space, unless that Space collects by tags.
+- It is in no Space, unless that Space collects by tags or Kothai adds to it.
 
 | Endpoint | Description |
 |---|---|

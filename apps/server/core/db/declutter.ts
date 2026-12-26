@@ -5,8 +5,9 @@ import { db, transaction } from './open.ts'
 // Saved over six months ago, not opened for as long nor kept for a year, and
 // with no sign that it matters: words of the person's own, wherever they are
 // kept ('typed' is a note from 1.4), a highlight, or a place in a space filled
-// by hand. A space with a tag rule is no such sign: it collects by itself, and
-// one broad rule would hide most of a backlog. A deleted space has no entries left.
+// by hand. A space with a tag rule, or that Kothai adds to, is no such sign: it
+// collects by itself, and one broad rule would hide most of a backlog. Sorting a
+// library into spaces would have hidden all of it. A deleted space has no entries left.
 //
 // The spaces are NOT IN, read once: nothing indexes their entries by item, and
 // asked for each save apart they were most of 100 ms on 2,000 items.
@@ -20,7 +21,7 @@ const OLD = `i.user_id = :user AND i.deleted_at IS NULL
   AND NOT EXISTS (SELECT 1 FROM contents WHERE item_id = i.id AND source = 'typed')
   AND NOT EXISTS (SELECT 1 FROM annotations WHERE item_id = i.id)
   AND i.id NOT IN (SELECT e.item_id FROM space_items e JOIN spaces s ON s.id = e.space_id
-    WHERE s.user_id = :user AND e.state = 'in' AND s.rule_tags = '[]')`
+    WHERE s.user_id = :user AND e.state = 'in' AND s.rule_tags = '[]' AND s.auto = 0)`
 
 // Oldest first. With `dealt`, which of those ids may still be let go: the same
 // question but for being opened, since a person opens a card from the pile to

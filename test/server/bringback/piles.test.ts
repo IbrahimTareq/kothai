@@ -119,6 +119,13 @@ test('one only in a space with a tag rule is offered', () => {
   assert.deepEqual(offered(), [id])
 })
 
+// "Sort my saves" put nearly everything in a space, and left nothing to declutter.
+test('one only in a space Kothai adds to is offered', () => {
+  const id = old()
+  spaces.addItems(u, spaces.create(u, { name: 'Food', auto: true }).id, [id])
+  assert.deepEqual(offered(), [id])
+})
+
 test('one in the trash is not offered', () => {
   const [binned, live] = [old(), old()]
   trashItem(u, binned)
