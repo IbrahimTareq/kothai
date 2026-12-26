@@ -205,6 +205,13 @@ test('EXTRACT_PROMPT forbids the check set’s wrong finds and names its misses'
   assert.match(EXTRACT_PROMPT, /every numbered entry is a place/)
 })
 
+// Given a long ledger, the model answered "a table of supplier names with codes
+// and dollar amounts", and none of its text could be searched for.
+test('EXTRACT_PROMPT asks for every line of a text-heavy picture, not a summary', () => {
+  assert.match(EXTRACT_PROMPT, /all the text visible/)
+  assert.match(EXTRACT_PROMPT, /never sum it up/)
+})
+
 // Without json_schema, the prompt is the only contract: a model never told the
 // shape answered in prose, which read as nothing found.
 test('EXTRACT_PROMPT asks for JSON only, in the schema’s shape', () => {
