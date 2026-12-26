@@ -85,6 +85,7 @@ export async function extractTar(input: AsyncIterable<Buffer>, dest: string): Pr
           const piece = pending.subarray(0, remaining)
           pending = pending.subarray(piece.length)
           remaining -= piece.length
+          if (out?.errored) throw out.errored
           if (out && !out.write(piece)) await once(out, 'drain')
           if (!remaining) await close()
         } else if (padding) {
@@ -103,6 +104,9 @@ export async function extractTar(input: AsyncIterable<Buffer>, dest: string): Pr
           const { name, size } = parseHeader(h)
           await mkdir(path.dirname(path.join(dest, name)), { recursive: true })
           out = createWriteStream(path.join(dest, name), { flags: 'wx' })
+          // One that comes while the next bytes are waited for, thrown above. An
+          // error nobody listens for stops the server.
+          out.on('error', () => {})
           names.push(name)
           remaining = size
           padding = (BLOCK - (size % BLOCK)) % BLOCK
@@ -113,6 +117,8 @@ export async function extractTar(input: AsyncIterable<Buffer>, dest: string): Pr
     if (!ended) throw new Error('The backup archive is cut off — it may not have finished downloading.')
     return names
   } finally {
-    out?.destroy()
+    // Waited for: the caller deletes `dest` next, and a file still opening there
+    // failed with nobody listening, which stopped the server (CI, 2026-12-26).
+    if (out) await finished(out.destroy()).catch(() => {})
   }
 }

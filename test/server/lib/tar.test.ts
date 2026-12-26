@@ -7,7 +7,8 @@
 // tar tool refuses to produce.
 import { test, beforeEach, after } from 'node:test'
 import assert from 'node:assert/strict'
-import { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import fs, { existsSync, mkdtempSync, readFileSync, rmSync } from 'node:fs'
+import { rm } from 'node:fs/promises'
 import os from 'node:os'
 import path from 'node:path'
 import { Readable } from 'node:stream'
@@ -91,4 +92,14 @@ test('bytes that are not a tar archive fail with a clean Error, not a crash', as
 test('an archive cut off mid-file is an error, not a quietly shorter restore', async () => {
   const cut = entry('kothai.db', db).subarray(0, 900)
   await assert.rejects(extractTar(Readable.from([cut]), dest), { name: 'Error', message: /cut off/ })
+})
+
+// A restore deletes its folder as soon as this refuses. The file being written was
+// still opening then, and its error, which nobody listened for, stopped the server.
+test('a refused archive leaves no file still opening', async t => {
+  const open = fs.open
+  t.mock.method(fs, 'open', (...args: Parameters<typeof open>) => setTimeout(() => open(...args), 20))
+  await assert.rejects(extractTar(Readable.from([entry('kothai.db', db).subarray(0, 900)]), dest), /cut off/)
+  await rm(dest, { recursive: true })
+  await new Promise(r => setTimeout(r, 50))
 })

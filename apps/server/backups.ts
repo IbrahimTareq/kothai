@@ -92,7 +92,6 @@ async function* tarEntries(files: { name: string; abs: string }[], checkLibrary:
       await file.close()
     }
   }
-  yield Buffer.alloc(1024)
 }
 
 // Dot-files skipped: a .DS_Store that Finder left in data/uploads is not the
@@ -111,19 +110,20 @@ async function uploadFiles(): Promise<{ name: string; abs: string }[]> {
 export async function writeBackup(out: Writable, onSnapshot: () => void = () => {}): Promise<void> {
   if (writing) throw Object.assign(new Error('A backup is already being prepared.'), { code: 'backup_in_progress' })
   writing = true
-  try {
-    await write(out, onSnapshot)
-  } finally {
-    writing = false
-  }
-}
-
-async function write(out: Writable, onSnapshot: () => void): Promise<void> {
   // Under DATA_DIR because VACUUM INTO's target has to be on the same
   // filesystem as the database, and because that is the directory the operator
   // has already sized for it. A UUID name cannot collide — VACUUM INTO refuses
   // to overwrite an existing file.
   const snapshot = path.join(DATA_DIR, `backup-${randomUUID()}.db`)
+  // Once only: by the second call another backup may be the one writing.
+  let over: Promise<void> | undefined
+  const finish = () => {
+    // Absent if the copy never got that far; its journal is there only if it was cut short.
+    over ??= Promise.all([snapshot, `${snapshot}-journal`].map(f => unlink(f).catch(() => {}))).then(() => {
+      writing = false
+    })
+    return over
+  }
   try {
     // An erased library takes every file at once: left out, they would make a
     // backup with no pictures that passed for a good one. Its id changes before
@@ -139,10 +139,16 @@ async function write(out: Writable, onSnapshot: () => void): Promise<void> {
     // into memory to send it would defeat running on a small box.
     const files = [{ name: 'library.db', abs: snapshot }, ...(await uploadFiles())]
     checkLibrary()
-    await pipeline(tarEntries(files, checkLibrary), createGzip(), out)
+    const entries = async function* () {
+      yield* tarEntries(files, checkLibrary)
+      // Before the end is sent: whoever has it may ask for another at once, and
+      // was refused while this one was still being cleared away.
+      await finish()
+      yield Buffer.alloc(1024)
+    }
+    await pipeline(entries(), createGzip(), out)
   } finally {
-    // Absent if the copy never got that far; its journal is there only if it was cut short.
-    await Promise.all([snapshot, `${snapshot}-journal`].map(f => unlink(f).catch(() => {})))
+    await finish()
   }
 }
 

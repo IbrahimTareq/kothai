@@ -20,6 +20,7 @@ import {
 } from 'node:fs'
 import os from 'node:os'
 import path from 'node:path'
+import { Writable } from 'node:stream'
 
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-backups-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
@@ -316,4 +317,31 @@ test('a find removed but not yet written out of the words comes back with no pas
     0,
   )
   assert.equal(lib.indexed('text:baik').includes(item.id), false)
+})
+
+// Whoever has the last byte thinks it is over, and asking again at once was refused:
+// the copy was still being deleted.
+test('a backup is over before the last of it is sent', async () => {
+  lib.fresh()
+  const { writeBackup } = backups
+  let again: Promise<void> | undefined
+  const nowhere = (final: () => void) =>
+    new Writable({
+      write: (_chunk, _encoding, done) => done(),
+      final: done => {
+        final()
+        done()
+      },
+    })
+  await writeBackup(
+    nowhere(() => {
+      again = writeBackup(nowhere(() => {}))
+    }),
+  )
+  await again
+  assert.ok(again, 'the end was reached')
+  assert.deepEqual(
+    readdirSync(DATA_DIR).filter(f => f.startsWith('backup-')),
+    [],
+  )
 })
