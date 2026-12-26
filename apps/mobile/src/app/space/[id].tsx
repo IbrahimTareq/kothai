@@ -1,7 +1,7 @@
 import { router, useLocalSearchParams } from 'expo-router'
 import { useState } from 'react'
 import { View } from 'react-native'
-import { useItems, useSpaces } from '../../lib/data'
+import { useItems, useSpaceActions, useSpaces } from '../../lib/data'
 import { childrenOf, spacePath } from '../../lib/spaces'
 import { PAGE } from '../../theme'
 import { Chip, IconButton, Message } from '../../ui/controls'
@@ -18,6 +18,7 @@ export default function SpaceScreen() {
   const inside = childrenOf(spaces, id)
   const above = spacePath(spaces, id).slice(0, -1)
   const list = useItems({ space: id })
+  const { auto } = useSpaceActions()
   const [adding, setAdding] = useState(false)
   return (
     <>
@@ -37,6 +38,16 @@ export default function SpaceScreen() {
                 <Text variant="label" tone="mute">
                   {space.count} saved
                 </Text>
+              ) : null}
+              {space ? (
+                <View style={{ flexDirection: 'row', paddingTop: 4 }}>
+                  <Chip
+                    label="Kothai adds to this"
+                    icon={space.auto ? 'check' : undefined}
+                    on={space.auto}
+                    onPress={() => auto.mutate({ space: space.id, auto: !space.auto })}
+                  />
+                </View>
               ) : null}
             </View>
             {inside.length ? (

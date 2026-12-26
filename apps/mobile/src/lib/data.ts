@@ -438,7 +438,18 @@ export function useSpaceActions() {
     onSuccess: () => client.invalidateQueries({ queryKey: ['spaces'] }),
     onError,
   })
-  return { membership, create }
+  // Whether Kothai sorts new saves into it. Shown at once, and put back if it failed.
+  const put = (id: string, on: boolean) =>
+    client.setQueryData<Space[]>(['spaces'], all => all?.map(s => (s.id === id ? { ...s, auto: on } : s)))
+  const auto = useMutation({
+    mutationFn: ({ space, auto }: { space: string; auto: boolean }) => api.updateSpace(space, { auto }),
+    onMutate: ({ space, auto }) => put(space, auto),
+    onError: (e: Error, { space, auto }) => {
+      put(space, !auto)
+      onError(e)
+    },
+  })
+  return { membership, create, auto }
 }
 
 // `item`: only the chats about that save.
