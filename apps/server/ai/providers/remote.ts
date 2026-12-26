@@ -32,7 +32,7 @@ import { suits } from '@kothai/api/models'
 import { RERANK_PROMPT, candidateList, parseRerank } from '../rerank.ts'
 import type { Candidate } from '../rerank.ts'
 import { planFor } from '../plan.ts'
-import { parsePicked, parseSorted, pickMessages, sortMessages } from '../sort.ts'
+import { pickWith, sortWith } from '../sort.ts'
 import { postJson, TIMEOUTS, RemoteError } from './remote-http.ts'
 import type {
   Aggregate,
@@ -308,9 +308,8 @@ export function createRemoteProvider({ endpoints, models }: RemoteProviderOption
       return parsePoints(await inBackground({ system: KEY_POINTS_PROMPT, user: text }))
     },
 
-    pickSpaces: async args => parsePicked(await inBackground(pickMessages(args), TIMEOUTS.answer)),
-    sortSaves: async (spaces, saves) =>
-      parseSorted(await inBackground(sortMessages(spaces, saves)), saves.length, spaces.length),
+    pickSpaces: args => pickWith(m => inBackground(m, TIMEOUTS.answer), args),
+    sortSaves: (spaces, saves) => sortWith(inBackground, spaces, saves),
 
     async rerank(question: string, candidates: Candidate[]): Promise<number[] | null> {
       const raw = await aside(RERANK_PROMPT, `Question: ${question}\n\nPassages:\n${candidateList(candidates)}`)
