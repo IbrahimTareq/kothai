@@ -48,9 +48,11 @@ const sort = (more: Partial<SpaceSort> = {}): SpaceSort => ({
   total: 60,
   left: 0,
   spaces: [],
+  undo: false,
   ...more,
 })
 const DONE: Partial<SpaceSort> = {
+  undo: true,
   state: 'done',
   done: 60,
   spaces: [{ id: 's', name: 'Coffee', made: true, count: 60 }],
@@ -120,13 +122,27 @@ test('a press is followed to its end, and the spaces are fetched then', async ()
   assert.equal(sent.length, looks, 'and it stops asking')
 })
 
+// The page said "Sorted 60 saves into 1 space" over "No spaces yet".
+test('one that ended while the page was away has its spaces fetched on the way back', async () => {
+  now = sort(DONE)
+  await mount()
+  assert.equal(reloads, 1)
+})
+
+test('a failed press still offers the undo of the one before', async () => {
+  now = sort({ state: 'failed', undo: true })
+  await mount()
+  await press('Undo')
+  assert.ok(sent.includes('POST /spaces/sort/undo'))
+})
+
 test('undo puts it back and fetches the spaces again', async () => {
   now = sort(DONE)
   await mount()
   await press('Undo')
   await wait()
   assert.match(text(), /Put back as it was\./)
-  assert.deepEqual([sent[sent.length - 1], reloads], ['POST /spaces/sort/undo', 1])
+  assert.deepEqual([sent[sent.length - 1], reloads], ['POST /spaces/sort/undo', 2])
 })
 
 test('dismissed, a finished sort is not shown again', async () => {

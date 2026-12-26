@@ -64,6 +64,11 @@ test('a press is refused, and says why, when it cannot be done', async () => {
   on = false
   assert.deepEqual(await refused(), [409, 'llm_off'])
   on = true
+  save({ title: 'x', pending: true })
+  assert.deepEqual(await refused(), [409, 'still_reading'])
+  fresh()
+  fill(49)
+  on = true
   fill(1)
   let go = () => {}
   hold = new Promise(r => {

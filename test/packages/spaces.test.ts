@@ -12,6 +12,7 @@ const sort = (more: Partial<SpaceSort>): SpaceSort => ({
   total: 1814,
   left: 0,
   spaces: [],
+  undo: false,
   ...more,
 })
 

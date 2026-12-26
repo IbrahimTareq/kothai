@@ -6,6 +6,7 @@ import { db } from './open.ts'
 export interface FiledSpace {
   id: string
   added: string[]
+  later?: string[] // new saves sorted into it since, for one the press made
   wereOut: string[] // taken out by hand before that
   made: { name: string; description: string } | null // as it was made, when it is new
 }
@@ -27,8 +28,11 @@ export function createSort(userId: string, total: number): string {
   return id
 }
 
-export function latestSort(userId: string): Sort | null {
-  const r = db().prepare('SELECT * FROM sorts WHERE user_id = ? ORDER BY seq DESC LIMIT 1').get(userId)
+// `filed`: the newest one that put anything anywhere. A press that failed, or
+// found nothing new, must not take the Undo of the one before with it.
+export function latestSort(userId: string, { filed = false } = {}): Sort | null {
+  const which = filed ? "AND state = 'done' AND filed <> '[]'" : ''
+  const r = db().prepare(`SELECT * FROM sorts WHERE user_id = ? ${which} ORDER BY seq DESC LIMIT 1`).get(userId)
   return r
     ? {
         id: String(r.id),

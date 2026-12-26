@@ -4,6 +4,7 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { add, calls, get, jobsLeft, model, process1, queue, reset, u, work } from '../../helpers/work.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
+import { lastSort, startSort, undoSort } from '../../../apps/server/core/sort-library.ts'
 import { relabel } from '../../../apps/server/understand/requests.ts'
 
 beforeEach(reset)
@@ -75,4 +76,17 @@ test('an answer that cannot be read is tried again later, and the save is indexe
   assert.deepEqual(jobsLeft(), ['sort waiting 1'])
   assert.ok(calls.embed.length > 0, 'indexed')
   assert.equal(get(item.id).pending, false)
+})
+
+test('undoing the press takes back what was sorted into its spaces since', async () => {
+  for (let i = 0; i < 50; i++) add({ url: `https://x/${i}`, title: `Coffee ${i}` })
+  model.pick = async () => [{ name: 'Coffee', holds: 'Beans.' }]
+  model.sort = async (_, saves) => saves.map(() => [0])
+  startSort(u)
+  while (lastSort(u)?.state === 'running') await new Promise(r => setTimeout(r, 1))
+  const { id } = await process1({ url: 'https://x/new', siteText: 'About beans' })
+  assert.ok(spaces.all(u)[0].itemIds.includes(id))
+  assert.equal(lastSort(u)?.left, 0, 'and the press is not said to have sorted it')
+  undoSort(u)
+  assert.deepEqual(spaces.all(u), [])
 })

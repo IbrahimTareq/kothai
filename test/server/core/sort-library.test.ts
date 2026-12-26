@@ -3,12 +3,14 @@ import { test, beforeEach } from 'node:test'
 import assert from 'node:assert/strict'
 import { fresh, save, u } from '../../helpers/library.ts'
 import { provider } from '../../helpers/providers.ts'
+import { setAiCredentials } from '../../../apps/server/config.ts'
 import * as ai from '../../../apps/server/ai/index.ts'
 import type { Provider } from '../../../apps/server/ai/providers/types.ts'
 import * as spaces from '../../../apps/server/core/db/spaces.ts'
 import { createSort, failStopped } from '../../../apps/server/core/db/sorts.ts'
-import { getItem, listItems } from '../../../apps/server/core/db/items.ts'
+import { getItem, listItems, patchItem } from '../../../apps/server/core/db/items.ts'
 import { clearLibrary } from '../../../apps/server/core/db/library.ts'
+import { db } from '../../../apps/server/core/db/open.ts'
 import { trashItem } from '../../../apps/server/core/db/trash.ts'
 import { lastSort, startSort, undoSort } from '../../../apps/server/core/sort-library.ts'
 
@@ -186,10 +188,101 @@ test('a space made by hand is neither filled nor made again', async () => {
   assert.equal(named('Coffee')?.count, 0)
 })
 
+const sortsQueued = () =>
+  db()
+    .prepare("SELECT item_id FROM jobs WHERE kind = 'sort'")
+    .all()
+    .map(r => String(r.item_id))
+
 test('a save still being read waits for its own turn', async () => {
   fill(50, 'Coffee')
   save({ title: 'Coffee later', pending: true })
   assert.equal((await press()).total, 50)
+  assert.deepEqual(sortsQueued(), [], 'its label comes first, and asks for it')
+})
+
+// Its label found no space Kothai adds to, so nothing would ever have sorted it.
+test('one whose label came while the press ran gets a turn of its own', async () => {
+  fill(50, 'Coffee')
+  const { id } = save({ title: 'Coffee later', pending: true })
+  sort = async (...args) => {
+    db().prepare('DELETE FROM jobs WHERE item_id = ?').run(id)
+    patchItem(u, id, { labelledAt: '2026-12-26T00:00:00.000Z' })
+    return byTitle(...args)
+  }
+  await press()
+  assert.deepEqual(sortsQueued(), [id])
+})
+
+test('a library being tagged again is sorted by the titles it has', async () => {
+  for (let i = 0; i < 50; i++) save({ title: `Coffee ${i}`, summary: 'Beans.', pending: true })
+  assert.equal((await press()).total, 50)
+})
+
+test('a library still being read is told so, not that it is too small', () => {
+  for (let i = 0; i < 50; i++) save({ title: 'https://x', pending: true })
+  assert.equal(startSort(u), 'reading')
+})
+
+test('a second press that files nothing leaves the first one’s undo', async () => {
+  fill(50, 'Coffee')
+  await press()
+  fill(1, 'Odd')
+  pick = async () => {
+    throw new Error('down')
+  }
+  const failed = await press()
+  assert.deepEqual([failed.state, failed.undo], ['failed', true])
+  assert.equal(undoSort(u), true)
+  assert.deepEqual(spaces.all(u), [])
+  assert.deepEqual([lastSort(u)?.state, lastSort(u)?.undo], ['undone', false])
+})
+
+test('undo keeps out what was taken out by hand since', async () => {
+  const mine = spaces.create(u, { name: 'Coffee', auto: true })
+  const [out] = fill(50, 'Coffee')
+  pick = async () => []
+  await press()
+  spaces.removeItem(u, mine.id, out)
+  undoSort(u)
+  assert.deepEqual(spaces.get(u, mine.id)?.removedIds, [out])
+  await press()
+  assert.equal(spaces.get(u, mine.id)?.itemIds.includes(out), false)
+})
+
+test('undo leaves a space that holds others, or something of the person’s in the trash', async () => {
+  fill(40, 'Coffee')
+  fill(20, 'Travel')
+  await press()
+  const [coffee, travel] = [named('Coffee'), named('Travel')]
+  assert.ok(coffee && travel)
+  spaces.create(u, { name: 'Beans', parentId: coffee.id })
+  const mine = save({ title: 'Mine' }).id
+  spaces.addItems(u, travel.id, [mine])
+  trashItem(u, mine)
+  undoSort(u)
+  assert.deepEqual(
+    spaces
+      .all(u)
+      .map(s => s.name)
+      .sort(),
+    ['Beans', 'Coffee', 'Travel'],
+  )
+})
+
+test('a model on this machine is asked for one lot at a time', async () => {
+  setAiCredentials({ providerId: 'ollama-local', baseUrl: 'http://localhost:11434/v1', apiKey: null })
+  fill(200, 'Coffee')
+  let [now, most] = [0, 0]
+  sort = async (...args) => {
+    most = Math.max(most, ++now)
+    await new Promise(r => setTimeout(r, 2))
+    now--
+    return byTitle(...args)
+  }
+  await press()
+  setAiCredentials(null)
+  assert.equal(most, 1)
 })
 
 test('undo takes back this press and nothing else', async () => {

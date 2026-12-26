@@ -199,10 +199,15 @@ export function update(userId: string, id: string, patch: SpacePatch): SpaceWith
 
 // Its sub-spaces move up to its own parent rather than going with it: deleting
 // a space never deletes what was filed in it, other spaces included.
-export function remove(userId: string, id: string): boolean {
+//
+// `unused`: only one that holds nothing, not even something in the trash that
+// would come back to it.
+export function remove(userId: string, id: string, { unused = false } = {}): boolean {
   return transaction(() => {
     const gone = get(userId, id)
     if (!gone) return false
+    const holds = gone.count || gone.canvas || gone.tags.length || inTrash(id).length
+    if (unused && (holds || rows(userId).some(s => s.parentId === id))) return false
     db()
       .prepare('UPDATE spaces SET parent_id = ?, rev = ? WHERE parent_id = ?')
       .run(gone.parentId ?? null, nextRev(), id)
@@ -221,11 +226,11 @@ export const addItems = (userId: string, id: string, itemIds: string[]): SpaceWi
   change(userId, id, () => attach(userId, id, itemIds))
 
 // Undoes addItems: these leave as if never added, so a rule may still collect
-// them, but for those that had been taken out by hand before.
+// them, but for those that had been taken out by hand before, or have been since.
 export const takeBack = (userId: string, id: string, added: string[], wereOut: string[]): SpaceWithCovers | null =>
   change(userId, id, s => {
     for (const itemId of added) {
-      const entry = 'WHERE space_id = ? AND item_id = ?'
+      const entry = "WHERE space_id = ? AND item_id = ? AND state = 'in'"
       if (wereOut.includes(itemId)) db().prepare(`UPDATE space_items SET state = 'removed' ${entry}`).run(id, itemId)
       else db().prepare(`DELETE FROM space_items ${entry}`).run(id, itemId)
       // Read again: each card taken off is written back.

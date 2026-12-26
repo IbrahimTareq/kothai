@@ -9,7 +9,7 @@ export function SpaceSortLine({ sort, problem, start, undo, dismiss }: ReturnTyp
   return (
     <div className="sort-line" role="status">
       <span>{problem || (sort && sortLine(sort))}</span>
-      {!problem && sort?.state === 'done' && sort.spaces.length > 0 && (
+      {!problem && sort?.undo && (
         <Button size="xs" onClick={undo}>
           Undo
         </Button>

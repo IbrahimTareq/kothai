@@ -9,11 +9,13 @@ import type { PickedSpace } from '../ai/sort.ts'
 import { withTrigger } from '../ai/usage.ts'
 import { listItems } from './db/items.ts'
 import type { ItemCard } from './db/items.ts'
+import { PRIORITY, queue } from './db/jobs.ts'
 import { transaction } from './db/open.ts'
 import { createSort, latestSort, markSorted, saveSort } from './db/sorts.ts'
 import type { FiledSpace } from './db/sorts.ts'
 import * as spaces from './db/spaces.ts'
 import { sameName, takeBackFiled } from './file-saves.ts'
+import { aiLimit } from './jobs.ts'
 
 // Fewer have no subjects to speak of.
 const FEWEST = 50
@@ -21,6 +23,8 @@ const FEWEST = 50
 // once took a minute.
 const LOT = 40
 const AT_ONCE = 8
+// One on this machine answers one at a time, and the rest would time out waiting.
+const atOnce = () => (aiLimit() === 1 ? 1 : AT_ONCE)
 // What the spaces are picked from.
 const TITLES = 600
 const TOPICS = 60
@@ -87,7 +91,7 @@ async function judge(targets: Target[], items: ItemCard[], onLot: (n: number) =>
     }
   }
   try {
-    await Promise.all(Array.from({ length: AT_ONCE }, worker))
+    await Promise.all(Array.from({ length: atOnce() }, worker))
   } finally {
     lots.length = 0 // the others stop too: nothing they find will be filed
   }
@@ -111,6 +115,7 @@ function file(userId: string, target: Target, found: string[], live: string[]): 
 }
 
 async function run(userId: string, id: string, items: ItemCard[], all: ItemCard[]): Promise<void> {
+  const judged = new Set(all.map(i => i.id))
   // Null once the library was wiped or replaced under it.
   const mine = () => {
     const now = latestSort(userId)
@@ -125,7 +130,8 @@ async function run(userId: string, id: string, items: ItemCard[], all: ItemCard[
     transaction(() => {
       const now = mine()
       if (!now) return
-      const live = listItems(userId).map(i => i.id)
+      const cards = listItems(userId)
+      const live = cards.map(i => i.id)
       // A new space goes in front of the others: made last, the fullest leads.
       const fewestFirst = targets.map((t, i) => ({ t, found: into[i] })).sort((a, b) => a.found.length - b.found.length)
       const filed = fewestFirst.flatMap(({ t, found }) => file(userId, t, found, live) ?? [])
@@ -134,6 +140,12 @@ async function run(userId: string, id: string, items: ItemCard[], all: ItemCard[
         items.map(i => i.id),
       )
       saveSort({ ...now, state: 'done', done: now.total, filed: filed.toReversed() })
+      // One labelled while this ran found no space to go on to (next-step.ts), and
+      // was not among those judged: during an import, that was most of them.
+      if (filed.length)
+        for (const { id, labelledAt, sortedAt } of cards)
+          if (labelledAt && !sortedAt && !judged.has(id))
+            queue(userId, id, 'sort', { priority: PRIORITY.bulk, reason: 'sort' })
     })
   } catch (e) {
     const error = e instanceof Error ? e.message : String(e)
@@ -143,11 +155,13 @@ async function run(userId: string, id: string, items: ItemCard[], all: ItemCard[
   }
 }
 
-export function startSort(userId: string): { id: string } | 'busy' | 'too_few' {
+export function startSort(userId: string): { id: string } | 'busy' | 'too_few' | 'reading' {
   if (latestSort(userId)?.state === 'running') return 'busy'
-  // One still being read has no title to judge it by. It is sorted once it does.
-  const all = listItems(userId).filter(i => !i.pending)
-  if (all.length < FEWEST) return 'too_few'
+  // One still being read has nothing to judge it by, and is sorted once it does.
+  // One being tagged again has its title and summary meanwhile.
+  const live = listItems(userId)
+  const all = live.filter(i => !i.pending || i.summary)
+  if (all.length < FEWEST) return live.length < FEWEST ? 'too_few' : 'reading'
   const placed = new Set(spaces.all(userId).flatMap(s => (s.auto ? s.itemIds : [])))
   const items = all.filter(i => !placed.has(i.id))
   const id = createSort(userId, items.length)
@@ -165,6 +179,7 @@ export function lastSort(userId: string): SpaceSort | null {
     at,
     done,
     total,
+    undo: state !== 'undone' && state !== 'running' && latestSort(userId, { filed: true }) !== null,
     left: total - new Set(filed.flatMap(f => f.added)).size,
     spaces: filed.map(({ id, added, made }) => ({
       id,
@@ -176,14 +191,17 @@ export function lastSort(userId: string): SpaceSort | null {
   }
 }
 
-// False when there is nothing to take back. Taken back already, it is left as it is.
+// Takes back the last press that filed anything. False when there is none. Taken
+// back already, it is left as it is: twice is once.
 export function undoSort(userId: string): boolean {
   return transaction(() => {
-    const sort = latestSort(userId)
-    if (sort?.state === 'undone') return true
-    if (sort?.state !== 'done') return false
+    const last = latestSort(userId)
+    if (last?.state === 'undone') return true
+    const sort = last?.state === 'running' ? null : latestSort(userId, { filed: true })
+    if (!last || !sort) return false
     for (const space of sort.filed) takeBackFiled(userId, space)
-    saveSort({ ...sort, state: 'undone' })
+    // The last one too, when that is another: the page speaks of it.
+    for (const s of [sort, last]) saveSort({ ...s, state: 'undone' })
     return true
   })
 }

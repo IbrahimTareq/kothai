@@ -75,11 +75,11 @@ export function fileSaves(userId: string, filings: Filing[]): { did: Did; items:
 
 // Takes saves back out of a space, and the space with them when it was made for
 // them: unless the person has since made it their own.
-export function takeBackFiled(userId: string, { id, added, wereOut, made }: FiledSpace): void {
-  const space = spaces.takeBack(userId, id, added, wereOut)
+export function takeBackFiled(userId: string, { id, added, later = [], wereOut, made }: FiledSpace): void {
+  const space = spaces.takeBack(userId, id, [...added, ...later], wereOut)
   if (!space || !made) return
   const changed = space.name !== made.name || (space.description ?? '') !== made.description
-  if (!changed && !space.count && !space.canvas && !space.tags.length) spaces.remove(userId, id)
+  if (!changed) spaces.remove(userId, id, { unused: true })
 }
 
 // False when there is no such answer. Undone already, it is left as it is.

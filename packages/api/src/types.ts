@@ -229,6 +229,7 @@ export interface SpaceSort {
   done: number // saves judged so far, of `total`
   total: number
   left: number // that fit nowhere, once done
+  undo: boolean // whether there is a press to take back: this one, or the one before
   spaces: { id: string; name: string; made: boolean; count: number }[] // the fullest first
   error?: string
 }

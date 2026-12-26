@@ -15,9 +15,7 @@ export function SpaceSortLine({ sort, running, start, undo, dismiss }: ReturnTyp
       </Text>
       {running ? null : (
         <View style={{ flexDirection: 'row', gap: 8 }}>
-          {sort.state === 'done' && sort.spaces.length ? (
-            <Chip label="Undo" onPress={undo.isPending ? undefined : () => undo.mutate()} />
-          ) : null}
+          {sort.undo ? <Chip label="Undo" onPress={undo.isPending ? undefined : () => undo.mutate()} /> : null}
           {sort.state === 'failed' ? <Chip label="Try again" onPress={() => start.mutate()} /> : null}
           <Chip label="Dismiss" onPress={dismiss} />
         </View>

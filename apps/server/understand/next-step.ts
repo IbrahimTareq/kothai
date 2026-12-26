@@ -81,7 +81,7 @@ const isLongRead = ({ content }: Item): boolean =>
 export function nextSteps(
   item: Item,
   on: Record<Role, boolean>,
-  opts: { extract: boolean; transcribe?: boolean; sort?: boolean },
+  opts: { extract: boolean; transcribe?: boolean; sort?: () => boolean },
 ): Kind[] {
   const steps: Kind[] = []
   if (item.url && !item.fetchedAt && !item.fetchTries) steps.push('fetch')
@@ -93,7 +93,7 @@ export function nextSteps(
   if (opts.extract && !item.extractedAt && hasInput(item, on)) steps.push('extract')
   if (on.llm && !item.labelledAt && hasEvidence(item)) steps.push('label')
   // By its label, which says what it is about in a line.
-  if (opts.sort && on.llm && item.labelledAt && !item.sortedAt) steps.push('sort')
+  if (on.llm && item.labelledAt && !item.sortedAt && opts.sort?.()) steps.push('sort')
   if (on.llm && needsPoints(item)) steps.push('points')
   steps.push('index')
   return steps
@@ -217,12 +217,13 @@ export function queueNext(job: Job): void {
   const has = jobKinds(job.itemId)
   const on = rolesOn()
   const owed: Kind[] =
-    reason === 'boot' || reason === 'opened'
+    reason === 'boot' || reason === 'opened' || reason === 'sort'
       ? [...(reason === 'opened' && owesGlance(item, on) ? (['extract'] as const) : []), 'index']
       : nextSteps(item, on, {
           extract: extractFollows(reason, on),
           transcribe: reason === 'save',
-          sort: sortFollows(job.userId, reason),
+          // Asked only of one that could go: it reads every space.
+          sort: () => sortFollows(job.userId, reason),
         })
   // With nothing to label it from, a post keeps the tags its import gave it and
   // gets the one thing that is known for certain.

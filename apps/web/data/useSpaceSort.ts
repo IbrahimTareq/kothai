@@ -20,8 +20,14 @@ export function useSpaceSort(onMoved: () => void) {
     setSort(now)
     return now
   }, [])
-  // An extra on the page: when it cannot be loaded, nothing is said.
-  useEffect(() => void look().catch(() => {}), [look])
+  // An extra on the page: when it cannot be loaded, nothing is said. One that
+  // ended while the page was away moved saves the app has not heard of.
+  useEffect(() => {
+    look().then(
+      now => now && now.state !== 'running' && stillNews(now) && onMoved(),
+      () => {},
+    )
+  }, [look, onMoved])
   useEffect(() => {
     if (!running) return
     const timer = setInterval(

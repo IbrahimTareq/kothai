@@ -72,11 +72,12 @@ Sorts the library: the language model picks 8 to 15 Spaces, and puts every save 
 | `done`, `total` | saves judged so far, of how many |
 | `left` | saves that fit nowhere, once `done` |
 | `spaces` | `{ id, name, made, count }` for each Space filled. `made` when it is new |
+| `undo` | whether there is a sort to take back: this one, or the one before when this filed nothing |
 | `error` | why it failed. Nothing is filed then |
 
 Spaces it makes have `auto` on. Sorting again keeps the Spaces there are, sorts only what is in none with `auto` on, and adds nothing to the others. What was taken out of a Space by hand stays out.
 
-It answers 409 with `llm_off` without a language model, `sorting` while one is running, and `too_few` under 50 saves.
+It answers 409 with `llm_off` without a language model, `sorting` while one is running, `too_few` under 50 saves, and `still_reading` while an import has fewer than 50 read.
 
 ## GET /api/v1/spaces/sort
 
@@ -84,7 +85,7 @@ The last sort, as `{ sort }`, or `null` when there was none.
 
 ## POST /api/v1/spaces/sort/undo
 
-Takes back what the last sort filed, and answers with `{ sort }`. A Space it made is deleted, unless you have since put something in it or changed it.
+Takes back what the last sort that filed anything did, with the new saves since sorted into Spaces it made, and answers with `{ sort }`. A Space it made is deleted, unless you have since put something in it, saves or Spaces, or changed it.
 
 ## DELETE /api/v1/spaces/:id
 

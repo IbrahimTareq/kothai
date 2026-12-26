@@ -100,6 +100,8 @@ export function handleSortSpaces(userId: string, res: ServerResponse) {
   if (started === 'busy') return fail(res, 409, 'sorting', 'Your saves are being sorted already.')
   if (started === 'too_few')
     return fail(res, 409, 'too_few', 'There is too little here to sort yet. Save 50 things first.')
+  if (started === 'reading')
+    return fail(res, 409, 'still_reading', 'Your saves are still being read. Try again in a while.')
   sendSort(userId, res, 202)
 }
 
