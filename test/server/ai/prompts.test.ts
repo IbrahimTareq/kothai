@@ -245,3 +245,10 @@ test("the translation rule covers tags only; the summary stays in the item's own
   assert.doesNotMatch(p, /translate the meaning/)
   assert.match(p, /tag its concepts in English; the summary stays in the item's own language/)
 })
+
+// "never fewer than 6" had tags made up to reach it.
+test('the model is asked for no least number of tags', () => {
+  const sys = classifySystemPrompt({ now: 'x' })
+  assert.match(sys, /only as many as are true and useful/)
+  assert.doesNotMatch(sys, /never fewer|at least/)
+})

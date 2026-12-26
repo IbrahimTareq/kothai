@@ -136,11 +136,8 @@ export function normaliseClassification(p: RawClassification, text: string) {
     category: (p.category || 'General').toString().slice(0, 40),
     title: (p.title || deriveTitle(text) || 'Untitled').toString().slice(0, 120),
     summary: (p.summary || '').toString().slice(0, 400),
-    // max:15 pre-filter headroom, not the final 10-tag cap: the prompt asks
-    // for 6-10, and junk-tag filtering below can otherwise eat into that
-    // floor (e.g. the model gives 10, 2 are junk platform words, and a
-    // max:10 pre-filter cap would leave only 8 — silently missing the
-    // "never fewer than 6-10" target for no good reason).
+    // max:15 is headroom before the junk filter, not the final cap: capped at 10
+    // first, a model that gave 10 with 2 junk platform words was left with 8.
     tags: normalizeTags(p.tags, { max: 15 })
       .filter(t => !isJunkTag(t))
       .slice(0, 10),
