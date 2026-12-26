@@ -14,7 +14,7 @@ In case you're wondering, Kothai is Bengali for "where". It's the question you e
 - **Links turn into cards.** Metadata, video transcripts, and full article text get fetched and indexed.
 - **Listen and watch.** Podcasts and YouTube videos come with everything said in them. Press a line to play from there, or ask about that one save.
 - **What a save names, listed.** Places open in Google Maps, recipes unfold, and films, books and products are named on the card. Needs a model.
-- **Spaces.** Collections with optional tag rules and a freeform canvas view.
+- **Spaces.** Collections with optional tag rules and a freeform canvas view. **Sort my saves** makes them for you.
 - **Declutter.** Old saves you never open, a pile at a time.
 - **Worth another look.** Three old saves a week, brought back because they are like something you just saved.
 - **Swappable models.** Four roles (language, embedding, vision, speech), each on its own endpoint if you like, all changeable live.
@@ -30,6 +30,14 @@ Save a YouTube video or a podcast episode, from Apple Podcasts or the show's own
 **Ask about this**, on any save with text, answers from that save alone. Each answer cites the passages it came from, and pressing one takes you to that moment. Your past chats about a save are kept with it.
 
 A YouTube video's own captions cost nothing. Podcasts, audio files and videos without captions need a [speech model](models.md), at about $0.27 an hour with OpenAI. Anything over two hours waits until you press **Transcribe**, which shows what it will cost first, and at most the first four hours are kept. Spotify doesn't let other apps read its episodes: share those from Apple Podcasts or the show's site instead.
+
+## Sorting into spaces
+
+**Sort my saves**, on the Spaces page, reads the titles and summaries of everything you saved, picks 8 to 15 spaces and puts each save in one or two of them. What clearly fits none is left alone. It takes about a minute for 2,000 saves, needs a language model and at least 50 saves, and **Undo** puts it all back.
+
+New saves then go in by themselves. That is **Kothai adds to this**, a switch in each space's menu: on for the spaces it made, off for yours. It goes by the space's name and description, so change those to change what lands there. What you take out stays out.
+
+Press it again whenever you like. The spaces you have stay as they are, and it adds only what is missing.
 
 ## Decluttering, and the trash
 
