@@ -1,6 +1,6 @@
 {
   "apps/server/ai/index.ts": {
-    "lines": 100,
+    "lines": 97,
     "exports": 20
   },
   "apps/server/import/instagram.ts": {
@@ -8,7 +8,7 @@
     "exports": 8
   },
   "apps/web/app/App.tsx": {
-    "lines": 482,
+    "lines": 470,
     "exports": 1
   },
   "apps/web/components/Canvas.tsx": {
@@ -19,14 +19,10 @@
     "lines": 250,
     "exports": 17
   },
-  "apps/web/views/Expanded.tsx": {
-    "lines": 426,
-    "exports": 1
-  },
   "_governance": {
     "claudeMdLines": 45,
     "cleanCodeRulesLines": 40,
-    "baselineEntries": 6,
+    "baselineEntries": 5,
     "exportTotal": 857
   }
 }
