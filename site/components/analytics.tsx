@@ -9,11 +9,26 @@ export function Analytics() {
 
   if (!websiteId || !scriptUrl) return null
 
+  // Umami serves its heatmap recorder beside script.js, and it relies on the
+  // session script.js creates. A renamed tracker script gets no recorder.
+  const recorderUrl = scriptUrl.endsWith('/script.js')
+    ? scriptUrl.replace(/script\.js$/, 'recorder.js')
+    : null
+
   return (
-    <Script
-      src={scriptUrl}
-      data-website-id={websiteId}
-      strategy="afterInteractive"
-    />
+    <>
+      <Script
+        src={scriptUrl}
+        data-website-id={websiteId}
+        strategy="afterInteractive"
+      />
+      {recorderUrl && (
+        <Script
+          src={recorderUrl}
+          data-website-id={websiteId}
+          strategy="afterInteractive"
+        />
+      )}
+    </>
   )
 }

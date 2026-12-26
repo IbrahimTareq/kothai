@@ -18,7 +18,7 @@ export default function PrivacyPage() {
       <main className="mx-auto w-full max-w-2xl px-4 py-10 sm:px-6">
         <DocsBody>
           <h1>Privacy</h1>
-          <p>Last updated 24 December 2026. This page is about the Kothai app for iPhone and Android, and this website.</p>
+          <p>Last updated 26 December 2026. This page is about the Kothai app for iPhone and Android, and this website.</p>
 
           <h2>The app</h2>
           <p>
@@ -116,6 +116,10 @@ export default function PrivacyPage() {
             We count visits with a tool called Umami. It records which pages are viewed, the page you came from, your
             browser, operating system and type of device, and roughly where you are.{' '}
             <a href="https://docs.umami.is/docs/faq">Umami says it does not use cookies</a>.
+          </p>
+          <p>
+            Umami can also record where you click or tap on a page, how far you scroll and the size of your screen, so we
+            can see which parts of a page people use. It does not record what you type.
           </p>
           <p>Your choice of light or dark is remembered in your browser.</p>
 
