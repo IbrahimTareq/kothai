@@ -1,6 +1,6 @@
 // What a press of "Sort my saves" says of itself, written once for the web and
 // the phone alike.
-import type { SpaceSort } from './types.ts'
+import type { SpaceSort } from './space-sort.ts'
 
 // By hand: React Native may have no Intl for it.
 const number = (n: number) => String(n).replace(/\B(?=(\d{3})+$)/g, ',')

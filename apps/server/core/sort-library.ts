@@ -32,6 +32,17 @@ const TAG_USES = 8
 
 type Target = PickedSpace & { id: string | null } // null: still to be made
 
+// What each running press has so far, by its id, for the phone to draw. In
+// memory like the press itself: it has filed nothing if the server stops.
+interface Going {
+  items: Map<string, ItemCard>
+  targets: Target[]
+  into: string[][] // which saves go in each target
+}
+const going = new Map<string, Going>()
+const PILE = 8
+const SHOWN = 3 // that stick out of a space
+
 const counts = (words: string[]): [string, number][] => {
   const n = new Map<string, number>()
   for (const w of words) n.set(w, (n.get(w) ?? 0) + 1)
@@ -74,10 +85,9 @@ async function targetsFor(userId: string, items: ItemCard[]): Promise<Target[]> 
   ]
 }
 
-// Which saves go in each target.
-async function judge(targets: Target[], items: ItemCard[], onLot: (n: number) => void): Promise<string[][]> {
-  const into: string[][] = targets.map(() => [])
-  if (!targets.length) return into
+// Which saves go in each target, into `into` as they are judged.
+async function judge({ targets, into }: Going, items: ItemCard[], onLot: (n: number) => void): Promise<void> {
+  if (!targets.length) return
   const lots = Array.from({ length: Math.ceil(items.length / LOT) }, (_, i) => items.slice(i * LOT, (i + 1) * LOT))
   const worker = async () => {
     for (let lot = lots.shift(); lot; lot = lots.shift()) {
@@ -95,7 +105,6 @@ async function judge(targets: Target[], items: ItemCard[], onLot: (n: number) =>
   } finally {
     lots.length = 0 // the others stop too: nothing they find will be filed
   }
-  return into
 }
 
 // One target as the library is now, a minute after it was read: what the person
@@ -121,9 +130,13 @@ async function run(userId: string, id: string, items: ItemCard[], all: ItemCard[
     const now = latestSort(userId)
     return now?.id === id && now.state === 'running' ? now : null
   }
+  const so: Going = { items: new Map(items.map(i => [i.id, i])), targets: [], into: [] }
+  going.set(id, so)
   try {
     const targets = items.length ? await targetsFor(userId, all) : []
-    const into = await judge(targets, items, n => {
+    const into: string[][] = targets.map(() => [])
+    Object.assign(so, { targets, into })
+    await judge(so, items, n => {
       const now = mine()
       if (now) saveSort({ ...now, done: now.done + n })
     })
@@ -152,6 +165,8 @@ async function run(userId: string, id: string, items: ItemCard[], all: ItemCard[
     console.error('[sort] nothing was filed:', error)
     const now = mine()
     if (now) saveSort({ ...now, state: 'failed', error })
+  } finally {
+    going.delete(id)
   }
 }
 
@@ -169,10 +184,22 @@ export function startSort(userId: string): { id: string } | 'busy' | 'too_few' |
   return { id }
 }
 
-export function lastSort(userId: string): SpaceSort | null {
+const soFar = ({ items, targets, into }: Going) => ({
+  pile: [...items.values()].slice(0, PILE),
+  spaces: targets.map(({ id, name }, i) => ({
+    id,
+    name,
+    count: into[i].length,
+    cards: into[i].slice(-SHOWN).flatMap(item => items.get(item) ?? []),
+  })),
+})
+type LastSort = Omit<SpaceSort, 'now'> & { now?: ReturnType<typeof soFar> }
+
+export function lastSort(userId: string): LastSort | null {
   const sort = latestSort(userId)
   if (!sort) return null
   const { state, at, done, total, error, filed } = sort
+  const now = state === 'running' ? going.get(sort.id) : undefined
   const names = new Map(spaces.all(userId).map(s => [s.id, s.name]))
   return {
     state,
@@ -188,6 +215,7 @@ export function lastSort(userId: string): SpaceSort | null {
       count: added.length,
     })),
     ...(error ? { error } : {}),
+    ...(now ? { now: soFar(now) } : {}),
   }
 }
 

@@ -45,7 +45,12 @@ test('a press is answered at once, looked up while it runs, and undone', async (
   const pressed = await call('POST', SORT)
   assert.equal(pressed.status, 202)
   assert.equal(record(pressed.body.sort).state, 'running')
+  const now = record(record(pressed.body.sort).now)
+  assert.ok(Array.isArray(now.pile))
+  // No more of a save than a card shows.
+  assert.deepEqual(Object.keys(record(now.pile[0])), ['id', 'title', 'thumb'])
   await ended()
+  assert.equal('now' in record((await call('GET', SORT)).body.sort), false)
   assert.equal(spaces.all(u)[0].count, 50)
   const undone = await call('POST', `${SORT}/undo`)
   assert.equal(undone.status, 200)

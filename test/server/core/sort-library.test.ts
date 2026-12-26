@@ -350,3 +350,51 @@ test('a library wiped in the middle of a press gets no spaces from it', async ()
   await new Promise(r => setTimeout(r, 20))
   assert.deepEqual([spaces.all(u), lastSort(u)], [[], null])
 })
+
+// The phone draws the sort from this: the names first, then the saves going in.
+test('while it runs it says which spaces there will be and what has gone in them', async () => {
+  const mine = spaces.create(u, { name: 'Travel', auto: true })
+  fill(85, 'Coffee')
+  pick = async () => [COFFEE]
+  const seen: [string | null, string, number, number][][] = []
+  let open = () => {}
+  const held = new Promise<void>(done => {
+    open = done
+  })
+  let lots = 0
+  sort = async (...args) => {
+    if (++lots > 1) await held
+    return byTitle(...args)
+  }
+  const look = () => seen.push((lastSort(u)?.now?.spaces ?? []).map(s => [s.id, s.name, s.count, s.cards.length]))
+  startSort(u)
+  const { pile } = lastSort(u)?.now ?? { pile: [] }
+  look()
+  while (!lastSort(u)?.done) await new Promise(r => setTimeout(r, 1))
+  look()
+  open()
+  while (lastSort(u)?.state === 'running') await new Promise(r => setTimeout(r, 1))
+  assert.equal(pile.length, 8)
+  assert.deepEqual(seen[0], [], 'none are chosen yet')
+  assert.deepEqual(seen.at(-1), [
+    [mine.id, 'Travel', 0, 0],
+    [null, 'Coffee', 40, 3],
+  ])
+  assert.equal(lastSort(u)?.now, undefined, 'gone once it is done')
+})
+
+test('a sort that fails, or whose library is wiped, leaves nothing to look at', async () => {
+  fill(50, 'Coffee')
+  sort = async () => {
+    throw new Error('down')
+  }
+  assert.equal((await press()).state, 'failed')
+  assert.equal(lastSort(u)?.now, undefined)
+  sort = async (...args) => {
+    clearLibrary(u)
+    return byTitle(...args)
+  }
+  startSort(u)
+  while (lastSort(u)) await new Promise(r => setTimeout(r, 1))
+  assert.equal(lastSort(u)?.now, undefined)
+})

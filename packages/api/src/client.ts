@@ -24,11 +24,11 @@ import type {
   RestoreResult,
   Saved,
   Space,
-  SpaceSort,
   TrashedItem,
   Usage,
   WipeResult,
 } from './types.ts'
+import type { SpaceSort } from './space-sort.ts'
 import type { Connected, Settings, Status } from './ai.ts'
 
 export class ApiRequestError extends Error {

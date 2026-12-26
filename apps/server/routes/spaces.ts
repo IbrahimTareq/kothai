@@ -1,13 +1,13 @@
-import type { Space, SpaceSort } from '@kothai/api'
+import type { SortCard, Space, SpaceSort } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import * as ai from '../ai/index.ts'
 import { normalizeTags } from '../data/tags.ts'
-import { getItem } from '../core/db/items.ts'
+import { getItem, type ItemCard } from '../core/db/items.ts'
 import * as spaces from '../core/db/spaces.ts'
 import { lastSort, startSort, undoSort } from '../core/sort-library.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
 import { sanitizeCanvas } from '../lib/canvas.ts'
-import { toSpace } from './wire.ts'
+import { toItem, toSpace } from './wire.ts'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 
 const invalid = (res: ServerResponse, error: string) => fail(res, 400, 'invalid_input', error)
@@ -88,8 +88,22 @@ export function handleDeleteSpace(userId: string, res: ServerResponse, id: strin
   return ok ? json(res, 200, { ok }) : fail(res, 404, 'not_found', 'space not found')
 }
 
-const sendSort = (userId: string, res: ServerResponse, status = 200) =>
-  json(res, status, { sort: lastSort(userId) } satisfies { sort: SpaceSort | null })
+// A saved picture with no small copy of it is its own.
+function toSortCard(item: ItemCard): SortCard {
+  const { id, title, type, thumb, file } = toItem(item)
+  return { id, title, thumb: thumb ?? (type === 'image' ? file : null) }
+}
+
+function sendSort(userId: string, res: ServerResponse, status = 200) {
+  const last = lastSort(userId)
+  if (!last) return json(res, status, { sort: null })
+  const { now, ...sort } = last
+  const cards = now && {
+    pile: now.pile.map(toSortCard),
+    spaces: now.spaces.map(s => ({ ...s, cards: s.cards.map(toSortCard) })),
+  }
+  json(res, status, { sort: { ...sort, ...(cards ? { now: cards } : {}) } } satisfies { sort: SpaceSort })
+}
 
 export const handleSpaceSort = (userId: string, res: ServerResponse) => sendSort(userId, res)
 

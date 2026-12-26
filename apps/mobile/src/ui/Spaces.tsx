@@ -1,62 +1,55 @@
 import type { Space } from '@kothai/api'
 import { router } from 'expo-router'
-import { useRef, useState, type ComponentRef } from 'react'
-import { Pressable, StyleSheet, type TextInput, View } from 'react-native'
+import { useIsFocused } from 'expo-router/react-navigation'
+import { useEffect, useRef, useState, type ComponentRef } from 'react'
+import { StyleSheet, type TextInput, useWindowDimensions, View } from 'react-native'
 import { useSpaceActions, useSpaces } from '../lib/data'
 import { haptics } from '../lib/haptics'
 import { childrenOf, spaceLabel, spacePath } from '../lib/spaces'
-import { PAGE, radius, useColors } from '../theme'
+import { PAGE, useColors } from '../theme'
 import { BottomSheet } from './BottomSheet'
 import { Button, Field, Row } from './controls'
 import { Icon } from './Icon'
-import { Picture } from './Picture'
-import { Skeleton } from './Skeleton'
+import { Grown, Pocket, PocketSkeleton } from './Pocket'
 import { Text } from './Text'
 
-// Undefined while they load.
-export function SpaceTiles({ spaces }: { spaces: Space[] | undefined }) {
-  const c = useColors()
+const GAP = 14
+// Once for each time the app is opened: at every visit to the tab it would be a wait.
+let peeked = false
+
+// Undefined while they load. `from`: where the small pockets of a sort were.
+export function SpaceTiles({ spaces, from }: { spaces: Space[] | undefined; from: Map<string, DOMRect> }) {
+  const { width: screen } = useWindowDimensions()
+  const width = Math.floor((screen - 2 * PAGE - GAP) / 2)
+  const focused = useIsFocused()
+  const loaded = !!spaces
+  const [peeking, setPeeking] = useState(!peeked)
+  useEffect(() => {
+    if (!peeking || !focused || !loaded) return
+    const id = setTimeout(() => {
+      peeked = true
+      setPeeking(false)
+    }, 1500)
+    return () => clearTimeout(id)
+  }, [peeking, focused, loaded])
+  const peek = peeking ? (focused ? 'rise' : 'in') : 'out'
   return (
     <View style={styles.tiles}>
       {spaces
-        ? spaces.map(s => (
-            <Pressable
-              key={s.id}
-              onPress={() => router.push({ pathname: '/space/[id]', params: { id: s.id } })}
-              accessibilityRole="button"
-              accessibilityLabel={`${s.name}, ${s.count} saved`}
-              style={({ pressed }) => [styles.tile, { opacity: pressed ? 0.7 : 1 }]}
-            >
-              <View style={[styles.covers, { backgroundColor: c.panel, borderColor: c.line2 }]}>
-                {s.covers
-                  .filter(i => i.thumb)
-                  .slice(0, 4)
-                  .map((i, _n, shown) => (
-                    <View
-                      key={i.id}
-                      // One fills the tile, two share it, more make a square.
-                      style={{ width: shown.length > 1 ? '50%' : '100%', height: shown.length > 2 ? '50%' : '100%' }}
-                    >
-                      <Picture path={i.thumb} style={{ flex: 1, aspectRatio: undefined }} />
-                    </View>
-                  ))}
-              </View>
-              <View style={{ flexDirection: 'row', alignItems: 'baseline', gap: 8 }}>
-                <Text variant="lead" numberOfLines={1} style={{ flexShrink: 1 }}>
-                  {s.name}
-                </Text>
-                <Text variant="label" tone="mute">
-                  {s.count}
-                </Text>
-              </View>
-            </Pressable>
+        ? spaces.map((s, i) => (
+            <Grown key={s.id} from={from.get(s.name)}>
+              <Pocket
+                name={s.name}
+                count={s.count}
+                cards={s.covers}
+                width={width}
+                peek={peek}
+                peekAfter={Math.min(i, 8) * 70}
+                onPress={() => router.push({ pathname: '/space/[id]', params: { id: s.id } })}
+              />
+            </Grown>
           ))
-        : Array.from({ length: 6 }, (_, i) => (
-            <View key={i} style={styles.tile}>
-              <Skeleton height={150} />
-              <Skeleton height={13} width="60%" />
-            </View>
-          ))}
+        : Array.from({ length: 6 }, (_, i) => <PocketSkeleton key={i} width={width} />)}
     </View>
   )
 }
@@ -201,14 +194,5 @@ export function SpacePicker({ item, open, onClose }: { item: string; open: boole
 }
 
 const styles = StyleSheet.create({
-  tiles: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: PAGE - 5, rowGap: 20 },
-  tile: { width: '50%', paddingHorizontal: 5, gap: 9 },
-  covers: {
-    height: 150,
-    borderRadius: radius.tile,
-    borderWidth: StyleSheet.hairlineWidth,
-    overflow: 'hidden',
-    flexDirection: 'row',
-    flexWrap: 'wrap',
-  },
+  tiles: { flexDirection: 'row', flexWrap: 'wrap', paddingHorizontal: PAGE, columnGap: GAP, rowGap: 22 },
 })

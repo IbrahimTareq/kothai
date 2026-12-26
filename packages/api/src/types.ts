@@ -222,18 +222,6 @@ export interface Space {
   canvas?: CanvasDoc // absent until first saved
 }
 
-// The last press of "Sort my saves", or what it is doing.
-export interface SpaceSort {
-  state: 'running' | 'done' | 'failed' | 'undone'
-  at: string // when it was asked for
-  done: number // saves judged so far, of `total`
-  total: number
-  left: number // that fit nowhere, once done
-  undo: boolean // whether there is a press to take back: this one, or the one before
-  spaces: { id: string; name: string; made: boolean; count: number }[] // the fullest first
-  error?: string
-}
-
 export interface ChatSummary {
   id: string
   title: string
