@@ -154,6 +154,9 @@
   /* a long host left a source's title a dozen characters */
   .cited-meta{max-width:35%}
   .spaces-grid{grid-template-columns:repeat(2,1fr)}
+  /* Beside its two buttons the title had room for "S…". */
+  .spaces-view .page-id{flex-wrap:wrap;row-gap:var(--space-8)}
+  .spaces-view .page-actions{flex-basis:100%;margin-left:0}
 }
 
 /* ─────────────────────── touch: pointer targets ──────────────────────────

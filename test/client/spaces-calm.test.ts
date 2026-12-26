@@ -29,3 +29,10 @@ test('a breadcrumb shows the focus ring', () => {
     /\.page-trail button:focus-visible\{outline:var\(--focus-ring\)/,
   )
 })
+
+// Beside two buttons a phone had room for "S…".
+test('on a phone the Spaces buttons go under the title', () => {
+  const css = src('styles/foundation/responsive.css')
+  assert.match(css, /\.spaces-view \.page-id\{flex-wrap:wrap/)
+  assert.match(css, /\.spaces-view \.page-actions\{flex-basis:100%;margin-left:0\}/)
+})
