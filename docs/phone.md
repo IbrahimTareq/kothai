@@ -20,7 +20,7 @@ The code works once, for five minutes. Click **New code** if it runs out.
 
 | Where Kothai runs | Address |
 |---|---|
-| Railway | The address you open it at |
+| Railway or Render | The address you open it at |
 | Your computer | `http://<computer-name>.local:5173`, or its [IP address](remote-access.md#at-home), like `http://192.168.1.20:5173`. Works on your home network only |
 | Your own server | Its https address |
 

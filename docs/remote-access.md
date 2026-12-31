@@ -17,7 +17,7 @@ To find the IP address:
 
 ## Away from home
 
-[Run Kothai on Railway](self-hosting.md#on-railway). It gives you a public https address that works on any device, and with Claude on the web.
+Run Kothai on [Railway](self-hosting.md#on-railway) or [Render](self-hosting.md#on-render). Either gives you a public https address that works on any device, and with Claude on the web.
 
 Already have a library at home? [Download a backup](backups.md#download-a-backup), then restore it in your new Kothai.
 

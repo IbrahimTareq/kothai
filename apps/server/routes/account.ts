@@ -29,6 +29,12 @@ const SIGN_IN_LIMIT = 4096
 const byAddress = createThrottle()
 const byAccount = createThrottle()
 
+function visitorHeader(): string {
+  if (process.env.RAILWAY_ENVIRONMENT) return 'x-real-ip'
+  if (process.env.RENDER) return 'cf-connecting-ip'
+  return 'x-forwarded-for'
+}
+
 // Who to count a wrong password against. Behind a proxy every connection comes
 // from the proxy, so counting by connection put all visitors under one lock:
 // ten wrong guesses by a stranger, at any email, kept the owner out.
@@ -38,15 +44,17 @@ const byAccount = createThrottle()
 // LAST forwarded address is the one the proxy added (Cloudflare keeps what the
 // visitor sent in front of it). Except on Railway, which puts its own edge last,
 // a different one each time, so nobody was ever locked there: it names the
-// visitor in X-Real-IP, which it always sets itself. Other proxies pass on a
-// forged one.
+// visitor in X-Real-IP, which it always sets itself. Render does the same with a
+// private address, and names the visitor in CF-Connecting-IP: Cloudflare, in
+// front of it, answers 403 to a request that brings its own. Other proxies pass
+// on a forged one of either.
 //
-// Someone who reaches the port from the private network can still forge either,
+// Someone who reaches the port from the private network can still forge any of them,
 // and so dodge the lock per address. The lock per account is what stops them.
 function visitorAddress(req: IncomingMessage): string {
   const peer = req.socket.remoteAddress
   if (peer && !isBlockedAddress(peer)) return peer
-  const named = req.headers[process.env.RAILWAY_ENVIRONMENT ? 'x-real-ip' : 'x-forwarded-for']
+  const named = req.headers[visitorHeader()]
   const last = [named ?? ''].flat().join(',').split(',').at(-1)?.trim() ?? ''
   return isIP(last) ? last : (peer ?? 'unknown')
 }

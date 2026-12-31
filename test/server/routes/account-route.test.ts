@@ -395,8 +395,28 @@ test('on Railway the visitor is X-Real-IP, not the edge that comes last in the l
   for (const i of edge.keys()) assert.equal((await from(...withOwner(railway('198.51.100.30', i)))).code, 200)
 })
 
-test('X-Real-IP counts for nothing elsewhere: other proxies pass on a forged one', async () => {
-  const forged = (ip: string): Caller => ['10.0.7.1', { 'x-real-ip': ip, 'x-forwarded-for': '203.0.113.31' }]
+// Render ends the list with its own balancer, a private address that changes
+// from one request to the next, and keeps what the visitor sent in front.
+test('on Render the visitor is CF-Connecting-IP, not the balancer that comes last in the list', async t => {
+  const render = (ip: string, i = 0): Caller => [
+    `10.226.1.${i + 2}`,
+    { 'cf-connecting-ip': ip, 'x-forwarded-for': `192.0.2.${i}, ${ip}, 172.71.195.123, 10.226.90.${i}` },
+  ]
+  process.env.RENDER = 'true'
+  t.after(() => delete process.env.RENDER)
+  for (let i = 0; i < 10; i++) {
+    const [peer, headers] = render('203.0.113.50', i)
+    assert.equal((await from(peer, `render${i}@example.com`, 'x', undefined, headers)).code, 401)
+  }
+  assert.equal((await from(...withOwner(render('203.0.113.50', 11)))).code, 429)
+  assert.equal((await from(...withOwner(render('198.51.100.50', 0)))).code, 200)
+})
+
+test('X-Real-IP and CF-Connecting-IP count for nothing elsewhere: other proxies pass on a forged one', async () => {
+  const forged = (ip: string): Caller => [
+    '10.0.7.1',
+    { 'x-real-ip': ip, 'cf-connecting-ip': ip, 'x-forwarded-for': '203.0.113.31' },
+  ]
   assert.equal(await afterGuesses('real', forged('198.51.100.31'), forged('198.51.100.32')), 429)
 })
 

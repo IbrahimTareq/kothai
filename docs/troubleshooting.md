@@ -1,6 +1,6 @@
 # Troubleshooting
 
-Start with the log. Run `kothai logs`, or open the deploy log on Railway.
+Start with the log. Run `kothai logs`, or open the deploy log on Railway or Render.
 
 ## It asks for a setup link
 
@@ -8,7 +8,7 @@ Nobody has created an account yet. The link is at the end of the log. Open it to
 
 ## I forgot my password
 
-Run `kothai reset-password` and open the link it prints. On Railway, set the variable `KOTHAI_RESET_PASSWORD` to `1` and redeploy. The link is in the log. Remove the variable afterwards.
+Run `kothai reset-password` and open the link it prints. On Railway or Render, set the variable `KOTHAI_RESET_PASSWORD` to `1` and redeploy. The link is in the log. Remove the variable afterwards.
 
 ## On Railway, the library is empty after an update
 

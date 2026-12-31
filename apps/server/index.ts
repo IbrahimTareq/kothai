@@ -111,9 +111,9 @@ setInterval(
 server.listen(PORT, () => {
   // The port it got, not the one asked for: PORT=0 lets the system pick a free one.
   const at = server.address()
-  // Railway says where it serves this. The log's link was to localhost there,
-  // which nobody could open.
-  const domain = process.env.RAILWAY_PUBLIC_DOMAIN
+  // Railway and Render say where they serve this. The log's link was to localhost
+  // on Railway, which nobody could open.
+  const domain = process.env.RAILWAY_PUBLIC_DOMAIN || process.env.RENDER_EXTERNAL_HOSTNAME
   const base = domain ? `https://${domain}` : `http://localhost:${typeof at === 'object' && at ? at.port : PORT}`
   console.log(`\n  📒 Kothai running at  ${base}\n`)
   const claimed = isClaimed(ownerId())

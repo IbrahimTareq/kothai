@@ -21,6 +21,14 @@ When Kothai is running, the script opens a link. Choose an email and password, t
 
 To update, redeploy the service, or turn on automatic updates under **Settings → Source**.
 
+## On Render
+
+1. [Deploy to Render](https://render.com/deploy?repo=https://github.com/IbrahimTareq/kothai). It uses a paid service with a 5 GB disk, because Render's free one can't keep your library. Check [the price](https://render.com/pricing) before you confirm.
+2. Open the service's log and follow the link under **No account yet**.
+3. Choose an email and password.
+
+To update, choose **Manual Deploy → Deploy latest reference**. Render doesn't update Kothai by itself.
+
 ## Everyday commands
 
 The script also installs a `kothai` command.

@@ -25,6 +25,6 @@ Kothai saves the library it replaces to `data/backups` first, so you can go back
 kothai update
 ```
 
-On Railway, redeploy the service. With Docker Compose, run `docker compose pull && docker compose up -d`. Your library is kept.
+On Railway, redeploy the service. On Render, choose **Manual Deploy → Deploy latest reference**. With Docker Compose, run `docker compose pull && docker compose up -d`. Your library is kept.
 
 **Coming from version 1?** The first start copies your library into a new file and leaves the old one alone. Kothai then asks you to create an account. If you had set `KOTHAI_PASSWORD`, enter an email and that password. If not, open the setup link at the end of the log.

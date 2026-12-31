@@ -32,9 +32,9 @@ With [Docker](https://docs.docker.com/get-started/get-docker/) installed, run:
 curl -fsSL https://getkothai.com/install.sh | sh
 ```
 
-Or put it on Railway, then open the link in the deploy log to create your account:
+Or put it on Railway or Render, then open the link in the deploy log to create your account:
 
-[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/kothai?referralCode=kothai)
+[![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/kothai?referralCode=kothai) [![Deploy to Render](https://render.com/images/deploy-to-render-button.svg)](https://render.com/deploy?repo=https://github.com/IbrahimTareq/kothai)
 
 Next: [connect an AI service](https://getkothai.com/docs/how-it-works/models) · [use it away from home](https://getkothai.com/docs/running-it/remote-access) · [backups](https://getkothai.com/docs/running-it/backups)
 

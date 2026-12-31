@@ -29,7 +29,7 @@ ollama pull llama3.2:3b && ollama pull nomic-embed-text && ollama pull llama3.2-
 
 3. In Kothai, choose **Use Ollama** on the first screen or in **Settings → AI**.
 
-If Kothai can't find it, see [Troubleshooting](troubleshooting.md#kothai-cant-find-ollama). Ollama is too slow to be useful on Railway, so use a hosted service there.
+If Kothai can't find it, see [Troubleshooting](troubleshooting.md#kothai-cant-find-ollama). Ollama is too slow to be useful on Railway or Render, so use a hosted service there.
 
 ## Speech
 

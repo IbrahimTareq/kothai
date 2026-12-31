@@ -2,7 +2,7 @@
 
 You don't need to change anything here. Most settings are in the app, under **Settings**.
 
-These environment variables are for the rest. On Railway, set them on the service. On your own computer, set them in [`docker-compose.yml`](../docker-compose.yml) and start Kothai with Docker Compose.
+These environment variables are for the rest. On Railway or Render, set them on the service. On your own computer, set them in [`docker-compose.yml`](../docker-compose.yml) and start Kothai with Docker Compose.
 
 ## General
 

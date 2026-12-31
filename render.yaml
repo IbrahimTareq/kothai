@@ -1,0 +1,17 @@
+# What the "Deploy to Render" button in the README sets up. Render reads it from
+# main at each click, so a change here reaches new installs at once, unreleased.
+services:
+  - type: web
+    name: kothai
+    runtime: image
+    image:
+      url: ghcr.io/ibrahimtareq/kothai:latest
+    # The smallest that can have a disk: on the free one every save would be lost
+    # at the next restart.
+    plan: 0.5c-512mb
+    healthCheckPath: /api/health
+    disk:
+      name: kothai-data
+      mountPath: /app/data
+      # Render can make a disk bigger later, never smaller.
+      sizeGB: 5

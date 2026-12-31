@@ -254,11 +254,16 @@ test('the setup link is in the log while unclaimed, and a reset link only on req
 
 // On Railway the link in the log was to localhost, which nobody there can open:
 // the code had to be copied out of it, and the address found by hand.
-test('on Railway, the link in the log is the one to click', async () => {
-  const server = serve(folder(), { RAILWAY_PUBLIC_DOMAIN: 'kothai.up.railway.app', KOTHAI_SETUP_CODE: 'c' })
-  await server.says('Setup code: c')
-  server.child.kill()
-  await server.gone
-  assert.match(server.text(), /^ {2}https:\/\/kothai\.up\.railway\.app\/#setup=c$/m)
-  assert.doesNotMatch(server.text(), /localhost|your own address/)
-})
+for (const [host, variable, domain] of [
+  ['Railway', 'RAILWAY_PUBLIC_DOMAIN', 'kothai.up.railway.app'],
+  ['Render', 'RENDER_EXTERNAL_HOSTNAME', 'kothai.onrender.com'],
+] as const) {
+  test(`on ${host}, the link in the log is the one to click`, async () => {
+    const server = serve(folder(), { [variable]: domain, KOTHAI_SETUP_CODE: 'c' })
+    await server.says('Setup code: c')
+    server.child.kill()
+    await server.gone
+    assert.ok(server.text().split('\n').includes(`  https://${domain}/#setup=c`), server.text())
+    assert.doesNotMatch(server.text(), /localhost|your own address/)
+  })
+}
