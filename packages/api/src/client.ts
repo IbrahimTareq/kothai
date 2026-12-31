@@ -272,8 +272,10 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     restore: (file: Blob) => post<RestoreResult>('/restore', file),
     wipe: (confirm: string) => post<WipeResult>('/wipe', { confirm } satisfies Body<'wipe'>),
 
-    // For a browser to download by itself.
+    // For a browser to download by itself. `restore` is for the phone app, which
+    // streams a backup there from its disk: its files are not Blobs `restore()` can send.
     links: {
+      restore: `${base}/restore`,
       export: `${base}/export`,
       backupNow: `${base}/backups/now`,
       backup: (name: string) => `${base}/backups/${at(name)}`,

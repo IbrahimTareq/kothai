@@ -209,6 +209,7 @@ export function Row({
   trailing,
   danger,
   first,
+  expanded,
   onPress,
 }: {
   label: string
@@ -217,6 +218,7 @@ export function Row({
   trailing?: ReactNode
   danger?: boolean
   first?: boolean
+  expanded?: boolean // for one that opens in place
   onPress?: () => void
 }) {
   const c = useColors()
@@ -224,14 +226,22 @@ export function Row({
     <Pressable
       onPress={onPress}
       disabled={!onPress}
+      // Its controls are pressed one by one: as one element a screen reader never reached them.
+      accessible={!!onPress || !trailing}
       accessibilityRole={onPress ? 'button' : 'text'}
+      accessibilityState={expanded === undefined ? undefined : { expanded }}
       style={s => [
         styles.row,
         first ? null : { borderTopWidth: StyleSheet.hairlineWidth, borderTopColor: c.line },
         pressed(s.pressed),
       ]}
     >
-      {icon ? <Icon name={icon} size={18} color={danger ? c.danger : c.dim} /> : null}
+      {icon ? (
+        // One width for all: a brand is drawn wider, and pushed its label out of line.
+        <View style={{ width: 18, alignItems: 'center' }}>
+          <Icon name={icon} size={18} color={danger ? c.danger : c.dim} />
+        </View>
+      ) : null}
       <View style={{ flex: 1, minWidth: 0 }}>
         <Text variant="lead" tone={danger ? 'danger' : 'ink'}>
           {label}
@@ -244,6 +254,27 @@ export function Row({
       </View>
       {trailing}
     </Pressable>
+  )
+}
+
+// One of a few, all in sight.
+export function Choice<T extends string>({
+  value,
+  options,
+  disabled,
+  onChange,
+}: {
+  value: T
+  options: Record<T, string>
+  disabled?: boolean
+  onChange: (v: T) => void
+}) {
+  return (
+    <View style={{ flexDirection: 'row', flexWrap: 'wrap', gap: 6 }}>
+      {(Object.keys(options) as T[]).map(o => (
+        <Chip key={o} label={options[o]} on={o === value} onPress={disabled ? undefined : () => onChange(o)} />
+      ))}
+    </View>
   )
 }
 

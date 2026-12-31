@@ -112,6 +112,12 @@ const linked = () =>
     return m.run
   })
 
+test('the address the app sends a backup to is the one restore() uses', () => {
+  const m = match(routes, 'POST', new URL(api.links.restore).pathname)
+  assert.ok(m && m !== 'method')
+  assert.equal(m.run, routes.find(([, path]) => path === '/api/v1/restore')?.[2])
+})
+
 // The server refuses a change without it: see the content types in router.ts.
 test('every change names a content type a browser must ask about first', () => {
   const bare = sent.filter(

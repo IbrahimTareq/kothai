@@ -11,7 +11,7 @@
 // blank out a result sitting under another source. Its steps stay folded until
 // asked for: six paragraphs at once were most of what made Settings a wall of
 // text. A file dropped on a folded row still imports. Adding a platform is an
-// entry in IMPORT_SOURCES (apps/web/domain/importFile.ts), a block of
+// entry in IMPORT_SOURCES (packages/api/src/import-file.ts), a block of
 // instructions below, and a parser in apps/server/import/.
 import { useState, useRef } from 'react'
 import type { ChangeEvent, DragEvent, ReactNode } from 'react'
@@ -19,7 +19,7 @@ import { SettingsFold, RowStatus } from './SettingsRow'
 import { Icon } from '../icons'
 import type { ImportResult } from '@kothai/api'
 import { API, apiError } from '../../data/api'
-import { IMPORT_SOURCES, validateImportFiles, type ImportSource } from '../../domain/importFile'
+import { IMPORT_SOURCES, validateImportFiles, type ImportSource } from '@kothai/api/import-file'
 import { Button } from '../../ui/Button'
 
 // Keyed by source id. Kept here rather than in the pure descriptor module so
@@ -121,7 +121,7 @@ function ImportSourceRow({ source }: { source: ImportSource }) {
     setImporting(false)
   }
 
-  // One gate for both entry points (picker and drop) — see domain/importFile.ts.
+  // One gate for both entry points (picker and drop) — see import-file.ts in packages/api.
   // A dropped file has been through no `accept` filter at all, so the checks
   // have to run in code, not just on the input.
   const acceptFiles = (files: File[]) => {

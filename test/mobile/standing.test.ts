@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict'
 import { registerHooks } from 'node:module'
 import test from 'node:test'
-import type { Backups, Jobs, Settings } from '@kothai/api'
+import type { Backups, Jobs, Key, Settings } from '@kothai/api'
 
 // The phone's file and theme, as plain objects.
 const phone = { file: null as string | null, scheme: '' }
@@ -21,7 +21,7 @@ registerHooks({
     return next(specifier, context)
   },
 })
-const { aiLine, backupsLine, readingCost } = await import('../../apps/mobile/src/lib/standing.ts')
+const { aiLine, backupsLine, keyLine, readingCost } = await import('../../apps/mobile/src/lib/standing.ts')
 const { setTheme, theme } = await import('../../apps/mobile/src/lib/appearance.ts')
 
 const settings = {
@@ -37,18 +37,20 @@ const jobs = (over: Partial<Jobs>): Jobs => ({
   ...over,
 })
 
-test('AI says what needs doing before what it is connected to, and offers only what a press can do', () => {
-  assert.deepEqual(aiLine(settings, jobs({})), { text: 'Connected to Anthropic' })
-  assert.deepEqual(aiLine(settings, jobs({ failed: 1, waiting: 2, count: 9 })), {
-    text: '1 save could not be read. Tap to try again',
-    offer: 'retry',
-  })
-  assert.deepEqual(aiLine(settings, jobs({ waiting: 2, running: 1, count: 9 })), { text: 'Reading 3 saves' })
-  assert.equal(aiLine(settings, jobs({ count: 1200 })).offer, 'read')
-  assert.equal(aiLine(settings, jobs({ old: 1872 })).offer, 'old')
-  assert.equal(aiLine(settings, jobs({ old: 1872, failed: 1 })).offer, 'retry')
+test('AI says what needs doing before what it is connected to', () => {
+  assert.equal(aiLine(settings, jobs({})), 'Connected to Anthropic')
+  assert.equal(aiLine(settings, jobs({ failed: 1, waiting: 2, count: 9 })), '1 save could not be read')
+  assert.equal(aiLine(settings, jobs({ waiting: 2, running: 1, count: 9 })), 'Reading 3 saves')
+  assert.equal(aiLine(settings, jobs({ count: 1200 })), '1,200 saves not read yet')
   const off = { ...settings, endpoint: { ...settings.endpoint, configured: false } }
-  assert.deepEqual(aiLine(off, jobs({ count: 9 })), { text: 'Not connected' })
+  assert.equal(aiLine(off, jobs({ count: 9 })), 'Not connected')
+})
+
+test('a key says what it can do and when it was last used', () => {
+  const key: Key = { id: 'k', name: 'n', scope: 'save', createdAt: '', lastUsedAt: null }
+  assert.equal(keyLine(key), 'Save only, never used')
+  const now = Date.parse('2026-12-25T12:00:00.000Z')
+  assert.equal(keyLine({ ...key, scope: 'mcp', lastUsedAt: '2026-12-25T09:00:00.000Z' }, now), 'Assistant, used 3h ago')
 })
 
 test('reading what was saved without AI says what it costs first', () => {

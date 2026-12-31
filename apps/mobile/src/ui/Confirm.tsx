@@ -10,6 +10,7 @@ interface Question {
   body?: string
   confirm: string
   onConfirm: () => void
+  onCancel?: () => void // for one that has something to put away
 }
 const Ask = createContext<(q: Question) => void>(() => {})
 export const useConfirm = () => useContext(Ask)
@@ -23,10 +24,14 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
     setQ(next)
     setOpen(true)
   }, [])
+  const cancel = () => {
+    setOpen(false)
+    q?.onCancel?.()
+  }
   return (
     <Ask.Provider value={ask}>
       {children}
-      <BottomSheet visible={open} onClose={() => setOpen(false)} bottomInset={12}>
+      <BottomSheet visible={open} onClose={cancel} bottomInset={12}>
         {q ? (
           <>
             <Text variant="title" accessibilityRole="header" style={{ marginTop: 20 }}>
@@ -47,7 +52,7 @@ export function ConfirmProvider({ children }: { children: ReactNode }) {
                 q.onConfirm()
               }}
             />
-            <Row label="Cancel" onPress={() => setOpen(false)} />
+            <Row label="Cancel" onPress={cancel} />
           </>
         ) : null}
       </BottomSheet>

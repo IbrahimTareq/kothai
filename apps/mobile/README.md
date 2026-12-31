@@ -6,7 +6,9 @@ share sheet.
 
 - **Everything** searches, filters and scrolls the library; **Spaces** and
   **Ask** are the web's, without the canvas; **+** saves a link, a note or
-  photos; **Settings** shows what is waiting to send, and Disconnect.
+  photos; **Settings** has the server it is connected to, what is waiting to
+  send, and the web's pages (`src/app/settings/`): AI, Import, Backups & data,
+  Phone & keys. Connecting another phone stays on the web, which shows the code.
 - **Connect** scans the code in Kothai on the web, Settings → Phone & keys →
   Connect a phone (`src/ui/Scanner.tsx`), or takes an address, email and
   password typed in. Scanning needs the camera and typing does not, so typing

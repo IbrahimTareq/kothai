@@ -3,20 +3,23 @@ import Constants from 'expo-constants'
 import { router, useFocusEffect } from 'expo-router'
 import { useIsFocused } from 'expo-router/react-navigation'
 import { useCallback, useState } from 'react'
-import { Linking, ScrollView, View } from 'react-native'
+import { Linking, Pressable, ScrollView, View } from 'react-native'
 import { adopt, drain, elsewhere, pending, recent, type Outcome } from '../../../modules/kothai-share'
 import { useAccount } from '../../lib/account'
-import { setTheme, theme, THEMES, type Theme } from '../../lib/appearance'
-import { useStanding, useTrash } from '../../lib/data'
+import { setTheme, theme, type Theme } from '../../lib/appearance'
+import { useTrash } from '../../lib/data'
 import { forgetLibrary } from '../../lib/forget'
+import { fullHost } from '../../lib/phoneCode'
 import { hostOf } from '../../lib/source'
-import { aiLine, backupsLine, readingCost, saves } from '../../lib/standing'
-import { PAGE, useColors } from '../../theme'
+import { useBackups, useJobs, useKeys, useSettings } from '../../lib/settings'
+import { aiLine, backupsLine, keysLine, saves } from '../../lib/standing'
+import { PAGE, radius, useColors } from '../../theme'
 import { useConfirm } from '../../ui/Confirm'
-import { Chip, Row } from '../../ui/controls'
+import { Choice, Row } from '../../ui/controls'
 import { Title } from '../../ui/Header'
 import { Icon } from '../../ui/Icon'
 import { useNotice } from '../../ui/Notice'
+import { More } from '../../ui/SettingsPage'
 import { useTabBarSpace } from '../../ui/TabBar'
 import { Text } from '../../ui/Text'
 
@@ -42,11 +45,14 @@ export default function Settings() {
       look()
     }, [look]),
   )
-  const looking = useIsFocused()
-  const { data: trash } = useTrash(looking)
-  const { settings, jobs, backups, start } = useStanding(looking)
+  const { data: trash } = useTrash(useIsFocused())
+  // Each arrives by itself, and one that fails leaves its line blank: the page behind
+  // it says what went wrong.
+  const { data: settings } = useSettings()
+  const { data: backups } = useBackups()
+  const { data: keys } = useKeys()
+  const jobs = useJobs()
   if (!at) return null
-  const ai = settings && aiLine(settings, jobs)
   const out = <Icon name="open" size={16} color={c.mute} />
 
   const send = async () => {
@@ -79,43 +85,8 @@ export default function Settings() {
     <ScrollView contentContainerStyle={{ paddingBottom: 32 + bottom }} showsVerticalScrollIndicator={false}>
       <Title>Settings</Title>
       <View style={{ paddingHorizontal: PAGE, gap: 28 }}>
-        <View>
-          <Row
-            first
-            label="Trash"
-            detail={trash && (trash.length ? saves(trash.length) : 'Empty')}
-            trailing={<Icon name="forward" size={16} color={c.mute} />}
-            onPress={() => router.push('/trash')}
-          />
-          <Row
-            label="AI"
-            detail={ai?.text}
-            trailing={ai?.offer ? undefined : out}
-            onPress={
-              ai?.offer === 'retry'
-                ? () => start.mutate('retry')
-                : (ai?.offer === 'read' || ai?.offer === 'old') && jobs
-                  ? () => {
-                      const what = ai.offer === 'old' ? 'old' : 'read'
-                      confirm({
-                        title: what === 'old' ? 'Check your older saves?' : 'Read them now?',
-                        body: readingCost(jobs, what === 'old'),
-                        confirm: what === 'old' ? 'Check them' : 'Read them',
-                        onConfirm: () => start.mutate(what),
-                      })
-                    }
-                  : () => Linking.openURL(`${at.server}/settings/ai`)
-            }
-          />
-          <Row
-            label="Backups"
-            detail={backups && backupsLine(backups)}
-            trailing={out}
-            onPress={() => Linking.openURL(`${at.server}/settings/backups`)}
-          />
-        </View>
-        <View>
-          <Row first label="Theme" trailing={<ThemeChoice />} />
+        <View style={{ gap: 8 }}>
+          <Instance server={at.server} keyName={at.keyName} />
           {waiting ? (
             <Row
               label="Waiting to send"
@@ -156,28 +127,60 @@ export default function Settings() {
         <View>
           <Row
             first
-            label={hostOf(at.server)}
-            detail="Imports, keys and the rest of Settings"
-            trailing={out}
-            onPress={() => Linking.openURL(at.server)}
+            icon="spark"
+            label="AI"
+            detail={settings && aiLine(settings, jobs)}
+            trailing={<More />}
+            onPress={() => router.push('/settings/ai')}
           />
-          <Row label="Privacy" trailing={out} onPress={() => Linking.openURL('https://getkothai.com/privacy')} />
+          <Row icon="import" label="Import" trailing={<More />} onPress={() => router.push('/settings/import')} />
           <Row
-            danger
-            label="Disconnect"
-            detail={`Connected as ${at.keyName}`}
-            onPress={() =>
-              confirm({
-                title: 'Disconnect this phone?',
-                body: waiting
-                  ? `Your library stays on your server. ${waiting} not sent yet will wait here until you connect to it again.`
-                  : 'Your library stays on your server.',
-                confirm: 'Disconnect',
-                onConfirm: disconnect,
-              })
-            }
+            icon="disk"
+            label="Backups & data"
+            detail={backups && backupsLine(backups)}
+            trailing={<More />}
+            onPress={() => router.push('/settings/backups')}
           />
+          <Row
+            icon="trash"
+            label="Trash"
+            detail={trash && (trash.length ? saves(trash.length) : 'Empty')}
+            trailing={<More />}
+            onPress={() => router.push('/trash')}
+          />
+          <Row
+            icon="key"
+            label="Phone & keys"
+            detail={keys && keysLine(keys)}
+            trailing={<More />}
+            onPress={() => router.push('/settings/keys')}
+          />
+          <Row icon="theme" label="Theme" trailing={<ThemeChoice />} />
         </View>
+        <Row
+          first
+          icon="privacy"
+          label="Privacy"
+          trailing={out}
+          onPress={() => Linking.openURL('https://getkothai.com/privacy')}
+        />
+        <Row
+          first
+          danger
+          icon="leave"
+          label="Disconnect"
+          detail="Your library stays on your server"
+          onPress={() =>
+            confirm({
+              title: 'Disconnect this phone?',
+              body: waiting
+                ? `Your library stays on your server. ${waiting} not sent yet will wait here until you connect to it again.`
+                : 'Your library stays on your server.',
+              confirm: 'Disconnect',
+              onConfirm: disconnect,
+            })
+          }
+        />
         <Text variant="label" tone="mute">
           Kothai {Constants.expoConfig?.version}
         </Text>
@@ -188,21 +191,64 @@ export default function Settings() {
 
 const THEME_NAMES: Record<Theme, string> = { auto: 'Auto', light: 'Light', dark: 'Dark' }
 
+// The Kothai this phone is connected to, set apart from what can be changed in it.
+function Instance({ server, keyName }: { server: string; keyName: string }) {
+  const c = useColors()
+  return (
+    <Pressable
+      onPress={() => Linking.openURL(server)}
+      accessibilityRole="link"
+      accessibilityLabel={`Connected to ${fullHost(server)} as ${keyName}. Opens it in the browser`}
+      style={({ pressed }) => ({
+        flexDirection: 'row',
+        alignItems: 'center',
+        gap: 14,
+        padding: 16,
+        borderRadius: radius.card,
+        borderWidth: 1,
+        borderColor: c.line,
+        backgroundColor: c.raise,
+        opacity: pressed ? 0.6 : 1,
+      })}
+    >
+      <View
+        style={{
+          width: 44,
+          height: 44,
+          borderRadius: radius.card,
+          alignItems: 'center',
+          justifyContent: 'center',
+          backgroundColor: c.panel,
+        }}
+      >
+        <Icon name="server" size={20} />
+      </View>
+      <View style={{ flex: 1, minWidth: 0 }}>
+        <Text variant="meta" tone="mute">
+          Connected to
+        </Text>
+        <Text variant="titleSm" numberOfLines={1} ellipsizeMode="middle">
+          {fullHost(server)}
+        </Text>
+        <Text variant="meta" tone="mute" numberOfLines={1}>
+          {keyName}
+        </Text>
+      </View>
+      <Icon name="open" size={16} color={c.mute} />
+    </Pressable>
+  )
+}
+
 function ThemeChoice() {
   const [now, setNow] = useState(theme)
   return (
-    <View style={{ flexDirection: 'row', gap: 6 }}>
-      {THEMES.map(t => (
-        <Chip
-          key={t}
-          label={THEME_NAMES[t]}
-          on={t === now}
-          onPress={() => {
-            setTheme(t)
-            setNow(t)
-          }}
-        />
-      ))}
-    </View>
+    <Choice
+      value={now}
+      options={THEME_NAMES}
+      onChange={t => {
+        setTheme(t)
+        setNow(t)
+      }}
+    />
   )
 }

@@ -1,6 +1,6 @@
 // The one line each row of Settings gives about itself: how it stands, or what
 // needs attention, which outranks it. As the web's (domain/settingsLine.ts).
-import type { Backups, Jobs, Settings } from '@kothai/api'
+import type { Backups, Jobs, Key, Settings } from '@kothai/api'
 import { when } from './when.ts'
 
 export const saves = (n: number) => `${n.toLocaleString('en')} save${n === 1 ? '' : 's'}`
@@ -10,20 +10,26 @@ function since(iso: string, now?: number) {
   return at === 'now' ? 'just now' : /^\d+[mhd]$/.test(at) ? `${at} ago` : `on ${at}`
 }
 
-// `offer` is what a press does here; without one it opens on the web.
-export function aiLine(
-  { endpoint, catalogue }: Settings,
-  jobs?: Jobs,
-): { text: string; offer?: 'retry' | 'read' | 'old' } {
-  if (!endpoint.configured) return { text: 'Not connected' }
-  if (jobs?.failed) return { text: `${saves(jobs.failed)} could not be read. Tap to try again`, offer: 'retry' }
+export function aiLine({ endpoint, catalogue }: Settings, jobs?: Jobs): string {
+  if (!endpoint.configured) return 'Not connected'
+  if (jobs?.failed) return `${saves(jobs.failed)} could not be read`
   const left = jobs ? jobs.waiting + jobs.running : 0
-  if (left) return { text: `Reading ${saves(left)}` }
-  if (jobs?.count) return { text: `${saves(jobs.count)} not read yet. Tap to read them`, offer: 'read' }
-  if (jobs?.old) return { text: `${saves(jobs.old)} not checked for places and links. Tap to check them`, offer: 'old' }
+  if (left) return `Reading ${saves(left)}`
+  if (jobs?.count) return `${saves(jobs.count)} not read yet`
   const service = catalogue.find(e => e.id === endpoint.providerId)
-  return { text: `Connected to ${service?.label ?? endpoint.host ?? 'a service of your own'}` }
+  return `Connected to ${service?.label ?? endpoint.host ?? 'a service of your own'}`
 }
+
+export const keysLine = (keys: Key[]) => `${keys.length} key${keys.length === 1 ? '' : 's'}`
+
+// "Save only, used 3h ago", under a key's name.
+export const SCOPE_NAMES: Record<Key['scope'], string> = {
+  save: 'Save only',
+  full: 'Full access',
+  mcp: 'Assistant',
+}
+export const keyLine = ({ scope, lastUsedAt }: Key, now?: number) =>
+  `${SCOPE_NAMES[scope]}, ${lastUsedAt ? `used ${since(lastUsedAt, now)}` : 'never used'}`
 
 // Asked before reading what was saved without AI, which is paid for.
 export function readingCost(jobs: Jobs, old = false): string {

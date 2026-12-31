@@ -496,28 +496,3 @@ export function useTrash(looking = true) {
   })
   return { data: list.data, error: list.error, refetch: list.refetch, restore, empty }
 }
-
-// How the library stands, for Settings. Each arrives by itself, and one that
-// fails leaves its line blank.
-export function useStanding(looking: boolean) {
-  const { api } = useAccount()
-  const client = useQueryClient()
-  const say = useNotice()
-  const ask = { enabled: looking, staleTime: 0 }
-  const settings = useQuery({ queryKey: ['settings'], queryFn: () => api.settings(), ...ask })
-  const backups = useQuery({ queryKey: ['backups'], queryFn: () => api.backups(), ...ask })
-  const jobs = useQuery({
-    queryKey: ['jobs'],
-    queryFn: () => api.jobs(),
-    ...ask,
-    refetchInterval: ({ state: { data } }) => (data && data.waiting + data.running > 0 ? 3000 : false),
-  })
-  const start = useMutation({
-    mutationFn: async (what: 'retry' | 'read' | 'old') => {
-      await (what === 'retry' ? api.retryJobs() : api.readSaved(what === 'old'))
-    },
-    onError: e => say(e.message),
-    onSettled: () => client.invalidateQueries({ queryKey: ['jobs'] }),
-  })
-  return { settings: settings.data, backups: backups.data, jobs: jobs.data, start }
-}

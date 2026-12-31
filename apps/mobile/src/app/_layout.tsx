@@ -82,6 +82,10 @@ function Screens() {
           <Stack.Screen name="chats" />
           <Stack.Screen name="search" />
           <Stack.Screen name="trash" />
+          <Stack.Screen name="settings/ai" />
+          <Stack.Screen name="settings/import" />
+          <Stack.Screen name="settings/backups" />
+          <Stack.Screen name="settings/keys" />
         </Stack.Protected>
         <Stack.Protected guard={!at} redirectTo="(tabs)">
           <Stack.Screen name="connect" options={{ animation: 'fade' }} />

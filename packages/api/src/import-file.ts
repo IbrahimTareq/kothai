@@ -1,7 +1,7 @@
 // Accept/reject rules for the files on their way to /api/v1/imports, plus the
-// per-platform source descriptors the Import section renders from. Kept pure
-// and separate from Settings.tsx so both entry points share one set of checks
-// and so they're unit-testable without a DOM.
+// per-platform source descriptors the Import pages of the web and the phone app
+// render from. Kept pure so every entry point shares one set of checks and so
+// they're unit-testable without a DOM.
 //
 // Drag-and-drop is the reason this isn't just inline in the change handler:
 // the file picker enforces each source's `accept` for us, but a file DROPPED
@@ -95,7 +95,7 @@ export function validateImportFile(name: string, size: number, source: ImportSou
   // Type is checked before size: a 4GB .png is the wrong file, and telling
   // someone it's "too big" would send them off to shrink something that was
   // never going to import.
-  if (!source.extensions.test(name)) return `That is not an export file. Drop a ${source.extensionsLabel}.`
+  if (!source.extensions.test(name)) return `That is not an export file. Choose a ${source.extensionsLabel}.`
   if (size <= 0) return 'That file is empty.'
   if (size > MAX_IMPORT_BYTES) return source.tooBig
   return null
@@ -115,7 +115,7 @@ export function validateImportFiles(
   for (const f of files) {
     // Per-file type and empty checks first, so "that's the wrong file" always
     // beats "that's too big" — same reasoning as validateImportFile above.
-    if (!source.extensions.test(f.name)) return `${f.name} is not an export file. Drop a ${source.extensionsLabel}.`
+    if (!source.extensions.test(f.name)) return `${f.name} is not an export file. Choose a ${source.extensionsLabel}.`
     if (f.size <= 0) return `${f.name} is empty.`
     total += f.size
   }
