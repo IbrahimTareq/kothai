@@ -554,16 +554,18 @@ test('a library of thousands moves in seconds, not minutes', () => {
     const at = mkdtempSync(path.join(dir, `${n}-`))
     const notes = Array.from({ length: n }, (_, i) => ({ id: `n${i}`, url: `https://x/${i}` }))
     const { file, uploads } = writeOldLibrary(at, { notes })
-    const started = performance.now()
+    const started = process.cpuUsage()
     moveLibrary(file, path.join(at, 'library.db'), uploads)
-    return performance.now() - started
+    const { user, system } = process.cpuUsage(started)
+    return (user + system) / 1000
   }
   // Four thousand took 7 s when every read looked through every job. A fixed
   // limit failed on CI, whose runners took 10 s for what a laptop does in
-  // 2.6 s (2026-12-22), so four times the notes is measured against one
-  // times: about 4x when the move grows with the library, 16x when it is
-  // quadratic as it was.
+  // 2.6 s (2026-12-22), so four times the notes is measured against one times.
+  // In CPU time: by the clock, other work on the machine made it anything from
+  // 2x to 16x (2026-12-31). It is under 4x, and 6.5x without `jobs_by_item`,
+  // which the limit of 8x there was before let through.
   const one = timeMove(1000)
   const four = timeMove(4000)
-  assert.ok(four < one * 8, `${Math.round(one)} ms for 1000, ${Math.round(four)} ms for 4000`)
+  assert.ok(four < one * 5, `${Math.round(one)} ms for 1000, ${Math.round(four)} ms for 4000`)
 })
