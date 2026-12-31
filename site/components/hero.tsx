@@ -3,7 +3,7 @@
 import Link from 'next/link'
 import { useTheme } from 'next-themes'
 import { useEffect, useState } from 'react'
-import { ArrowRight, Moon, Play, Sun } from 'lucide-react'
+import { ArrowRight, Moon, Sun } from 'lucide-react'
 import { GithubMark } from '@/components/github-mark'
 import { Cloudscape } from '@/components/cloudscape'
 import { REPO } from '@/lib/constants'
@@ -14,8 +14,8 @@ const NIGHT_SKY = { colorBottom: '#0a1626', colorMid: '#16304f', colorTop: '#2b5
 
 const BUTTON =
   'inline-flex items-center gap-2 rounded-lg border bg-white px-4 py-2 text-sm font-semibold ' +
-  'text-[#292827] transition-colors duration-200'
-const LIVE = `${BUTTON} border-slate-300 hover:border-slate-500 hover:bg-slate-100 active:bg-slate-200`
+  'text-[#292827] transition-colors duration-200 ' +
+  'border-slate-300 hover:border-slate-500 hover:bg-slate-100 active:bg-slate-200'
 
 export function Hero() {
   const { resolvedTheme, setTheme } = useTheme()
@@ -42,18 +42,12 @@ export function Hero() {
       </h1>
 
       <div className="mt-4 flex flex-wrap items-center justify-center gap-2 sm:mt-8 sm:gap-3">
-        <Link href="/docs/getting-started/what-is-kothai" className={LIVE}>
+        <Link href="/docs/getting-started/what-is-kothai" className={BUTTON}>
           <ArrowRight className="size-4" />
           Get started
         </Link>
 
-        <span className={`${BUTTON} hidden cursor-not-allowed border-slate-200 text-[#292827]/40 sm:inline-flex`} aria-disabled>
-          <Play className="size-4" />
-          Live Demo
-          <span className="rounded-full bg-[#292827]/7 px-1.5 py-0.5 text-xs">Soon</span>
-        </span>
-
-        <a href={REPO} target="_blank" rel="noreferrer" className={LIVE}>
+        <a href={REPO} target="_blank" rel="noreferrer" className={BUTTON}>
           <GithubMark className="size-4" />
           GitHub
         </a>
@@ -67,13 +61,6 @@ export function Hero() {
       >
         {dark ? <Moon className="size-4" /> : <Sun className="size-4" />}
       </button>
-
-      <Link
-        href="/privacy"
-        className="mt-3 text-xs text-[#292827] underline underline-offset-2 sm:absolute sm:bottom-2 sm:left-1/2 sm:mt-0 sm:-translate-x-1/2 dark:text-[#f2f0ed]"
-      >
-        Privacy
-      </Link>
     </main>
   )
 }
