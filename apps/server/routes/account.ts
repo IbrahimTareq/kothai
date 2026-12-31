@@ -36,16 +36,18 @@ const byAccount = createThrottle()
 // Only a connection from a private address can be a proxy's; one from the
 // internet says who it is by itself, and its headers are whatever it sent. The
 // LAST forwarded address is the one the proxy added (Cloudflare keeps what the
-// visitor sent in front of it). Railway documents X-Real-IP alone, read only
-// when there is no list: other proxies pass on a forged one untouched.
+// visitor sent in front of it). Except on Railway, which puts its own edge last,
+// a different one each time, so nobody was ever locked there: it names the
+// visitor in X-Real-IP, which it always sets itself. Other proxies pass on a
+// forged one.
 //
-// Someone who reaches the port from the private network can still forge both,
+// Someone who reaches the port from the private network can still forge either,
 // and so dodge the lock per address. The lock per account is what stops them.
 function visitorAddress(req: IncomingMessage): string {
   const peer = req.socket.remoteAddress
   if (peer && !isBlockedAddress(peer)) return peer
-  const forwarded = [req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'] ?? ''].flat().join(',')
-  const last = forwarded.split(',').at(-1)?.trim() ?? ''
+  const named = req.headers[process.env.RAILWAY_ENVIRONMENT ? 'x-real-ip' : 'x-forwarded-for']
+  const last = [named ?? ''].flat().join(',').split(',').at(-1)?.trim() ?? ''
   return isIP(last) ? last : (peer ?? 'unknown')
 }
 

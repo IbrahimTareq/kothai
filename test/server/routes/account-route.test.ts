@@ -376,12 +376,28 @@ test('only the address the proxy added counts, not what the visitor sent in fron
   assert.equal((await from(...withOwner(listed('198.51.100.99, 203.0.113.20')))).code, 429)
 })
 
-test('X-Real-IP counts when there is no list (Railway), and never over one', async () => {
-  const real = (ip: string, more = {}): Caller => ['100.64.0.3', { 'x-real-ip': ip, ...more }]
-  assert.equal(await afterGuesses('real', real('203.0.113.30'), real('198.51.100.30')), 200)
-  assert.equal((await from(...withOwner(real('203.0.113.30')))).code, 429)
-  const forged = real('198.51.100.31', { 'x-forwarded-for': '203.0.113.31' })
-  assert.equal(await afterGuesses('over', forged, real('198.51.100.31')), 200)
+// Seen on Railway, 2026-12-31: its edge puts an address of its own last, one of
+// several, so no guesser was ever locked and all visitors shared those few. It
+// drops what the visitor sent in either header.
+test('on Railway the visitor is X-Real-IP, not the edge that comes last in the list', async t => {
+  const edge = ['152.233.15.120', '152.233.15.121', '152.233.68.105']
+  const railway = (ip: string, i = 0): Caller => [
+    `100.64.0.${i + 2}`,
+    { 'x-real-ip': ip, 'x-forwarded-for': `${ip}, ${edge[i % edge.length]}` },
+  ]
+  process.env.RAILWAY_ENVIRONMENT = 'production'
+  t.after(() => delete process.env.RAILWAY_ENVIRONMENT)
+  for (let i = 0; i < 10; i++) {
+    const [peer, headers] = railway('203.0.113.30', i)
+    assert.equal((await from(peer, `edge${i}@example.com`, 'x', undefined, headers)).code, 401)
+  }
+  assert.equal((await from(...withOwner(railway('203.0.113.30', 11)))).code, 429)
+  for (const i of edge.keys()) assert.equal((await from(...withOwner(railway('198.51.100.30', i)))).code, 200)
+})
+
+test('X-Real-IP counts for nothing elsewhere: other proxies pass on a forged one', async () => {
+  const forged = (ip: string): Caller => ['10.0.7.1', { 'x-real-ip': ip, 'x-forwarded-for': '203.0.113.31' }]
+  assert.equal(await afterGuesses('real', forged('198.51.100.31'), forged('198.51.100.32')), 429)
 })
 
 test('a connection straight from the internet cannot name another address', async () => {
