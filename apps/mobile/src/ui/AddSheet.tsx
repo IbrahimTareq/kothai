@@ -1,5 +1,5 @@
 import { useQueryClient } from '@tanstack/react-query'
-import { File, Paths } from 'expo-file-system'
+import { File } from 'expo-file-system'
 import { Image } from 'expo-image'
 import * as ImagePicker from 'expo-image-picker'
 import { useEffect, useRef, useState, type ComponentRef } from 'react'
@@ -8,6 +8,7 @@ import { nameOf, save, saveFile } from '../../modules/kothai-share'
 import { useAccount } from '../lib/account'
 import { type Attached, kindOf, said, saveAll, whyNotAttach, willSave } from '../lib/attach'
 import { haptics } from '../lib/haptics'
+import { dropPicked } from '../lib/library'
 import { radius, useColors } from '../theme'
 import { BottomSheet } from './BottomSheet'
 import { Round } from './controls'
@@ -44,6 +45,7 @@ export function AddSheet({ open, onClose }: { open: boolean; onClose: () => void
       const picked = await pick()
       setFiles(had => [...had, ...picked.filter(f => !whyNotAttach(f))])
       setProblem(picked.map(whyNotAttach).find(Boolean) ?? '')
+      picked.filter(whyNotAttach).forEach(drop)
     } catch (e) {
       console.warn('[add]', e)
       setProblem("Couldn't open that. Try again")
@@ -206,8 +208,4 @@ const documents = async (): Promise<Attached[]> => {
   )
 }
 
-// Only a copy in the app's own cache, never the person's own file.
-function drop({ uri }: Attached) {
-  const copy = new File(uri)
-  if (uri.startsWith(Paths.cache.uri) && copy.exists) copy.delete()
-}
+const drop = ({ uri }: Attached) => dropPicked(new File(uri))
