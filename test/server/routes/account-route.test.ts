@@ -314,8 +314,14 @@ test('a backup upload (application/octet-stream) passes the rule — it forces t
 
 // ---- brute force --------------------------------------------------------
 
-const from = async (address: string, email: string, password: string, keyName?: string) => {
-  const req = mockReq({ method: 'POST', body: JSON.stringify({ email, password, keyName }) })
+const from = async (
+  address: string,
+  email: string,
+  password: string,
+  keyName?: string,
+  headers?: Record<string, string>,
+) => {
+  const req = mockReq({ method: 'POST', body: JSON.stringify({ email, password, keyName }), headers })
   Object.defineProperty(req.socket, 'remoteAddress', { value: address })
   const { res, sent } = mockRes()
   await handleSignIn(req, res)
@@ -335,6 +341,57 @@ test('one address is locked after ten failures, whichever accounts they tried', 
   for (let i = 0; i < 10; i++) await from('10.0.2.1', `guess${i}@example.com`, 'x')
   // Knowing the password does not get past it.
   assert.equal((await from('10.0.2.1', EMAIL, PASSWORD)).code, 429)
+})
+
+// Behind a proxy every request comes from the proxy's own address, so ten wrong
+// guesses by a stranger, at any email, kept the owner out for 15 minutes.
+test('a stranger behind the same proxy locks out themselves, not the owner', async () => {
+  const by = (visitor: string, email: string, password: string) =>
+    from('172.18.0.1', email, password, undefined, { 'x-forwarded-for': visitor })
+  for (let i = 0; i < 10; i++) assert.equal((await by('203.0.113.9', `proxied${i}@example.com`, 'x')).code, 401)
+  assert.equal((await by('203.0.113.9', EMAIL, PASSWORD)).code, 429)
+  assert.equal((await by('198.51.100.7', EMAIL, PASSWORD)).code, 200)
+})
+
+test('a new forged address for every guess still locks the account', async () => {
+  const guess = (i: number) =>
+    from('172.18.0.1', 'forged@example.com', 'x', undefined, { 'x-forwarded-for': `192.0.2.${i}` })
+  for (let i = 0; i < 10; i++) assert.equal((await guess(i)).code, 401)
+  assert.equal((await guess(10)).code, 429)
+})
+
+// Each case: ten wrong guesses made as `by`, then the owner signing in as `then`.
+type Caller = [peer: string, headers?: Record<string, string>]
+const withOwner = ([peer, headers]: Caller) => [peer, EMAIL, PASSWORD, undefined, headers] as const
+const afterGuesses = async (name: string, by: Caller, then: Caller) => {
+  for (let i = 0; i < 10; i++) await from(by[0], `${name}${i}@example.com`, 'x', undefined, by[1])
+  return (await from(...withOwner(then))).code
+}
+
+test('only the address the proxy added counts, not what the visitor sent in front of it', async () => {
+  const listed = (list: string): Caller => ['127.0.0.1', { 'x-forwarded-for': list }]
+  // A guesser naming the owner's address locks out only themselves.
+  const guesser = listed('198.51.100.20, 203.0.113.20')
+  assert.equal(await afterGuesses('front', guesser, listed('198.51.100.20')), 200)
+  assert.equal((await from(...withOwner(listed('198.51.100.99, 203.0.113.20')))).code, 429)
+})
+
+test('X-Real-IP counts when there is no list (Railway), and never over one', async () => {
+  const real = (ip: string, more = {}): Caller => ['100.64.0.3', { 'x-real-ip': ip, ...more }]
+  assert.equal(await afterGuesses('real', real('203.0.113.30'), real('198.51.100.30')), 200)
+  assert.equal((await from(...withOwner(real('203.0.113.30')))).code, 429)
+  const forged = real('198.51.100.31', { 'x-forwarded-for': '203.0.113.31' })
+  assert.equal(await afterGuesses('over', forged, real('198.51.100.31')), 200)
+})
+
+test('a connection straight from the internet cannot name another address', async () => {
+  const direct = (ip: string): Caller => ['203.0.113.40', { 'x-forwarded-for': ip, 'x-real-ip': ip }]
+  assert.equal(await afterGuesses('direct', direct('198.51.100.40'), direct('198.51.100.41')), 429)
+})
+
+test('a forwarded address that is no address is not used', async () => {
+  const junk = (value: string): Caller => ['10.0.6.1', { 'x-forwarded-for': value }]
+  assert.equal(await afterGuesses('junk', junk('unknown'), junk('something else')), 429)
 })
 
 test('asking for a key is locked like any sign-in', async () => {

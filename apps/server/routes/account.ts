@@ -2,6 +2,7 @@
 // answered with nobody signed in (router.ts's `open` table); the rest need a session.
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { isIP } from 'node:net'
 import {
   claimInstall,
   createKey,
@@ -16,6 +17,7 @@ import { newPhoneCode, takePhoneCode } from '../accounts/phone-codes.ts'
 import { endSession, keys } from '../core/db/accounts.ts'
 import { clearedCookie, createThrottle, isSecureRequest, sessionCookie } from '../lib/auth.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
+import { isBlockedAddress } from '../lib/ssrf.ts'
 
 // Bounds what an unauthenticated caller can make the server buffer.
 const SIGN_IN_LIMIT = 4096
@@ -27,12 +29,25 @@ const SIGN_IN_LIMIT = 4096
 const byAddress = createThrottle()
 const byAccount = createThrottle()
 
-// The socket address, deliberately NOT x-forwarded-for: without a
-// trusted-proxy list XFF is caller-supplied, so keying on it lets an attacker
-// rotate the header and skip the throttle entirely. The cost is that behind a
-// reverse proxy every client shares one bucket, which the per-account lock
-// above makes no worse.
-const clientKey = (req: IncomingMessage) => req.socket?.remoteAddress || 'unknown'
+// Who to count a wrong password against. Behind a proxy every connection comes
+// from the proxy, so counting by connection put all visitors under one lock:
+// ten wrong guesses by a stranger, at any email, kept the owner out.
+//
+// Only a connection from a private address can be a proxy's; one from the
+// internet says who it is by itself, and its headers are whatever it sent. The
+// LAST forwarded address is the one the proxy added (Cloudflare keeps what the
+// visitor sent in front of it). Railway documents X-Real-IP alone, read only
+// when there is no list: other proxies pass on a forged one untouched.
+//
+// Someone who reaches the port from the private network can still forge both,
+// and so dodge the lock per address. The lock per account is what stops them.
+function visitorAddress(req: IncomingMessage): string {
+  const peer = req.socket.remoteAddress
+  if (peer && !isBlockedAddress(peer)) return peer
+  const forwarded = [req.headers['x-forwarded-for'] ?? req.headers['x-real-ip'] ?? ''].flat().join(',')
+  const last = forwarded.split(',').at(-1)?.trim() ?? ''
+  return isIP(last) ? last : (peer ?? 'unknown')
+}
 
 const STATUS: Record<string, number> = { bad_code: 403, already_set_up: 409, rate_limited: 429, bad_link: 410 }
 
@@ -55,7 +70,8 @@ export async function handleSignIn(req: IncomingMessage, res: ServerResponse): P
   // A body that is not an email and a password is just a failed attempt.
   const body = await readBodyAs(req, bodies.signIn, SIGN_IN_LIMIT).catch(() => ({ email: '', password: '' }))
   const email = normalEmail(body.email)
-  const locked = [byAddress.check(clientKey(req)), byAccount.check(email)].find(k => !k.allowed)
+  const address = visitorAddress(req)
+  const locked = [byAddress.check(address), byAccount.check(email)].find(k => !k.allowed)
   if (locked) {
     res.setHeader('Retry-After', String(locked.retryAfterSec))
     return fail(res, 429, 'rate_limited', 'Too many attempts. Try again shortly.')
@@ -63,12 +79,12 @@ export async function handleSignIn(req: IncomingMessage, res: ServerResponse): P
   // Counted as a failure before the ~50 ms of scrypt, and forgiven on success.
   // Counted after it, every guess of a batch sent at once passed the check
   // above: 60 in parallel let the last, right one in.
-  byAddress.fail(clientKey(req))
+  byAddress.fail(address)
   byAccount.fail(email)
   const userId = await signIn(email, body.password)
   // One answer for an unknown email and a wrong password alike.
   if (!userId) return fail(res, 401, 'bad_credentials', 'Wrong email or password.')
-  byAddress.succeed(clientKey(req))
+  byAddress.succeed(address)
   byAccount.succeed(email)
   // The phone app asks for a key, not a cookie: it has no cookie jar it can rely
   // on, and a cookie would leave a browser session on the phone that no screen

@@ -12,7 +12,7 @@ An install that set `KOTHAI_PASSWORD` before 2.0 uses that password in place of 
 
 An email and a password. The password is hashed with scrypt. A browser's session is a random token kept in an HttpOnly, SameSite=Lax cookie (Secure over https) and lasts a year from its last use. Only a SHA-256 hash of each token is stored, so a copy of `data/` signs nobody in.
 
-Signing in is throttled: ten failures in 15 minutes per address, and per account. The cost of the second is that someone who knows your email can make your own sign-in wait that long; a restart forgives everyone. A wrong email and a wrong password get the same answer, in about the same time.
+Signing in is throttled: ten failures in 15 minutes per address, and per account. Behind a proxy, the address is the one the proxy reports for the visitor. The cost of the second is that someone who knows your email can make your own sign-in wait that long; a restart forgives everyone. A wrong email and a wrong password get the same answer, in about the same time.
 
 Every request that changes data must be sent as `application/json` (a restore as `application/octet-stream`). SameSite ignores the port, so without this a page on another port of `localhost` could post with your cookie; neither type can be sent by a form or without the browser asking first.
 
