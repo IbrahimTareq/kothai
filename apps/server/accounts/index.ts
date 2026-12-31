@@ -171,7 +171,7 @@ export async function claimInstall(
     return {
       code: 'bad_code',
       error: setupCode()
-        ? 'That is not the code. The newest one is at the end of Kothai’s log.'
+        ? 'That is not the newest setup link or code. Both are at the end of Kothai’s log.'
         : 'That is not the password in KOTHAI_PASSWORD.',
     }
   }

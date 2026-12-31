@@ -130,3 +130,61 @@ test('the connect page says where to get the app', () => {
     assert.equal(drawn, mark, `${phone} wears the app's own mark`)
   }
 })
+
+// The setup page's script, run against the few things it touches.
+function settingUp(hash: string) {
+  const page = signInPage('setup')
+  const body = page.slice(page.indexOf('<body>'))
+  const listeners: Record<string, () => void> = {}
+  type Part = { hidden: boolean; value: string; code?: Part; focus(): void; select(): void; addEventListener: unknown }
+  const made: Record<string, Part> = {}
+  for (const [, id] of body.matchAll(/ id="([\w-]+)"/g))
+    made[id] = {
+      hidden: false,
+      value: '',
+      focus() {},
+      select() {},
+      addEventListener: (event: string, run: () => void) => {
+        listeners[`${id} ${event}`] = run
+      },
+    }
+  made.f.code = made.code
+  let reloads = 0
+  vm.runInNewContext(`'use strict';${body.match(/<script>([\s\S]*?)<\/script>/)![1]}`, {
+    location: Object.freeze({ hash, reload: () => reloads++ }),
+    document: { getElementById: (id: string) => made[id] },
+    decodeURIComponent,
+    addEventListener: (event: string, run: () => void) => {
+      listeners[event] = run
+    },
+  })
+  return {
+    listeners,
+    reloads: () => reloads,
+    code: made.code.value,
+    shown: () => ['link', 'f', 'code-field'].filter(id => !made[id].hidden),
+  }
+}
+
+test('the setup link asks only for an email and password', () => {
+  const page = settingUp('#setup=from%20the%20installer')
+  assert.equal(page.code, 'from the installer')
+  assert.deepEqual(page.shown(), ['f'])
+})
+
+// It asked for a "setup code" there, which read as one more step of the setup.
+test('without the link, setup asks for the link, and a code only on request', () => {
+  for (const hash of ['', '#setup=', '#setup=%']) {
+    const page = settingUp(hash)
+    assert.deepEqual(page.shown(), ['link', 'code-field'], hash)
+    page.listeners['type click']()
+    assert.deepEqual(page.shown(), ['f', 'code-field'], hash)
+  }
+})
+
+// Pasted into the tab that asked for it, the link changes only what follows `#`.
+test('the setup link opened in the same tab is taken', () => {
+  const page = settingUp('')
+  page.listeners.hashchange()
+  assert.equal(page.reloads(), 1)
+})

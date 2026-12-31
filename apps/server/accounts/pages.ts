@@ -39,7 +39,7 @@ button:disabled{opacity:.5;cursor:default}
 .err{min-height:20px;margin-top:12px;font-size:13px;color:var(--danger)}
 code{font-family:"Geist Mono",ui-monospace,monospace;font-size:13px}
 form>div:not(.err):not([hidden]){margin-bottom:16px}
-.hint{margin:-8px 0 16px;font-size:13px}
+.alt{background:none;color:var(--ink-mute)}
 .get{margin:32px 0 12px;font-size:13px;text-align:center}
 .stores{display:flex;gap:8px}
 .stores a{flex:1;display:flex;align-items:center;justify-content:center;gap:8px;height:44px;border:1px solid var(--line-field);
@@ -149,6 +149,40 @@ if (/^[\\w-]{20,100}$/.test(code) && matchMedia('(pointer: coarse)').matches) {
 
 const oldPassword = field('password', 'Password', 'type="password" autocomplete="current-password"')
 
+// The code comes in the link, after `#`, so it reaches no log. Without one the page
+// asks for the link: it asked for a "setup code" first, and people took that for a
+// step of the setup. Typing it is still there, for a host whose log cannot be
+// clicked, and after a link from before a restart.
+// It reloads on a new hash: the link opened in this tab changes only that, and a
+// browser does not load a page again for it.
+const setup = `<main id="link">
+  ${NAME}
+  <p>To create your account, open your setup link. It is at the end of Kothai’s log.</p>
+  <p>Run <code>kothai logs</code>, or look at the log where Kothai is hosted.</p>
+  <button type="button" class="alt" id="type">Enter the code instead</button>
+</main>
+${form({
+  intro: 'Create your account. You will sign in with this on every device.',
+  fields: [
+    field('code', 'Setup code', 'autocomplete="off" autocapitalize="none" spellcheck="false"'),
+    email,
+    newPassword('Password'),
+  ],
+  button: 'Create account',
+  post: 'setup',
+  body: '{ code: f.code.value, email: f.email.value, password: f.password.value }',
+  done: "'/'",
+  more: `const link = document.getElementById('link'), codeField = document.getElementById('code-field')
+addEventListener('hashchange', () => location.reload())
+const sent = /^#setup=(.+)$/.exec(location.hash)
+if (sent) { try { f.code.value = decodeURIComponent(sent[1]) } catch {} }
+const linked = !!f.code.value
+link.hidden = codeField.hidden = linked
+f.hidden = !linked
+document.getElementById('type').addEventListener('click', () => { link.hidden = true; f.hidden = false; f.code.focus() })
+refused = (code) => { if (code === 'bad_code') { codeField.hidden = false; f.code.select() } }`,
+})}`
+
 const BODY: Record<Door, string> = {
   phone,
   'sign-in': form({
@@ -160,27 +194,7 @@ const BODY: Record<Door, string> = {
     done: 'location.pathname + location.search',
     more: 'refused = () => f.password.select()',
   }),
-  // The code comes in the link, after `#`, so it reaches no log. The field shows
-  // only without one, or when the link is from before a restart.
-  setup: form({
-    intro: 'Create your account. You will sign in with this on every device.',
-    fields: [
-      field('code', 'Setup code', 'autocomplete="off" autocapitalize="none" spellcheck="false"') +
-        '<p class="hint" id="code-hint">It is at the end of Kothai’s log: run <code>kothai logs</code>, or look at the log where Kothai is hosted.</p>',
-      email,
-      newPassword('Password'),
-    ],
-    button: 'Create account',
-    post: 'setup',
-    body: '{ code: f.code.value, email: f.email.value, password: f.password.value }',
-    done: "'/'",
-    more: `const showCode = (on) => { for (const id of ['code-field', 'code-hint']) document.getElementById(id).hidden = !on }
-const sent = /^#setup=(.+)$/.exec(location.hash)
-if (sent) { try { f.code.value = decodeURIComponent(sent[1]) } catch {} }
-showCode(!f.code.value)
-if (!f.code.value) f.code.focus()
-refused = (code) => { if (code === 'bad_code') { showCode(true); f.code.select() } }`,
-  }),
+  setup,
   // KOTHAI_PASSWORD is set, so it is the code, and it stays the password.
   upgrade: form({
     intro: 'Kothai now signs in with an email. Choose one, and enter the password you use now (KOTHAI_PASSWORD).',
