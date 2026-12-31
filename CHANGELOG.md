@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.2.0](https://github.com/IbrahimTareq/kothai/compare/v3.1.0...v3.2.0) (2026-12-31)
+
+
+### Features
+
+* **web:** get the app for Android or iPhone, each by its own button ([c866cba](https://github.com/IbrahimTareq/kothai/commit/c866cbad35f88f6e49727b7453703605b7c5892d))
+* **web:** the AI settings show who does what, and setup wears the wordmark ([7cdf9a8](https://github.com/IbrahimTareq/kothai/commit/7cdf9a87cdf74c2ecb5b0a14261516ece3475f35))
+* **web:** the first link's examples look like what people keep ([6859744](https://github.com/IbrahimTareq/kothai/commit/6859744cb71fd5185dadabf9ce95d812b998fcae))
+
 ## [3.1.0](https://github.com/IbrahimTareq/kothai/compare/v3.0.2...v3.1.0) (2026-12-31)
 
 
