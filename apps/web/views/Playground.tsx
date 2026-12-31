@@ -170,13 +170,13 @@ export function Playground() {
               onChange={setSort}
               options={(['newest', 'oldest'] as const).map(value => ({
                 value,
+                ratio: value === 'newest' ? 16 / 9 : 4 / 5,
                 label: (
                   <>
                     <span className="seg-pic">
                       <Icon name="play" size={18} />
                     </span>
                     <b>Tile {value}</b>
-                    Kind
                   </>
                 ),
               }))}

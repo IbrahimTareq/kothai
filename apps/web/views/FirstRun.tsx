@@ -223,27 +223,45 @@ function ConnectAi({ onNext }: { onNext: () => void }) {
   )
 }
 
-// Something to save for someone with nothing in hand, one of each kind, with the
-// page's own preview picture. Kothai reads all three: The Atlantic and Serious
-// Eats, the first picks, refuse it and would have saved as a bare address.
+// Something to save for someone with nothing in hand, each of a kind people keep
+// and in its own shape, with its own picture. Kothai has to be able to read them:
+// IGN's site refuses it, as do The Atlantic and Serious Eats, so the review is
+// IGN's on YouTube. A picture's address has to last, too. TikTok's run out in two
+// days, so that one is the same shot from its maker's own YouTube.
 const EXAMPLES = [
   {
-    url: 'https://en.wikipedia.org/wiki/Memex',
-    title: 'The memex, a desk that never forgets',
-    kind: 'Article',
-    image:
-      'https://upload.wikimedia.org/wikipedia/commons/thumb/f/fb/Memex_at_Das_Netz_exhibition_of_Deutsches_Technikmuseum.jpg/500px-Memex_at_Das_Netz_exhibition_of_Deutsches_Technikmuseum.jpg',
+    url: 'https://www.youtube.com/watch?v=agBEh5aZ_Go',
+    title: 'IGN reviews GTA 6',
+    mark: 'youtube',
+    ratio: 16 / 9,
+    image: 'https://i.ytimg.com/vi/agBEh5aZ_Go/hq720.jpg',
   },
   {
-    url: 'https://www.youtube.com/watch?v=jNQXAC9IVRw',
-    title: 'The first video on YouTube',
-    kind: 'Video',
-    image: 'https://i.ytimg.com/vi/jNQXAC9IVRw/hqdefault.jpg',
+    url: 'https://www.instagram.com/p/DhQZF87D6-1/',
+    title: 'Where to go in January',
+    mark: 'instagram',
+    ratio: 4 / 5,
+    image: 'https://www.instagram.com/p/DhQZF87D6-1/media/?size=m',
+  },
+  {
+    url: 'https://www.tiktok.com/@jacksdiningroom/video/7593412778115861815',
+    title: 'Tokyo food spots',
+    mark: 'tiktok',
+    ratio: 9 / 16,
+    image: 'https://i.ytimg.com/vi/UFsq91lmbGc/oardefault.jpg',
+  },
+  {
+    url: 'https://www.goodreads.com/book/show/3',
+    title: 'Harry Potter',
+    mark: 'article',
+    ratio: 2 / 3,
+    image: 'https://m.media-amazon.com/images/S/compressed.photo.goodreads.com/books/1474154022i/3.jpg',
   },
   {
     url: 'https://www.kingarthurbaking.com/recipes/no-knead-crusty-white-bread-recipe',
-    title: 'No-knead crusty white bread',
-    kind: 'Recipe',
+    title: 'No-knead crusty bread',
+    mark: 'web',
+    ratio: 3 / 2,
     image: 'https://www.kingarthurbaking.com/sites/default/files/2026-02/No-Knead-Crusty-White-Bread-12.jpg',
   },
 ]
@@ -305,6 +323,7 @@ function FirstSave({
           }}
           options={EXAMPLES.map(e => ({
             value: e.url,
+            ratio: e.ratio,
             label: (
               <>
                 <span className="seg-pic">
@@ -317,10 +336,9 @@ function FirstSave({
                       ev.currentTarget.hidden = true
                     }}
                   />
-                  {e.kind === 'Video' && <Icon name="play" size={16} />}
+                  <Icon name={e.mark} size={14} />
                 </span>
                 <b>{e.title}</b>
-                {e.kind}
               </>
             ),
           }))}

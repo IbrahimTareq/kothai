@@ -33,6 +33,7 @@ Object.assign(globalThis, { window: globalThis, document, IS_REACT_ACT_ENVIRONME
 const { act, createElement } = await import('react')
 const { createRoot } = await import('react-dom/client')
 const { FirstRun } = await import('../../apps/web/views/FirstRun.tsx')
+const { isInstagramPost, isTikTokPost } = await import('../../apps/server/lib/ytdlp.ts')
 
 const asked: string[] = []
 const answers: Record<string, unknown> = { keys: [], 'phone-codes': { code: 'code-1' } }
@@ -150,13 +151,17 @@ test('an example goes in the box, and is saved only by Save', async () => {
   }
   await act(async () => root.render(createElement(FirstRun, { networkAddress: null, onSave, onDone: () => {} })))
   await press('Skip for now')
-  const tile = [...document.querySelectorAll('[role="radio"]')].find(b => /Recipe/.test(b.textContent ?? ''))
-  assert.ok(tile)
-  const props = Object.keys(tile).find(k => k.startsWith('__reactProps')) as string
-  await act(async () =>
-    (tile as unknown as Record<string, { onClick: (e: unknown) => void }>)[props].onClick({ defaultPrevented: false }),
-  )
-  assert.match(document.querySelector('input')?.getAttribute('value') ?? '', /kingarthurbaking/)
+  const picked: string[] = []
+  for (const tile of document.querySelectorAll('[role="radio"]')) {
+    const props = Object.keys(tile).find(k => k.startsWith('__reactProps')) as string
+    const { onClick } = (tile as unknown as Record<string, { onClick: (e: unknown) => void }>)[props]
+    await act(async () => onClick({ defaultPrevented: false }))
+    picked.push(document.querySelector('input')?.getAttribute('value') ?? '')
+  }
+  assert.equal(new Set(picked.map(url => new URL(url).host)).size, 5, 'five links, each from somewhere else')
+  // Spelled any other way, as from a profile, either is read as an ordinary page, which is a sign-in wall.
+  assert.equal(picked.filter(isInstagramPost).length, 1)
+  assert.equal(picked.filter(isTikTokPost).length, 1)
   assert.deepEqual(saved, [])
   await act(async () => root.unmount())
 })

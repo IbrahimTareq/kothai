@@ -159,20 +159,33 @@
 .seg-btn[data-state="on"]{color:var(--ink);border-color:var(--ink)}
 .seg-btn:disabled{opacity:.5;cursor:default}
 /* Pictures to pick from: the ring goes round the picture, and the words under it
-   are read, so they wrap and keep their leading. */
-.seg--tiles{display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);align-items:start;gap:var(--space-12)}
-.seg--tiles .seg-btn{display:flex;flex-direction:column;align-items:stretch;gap:var(--space-4);height:auto;padding:0;
-  border:0;border-radius:var(--radius-sm);text-align:left;line-height:var(--leading-snug)}
-.seg-pic{position:relative;display:grid;place-items:center;aspect-ratio:4/3;margin-bottom:var(--space-6);
+   are read, so they wrap and keep their leading. Width is dealt out by shape, so
+   the pictures of a row are one height; 31% puts about three widths of a square in
+   a row, at any size. */
+.seg--tiles{display:flex;flex-wrap:wrap;align-items:flex-start;gap:var(--space-16) var(--space-12)}
+.seg--tiles .seg-btn{flex:var(--ratio,1) var(--ratio,1) calc(var(--ratio,1) * 31%);min-width:0;
+  display:flex;flex-direction:column;align-items:stretch;gap:var(--space-2);height:auto;padding:0;
+  border:0;border-radius:var(--radius-sm);text-align:left;line-height:var(--leading-snug);
+  animation:seg-in var(--dur-slower) var(--ease-out) backwards}
+.seg--tiles .seg-btn:nth-child(2){animation-delay:var(--delay-sm)}
+.seg--tiles .seg-btn:nth-child(3){animation-delay:calc(var(--delay-sm) * 2)}
+.seg--tiles .seg-btn:nth-child(4){animation-delay:calc(var(--delay-sm) * 3)}
+.seg--tiles .seg-btn:nth-child(5){animation-delay:calc(var(--delay-sm) * 4)}
+@keyframes seg-in{from{opacity:0;transform:translateY(12px)}}
+.seg-pic{position:relative;aspect-ratio:var(--ratio,1);margin-bottom:var(--space-6);
   overflow:hidden;background:var(--panel-2);border-radius:var(--radius-sm)}
-.seg-pic img{position:absolute;inset:0;width:100%;height:100%;object-fit:cover}
-/* What plays says so, on glass, as a card's picture does. In the corner: in the
-   middle of a picture this small it covered the face. */
-.seg-pic svg{position:relative;place-self:end start;box-sizing:content-box;margin:var(--space-8);padding:var(--space-6);border-radius:var(--radius-circle);
-  background:var(--scrim);color:var(--color-white)}
+.seg-pic img{width:100%;height:100%;object-fit:cover;transition:transform var(--dur-slower) var(--ease-out)}
+.seg--tiles .seg-btn:is(:hover,[data-state="on"]) .seg-pic img{transform:scale(1.05)}
+/* where it is from, on glass, as a card's picture says it */
+.seg-pic svg{position:absolute;left:var(--space-6);bottom:var(--space-6);box-sizing:content-box;padding:var(--space-6);
+  border-radius:var(--radius-circle);background:var(--scrim);color:var(--color-white)}
 .seg--tiles b{color:var(--ink);font-size:var(--text-sm);font-weight:var(--fw-normal);text-wrap:balance}
-.seg--tiles .seg-btn:hover .seg-pic{outline:1px solid var(--line-hover);outline-offset:2px}
 .seg--tiles .seg-btn[data-state="on"] .seg-pic{outline:2px solid var(--ink);outline-offset:2px}
+@media (prefers-reduced-motion:reduce){
+  .seg--tiles .seg-btn{animation-name:exp-fade}
+  .seg--tiles .seg-btn:is(:hover,[data-state="on"]) .seg-pic img{transform:none}
+  .seg-pic img{transition:none}
+}
 
 /* ── tile ──────────────────────────────────────────────────────────────────
    The flat picture-and-caption tile, shared by the Ask thread's citations and

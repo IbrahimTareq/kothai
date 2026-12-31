@@ -291,8 +291,10 @@ It is a radiogroup with arrow-key movement, and a click on the chosen option
 does not clear it. Five were hand-drawn before, in two boxes and four
 accessibility patterns; the model residency picker's flush, hairline-split box
 is gone, so Settings no longer shows two kinds of segment on one page. `tiles` is
-for options that are a picture (`.seg-pic`) over words, in equal columns with the
-ring round the picture: first run's example links.
+for options that are a picture (`.seg-pic`) over words, with the ring round the
+picture: first run's example links. Each says its `ratio` and keeps that shape, and
+the pictures of a row come out one height. Three equal boxes had made a video, an
+article and a recipe look like one thing.
 
 **An AI service is shown by its own mark** (`<Icon name={id}>`, the catalogue's id),
 in ink like every other brand's, beside its name or in place of it on a line that
