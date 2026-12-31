@@ -23,6 +23,7 @@ interface StatusPoll {
   upgradeNeeded: boolean
   keywordOnly: boolean
   backupFailure: Status['backupFailure']
+  networkAddress: string | null
   // The last poll got no answer. Said only on the splash, which has nothing
   // else to show: it stayed on "Starting…" for as long as the server was away.
   unreachable: boolean
@@ -41,6 +42,7 @@ export function useStatusPoll(): StatusPoll {
   const [unreachable, setUnreachable] = useState(false)
   const [ai, setAi] = useState({ upgradeNeeded: false, keywordOnly: false })
   const [backupFailure, setBackupFailure] = useState<Status['backupFailure']>(null)
+  const [networkAddress, setNetworkAddress] = useState<string | null>(null)
 
   useEffect(() => {
     let stop = false
@@ -54,6 +56,7 @@ export function useStatusPoll(): StatusPoll {
         // Field by field, or a fresh object every poll re-renders the shell.
         setAi(a => (a.upgradeNeeded === s.ai.upgradeNeeded && a.keywordOnly === s.ai.keywordOnly ? a : s.ai))
         setBackupFailure(f => (f?.at === s.backupFailure?.at ? f : s.backupFailure))
+        setNetworkAddress(s.networkAddress)
         setLlmOff(s.roles.llm.state === 'off')
         // Tied to the llm role specifically, not the aggregate — the aggregate
         // can be "loading" because an unrelated role (e.g. vision) is warming
@@ -72,5 +75,5 @@ export function useStatusPoll(): StatusPoll {
     }
   }, [])
 
-  return { llmOff, llmWarming, ...ai, backupFailure, unreachable, needsSetup, setNeedsSetup }
+  return { llmOff, llmWarming, ...ai, backupFailure, networkAddress, unreachable, needsSetup, setNeedsSetup }
 }

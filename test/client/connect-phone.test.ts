@@ -73,7 +73,7 @@ const type = (value: string) => act(async () => props($('input') as HTMLElement)
 const wait = (ms: number) => act(async () => void test.mock.timers.tick(ms))
 
 // The list as useKeys would hold it; a refresh brings it up to the server's.
-async function open(origin: string) {
+async function open(origin: string, networkAddress: string | null = null) {
   test.mock.timers.enable({ apis: ['setTimeout', 'setInterval', 'Date'] })
   Object.assign(server, { codes: 0, refuses: false })
   page.visibility = 'visible'
@@ -89,7 +89,8 @@ async function open(origin: string) {
     madeHere: undefined as string | undefined,
   }
   const root = createRoot($('#root') as Element)
-  const render = () => root.render(createElement(ConnectPhone, { keys: list.shown, madeHere: list.madeHere, refresh }))
+  const render = () =>
+    root.render(createElement(ConnectPhone, { keys: list.shown, madeHere: list.madeHere, refresh, networkAddress }))
   const refresh = async () => {
     list.refreshes++
     if (list.holds) await new Promise<void>(go => (list.release = go))
@@ -149,6 +150,15 @@ test('localhost asks for an address, then one code serves every edit', async () 
   await type('https://kothai.example.com')
   assert.equal(qr(), drawn('https://kothai.example.com/connect#code-1'))
   assert.equal(server.codes, 1)
+  await close()
+})
+
+// The installer opens Kothai at localhost and knows what a phone would call it.
+test('at localhost, an install that knows its network name needs nothing typed', async () => {
+  const { close } = await open('http://localhost:5173', 'http://Mac.local:5173')
+  await press('Show code')
+  assert.equal(qr(), drawn('http://mac.local:5173/connect#code-1'))
+  assert.match(text(), /Works on this Wi-Fi only\./)
   await close()
 })
 

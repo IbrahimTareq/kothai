@@ -135,7 +135,7 @@ function ConnectAssistant({ made, busy, create }: Props) {
   )
 }
 
-export function AccessSection() {
+export function AccessSection({ networkAddress }: { networkAddress: string | null }) {
   const { keys, shown, busy, error, create, remove, refresh } = useKeys()
   const [making, setMaking] = useState(false)
   const [name, setName] = useState('')
@@ -154,7 +154,7 @@ export function AccessSection() {
 
   return (
     <div className="settings-rows">
-      <ConnectPhone keys={keys} madeHere={shown?.id} refresh={refresh} />
+      <ConnectPhone {...{ keys, refresh, networkAddress }} madeHere={shown?.id} />
       <ConnectAssistant made={assistant} busy={busy} create={name => create(name, 'mcp')} />
       {keys?.map(k => (
         <SettingsRow

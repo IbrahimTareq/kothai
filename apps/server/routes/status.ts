@@ -33,6 +33,9 @@ export async function handleStatus(userId: string, res: ServerResponse): Promise
     // Polled by every open window, so the banner shows without visiting
     // Settings, and goes once a backup succeeds.
     backupFailure: (await listBackups()).failure,
+    // From the installer: in a container Kothai sees the container's address, not
+    // the computer's, and a page open at localhost had none to give a phone.
+    networkAddress: process.env.KOTHAI_NETWORK_ADDRESS?.trim() || null,
   }
   json(res, 200, body)
 }

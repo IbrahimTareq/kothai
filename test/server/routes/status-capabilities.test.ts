@@ -39,6 +39,14 @@ test('a new install has not finished first run; one that has, has', async () => 
   assert.equal((await status()).configured, true)
 })
 
+test('the network address is what the installer passed, or nothing', async t => {
+  fresh()
+  t.after(() => delete process.env.KOTHAI_NETWORK_ADDRESS)
+  assert.equal((await status()).networkAddress, null)
+  process.env.KOTHAI_NETWORK_ADDRESS = 'http://mac.local:5173'
+  assert.equal((await status()).networkAddress, 'http://mac.local:5173')
+})
+
 // What Ask does (routes/ask.ts) and what its box says have to be the same.
 test('Ask says it finds by words only, for as long as that is so', async () => {
   fresh()

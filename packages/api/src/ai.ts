@@ -18,6 +18,9 @@ export interface Status {
   ai: { upgradeNeeded: boolean; keywordOnly: boolean }
   // Why the last daily backup failed, until one succeeds.
   backupFailure: { at: string; error: string } | null
+  // Where other devices on the same network open this Kothai, when the installer
+  // could tell. The web app needs it only when opened at localhost.
+  networkAddress: string | null
 }
 
 // One entry of an endpoint's model catalogue.

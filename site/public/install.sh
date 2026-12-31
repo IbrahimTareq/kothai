@@ -128,6 +128,21 @@ mkdir -p "$DATA" || die "Cannot write to $DATA"
 # Docker takes a relative path for the name of a volume, and refuses it.
 DATA=$(cd "$DATA" && pwd)
 
+# What a phone on the same Wi-Fi calls this computer, for the code that connects
+# one: this script opens Kothai at localhost, which a phone cannot. The name and
+# never the number, which the router changes, and the phone would lose Kothai
+# weeks later. Nothing where no name is announced; Settings then asks for one.
+network_name() {
+  if command -v scutil >/dev/null 2>&1; then
+    n=$(scutil --get LocalHostName 2>/dev/null) || return 0
+  elif systemctl is-active --quiet avahi-daemon 2>/dev/null; then
+    n=$(hostname); n=${n%%.*}
+  else
+    return 0
+  fi
+  [ -z "$n" ] || echo "$n.local"
+}
+
 # host.docker.internal is the host on Docker Desktop already; on Linux only this
 # makes it so, and without it Kothai could not reach a host Ollama.
 set -- run -d --name "$NAME" --restart unless-stopped -p "$PORT:5173" -v "$DATA:/app/data" \
@@ -135,6 +150,8 @@ set -- run -d --name "$NAME" --restart unless-stopped -p "$PORT:5173" -v "$DATA:
 [ -z "$ENDPOINT" ] || set -- "$@" -e "KOTHAI_AI_BASE_URL=$ENDPOINT"
 [ -z "$APIKEY" ] || set -- "$@" -e "KOTHAI_AI_API_KEY=$APIKEY"
 set -- "$@" -e "KOTHAI_SETUP_CODE=$CODE"
+NETWORK_NAME=$(network_name)
+[ -z "$NETWORK_NAME" ] || set -- "$@" -e "KOTHAI_NETWORK_ADDRESS=http://$NETWORK_NAME:$PORT"
 set -- "$@" "$IMAGE:$TAG"
 
 say ""

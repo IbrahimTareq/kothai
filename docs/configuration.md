@@ -17,6 +17,7 @@ All settings are optional. The defaults are what the image ships with.
 | `KOTHAI_AI_LLM_MODEL`, `KOTHAI_AI_VISION_MODEL`, `KOTHAI_AI_EMBED_MODEL`, `KOTHAI_AI_SPEECH_MODEL` | *(unset)* | Pin a role's model name. Wins over Settings. |
 | `KOTHAI_OMDB_KEY` | *(unset)* | A key from [omdbapi.com](https://www.omdbapi.com/apikey.aspx). With it, a film or series a save names shows its poster, IMDb rating and plot. The names go to that service, whose terms allow no commercial use. |
 | `KOTHAI_SETUP_CODE` | *(made at each start)* | The code that creates the account on a new install. The installer sets one. Without it, a code is made at each start and printed in the log. Does nothing once the account exists. |
+| `KOTHAI_NETWORK_ADDRESS` | *(set by the installer)* | Where other devices on your network open Kothai, like `http://annas-macbook.local:5173`. Used in the code that connects a phone when you have Kothai open at `localhost`. |
 | `KOTHAI_PASSWORD` | *(unset)* | Retired. On an install that set it before 2.0, it takes the place of the setup code: enter an email and this password. After that it is ignored. |
 | `KOTHAI_RESET_PASSWORD` | *(unset)* | `1` prints a one-time link to set a new password in the log at every start. For hosts with no shell; remove it once used. |
 | `KOTHAI_ALLOW_PRIVATE_FETCH` | *(unset)* | Set to `1` to let link previews reach private/loopback addresses. Off by default as an SSRF guard. Enable only on a trusted network where you stash intranet links. |

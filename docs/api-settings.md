@@ -8,6 +8,8 @@ Returns AI state. `configured` is false until first run has connected an AI serv
 
 `ai.keywordOnly` is true when the embedding role is off, or while the whole library is being indexed for a new embedding model. Ask then finds by words only. The board always does. `ai.upgradeNeeded` is true on an install upgraded from on-device models that has no endpoint connected yet.
 
+`networkAddress` is `KOTHAI_NETWORK_ADDRESS`, where other devices on the same network open Kothai, or null.
+
 ## GET /api/v1/settings
 
 Returns the current model selection and endpoints.

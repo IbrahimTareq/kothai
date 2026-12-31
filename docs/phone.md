@@ -13,7 +13,7 @@ The app is not in any app store and has no download. You build it from [Kothai's
 
 1. On your computer, open Kothai and go to **Settings → Phone & keys**. No **Connect a phone** there? [Update Kothai](backups.md#upgrading).
 2. Next to **Connect a phone**, click **Show code**.
-3. No code, because you opened Kothai as `localhost`? Type the computer's [network address](#home-wi-fi) in the box.
+3. No code? Kothai is open at `localhost` and does not know this computer's name on your network. Type its [network address](#home-wi-fi) in the box.
 4. On your phone, open the Kothai app, tap **Scan QR code** and point it at the screen.
 
 The code works once, for five minutes. If it expires, click **New code**.
@@ -35,6 +35,10 @@ Setting Kothai up for the first time? The last step, **Put Kothai on your phone*
 Later, open Kothai at its Railway address before you click **Show code**. The box already holds the right address.
 
 ### Home Wi-Fi
+
+Installed with the script on a Mac, or on Linux with Avahi? The code already holds your computer's name, like `http://annas-macbook.local:5173`, and the last step of the setup shows it. The name keeps working when your router gives the computer a new number.
+
+If the phone can't reach the name, turn off any VPN on the phone first. Android 11 and older may not know such names. If it still can't, or there is no name, use the number instead.
 
 Find the address of the computer that runs Kothai (not always the one you're reading on):
 

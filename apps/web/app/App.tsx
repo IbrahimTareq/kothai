@@ -38,8 +38,9 @@ const KNOWN_TYPES = new Set(Object.keys(CAT))
 const boardAt = () => boardOf(location.search, k => KNOWN_TYPES.has(k) || Boolean(SOURCE_BY_KEY[k]))
 
 export default function App() {
-  const { llmOff, llmWarming, upgradeNeeded, keywordOnly, backupFailure, unreachable, needsSetup, setNeedsSetup } =
+  const { llmOff, llmWarming, upgradeNeeded, keywordOnly, unreachable, needsSetup, setNeedsSetup, ...status } =
     useStatusPoll()
+  const { backupFailure, networkAddress } = status
   const { spaces, reloadSpaces, createSpace, addToSpace, removeFromSpace, ...spaceEdits } = useSpaces()
   const [expanded, setExpanded] = useState<UIItem | null>(null)
   // nav/mode are the two-part app location; seed them from the URL so deep links
@@ -317,7 +318,7 @@ export default function App() {
         <span>{unreachable ? 'Can’t reach the server. Trying again…' : 'Starting…'}</span>
       </div>
     )
-  if (needsSetup) return <FirstRun onSave={saveCapture} onDone={() => setNeedsSetup(false)} />
+  if (needsSetup) return <FirstRun {...{ networkAddress }} onSave={saveCapture} onDone={() => setNeedsSetup(false)} />
 
   return (
     <div className="app">
@@ -348,7 +349,7 @@ export default function App() {
               }}
             />
           ) : navTab === 'settings' ? (
-            <SettingsView {...{ nav, navigate, theme, setTheme }} />
+            <SettingsView {...{ nav, navigate, theme, setTheme, networkAddress }} />
           ) : nav === 'spaces' ? (
             <SpacesView {...{ spaces, createSpace, navigate, reloadSpaces }} />
           ) : nav === 'declutter' ? (

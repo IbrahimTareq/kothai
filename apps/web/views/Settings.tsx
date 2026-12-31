@@ -27,7 +27,7 @@ import { PageHeader } from '../ui/PageHeader'
 import { Segmented } from '../ui/Segmented'
 import { Confirm } from '../ui/Confirm'
 
-const PAGES: Record<string, { title: string; summary?: string; body: () => ReactNode }> = {
+const PAGES: Record<string, { title: string; summary?: string; body: (networkAddress: string | null) => ReactNode }> = {
   'settings:ai': { title: 'AI', body: () => <AiPage /> },
   'settings:import': { title: 'Import', body: () => <ImportSection /> },
   'settings:backups': { title: 'Backups & data', body: () => <BackupsPage /> },
@@ -39,7 +39,7 @@ const PAGES: Record<string, { title: string; summary?: string; body: () => React
   'settings:keys': {
     title: 'Phone & keys',
     summary: 'A key lets a Shortcut, a script, an assistant or the phone reach Kothai without signing in.',
-    body: () => <AccessSection />,
+    body: networkAddress => <AccessSection networkAddress={networkAddress} />,
   },
 }
 
@@ -50,11 +50,13 @@ export function SettingsView({
   navigate,
   theme,
   setTheme,
+  networkAddress,
 }: {
   nav: string
   navigate: (nav: string) => void
   theme: Theme
   setTheme: (t: Theme) => void
+  networkAddress: string | null
 }) {
   const page = PAGES[nav]
   return (
@@ -65,7 +67,7 @@ export function SettingsView({
         summary={page?.summary && <p className="settings-row-desc">{page.summary}</p>}
       />
       <div className="settings-body">
-        {page ? page.body() : <Index navigate={navigate} theme={theme} setTheme={setTheme} />}
+        {page ? page.body(networkAddress) : <Index navigate={navigate} theme={theme} setTheme={setTheme} />}
       </div>
     </div>
   )

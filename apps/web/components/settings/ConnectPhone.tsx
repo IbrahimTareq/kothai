@@ -25,11 +25,12 @@ const LIFE_MS = 5 * 60_000
 // width too: a tablet is touched as well, and can show the code to a phone.
 const isPhone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 640px)').matches
 
-type Keys = {
+type Props = {
   keys: Key[] | null
   /** The key "New key…" has just made on this screen: not a phone's. */
   madeHere?: string
   refresh: () => Promise<void>
+  networkAddress: string | null
 }
 type Phase = ({ at: 'live' } & PhoneCode) | { at: 'connected'; name: string } | { at: 'expired' } | { at: 'failed' }
 
@@ -45,10 +46,10 @@ function QrCode({ text }: { text: string }) {
 }
 
 // Mounted only while open, so closing it drops the code and stops the timers.
-// `here`: the address this page is open at is the one to use, so none is asked for.
-function PhonePanel({ keys, madeHere, refresh, here }: Keys & { here?: boolean }) {
+// `here`: first run offers this only with an address a phone can use, so none is asked for.
+function PhonePanel({ keys, madeHere, refresh, networkAddress, here }: Props & { here?: boolean }) {
   const [phone] = useState(isPhone)
-  const [typed, setTyped] = useState(() => location.origin)
+  const [typed, setTyped] = useState(() => phoneAddress(location.origin, networkAddress)?.origin ?? location.origin)
   // Counts the codes asked for; none until the address is one a phone can use.
   const [attempt, setAttempt] = useState(0)
   const [phase, setPhase] = useState<Phase | null>(null)
@@ -207,11 +208,11 @@ function PhonePanel({ keys, madeHere, refresh, here }: Keys & { here?: boolean }
 
 // A row in Settings, opened by its button. At the end of first run it has the
 // screen to itself, so `here` leaves only what is inside.
-export function ConnectPhone({ here, ...keys }: Keys & { here?: boolean }) {
-  return here ? <PhonePanel here {...keys} /> : <PhoneRow {...keys} />
+export function ConnectPhone({ here, ...rest }: Props & { here?: boolean }) {
+  return here ? <PhonePanel here {...rest} /> : <PhoneRow {...rest} />
 }
 
-function PhoneRow(props: Keys) {
+function PhoneRow(props: Props) {
   const [open, setOpen] = useState(false)
   const [phone] = useState(isPhone)
   const [show, hide] = phone ? ['Connect…', 'Cancel'] : ['Show code', 'Hide code']

@@ -52,32 +52,40 @@ const press = (label: string) =>
     ;(button as unknown as Record<string, { onClick: () => void }>)[props].onClick()
   })
 
-async function start(origin: string) {
+async function start(origin: string, networkAddress: string | null = null) {
   asked.length = 0
   Object.assign(globalThis, { location: { origin } })
   let done = 0
   const root = createRoot(document.querySelector('#root') as unknown as Element)
-  await act(async () => root.render(createElement(FirstRun, { onSave: async () => null, onDone: () => done++ })))
+  await act(async () =>
+    root.render(createElement(FirstRun, { networkAddress, onSave: async () => null, onDone: () => done++ })),
+  )
   await press('Skip for now')
   return { done: () => done, close: () => act(async () => root.unmount()) }
 }
 
-test('at an https address, as on Railway, first run ends with the phone', async () => {
-  const { done, close } = await start('https://k.up.railway.app')
-  assert.ok(!asked.includes('POST phone-codes'), 'no code before its screen')
-  await press('Skip for now')
-  assert.match(text(), /Put Kothai on your phone/)
-  assert.ok(document.querySelector('svg[aria-label="QR code to connect a phone"]'))
-  assert.match(text(), /Scan it with your phone's camera\. Works once, for 5 minutes\./)
-  assert.equal(document.querySelector('input'), null, 'the address is the one it is open at')
-  assert.equal(done(), 0)
-  await press('Go to your saves')
-  assert.equal(done(), 1)
-  await close()
-})
+const phones: [string, string, string | null][] = [
+  ['an https address, as on Railway', 'https://k.up.railway.app', null],
+  ['a home network address', 'http://192.168.1.5:5173', null],
+  ['localhost, when the installer passed this computer’s name', 'http://localhost:5173', 'http://mac.local:5173'],
+]
+for (const [where, origin, network] of phones)
+  test(`at ${where}, first run ends with the phone`, async () => {
+    const { done, close } = await start(origin, network)
+    assert.ok(!asked.includes('POST phone-codes'), 'no code before its screen')
+    await press('Skip for now')
+    assert.match(text(), /Put Kothai on your phone/)
+    assert.ok(document.querySelector('svg[aria-label="QR code to connect a phone"]'))
+    assert.match(text(), /Scan it with your phone's camera\. Works once, for 5 minutes\./)
+    assert.equal(document.querySelector('input'), null, 'the address is the one it is open at')
+    assert.equal(done(), 0)
+    await press('Go to your saves')
+    assert.equal(done(), 1)
+    await close()
+  })
 
 test('at an address a phone cannot use as it stands, no phone is offered', async () => {
-  for (const origin of ['http://localhost:5173', 'http://192.168.1.5:5173']) {
+  for (const origin of ['http://localhost:5173', 'http://box:5173']) {
     const { done, close } = await start(origin)
     await press('Go to your saves')
     assert.equal(done(), 1)

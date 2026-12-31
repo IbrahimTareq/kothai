@@ -30,3 +30,11 @@ for (const [typed, origin, reach] of cases)
   test(`${JSON.stringify(typed)} is ${reach ?? 'not an address'}`, () => {
     assert.deepEqual(phoneAddress(typed), origin === null ? null : { origin, reach })
   })
+
+test('this computer’s network address stands in for localhost and for nothing else', () => {
+  const at = (typed: string, network: string | null) => phoneAddress(typed, network)?.origin
+  assert.equal(at('http://localhost:5173', 'http://mac.local:5173'), 'http://mac.local:5173')
+  assert.equal(at('http://localhost:5173', null), 'http://localhost:5173')
+  for (const own of ['https://kothai.example.com', 'http://192.168.1.5:5173'])
+    assert.equal(at(own, 'http://mac.local:5173'), own)
+})

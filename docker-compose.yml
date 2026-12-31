@@ -33,6 +33,9 @@ services:
     #   # The code that creates the account, instead of one made at each start and
     #   # printed in the log.
     #   KOTHAI_SETUP_CODE: "something-long"
+    #   # What a phone on your Wi-Fi calls this computer, for the code that
+    #   # connects one while you have Kothai open at localhost.
+    #   KOTHAI_NETWORK_ADDRESS: "http://your-computer.local:5173"
     #   # Prints a one-time link to set a new password at every start, for a
     #   # forgotten one where you cannot run `kothai reset-password`.
     #   KOTHAI_RESET_PASSWORD: "1"

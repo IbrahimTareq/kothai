@@ -35,30 +35,34 @@ const Alert = ({ children }: { children: ReactNode }) =>
   )
 
 export function FirstRun({
+  networkAddress,
   onSave,
   onDone,
 }: {
+  networkAddress: string | null
   // Resolves to null on success, or the failure message to show.
   onSave: (url: string) => Promise<string | null>
   onDone: () => void
 }) {
   const [step, setStep] = useState<'ai' | 'save' | 'phone'>('ai')
-  // Only at an https address, as on Railway. At localhost it would have to ask for
-  // one a phone can use, which is a question for Settings and not for a first run.
-  const reachable = phoneAddress(location.origin)?.reach === 'anywhere'
+  // Only with an address that works as it stands: https, as on Railway, or one on
+  // the home network. Otherwise it would have to ask for one, which is a question
+  // for Settings and not for a first run.
+  const reach = phoneAddress(location.origin, networkAddress)?.reach
+  const reachable = reach === 'anywhere' || reach === 'wifi'
   if (step === 'ai') return <ConnectAi onNext={() => setStep('save')} />
-  if (step === 'phone') return <FirstPhone onDone={onDone} />
+  if (step === 'phone') return <FirstPhone {...{ networkAddress, onDone }} />
   return <FirstSave onSave={onSave} last={!reachable} onDone={reachable ? () => setStep('phone') : onDone} />
 }
 
-function FirstPhone({ onDone }: { onDone: () => void }) {
+function FirstPhone({ networkAddress, onDone }: { networkAddress: string | null; onDone: () => void }) {
   const { keys, refresh } = useKeys()
   return (
     <Screen
       title="Put Kothai on your phone"
       lede="Save from any app, and take your library with you. You can also do this later, in Settings → Phone & keys."
     >
-      <ConnectPhone here keys={keys} refresh={refresh} />
+      <ConnectPhone here {...{ keys, refresh, networkAddress }} />
       <footer className="onboarding-foot">
         <Button tone="ghost" size="lg" onClick={onDone}>
           Go to your saves

@@ -92,7 +92,7 @@ const installerPath = fileURLToPath(new URL('../site/public/install.sh', import.
 async function runInstaller(
   args: string[],
   setupNeeded = true,
-  { shared = true, cwd = '', old = '', dir: withDir = true } = {},
+  { shared = true, cwd = '', old = '', dir: withDir = true, tools = {} as Record<string, string> } = {},
 ) {
   const dir = mkdtempSync(join(tmpdir(), 'kothai-install-'))
   const log = join(dir, 'run.json')
@@ -123,7 +123,10 @@ if (a[0] === 'exec' && ${shared}) {
   // gave an empty address and failed a release's CI.
   for (const name of ['open', 'xdg-open'])
     writeFileSync(join(dir, name), '#!/bin/sh\necho "$1" > "$RUN_LOG.part" && mv "$RUN_LOG.part" "$RUN_LOG.opened"\n')
-  for (const f of ['docker', 'curl', 'open', 'xdg-open']) chmodSync(join(dir, f), 0o755)
+  // By default no name is announced, whatever machine this runs on.
+  const named = { systemctl: 'exit 1', ...tools }
+  for (const [name, does] of Object.entries(named)) writeFileSync(join(dir, name), `#!/bin/sh\n${does}\n`)
+  for (const f of ['docker', 'curl', 'open', 'xdg-open', ...Object.keys(named)]) chmodSync(join(dir, f), 0o755)
   const child = spawn('sh', [installerPath, '--no-shim', ...(withDir ? ['--dir', join(dir, 'home')] : []), ...args], {
     env: { PATH: `${dir}:/usr/bin:/bin`, RUN_LOG: log, HOME: dir, LANG: 'C' },
     stdio: ['pipe', 'pipe', 'pipe'],
@@ -285,4 +288,20 @@ test('--replace stops before removing anything when it cannot tell where the lib
   assert.match(r.output, /--dir/)
   assert.equal(r.removed, false)
   assert.equal(r.run, null)
+})
+
+// The page opens at localhost, which a phone cannot, and from inside its container
+// Kothai cannot see what this computer is called.
+test('the installer passes on the name this computer has on its network, and only a name', async () => {
+  const passed = async (tools: Record<string, string>) =>
+    (await runInstaller(['--port', '8099'], true, { tools })).run?.find(v => v.startsWith('KOTHAI_NETWORK_ADDRESS='))
+  const [mac, linux, unnamed, silent] = await Promise.all([
+    passed({ scutil: 'echo Annas-MacBook' }),
+    passed({ systemctl: 'exit 0', hostname: 'echo pi.lan' }),
+    passed({ scutil: 'exit 1' }),
+    passed({ hostname: 'echo pi' }),
+  ])
+  assert.equal(mac, 'KOTHAI_NETWORK_ADDRESS=http://Annas-MacBook.local:8099')
+  assert.equal(linux, 'KOTHAI_NETWORK_ADDRESS=http://pi.local:8099')
+  assert.deepEqual([unnamed, silent], [undefined, undefined], 'a name nobody announces is worse than none')
 })

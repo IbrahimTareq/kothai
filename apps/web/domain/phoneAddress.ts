@@ -29,7 +29,10 @@ function parse(address: string): URL | null {
   }
 }
 
-export function phoneAddress(typed: string): { origin: string; reach: Reach } | null {
+// `network` is where other devices find this computer (Status.networkAddress). It
+// stands in for an address only this computer can open, and for no other: one that
+// works already may be the person's own domain.
+export function phoneAddress(typed: string, network?: string | null): { origin: string; reach: Reach } | null {
   const text = typed.trim()
   const schemed = /^[a-z][a-z\d+.-]*:\/\//i.test(text)
   const url = text ? parse(schemed ? text : `http://${text}`) : null
@@ -37,6 +40,7 @@ export function phoneAddress(typed: string): { origin: string; reach: Reach } | 
   // address, and is how a link is made to read as one site and open another.
   if (!url || !/^https?:$/.test(url.protocol) || url.username || url.password) return null
   const local = hostReach(url.hostname)
+  if (local === 'this-computer' && network) return phoneAddress(network)
   // Typed without a scheme: a domain name is served over https, while a machine
   // on the person's own network has no certificate to offer.
   if (!schemed && !local && url.hostname.includes('.') && !IPV4.test(url.hostname)) url.protocol = 'https:'
