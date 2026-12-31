@@ -4,7 +4,9 @@ import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.net.Uri
+import android.provider.DocumentsContract
 import androidx.core.content.FileProvider
+import expo.modules.kotlin.activityresult.AppContextActivityResultLauncher
 import expo.modules.kotlin.exception.Exceptions
 import expo.modules.kotlin.functions.Coroutine
 import expo.modules.kotlin.modules.Module
@@ -20,6 +22,7 @@ class ViewerFiles : FileProvider()
 class KothaiShareModule : Module() {
   private val context: Context
     get() = appContext.reactContext ?: throw Exceptions.ReactContextLost()
+  private lateinit var saveAs: AppContextActivityResultLauncher<String, Uri?>
 
   override fun definition() = ModuleDefinition {
     Name("KothaiShare")
@@ -85,6 +88,23 @@ class KothaiShareModule : Module() {
       } catch (e: ActivityNotFoundException) {
         false
       }
+    }
+
+    RegisterActivityContracts { saveAs = registerForActivityResult(SaveAs()) }
+
+    AsyncFunction("saveAs") Coroutine { name: String -> saveAs.launch(name)?.toString() }
+
+    AsyncFunction("fill") Coroutine { place: String, path: String ->
+      withContext(Dispatchers.IO) {
+        context.contentResolver.openOutputStream(Uri.parse(place), "wt")!!.use { to ->
+          File(Uri.parse(path).path!!).inputStream().use { it.copyTo(to) }
+        }
+        Unit
+      }
+    }
+
+    AsyncFunction("unsave") { place: String ->
+      DocumentsContract.deleteDocument(context.contentResolver, Uri.parse(place))
     }
   }
 

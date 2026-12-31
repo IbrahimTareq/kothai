@@ -149,7 +149,7 @@ function Copies({ files }: { files: Backups['files'] }) {
   const keep = async (url: string, name: string) => {
     setBusy(name)
     try {
-      if ((await keepCopy(url, name, at.token)) && Platform.OS === 'android') say('Saved in the folder you chose')
+      if ((await keepCopy(url, name, at.token)) && Platform.OS === 'android') say(`Saved ${name}`)
     } catch {
       say("Couldn't save it. Check your connection and the room left on this phone")
     }

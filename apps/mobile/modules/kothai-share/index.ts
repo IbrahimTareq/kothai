@@ -34,3 +34,9 @@ export const drain = (): Promise<Outcome[]> => native.drain()
 export const recent = (): Promise<Outcome[]> => native.recent()
 // Shows a PDF in the system's viewer. False when nothing here can read one.
 export const openFile = (path: string): Promise<boolean> => native.openFile(path)
+// Android only; iPhone's share sheet saves to Files. Asks where to save a file of this
+// name, and makes it, empty: the place to `fill`, or to `unsave` when there is nothing
+// to put in it. Null when the person went back.
+export const saveAs = (name: string): Promise<string | null> => native.saveAs(name)
+export const fill = (place: string, path: string): Promise<void> => native.fill(place, path)
+export const unsave = (place: string): Promise<boolean> => native.unsave(place)

@@ -2,24 +2,29 @@
 import type { ApiError, RestoreResult } from '@kothai/api'
 import { Directory, File, Paths } from 'expo-file-system'
 import { Platform, Share } from 'react-native'
+import { fill, saveAs, unsave } from '../../modules/kothai-share'
 
 const bearer = (token: string) => ({ Authorization: `Bearer ${token}` })
 
 /** Downloads it and hands it to the person: iPhone's share sheet, which can save it
- * to Files, or on Android a folder they pick. False when they pick none. */
+ * to Files, or on Android where they said to save it. False when they went back. */
 export async function keepCopy(url: string, name: string, token: string): Promise<boolean> {
   // Asked first: a library takes minutes to come, and nobody waits for a question.
-  const folder = Platform.OS === 'android' ? await Directory.pickDirectoryAsync().catch(() => null) : null
-  if (Platform.OS === 'android' && !folder) return false
+  const place = Platform.OS === 'android' ? await saveAs(name) : null
+  if (Platform.OS === 'android' && !place) return false
   // Where Disconnect looks, should the app be closed before it is deleted here.
   const dir = new Directory(Paths.cache, 'viewer', 'backup')
   dir.create({ idempotent: true, intermediates: true })
   const copy = new File(dir, name)
   try {
     await File.downloadFileAsync(url, copy, { headers: bearer(token), idempotent: true })
-    if (folder) await copy.copy(folder, { overwrite: true })
+    if (place) await fill(place, copy.uri)
     else await Share.share({ url: copy.uri })
     return true
+  } catch (e) {
+    // An empty or half-written file named as a backup would be trusted as one.
+    if (place) await unsave(place).catch(() => {})
+    throw e
   } finally {
     if (copy.exists) copy.delete()
   }
