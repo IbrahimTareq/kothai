@@ -37,7 +37,16 @@ test('AI says what failed before what is unread, and that before what is under w
 
 test('Backups marks a failure, even with an older copy kept', () => {
   const file = { name: 'a', kind: 'daily' as const, at: '2026-12-23T09:00:00Z', size: 1 }
-  const b = (over: Partial<Backups>): Backups => ({ enabled: true, files: [], failure: null, ...over })
+  const b = (over: Partial<Backups>): Backups => ({
+    enabled: true,
+    every: 'day',
+    weekday: 0,
+    time: { hour: 3, zone: 'UTC' },
+    keep: 5,
+    files: [],
+    failure: null,
+    ...over,
+  })
   const failure = { at: '2026-12-23T11:00:00Z', error: 'disk full' }
   assert.equal(settingsLine.backups(b({ files: [file], failure })).alert, true)
   assert.match(settingsLine.backups(b({ files: [file] })).text, /^Last backup /)

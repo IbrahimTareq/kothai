@@ -359,7 +359,7 @@ test('settings, the switch for backups and the usage record come along', () => {
     'a role switched off stays off',
   )
   assert.equal(settings.isConfigured(u), true)
-  assert.equal(settings.backupsOn(u), false)
+  assert.equal(settings.backups(u).enabled, false)
   assert.equal(summariseUsage(u, 0).totals.calls, 3)
   assert.equal(summariseUsage(u, 0).totals.costUsd, 1.5)
 })
@@ -372,7 +372,7 @@ test('an install with model names from before first run existed counts as set up
 test('an install that never opened settings moves too', () => {
   const { u } = move({ settings: null })
   assert.equal(settings.isConfigured(u), false)
-  assert.equal(settings.backupsOn(u), true)
+  assert.equal(settings.backups(u).enabled, true)
 })
 
 test('a field nobody mapped stops the move and is named', () => {

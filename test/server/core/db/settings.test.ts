@@ -14,7 +14,7 @@ beforeEach(() => {
 test('a new install has no models, is not configured, and backs up daily', () => {
   assert.deepEqual(settings.get(u), { llm: '', embed: '', vision: '', speech: '' })
   assert.equal(settings.isConfigured(u), false)
-  assert.equal(settings.backupsOn(u), true)
+  assert.equal(settings.backups(u).enabled, true)
 })
 
 test('a patch changes only the roles it names, and an empty string clears one', () => {
@@ -29,9 +29,9 @@ test('the flags are kept apart from the models', () => {
   settings.save(u, { configured: true, backups: false })
   settings.save(u, { models: { llm: 'a' } })
   assert.equal(settings.isConfigured(u), true)
-  assert.equal(settings.backupsOn(u), false)
+  assert.equal(settings.backups(u).enabled, false)
   settings.save(u, { backups: true })
-  assert.equal(settings.backupsOn(u), true)
+  assert.equal(settings.backups(u).enabled, true)
 })
 
 test('another user has their own', () => {

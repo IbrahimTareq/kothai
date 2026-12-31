@@ -83,7 +83,7 @@ const calls: Record<Exclude<keyof typeof api, 'links'>, () => Promise<unknown>> 
   readSaved: () => api.readSaved(),
   importFiles: () => api.importFiles({ files: [] }),
   backups: () => api.backups(),
-  setBackups: () => api.setBackups(true),
+  setBackups: () => api.setBackups({ enabled: true }),
   restore: () => api.restore(new Blob(['x'])),
   wipe: () => api.wipe('DELETE'),
 }

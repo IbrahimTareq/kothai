@@ -1,7 +1,8 @@
 // A user's settings: the model name for each AI role, whether first run is
-// done, whether the daily backup is on, and the cut-off for meaning. The
+// done, the automatic backup and its schedule, and the cut-off for meaning. The
 // provider's address and key are not here but in data/credentials.ts, outside
 // the database and its backups.
+import type { BackupSchedule } from '@kothai/api'
 import { endpointAt } from '../../ai/endpoints.ts'
 import type { RoleEndpoint } from '../../ai/endpoint-config.ts'
 import { ROLES } from '../../ai/roles.ts'
@@ -12,6 +13,7 @@ interface SettingsPatch {
   models?: Partial<Record<Role, string>> // '' switches a role off
   configured?: boolean
   backups?: boolean
+  schedule?: Partial<BackupSchedule>
 }
 
 const row = (userId: string) => db().prepare('SELECT * FROM settings WHERE user_id = ?').get(userId)
@@ -23,17 +25,34 @@ export function get(userId: string): Record<Role, string> {
 }
 
 export const isConfigured = (userId: string): boolean => row(userId)?.configured === 1
-// On for an install that has never saved a setting.
-export const backupsOn = (userId: string): boolean => row(userId)?.backups !== 0
+// On, daily, for an install that has never saved a setting.
+export function backups(userId: string): BackupSchedule & { enabled: boolean } {
+  const r = row(userId)
+  return {
+    enabled: r?.backups !== 0,
+    every: (r?.backup_every ?? 'day') as BackupSchedule['every'],
+    weekday: Number(r?.backup_weekday ?? 0),
+    time: { hour: Number(r?.backup_hour ?? 3), zone: String(r?.backup_zone ?? 'UTC') },
+    keep: Number(r?.backup_keep ?? 5),
+  }
+}
 
-export function save(userId: string, { models = {}, configured, backups }: SettingsPatch): void {
+export function save(userId: string, { models = {}, configured, backups, schedule = {} }: SettingsPatch): void {
   transaction(() => {
     db().prepare('INSERT OR IGNORE INTO settings (user_id) VALUES (?)').run(userId)
-    const set = (column: Role | 'configured' | 'backups', value: string | number) =>
+    const set = (column: Role | 'configured' | 'backups' | `backup_${string}`, value: string | number) =>
       db().prepare(`UPDATE settings SET ${column} = ? WHERE user_id = ?`).run(value, userId)
     for (const role of ROLES) if (models[role] !== undefined) set(role, models[role])
     if (configured !== undefined) set('configured', Number(configured))
     if (backups !== undefined) set('backups', Number(backups))
+    const { every, weekday, time, keep } = schedule
+    if (every !== undefined) set('backup_every', every)
+    if (weekday !== undefined) set('backup_weekday', weekday)
+    if (time !== undefined) {
+      set('backup_hour', time.hour)
+      set('backup_zone', time.zone)
+    }
+    if (keep !== undefined) set('backup_keep', keep)
   })
 }
 

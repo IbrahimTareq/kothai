@@ -360,8 +360,15 @@ export interface Usage {
 }
 
 // What apps/server/backups.ts keeps in data/backups.
-export interface Backups {
+export interface BackupSchedule {
+  every: 'day' | 'week' | 'month' // a month's is made on the 1st
+  weekday: number // 0 is Sunday; only a weekly one reads it
+  time: { hour: number; zone: string }
+  keep: number
+}
+export interface Backups extends BackupSchedule {
   enabled: boolean
+  // `daily` is any automatic one, however often they are made.
   files: { name: string; kind: 'daily' | 'before-restore' | 'before-merge'; at: string; size: number }[]
   failure: { at: string; error: string } | null
 }

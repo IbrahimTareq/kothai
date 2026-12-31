@@ -74,16 +74,47 @@ test('switching the daily backup off is kept in the settings table, so it surviv
   const res = await patch({ enabled: false })
   assert.equal(res.status, 200)
   assert.equal((await jsonBody(res)).enabled, false)
-  assert.equal(settings.backupsOn(lib.u), false)
+  assert.equal(settings.backups(lib.u).enabled, false)
 
   assert.equal((await jsonBody(await patch({ enabled: true }))).enabled, true)
+})
+
+test('the schedule and the limit are kept, each changed without the others', async () => {
+  const before = await jsonBody(await fetch(`${BASE}/api/v1/backups`))
+  assert.deepEqual(
+    [before.every, before.time, before.keep],
+    ['day', { hour: 3, zone: 'UTC' }, 5],
+    'an install that never chose',
+  )
+  const time = { hour: 22, zone: 'Australia/Sydney' }
+  await patch({ every: 'week', weekday: 5, time })
+  const after = await jsonBody(await patch({ keep: 14 }))
+  assert.deepEqual([after.enabled, after.every, after.weekday, after.time, after.keep], [true, 'week', 5, time, 14])
+})
+
+// A zone the server cannot read would throw in the hourly timer, with no
+// request to answer.
+test('a schedule that could not be kept to is refused whole', async () => {
+  const before = settings.backups(lib.u)
+  for (const body of [
+    { every: 'hour' },
+    { weekday: 7 },
+    { time: { hour: 24, zone: 'UTC' } },
+    { time: { hour: 3, zone: 'Mars/Olympus' } },
+    { time: { hour: 3 } },
+    { keep: 0 },
+    { keep: 2.5 },
+    { every: 'day', keep: 101 },
+  ])
+    assert.equal((await patch(body)).status, 400, JSON.stringify(body))
+  assert.deepEqual(settings.backups(lib.u), before)
 })
 
 test('anything but a true or false is refused', async () => {
   for (const body of [{ enabled: 'no' }, {}, { enabled: 0 }]) {
     assert.equal((await patch(body)).status, 400, JSON.stringify(body))
   }
-  assert.equal(settings.backupsOn(lib.u), true)
+  assert.equal(settings.backups(lib.u).enabled, true)
 })
 
 // The headers are out by then, so the error could not be answered: trying to

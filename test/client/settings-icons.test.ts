@@ -38,7 +38,8 @@ Object.assign(globalThis, {
 
 const at = '2026-12-30T03:00:00.000Z'
 const daily = { name: 'kothai-backup-a.tar.gz', kind: 'daily', at, size: 1 }
-const backups = { enabled: true, files: [daily], failure: null as object | null }
+const schedule = { every: 'week', weekday: 0, time: { hour: 3, zone: 'UTC' }, keep: 5 }
+const backups = { enabled: true, ...schedule, files: [daily], failure: null as object | null }
 const answers: Record<string, (() => unknown) | undefined> = {
   '/api/v1/backups': () => backups,
   '/api/v1/keys': () =>
@@ -70,17 +71,20 @@ async function open<T>(nav: string, look: () => T): Promise<T> {
 for (const [nav, rows] of [
   ['settings', 7],
   ['settings:import', 6],
-  ['settings:backups', 5],
+  ['settings:backups', 6],
   ['settings:trash', 2],
   ['settings:keys', 6],
 ] as const)
   test(`every row of ${nav} has an icon`, async () => {
     const drawn = await open(nav, () =>
-      [...document.querySelectorAll('.settings-row')].map(row => [
-        row.querySelector('.settings-row-title')?.textContent,
-        // An entry in the trash has its picture there, or its type's glyph.
-        !!(row.querySelector('.settings-row-icon svg path') ?? row.parentElement?.querySelector('.trash-thumb svg')),
-      ]),
+      [...document.querySelectorAll('.settings-row')]
+        // Rows inside a fold have none.
+        .filter(row => !row.parentElement?.closest('.settings-fold'))
+        .map(row => [
+          row.querySelector('.settings-row-title')?.textContent,
+          // An entry in the trash has its picture there, or its type's glyph.
+          !!(row.querySelector('.settings-row-icon svg path') ?? row.parentElement?.querySelector('.trash-thumb svg')),
+        ]),
     )
     assert.equal(drawn.length, rows)
     assert.deepEqual(

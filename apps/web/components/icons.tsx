@@ -41,14 +41,14 @@ const OPENS: Record<string, [string, string?]> = {
   ],
 }
 
-// More of Lucide's, each as one path, its boxes and circles written out as strokes:
-// key, smartphone, import, download, hard-drive, archive, eraser and bookmark.
+// More of Lucide's, each as one path, its boxes and circles written out as strokes.
 const LINES: Record<string, string> = {
   key: 'm2 21 9.6-9.6M7.5 15.5l2.3 2.3a1 1 0 0 1 0 1.4l-2.1 2.1a1 1 0 0 1-1.4 0L4 19M10 7.5a5.5 5.5 0 1 0 11 0a5.5 5.5 0 1 0-11 0',
   phone: 'M8 2h8a2 2 0 0 1 2 2v16a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2ZM12 18h.01',
   import: 'M12 3v12M8 11l4 4 4-4M8 5H4a2 2 0 0 0-2 2v10a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-4',
   download: 'M12 15V3M21 15v4a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2v-4M7 10l5 5 5-5',
   disk: 'M10 16h.01M6 16h.01M21.946 12.013H2.054M2.212 11.577a2 2 0 0 0-.212.896V18a2 2 0 0 0 2 2h16a2 2 0 0 0 2-2v-5.527a2 2 0 0 0-.212-.896L18.55 5.11A2 2 0 0 0 16.76 4H7.24a2 2 0 0 0-1.79 1.11z',
+  clock: 'M2 12a10 10 0 1 0 20 0a10 10 0 1 0-20 0M12 6v6l4 2',
   archive:
     'M3 3h18a1 1 0 0 1 1 1v3a1 1 0 0 1-1 1H3a1 1 0 0 1-1-1V4a1 1 0 0 1 1-1ZM4 8v11a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2V8M10 12h4',
   erase:
@@ -58,9 +58,8 @@ const LINES: Record<string, string> = {
 }
 
 // Brands' own marks, filled, on the 24 grid. The AI services are named by their
-// id in the server's catalogue (apps/server/ai/endpoints.ts). All are Simple
-// Icons' (https://simpleicons.org, CC0); OpenAI's and
-// Pocket's are from its v15, the last to have them.
+// id in the server's catalogue (apps/server/ai/endpoints.ts). All are Simple Icons'
+// (https://simpleicons.org, CC0); OpenAI's and Pocket's are from its v15, the last to have them.
 const BRANDS: Record<string, string> = brands
 
 export function Icon({ name, size = 18, stroke = 1.6 }: IconProps): ReactElement | null {

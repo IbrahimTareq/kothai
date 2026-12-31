@@ -20,11 +20,19 @@ Returns `{ restored: { items, spaces, chats }, savedAs }`. What was in the backu
 
 ## GET /api/v1/backups
 
-Lists the backups kept in `data/backups`: `{ enabled, files: [{ name, kind, at, size }], failure }`. `kind` is `daily` or `before-restore`; `failure` is why the last daily backup did not happen (`{ at, error }`), or `null`.
+Lists the backups kept in `data/backups`: `{ enabled, every, weekday, time, keep, files: [{ name, kind, at, size }], failure }`. `kind` is `daily` for any automatic backup, however often they are made, or `before-restore` or `before-merge`; `failure` is why the last automatic backup did not happen (`{ at, error }`), or `null`.
 
 ## PATCH /api/v1/backups
 
-Turns the daily backup on or off: `{ "enabled": false }`. Answers the same shape as `GET`.
+Changes the automatic backup. Send only what changes. Answers the same shape as `GET`.
+
+| Field | |
+|---|---|
+| `enabled` | `true` or `false` |
+| `every` | `day`, `week` or `month` (made on the 1st) |
+| `weekday` | For a weekly backup: `0` (Sunday) to `6` |
+| `time` | `{ "hour": 3, "zone": "Europe/London" }`: the hour, `0` to `23`, and the time zone it is in |
+| `keep` | How many automatic backups to keep, `1` to `100`. Older ones are deleted when the next is made |
 
 ## GET /api/v1/backups/:name
 

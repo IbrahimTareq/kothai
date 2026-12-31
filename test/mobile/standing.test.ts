@@ -61,7 +61,15 @@ test('reading what was saved without AI says what it costs first', () => {
 test('backups say when the last was, or that it failed', () => {
   const now = Date.parse('2026-12-25T12:00:00.000Z')
   const at = '2026-12-25T09:00:00.000Z'
-  const kept: Backups = { enabled: true, files: [{ name: 'a', kind: 'daily', at, size: 1 }], failure: null }
+  const kept: Backups = {
+    enabled: true,
+    every: 'day',
+    weekday: 0,
+    time: { hour: 3, zone: 'UTC' },
+    keep: 5,
+    files: [{ name: 'a', kind: 'daily', at, size: 1 }],
+    failure: null,
+  }
   assert.equal(backupsLine(kept, now), 'Last backup 3h ago')
   assert.equal(backupsLine({ ...kept, enabled: false }, now), 'Automatic backups are off')
   assert.equal(backupsLine({ ...kept, failure: { at, error: 'full' } }, now), 'The last backup failed 3h ago')

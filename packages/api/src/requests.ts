@@ -13,6 +13,15 @@ const keyScope = z.enum(['save', 'full', 'mcp'])
 const models = z.object({ llm: z.string(), embed: z.string(), vision: z.string(), speech: z.string() }).partial()
 // A pile is 20; the rest is room for a client that decides several at once.
 const pileIds = z.array(z.string()).max(100)
+// The server's own list, not a pattern: an unknown zone throws wherever a time is
+// worked out in it, and the backup timer is no place to find that out.
+const isZone = (zone: string) => {
+  try {
+    return Boolean(new Intl.DateTimeFormat('en', { timeZone: zone }))
+  } catch {
+    return false
+  }
+}
 const upload = z.object({ name: z.string().optional(), data: z.string().optional() })
 
 export const bodies = {
@@ -67,7 +76,17 @@ export const bodies = {
   // said, or for Ollama; `baseUrl` for an address of their own.
   connectAi: z.object({ key: z.string().max(1000), providerId: z.string(), baseUrl: z.string(), role }).partial(),
   disconnectAi: z.object({ role: role.optional() }),
-  backups: z.object({ enabled: z.boolean() }),
+  backups: z
+    .object({
+      enabled: z.boolean(),
+      every: z.enum(['day', 'week', 'month']),
+      weekday: z.number().int().min(0).max(6), // 0 is Sunday
+      // One field, so an hour is never read in a zone it was not picked in.
+      time: z.object({ hour: z.number().int().min(0).max(23), zone: z.string().refine(isZone, 'Unknown time zone.') }),
+      keep: z.number().int().min(1).max(100),
+    })
+    .partial()
+    .refine(body => Object.keys(body).length > 0, 'Nothing to change.'),
   prioritize: z.object({ ids: z.array(z.string()) }),
   wipe: z.object({ confirm: z.string() }),
   import: upload.extend({ source: z.string().nullish(), files: z.array(upload).optional() }),

@@ -97,7 +97,7 @@ modelsForEnv(settings.get(ownerId()))
   .catch(e => console.error('[ai] could not pick models:', e))
 // In the background, one file at a time: a first run on a big library takes a while.
 tidyStoredThumbs().catch(e => console.error('[thumb] stored-thumbnail sweep failed:', e))
-// Daily backups into data/backups (apps/server/backups.ts): checked hourly, the
+// Automatic backups into data/backups (apps/server/backups.ts): checked hourly, the
 // first time a minute after boot rather than while the server is still starting.
 const { backupIfDue } = await import('./backups.ts')
 setTimeout(backupIfDue, 60_000).unref()

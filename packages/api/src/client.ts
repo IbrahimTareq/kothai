@@ -266,8 +266,7 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // two, and importing them separately lost its collections.
     importFiles: (req: Body<'import'>) => post<ImportResult>('/imports', req),
     backups: () => get<Backups>('/backups'),
-    setBackups: (enabled: boolean) =>
-      call<Backups>('PATCH', '/backups', { body: { enabled } satisfies Body<'backups'> }),
+    setBackups: (change: Body<'backups'>) => call<Backups>('PATCH', '/backups', { body: change }),
     // The file itself is the body: it is the whole library, which base64 would
     // inflate by a third and the server would have to hold in memory.
     restore: (file: Blob) => post<RestoreResult>('/restore', file),

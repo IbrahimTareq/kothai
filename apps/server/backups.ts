@@ -1,5 +1,5 @@
 // Backups written by the server itself: the archive every backup is (the
-// download, the copy a restore saves first, the daily one), and the daily
+// download, the copy a restore saves first, the automatic one), and the
 // schedule that keeps the newest few in data/backups.
 //
 // Why VACUUM INTO rather than copying data/library.db: the database runs in WAL
@@ -27,16 +27,17 @@ import type { Writable } from 'node:stream'
 import { createGzip } from 'node:zlib'
 import { randomUUID } from 'node:crypto'
 import path from 'node:path'
+import type { BackupSchedule } from '@kothai/api'
 import { DATA_DIR, UPLOAD_DIR } from './config.ts'
 import { copyLibraryTo } from './core/db/backup.ts'
 import { libraryId, ownerId } from './core/db/open.ts'
-import { backupsOn } from './core/db/settings.ts'
+import * as settings from './core/db/settings.ts'
 
 // A backup momentarily needs free space equal to the database's size, so two
 // at once need double. One at a time is also simply all a single-user app can
 // want, and a double-clicked download button is the likely cause of a second.
 // Held here rather than by each caller, because there are three: a download,
-// the copy a restore saves first, and the daily backup.
+// the copy a restore saves first, and the automatic backup.
 let writing = false
 
 // One ustar header for a plain file — the only entry kind a backup holds, and
@@ -154,20 +155,20 @@ export async function writeBackup(out: Writable, onSnapshot: () => void = () => 
 
 // ---- kept on disk -------------------------------------------------------------
 
+// `daily` is the automatic one, however often it is made: the name is from when
+// a day was the only choice, and the phone app reads it.
 type Kind = 'daily' | 'before-restore' | 'before-merge'
-// A daily backup is named like a download, so a file copied off the volume is
+// An automatic backup is named like a download, so a file copied off the volume is
 // recognisably the same thing.
 const PREFIX: Record<Kind, string> = {
   daily: 'kothai-backup',
   'before-restore': 'before-restore',
   'before-merge': 'before-merge',
 }
-// Each copy is the whole library, so every one kept costs its full size. Five
-// days is time to notice a problem before the last good copy rotates out; a
-// restore's copy, or a merge's (core/merge-duplicates.ts), only has to outlast
-// finding out it was a mistake.
-const KEEP: Record<Kind, number> = { daily: 5, 'before-restore': 3, 'before-merge': 3 }
-const DAY = 24 * 60 * 60 * 1000
+// Each copy is the whole library, so every one kept costs its full size. How many
+// automatic ones is the person's to say; a restore's copy, or a merge's
+// (core/merge-duplicates.ts), only has to outlast finding out it was a mistake.
+const KEEP = 3
 // What a backup must leave free. SQLite fails a write it has no room for, and
 // the live database shares this disk.
 const HEADROOM = 256 * 1024 * 1024
@@ -183,7 +184,7 @@ interface BackupFile {
   size: number
 }
 
-// Why the last daily backup did not happen, until one does. Settings and the
+// Why the last automatic backup did not happen, until one does. Settings and the
 // banner across the app show it (routes/status.ts): the container log is the
 // only other place a failure shows, and nobody reads that daily. In memory:
 // after a restart the next hourly check simply tries again, and says so if it
@@ -249,16 +250,46 @@ export async function saveBackup(kind: Kind): Promise<string> {
     throw err
   }
   const { files } = await listBackups()
-  const stale = files.filter(f => f.kind === kind).slice(KEEP[kind])
+  const stale = files.filter(f => f.kind === kind).slice(kind === 'daily' ? settings.backups(ownerId()).keep : KEEP)
   await Promise.all(stale.map(f => unlink(path.join(BACKUP_DIR, f.name)).catch(() => {})))
   return `backups/${name}`
 }
 
-// What apps/server/index.ts calls every hour. Hourly rather than a 24-hour timer
-// because the clock is read off the newest file: a restart, or a day the
-// server was off, costs at most an hour of lateness instead of a day.
+// The date and time a clock in `zone` shows, written as if it were UTC, so that
+// "3 in the morning" is plain arithmetic there and stays 3 across a clock change.
+function wallClock(at: number, zone: string): number {
+  const parts = new Intl.DateTimeFormat('en-US', {
+    timeZone: zone,
+    hourCycle: 'h23',
+    year: 'numeric',
+    month: 'numeric',
+    day: 'numeric',
+    hour: 'numeric',
+    minute: 'numeric',
+  }).formatToParts(at)
+  const part = (type: string) => Number(parts.find(p => p.type === type)?.value)
+  return Date.UTC(part('year'), part('month') - 1, part('day'), part('hour'), part('minute'))
+}
+
+// Whether the last time the schedule names has passed with no backup since.
+// Asked of the past, not the future, so one missed while the server was off is
+// made when it is back.
+function isDue({ every, weekday, time }: BackupSchedule, newest: number, now: number): boolean {
+  const clock = wallClock(now, time.zone)
+  const last = new Date(clock)
+  last.setUTCHours(time.hour, 0, 0, 0)
+  if (last.getTime() > clock) last.setUTCDate(last.getUTCDate() - 1)
+  if (every === 'week') last.setUTCDate(last.getUTCDate() - ((last.getUTCDay() - weekday + 7) % 7))
+  if (every === 'month') last.setUTCDate(1)
+  return wallClock(newest, time.zone) < last.getTime()
+}
+
+// What apps/server/index.ts calls every hour. Hourly rather than a timer set for
+// the next backup because the clock is read off the newest file: a restart, or a
+// day the server was off, costs at most an hour of lateness instead of a day.
 export async function backupIfDue(): Promise<void> {
-  if (!backupsOn(ownerId())) return
+  const { enabled, ...schedule } = settings.backups(ownerId())
+  if (!enabled) return
   // Only one backup is ever written at a time, so with none running a
   // .partial file can only be one a crash interrupted.
   if (!writing) {
@@ -266,14 +297,14 @@ export async function backupIfDue(): Promise<void> {
     await Promise.all(names.filter(n => n.endsWith('.partial')).map(n => rm(path.join(BACKUP_DIR, n), { force: true })))
   }
   const newest = (await listBackups()).files.find(f => f.kind === 'daily')
-  if (newest && Date.now() - Date.parse(newest.at) < DAY) return
+  if (newest && !isDue(schedule, Date.parse(newest.at), Date.now())) return
   try {
     await saveBackup('daily')
     failure = null
   } catch (err) {
     // A download or a restore's copy is being written; next hour, then.
     if ((err as { code?: string }).code === 'backup_in_progress') return
-    console.error('[backups] daily backup failed:', err)
+    console.error('[backups] automatic backup failed:', err)
     failure = { at: new Date().toISOString(), error: err instanceof Error ? err.message : String(err) }
   }
 }

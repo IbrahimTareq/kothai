@@ -1,6 +1,10 @@
 # Backups and upgrades
 
-Kothai backs itself up once a day and keeps the newest five copies in `data/backups`. You can turn this off in **Settings → Backups & data**.
+Kothai backs itself up once a day and keeps the newest five copies in `data/backups`.
+
+To change that, open **Schedule** in **Settings → Backups & data**. Choose daily, weekly or monthly, the time of day, and how many copies to keep. Each copy is as big as your whole library, so keep fewer if the disk is small. You can also turn automatic backups off there.
+
+A backup starts within the hour after the time you choose. If the server was off, it is made when the server is back.
 
 > [!WARNING]
 > Those copies are on the same disk as your library. Download one now and then and keep it somewhere else.

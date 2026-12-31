@@ -137,7 +137,7 @@ export function check(u: string, from: OldLibrary): void {
     const { models, configured, backups } = from.settings
     // 1.4 had no speech role. Its model is named at the next start (nameSpeech).
     const want = [{ ...models, speech: '' }, configured, backups]
-    same([settings.get(u), settings.isConfigured(u), settings.backupsOn(u)], want, 'settings')
+    same([settings.get(u), settings.isConfigured(u), settings.backups(u).enabled], want, 'settings')
   }
   same(db().prepare('PRAGMA foreign_key_check').all().length, 0, 'every link between records')
 }

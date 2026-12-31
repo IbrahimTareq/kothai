@@ -1,4 +1,4 @@
-// apps/server/backups.ts — the daily backup Kothai writes to data/backups on its own.
+// apps/server/backups.ts — the automatic backup Kothai writes to data/backups on its own.
 //
 // backupIfDue() is what the hourly timer in apps/server/index.ts calls, so it is
 // driven directly here: the timer only decides when to ask, and every rule
@@ -21,6 +21,7 @@ import {
 import os from 'node:os'
 import path from 'node:path'
 import { Writable } from 'node:stream'
+import type { BackupSchedule } from '@kothai/api'
 
 const DATA_DIR = mkdtempSync(path.join(os.tmpdir(), 'kothai-backups-test-'))
 process.env.KOTHAI_DATA_DIR = DATA_DIR
@@ -87,7 +88,7 @@ function oldBackup(name: string, msAgo: number) {
 beforeEach(async () => {
   rmSync(BACKUPS, { recursive: true, force: true })
   freeBytes = 100 * 1024 ** 3
-  settings.save(lib.u, { backups: true })
+  settings.save(lib.u, { backups: true, schedule: { every: 'day', time: { hour: 3, zone: 'UTC' }, keep: 5 } })
   // A success clears any failure an earlier test left in the module.
   await backups.backupIfDue()
   rmSync(BACKUPS, { recursive: true, force: true })
@@ -124,6 +125,60 @@ test('the newest five daily backups are kept, and older ones deleted', async () 
   const kept = daily()
   assert.equal(kept.length, 5)
   assert.equal(kept.includes('kothai-backup-2026-09-01T03-00-00-000Z.tar.gz'), false, 'the oldest went')
+})
+
+test('as many are kept as the person chose, and a lower limit clears the rest at the next one', async () => {
+  for (let i = 1; i <= 5; i++) oldBackup(`kothai-backup-2026-09-0${i}T03-00-00-000Z.tar.gz`, (10 - i) * DAY)
+  settings.save(lib.u, { schedule: { keep: 2 } })
+  assert.equal(daily().length, 5, 'choosing a limit deletes nothing by itself')
+  await backups.backupIfDue()
+  const kept = daily()
+  assert.equal(kept.length, 2)
+  assert.equal(kept.includes('kothai-backup-2026-09-05T03-00-00-000Z.tar.gz'), true, 'the newest of the old ones')
+})
+
+// 2026-12-31 is a Thursday.
+async function due(schedule: Partial<BackupSchedule>, newest: string, now: string): Promise<boolean> {
+  rmSync(BACKUPS, { recursive: true, force: true })
+  settings.save(lib.u, { schedule: { every: 'day', weekday: 0, time: { hour: 3, zone: 'UTC' }, ...schedule } })
+  oldBackup('kothai-backup-2026-01-01T00-00-00-000Z.tar.gz', 0)
+  utimesSync(path.join(BACKUPS, daily()[0]), new Date(newest), new Date(newest))
+  mock.timers.enable({ apis: ['Date'], now: Date.parse(now) })
+  try {
+    await backups.backupIfDue()
+  } finally {
+    mock.timers.reset()
+  }
+  return daily().length === 2
+}
+
+test('a daily backup waits for its hour, and one missed is made late', async () => {
+  assert.equal(await due({}, '2026-12-30T03:20:00Z', '2026-12-31T02:59:00Z'), false)
+  assert.equal(await due({}, '2026-12-30T03:20:00Z', '2026-12-31T03:00:00Z'), true)
+  assert.equal(await due({}, '2026-12-31T03:00:30Z', '2026-12-31T23:59:00Z'), false)
+  assert.equal(await due({}, '2026-12-28T03:20:00Z', '2026-12-31T01:00:00Z'), true, 'the server was off')
+})
+
+test('a weekly backup waits for its day and hour', async () => {
+  const thursdays = { every: 'week', weekday: 4 } as const
+  assert.equal(await due(thursdays, '2026-12-24T03:20:00Z', '2026-12-30T12:00:00Z'), false)
+  assert.equal(await due(thursdays, '2026-12-24T03:20:00Z', '2026-12-31T02:59:00Z'), false)
+  assert.equal(await due(thursdays, '2026-12-24T03:20:00Z', '2026-12-31T03:00:00Z'), true)
+})
+
+test('a monthly backup waits for the 1st, whatever the length of the month', async () => {
+  assert.equal(await due({ every: 'month' }, '2026-12-01T03:20:00Z', '2026-12-31T23:00:00Z'), false)
+  assert.equal(await due({ every: 'month' }, '2026-12-01T03:20:00Z', '2027-01-01T02:59:00Z'), false)
+  assert.equal(await due({ every: 'month' }, '2026-12-01T03:20:00Z', '2027-01-01T03:00:00Z'), true)
+})
+
+test('the hour is one on the clock where it was picked, before and after the clocks change', async () => {
+  // New York is UTC-5 until 2026-03-08, and UTC-4 from then.
+  const there = { time: { hour: 3, zone: 'America/New_York' } }
+  assert.equal(await due(there, '2026-03-06T08:10:00Z', '2026-03-07T07:59:00Z'), false)
+  assert.equal(await due(there, '2026-03-06T08:10:00Z', '2026-03-07T08:00:00Z'), true)
+  assert.equal(await due(there, '2026-03-08T07:10:00Z', '2026-03-09T06:59:00Z'), false)
+  assert.equal(await due(there, '2026-03-08T07:10:00Z', '2026-03-09T07:00:00Z'), true)
 })
 
 test('copies saved before a restore are kept to the newest three, apart from the daily ones', async () => {
