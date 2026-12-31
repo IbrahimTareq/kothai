@@ -69,7 +69,7 @@ test('ats error reads as needs https', async () => {
   }) as typeof globalThis.fetch
   const result = await connect({ ...input, server: 'http://kothai.example.com' }, fetch, 'iPhone')
   assert.equal(result.ok, false)
-  assert.match(!result.ok ? result.message : '', /^iOS needs an https address for this server\..*tailscale serve/)
+  assert.match(!result.ok ? result.message : '', /^iOS needs an https address for this server\..*home network/)
 })
 
 test('401 bad_credentials', async () => {
@@ -89,9 +89,9 @@ test('429 with Retry-After: 600', async () => {
 
 test('no scheme typed → https:// is tried', async () => {
   const { calls, fetch } = server(() => Response.json({ key: { id: 'k', scope: 'full' }, token: 'tok' }))
-  const result = await connect({ ...input, server: ' kothai.tail1234.ts.net ' }, fetch, 'Android phone')
-  assert.equal(calls[0].url, 'https://kothai.tail1234.ts.net/api/v1/info')
-  assert.equal(result.ok && result.server, 'https://kothai.tail1234.ts.net')
+  const result = await connect({ ...input, server: ' kothai.example.com ' }, fetch, 'Android phone')
+  assert.equal(calls[0].url, 'https://kothai.example.com/api/v1/info')
+  assert.equal(result.ok && result.server, 'https://kothai.example.com')
 })
 
 test('a server too old for a full key is named, and the key it made removed', async () => {
@@ -113,7 +113,7 @@ test('a bare name that is unreachable is never retried over http', async () => {
 
 const scanned = { server: 'https://kothai.test', code: 'c'.repeat(43) }
 const fullKey = () => Response.json({ key: { id: 'k', scope: 'full' }, token: 'tok' })
-const AWAY = "Can't reach your Kothai instance at kothai.test. Is this phone on the same Wi-Fi or Tailscale?"
+const AWAY = "Can't reach your Kothai instance at kothai.test. Is this phone on the same Wi-Fi?"
 
 test('a code is swapped for the same connection a password gives', async () => {
   mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 23, 9, 30) })

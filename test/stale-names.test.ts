@@ -8,7 +8,7 @@ import { test } from 'node:test'
 // long after the server stopped reading it. Nothing else would ever notice.
 const root = new URL('..', import.meta.url).pathname
 const dirs = ['apps/web', 'apps/server', 'docs', 'docker', 'site/public']
-const top = ['README.md', 'Dockerfile', 'docker-compose.yml', 'docker-compose.tailscale.yml']
+const top = ['README.md', 'Dockerfile', 'docker-compose.yml']
 
 test('no source or doc names a STASH_ env var', () => {
   const files = [

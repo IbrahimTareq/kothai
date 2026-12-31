@@ -13,8 +13,7 @@ const STATUS: Record<Exclude<ServerStatus['kind'], 'ok'>, string> = {
   'not-kothai': "That address isn't a Kothai server",
   'update-server': 'Update Kothai on your server',
   'update-app': 'Update this app',
-  'needs-https':
-    'iOS needs an https address for this server. On Tailscale, running "tailscale serve --bg 5173" on the server gives it one',
+  'needs-https': 'iOS needs an https address for this server. Plain http works only on your home network',
 }
 
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec']
@@ -87,7 +86,7 @@ export async function connectWithCode(
 ): Promise<Connection> {
   // Nobody typed this address, so the message names it, and asks about the
   // network: a self-hosted server is often reachable only from home.
-  const away = `Can't reach your Kothai instance at ${fullHost(server)}. Is this phone on the same Wi-Fi or Tailscale?`
+  const away = `Can't reach your Kothai instance at ${fullHost(server)}. Is this phone on the same Wi-Fi?`
   const status = await checkServer(server, fetch)
   if (status.kind !== 'ok') return { ok: false, message: status.kind === 'unreachable' ? away : STATUS[status.kind] }
 

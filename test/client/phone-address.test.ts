@@ -14,7 +14,6 @@ const cases: [string, string | null, string | null][] = [
   ['http://172.31.0.1', 'http://172.31.0.1', 'wifi'],
   ['http://172.32.0.1', 'http://172.32.0.1', 'needs-https'],
   ['http://box.local:5173', 'http://box.local:5173', 'wifi'],
-  ['http://100.101.1.1:5173', 'http://100.101.1.1:5173', 'tailscale'],
   ['http://100.128.0.1', 'http://100.128.0.1', 'needs-https'],
   ['http://box:5173', 'http://box:5173', 'needs-https'],
   ['http://localhost:5173', 'http://localhost:5173', 'this-computer'],

@@ -21,7 +21,7 @@ models/
 # The search test set: a private copy of the library and questions about it
 /eval/
 
-# Tailscale sidecar (docker-compose.tailscale.yml)
+# The old Tailscale setup kept its keys here; stays until those folders are cleaned up.
 /tailscale/
 .env
 

@@ -9,7 +9,7 @@ models
 *.log
 # The image COPYs only named paths, but the whole context still ships to the
 # builder first: site/ and .worktrees/ put ~9 GB on every local build, and
-# .env and tailscale/ carry an auth key and node state it has no use for.
+# .env and tailscale/ (left by the old Tailscale setup) carry keys it has no use for.
 site
 .worktrees
 .superpowers

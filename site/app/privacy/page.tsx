@@ -92,7 +92,7 @@ export default function PrivacyPage() {
           <p>
             If your server’s address starts with <code>http://</code> rather than <code>https://</code>, the app does not
             encrypt what it sends, your password included. Others on the network may be able to read it, unless something
-            else, such as Tailscale, encrypts the connection.
+            else, such as a VPN, encrypts the connection.
           </p>
 
           <h2>Deleting your data</h2>

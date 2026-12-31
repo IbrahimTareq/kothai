@@ -8,7 +8,7 @@ const servers = [
   'https://kothai.test',
   'http://192.168.1.5:5173',
   'http://[fd7a:115c:a1e0::1]:5173',
-  'HTTPS://Kothai.Tail1234.ts.net',
+  'HTTPS://Kothai.Example.com',
 ]
 
 const refused = [

@@ -15,7 +15,6 @@ import { Input } from '../../ui/Input'
 
 const NOTES: Partial<Record<Reach, string>> = {
   wifi: 'Works on this Wi-Fi only.',
-  tailscale: 'Needs Tailscale on the phone.',
   'needs-https': 'iPhones need an https address. Android works with this one.',
 }
 

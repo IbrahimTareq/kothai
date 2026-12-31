@@ -69,7 +69,7 @@ function ConnectAssistant({ made, busy, create }: Props) {
   const origin = location.origin
   // Claude on the web and phone calls from Anthropic's cloud, so only an
   // address the open internet reaches over https will do. `phoneAddress` reads
-  // localhost, a private range and Tailscale's from the host's spelling.
+  // localhost and a private range from the host's spelling.
   const reachable = phoneAddress(origin)?.reach === 'anywhere'
 
   return (

@@ -2,12 +2,10 @@
 // goes into the QR code, and where a phone can reach that from. It reads the
 // host's spelling only and asks the network nothing.
 
-export type Reach = 'anywhere' | 'wifi' | 'tailscale' | 'needs-https' | 'this-computer'
+export type Reach = 'anywhere' | 'wifi' | 'needs-https' | 'this-computer'
 
 const IPV4 = /^\d+\.\d+\.\d+\.\d+$/
 const PRIVATE = /^(10|192\.168|172\.(1[6-9]|2\d|3[01]))\./
-// 100.64.0.0/10, where Tailscale puts a tailnet's addresses.
-const TAILSCALE = /^100\.(6[4-9]|[7-9]\d|1[01]\d|12[0-7])\./
 
 // Null is a host that says nothing by its name: an open-internet one, or one
 // only the person's own network knows.
@@ -17,8 +15,7 @@ function hostReach(host: string): Reach | null {
   if (host.endsWith('.local')) return 'wifi'
   if (!IPV4.test(host)) return null
   if (host.startsWith('127.')) return 'this-computer'
-  if (PRIVATE.test(host)) return 'wifi'
-  return TAILSCALE.test(host) ? 'tailscale' : null
+  return PRIVATE.test(host) ? 'wifi' : null
 }
 
 function parse(address: string): URL | null {

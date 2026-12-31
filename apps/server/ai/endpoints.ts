@@ -68,7 +68,7 @@ export const ENDPOINTS: Endpoint[] = [
     // With the host's alone, Kothai never reached the profile's
     // Ollama, which publishes no port. host.docker.internal is the host from
     // inside the container on Docker Desktop, and on Linux because the
-    // installer passes --add-host and both compose files set extra_hosts for it.
+    // installer passes --add-host and docker-compose.yml sets extra_hosts for it.
     baseUrl: 'http://ollama:11434/v1',
     fallbackUrl: 'http://host.docker.internal:11434/v1',
     needsKey: false,
