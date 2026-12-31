@@ -22,7 +22,7 @@ test('the Connection panel is read-only when env vars set the endpoint, and says
   const panel = src('components/settings/ConnectionPanel.tsx')
   assert.match(panel, /const env = cfg\.source === 'env'/)
   assert.match(panel, /action=\{\s*!env &&/, 'no actions in env mode')
-  assert.match(panel, /\{noSearch && !env && \(/, 'nor an offer of a second service')
+  assert.match(panel, /!env &&\s*!served &&\s*addable &&/, 'nor an offer of a second service')
   assert.match(panel, /location\.hash === '#connect' && cfg\.source !== 'env'/, 'nor the banner link opening the field')
   assert.match(panel, /Set by KOTHAI_AI_\* environment variables\./)
   assert.match(panel, /To use a separate embeddings endpoint, set KOTHAI_AI_EMBED_BASE_URL\./)

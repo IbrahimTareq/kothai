@@ -75,7 +75,7 @@ for (const [where, origin, network] of phones)
     const { done, close } = await start(origin, network)
     assert.ok(!asked.includes('POST phone-codes'), 'no code before its screen')
     await press('Skip for now')
-    assert.match(text(), /Put Kothai on your phone/)
+    assert.match(text(), /Put it on your phone/)
     assert.ok(document.querySelector('svg[aria-label="QR code to connect a phone"]'))
     assert.match(text(), /Scan it with your phone's camera\. Works once, for 5 minutes\./)
     assert.equal(document.querySelector('input'), null, 'the address is the one it is open at')
@@ -91,6 +91,24 @@ test('at an address a phone cannot use as it stands, no phone is offered', async
     await press('Go to your saves')
     assert.equal(done(), 1)
     assert.ok(!asked.includes('POST phone-codes'))
+    await close()
+  }
+})
+
+// On a phone the keyboard opened with the screen, over the links it offers.
+test('the link box is ready to paste into, except on a touch screen', async t => {
+  const input = Object.getPrototypeOf(document.createElement('input'))
+  const focus = t.mock.method(input, 'focus', () => {})
+  t.after(() => Object.assign(globalThis, { matchMedia: undefined }))
+  for (const [touch, focused] of [
+    [false, 1],
+    [true, 0],
+  ] as const) {
+    focus.mock.resetCalls()
+    Object.assign(globalThis, { matchMedia: (q: string) => ({ matches: touch && q === '(pointer: coarse)' }) })
+    const { close } = await start('http://localhost:5173')
+    assert.match(text(), /Save your first link/)
+    assert.equal(focus.mock.callCount(), focused)
     await close()
   }
 })

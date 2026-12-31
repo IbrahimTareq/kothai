@@ -153,7 +153,7 @@ export async function claimInstall(
   now: number = Date.now(),
 ): Promise<{ userId: string } | { error: string; code: string; retryAfterSec?: number }> {
   const u = ownerId()
-  const taken = { code: 'already_set_up', error: 'This Kothai has an account already. Sign in instead.' }
+  const taken = { code: 'already_set_up', error: 'This Kothai instance has an account already. Sign in instead.' }
   // Before the code is looked at: KOTHAI_PASSWORD may be the account's password
   // now, and an answer that depended on it would be a second way to guess it.
   if (store.isClaimed(u)) return taken

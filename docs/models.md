@@ -60,9 +60,9 @@ When the environment sets the endpoint, Settings shows it but can't change it. C
 
 ## Speech
 
-OpenAI and OpenRouter turn speech into text, so a key from either switches it on. Claude, Gemini and Ollama have no such endpoint: with one of those, add a key for speech alone under **Settings → AI → Advanced**.
+OpenAI and OpenRouter turn speech into text, so a key from either switches it on. Claude, Gemini and Ollama have no such endpoint: with one of those, choose **Add a service** beside Transcripts in **Settings → AI**.
 
-OpenAI's `gpt-transcribe` costs $0.0045 a minute, about $0.27 an hour of audio. Groq's `whisper-large-v3-turbo` costs about $0.04 an hour: choose **Change** beside Speech and enter `https://api.groq.com/openai/v1` with a Groq key. Any endpoint that answers `POST /audio/transcriptions` works. Every call is listed in **Settings → AI → Usage**.
+OpenAI's `gpt-transcribe` costs $0.0045 a minute, about $0.27 an hour of audio. Groq's `whisper-large-v3-turbo` costs about $0.04 an hour: open **Advanced**, choose **Change** beside Transcripts and enter `https://api.groq.com/openai/v1` with a Groq key. Any endpoint that answers `POST /audio/transcriptions` works. Every call is listed in **Settings → AI → Usage**.
 
 A YouTube video with no captions has its sound downloaded and transcribed the same way. YouTube refuses many cloud servers, so on one of those such a video may keep only its title and description. Videos with captions use YouTube's own, which cost nothing.
 

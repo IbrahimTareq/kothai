@@ -259,6 +259,18 @@ export function Icon({ name, size = 18, stroke = 1.6 }: IconProps): ReactElement
           <rect x="7" y="7" width="10" height="10" rx="2" fill="currentColor" stroke="none" />
         </svg>
       )
+    case 'info':
+      return (
+        <svg {...p} aria-hidden="true">
+          <path d="M12 3a9 9 0 1 0 0 18 9 9 0 0 0 0-18M12 11v5M12 8h.01" />
+        </svg>
+      )
+    case 'usage':
+      return (
+        <svg {...p} aria-hidden="true">
+          <path d="M5 20v-6M12 20V5M19 20v-10" />
+        </svg>
+      )
     case 'copy':
       return (
         <svg {...p} aria-hidden="true">

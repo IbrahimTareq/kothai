@@ -299,6 +299,12 @@ article and a recipe look like one thing.
 **An AI service is shown by its own mark** (`<Icon name={id}>`, the catalogue's id),
 in ink like every other brand's, beside its name or in place of it on a line that
 says what it does. A key that is recognised lights its service and dims the rest.
+A model wears its maker's mark (`domain/modelMark.ts`), so `anthropic/claude-…` on
+OpenRouter is Claude's.
+
+**What a settings row is for is behind an ⓘ** beside its title (`tip` on
+`<SettingsRow>`), and its sentence is left to say how things stand. The tip is a
+`<Tooltip press>`: a tap opens it, since a finger has no hover.
 
 **Menus and popovers are `<Menu>` and `<Popover>`** (`apps/web/ui/`), on Radix,
 which owns focus, arrow keys, Escape and outside clicks. `<Menu>` is a list of

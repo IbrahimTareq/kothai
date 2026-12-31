@@ -2,6 +2,7 @@
 // reading, re-tagging everything, and what 30 days of model calls came to.
 import { useEffect, useState } from 'react'
 import { SettingsFold, SettingsRow, RowStatus } from './SettingsRow'
+import { Icon } from '../icons'
 import { API, apiError } from '../../data/api'
 import { workStatus } from '../../domain/workStatus'
 import type { Jobs, Usage, UsageGroup } from '@kothai/api'
@@ -82,6 +83,8 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
     <>
       <SettingsRow
         title="New saves"
+        icon={<Icon name="spark" size={18} />}
+        tip="Each save is titled, tagged and made searchable in the background. This says how far that has come."
         desc={<span role="status">{p ? workStatus(p) : 'Titled, tagged and made searchable in the background.'}</span>}
         action={
           p &&
@@ -106,6 +109,8 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
       {p?.old ? (
         <SettingsRow
           title="Older saves"
+          icon={<Icon name="history" size={18} />}
+          tip="Saved before Kothai looked for what a post names, like the places in a travel video."
           desc={`${p.old.toLocaleString('en')} not checked for the places, links and recipes they name. One that looks to name some is when you open it.`}
           action={!asking && <Button onClick={() => setAsking(true)}>Check all…</Button>}
         >
@@ -164,7 +169,9 @@ function RetagRow({ onQueued }: { onQueued: () => void }) {
   return (
     <SettingsRow
       title="Re-tag everything"
-      desc="Rebuild every title, summary and tag, for example after switching models."
+      icon={<Icon name="retag" size={18} />}
+      tip="Worth doing after you switch to a better model. Every save is read again, which your AI service may charge for. Tags you edited are kept."
+      desc="Rebuild every title, summary and tag."
       action={
         !retagArmed && (
           <Button
@@ -292,10 +299,16 @@ function UsageRow() {
   const groups = data ? (by === 'step' ? data.byStep : data.byTrigger) : []
   const names = by === 'step' ? STEPS : TRIGGERS
 
+  const about = {
+    title: 'Usage',
+    icon: <Icon name="usage" size={18} />,
+    tip: 'Each time Kothai asked an AI model for something, and what the service said it cost. Some give no price.',
+  }
+
   if (!data) return null
-  if (!data.totals.calls) return <SettingsRow title="Usage" desc="No AI calls in the last 30 days." />
+  if (!data.totals.calls) return <SettingsRow {...about} desc="No AI calls in the last 30 days." />
   return (
-    <SettingsFold title="Usage" desc={spent(data.totals)}>
+    <SettingsFold {...about} desc={spent(data.totals)}>
       <Segmented
         className="usage-by"
         label="Break usage down by"

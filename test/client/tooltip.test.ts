@@ -66,6 +66,25 @@ async function tipOnFocus(after: 'keydown' | 'pointerdown'): Promise<boolean> {
   return shown
 }
 
+// A finger has no hover, and Radix closes a tip on any press of its trigger, so
+// what an ⓘ explains could not be read on a phone.
+test('a tip that only explains opens on a press', async () => {
+  for (const press of [true, undefined]) {
+    const root = createRoot(document.getElementById('root') as unknown as Element)
+    const children = createElement('button', { type: 'button', 'aria-label': 'About usage' })
+    await act(async () =>
+      root.render(createElement(Tooltip, { label: 'Usage', detail: 'What it cost.', press, children })),
+    )
+    const button = document.querySelector('button') as unknown as Element
+    for (const type of ['pointerdown', 'click'])
+      await act(async () => {
+        button.dispatchEvent(new window.Event(type, { bubbles: true, cancelable: true }) as unknown as Event)
+      })
+    assert.equal(button.hasAttribute('aria-describedby'), press === true)
+    await act(async () => root.unmount())
+  }
+})
+
 test('a tip on a menu trigger shows on keyboard focus', async () => {
   assert.equal(await tipOnFocus('keydown'), true)
 })

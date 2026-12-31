@@ -53,9 +53,15 @@
 .rail-btn:hover,.rail-btn.active{color:var(--ink);background:var(--panel-2)}
 .rail-label{display:none}
 .rail-spacer{flex:1}
-/* The name (components/Rail.tsx), over the same hairline that sets off the
-   theme switch. */
-.rail-word{flex:none;color:var(--ink)}
+/* The name in the logo's own letters, in whatever ink the theme has. They are
+   Monument, a licensed face the app does not ship, so public/wordmark.svg is their
+   outlines from public/logo.svg. The server's own pages carry the same ones. */
+.wordmark,.rail-word::before{content:"";display:block;flex:none;height:var(--space-18);aspect-ratio:965/188;
+  background:var(--ink);mask:url("/wordmark.svg") center/contain no-repeat}
+/* On the rail it reads upwards, over the same hairline that sets off the theme
+   switch. The box is the turned name's, since a transform takes up no room. */
+.rail-word{flex:none;position:relative;width:var(--space-18);aspect-ratio:188/965}
+.rail-word::before{position:absolute;top:50%;left:50%;transform:translate(-50%,-50%) rotate(-90deg)}
 .rail-rule{width:var(--control-xl);border-top:1px solid var(--line);margin:var(--space-8) 0 var(--space-4)}
 /* A phone on its side: too short for the name as well, which ran into Capture. */
 @media (max-height:30em){.rail-word,.rail-rule{display:none}}

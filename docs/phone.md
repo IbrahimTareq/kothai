@@ -22,7 +22,7 @@ The code works once, for five minutes. If it expires, click **New code**.
 
 **Using your phone's own camera instead:** scan the code, tap **Open in Kothai** on the page that opens, then **Connect** in the app.
 
-**No camera:** tap **Type it in instead** and enter your Kothai's address, email and password. If the address has no https, type `http://` in front.
+**No camera:** tap **Type it in instead** and enter your Kothai instance's address, email and password. If the address has no https, type `http://` in front.
 
 ## Which address to use
 
@@ -30,7 +30,7 @@ On an iPhone, use plain `http` only on your home network, and `https` for anythi
 
 ### Railway
 
-Setting Kothai up for the first time? The last step, **Put Kothai on your phone**, shows the code.
+Setting Kothai up for the first time? The last step, **Put it on your phone**, shows the code.
 
 Later, open Kothai at its Railway address before you click **Show code**. The box already holds the right address.
 
@@ -85,4 +85,4 @@ Lost a phone? In **Settings → Phone & keys**, find its key (named by phone typ
 
 ## If it doesn't connect
 
-If the app can't reach your Kothai, put the phone on the same home network as the computer, or turn Tailscale on.
+If the app can't reach your Kothai instance, put the phone on the same home network as the computer, or turn Tailscale on.

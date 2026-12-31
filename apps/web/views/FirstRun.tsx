@@ -30,6 +30,7 @@ const Screen = ({
 }) => (
   <div className="onboarding">
     <div className="onboarding-card">
+      <span className="wordmark" role="img" aria-label="Kothai" />
       <header className="onboarding-head">
         {marks && (
           <div className="onboarding-marks">
@@ -78,7 +79,7 @@ function FirstPhone({ networkAddress, onDone }: { networkAddress: string | null;
   const { keys, refresh } = useKeys()
   return (
     <Screen
-      title="Put Kothai on your phone"
+      title="Put it on your phone"
       lede="Save from any app, and take your library with you. You can also do this later, in Settings → Phone & keys."
     >
       <ConnectPhone here {...{ keys, refresh, networkAddress }} />
@@ -145,7 +146,7 @@ function ConnectAi({ onNext }: { onNext: () => void }) {
         role: 'speech' as const,
         on: cfg.endpoints.speech.configured && !!cfg.models.speech,
         without:
-          'Videos with captions still get a transcript. For the rest, and podcasts, add a service in Settings → AI, under Advanced.',
+          'Videos with captions still get a transcript. For the rest, and podcasts, add a service in Settings → AI.',
       },
     ].map(j => ({ ...j, by: j.on ? cfg.catalogue.find(s => s.id === cfg.endpoints[j.role].providerId) : undefined }))
     const services = [...new Set(jobs.flatMap(j => j.by ?? []))]
@@ -292,7 +293,8 @@ function FirstSave({
     <Screen title="Save your first link" lede="Paste anything you want to find again: an article, a video, a recipe.">
       <form className="key-row" onSubmit={save}>
         <Input
-          autoFocus
+          // Not where it is touched: the keyboard came up over the examples.
+          autoFocus={!(typeof matchMedia === 'function' && matchMedia('(pointer: coarse)').matches)}
           type="url"
           inputMode="url"
           aria-label="Link"

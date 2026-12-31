@@ -1,5 +1,5 @@
 import * as RadixTooltip from '@radix-ui/react-tooltip'
-import type { ComponentProps, ReactElement } from 'react'
+import { useState, type ComponentProps, type ReactElement } from 'react'
 
 // Whether a key or the pointer was used last. A menu closed with the mouse hands
 // focus back to its trigger, and the trigger's tip came up over nothing and
@@ -23,6 +23,10 @@ if (typeof document !== 'undefined') {
 // label is a short name. detail adds a sentence under it, for the one tip
 // that explains rather than names.
 //
+// press is for a trigger that does nothing but explain, an ⓘ: a click or a tap
+// opens it too, since a finger has no hover and those tips could not be read on a
+// phone. A press anywhere else closes it.
+//
 // Everything else goes to the trigger, so a tip can sit inside a <Menu> or
 // <Popover> trigger: they hand it their own handlers, ref and data-state, and
 // four menu buttons fell back to the browser's title= for want of it.
@@ -30,24 +34,36 @@ export function Tooltip({
   label,
   detail,
   side = 'top',
+  press,
   children,
   ...trigger
 }: {
   label: string
   detail?: string
   side?: 'top' | 'right' | 'bottom' | 'left'
+  press?: boolean
   children: ReactElement
 } & Omit<ComponentProps<typeof RadixTooltip.Trigger>, 'children'>) {
+  const [open, setOpen] = useState(false)
+  // preventDefault is how Radix is told to leave a press alone; it closes on one.
+  const pressed = press && {
+    onPointerDown: (e: { preventDefault: () => void }) => e.preventDefault(),
+    onClick: (e: { preventDefault: () => void }) => {
+      e.preventDefault()
+      setOpen(true)
+    },
+  }
   return (
     // No delay: the hand-rolled tips showed on hover at once, and a rail you
     // sweep along should name each stop as you pass it.
     <RadixTooltip.Provider delayDuration={0}>
-      <RadixTooltip.Root>
+      <RadixTooltip.Root open={open} onOpenChange={setOpen}>
         <RadixTooltip.Trigger
           asChild
           onFocus={e => {
             if (!byKeyboard) e.preventDefault() // which Radix takes as "leave it closed"
           }}
+          {...pressed}
           {...trigger}
         >
           {children}

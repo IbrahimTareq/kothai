@@ -5,6 +5,7 @@ import type { ModelOption } from '@kothai/api'
 import { relevantModels } from '@kothai/api/models'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
+import { modelMark } from '../../domain/modelMark'
 import { Popover } from '../../ui/Popover'
 
 export type Role = 'llm' | 'embed' | 'vision' | 'speech'
@@ -23,6 +24,7 @@ const ROLE_PLACEHOLDER: Record<Role, string> = {
 // group.
 export function RemoteModelField({
   role,
+  providerId,
   label,
   value,
   options,
@@ -31,6 +33,8 @@ export function RemoteModelField({
   onCommit,
 }: {
   role: Role
+  /** The service it is asked of, whose mark a model of no known maker wears. */
+  providerId: string | null
   /** What the field is called to a screen reader. */
   label: string
   value: string
@@ -88,7 +92,10 @@ export function RemoteModelField({
   if (envSet) {
     return (
       <div className="remote-model">
-        <Input compact readOnly className="remote-model-input mono" aria-label={`${role} model`} value={envSet} />
+        <div className="remote-model-box">
+          <Icon name={modelMark(envSet, providerId)} size={18} />
+          <Input compact readOnly className="remote-model-input mono" aria-label={`${role} model`} value={envSet} />
+        </div>
         <div className="remote-model-desc">
           Set by <code>{`KOTHAI_AI_${role.toUpperCase()}_MODEL`}</code>
         </div>
@@ -105,6 +112,7 @@ export function RemoteModelField({
         onOpenChange={setOpen}
         anchor={
           <div className="remote-model-box">
+            {value && <Icon name={modelMark(value, providerId)} size={18} />}
             <Input
               compact
               className="remote-model-input mono"
@@ -155,6 +163,7 @@ export function RemoteModelField({
                   commit(id)
                 }}
               >
+                <Icon name={modelMark(id, providerId)} size={14} />
                 {id}
               </button>
             </li>

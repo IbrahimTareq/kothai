@@ -2,7 +2,19 @@
 // Settings.tsx so per-section components (see ImportSection.tsx) can use them
 // without importing the view that renders them.
 import type { DetailsHTMLAttributes, HTMLAttributes, ReactNode } from 'react'
+import { Button } from '../../ui/Button'
+import { Tooltip } from '../../ui/Tooltip'
 import { Icon } from '../icons'
+
+// What a row is for, behind an ⓘ beside its title, so its sentence is left to say
+// how things stand.
+const Tip = ({ title, tip }: { title: string; tip: string }) => (
+  <Tooltip press label={title} detail={tip}>
+    <Button type="button" size="icon" tone="ghost" className="settings-tip" aria-label={`About ${title}`}>
+      <Icon name="info" size={14} />
+    </Button>
+  </Tooltip>
+)
 
 // One row of a settings list: a title and a sentence on the left, its control on
 // the right. `children` renders beneath, where confirmation steps and results
@@ -10,12 +22,16 @@ import { Icon } from '../icons'
 // it: three sizes of text to a row was most of the noise on this surface.
 export function SettingsRow({
   title,
+  icon,
+  tip,
   desc,
   action,
   children,
   ...rest
 }: {
   title: string
+  icon?: ReactNode
+  tip?: string
   desc?: ReactNode
   action?: ReactNode
   children?: ReactNode
@@ -23,8 +39,12 @@ export function SettingsRow({
   return (
     <div className="settings-row" {...rest}>
       <div className="settings-row-head">
+        {icon && <span className="settings-row-icon">{icon}</span>}
         <div className="settings-row-main">
-          <div className="settings-row-title">{title}</div>
+          <div className="settings-row-title">
+            {title}
+            {tip && <Tip title={title} tip={tip} />}
+          </div>
           {desc && <div className="settings-row-desc">{desc}</div>}
         </div>
         {action && <div className="settings-row-action">{action}</div>}
@@ -39,18 +59,32 @@ export function SettingsRow({
 // "Import…" buttons, none of which imported anything.
 export function SettingsFold({
   title,
+  icon,
+  tip,
   desc,
   children,
   ...rest
-}: { title: string; desc: ReactNode; children: ReactNode } & DetailsHTMLAttributes<HTMLDetailsElement>) {
+}: {
+  title: string
+  icon?: ReactNode
+  tip?: string
+  desc: ReactNode
+  children: ReactNode
+} & DetailsHTMLAttributes<HTMLDetailsElement>) {
   return (
     <details className="settings-row settings-fold" {...rest}>
       <summary className="settings-row-head">
+        {icon && <span className="settings-row-icon">{icon}</span>}
         <div className="settings-row-main">
-          <div className="settings-row-title">{title}</div>
+          <div className="settings-row-title">
+            {title}
+            {tip && <Tip title={title} tip={tip} />}
+          </div>
           <div className="settings-row-desc">{desc}</div>
         </div>
-        <Icon name="chevron" size={16} />
+        <span className="settings-fold-mark">
+          <Icon name="chevron" size={16} />
+        </span>
       </summary>
       {children}
     </details>

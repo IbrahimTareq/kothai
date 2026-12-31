@@ -3,6 +3,7 @@
 // tracked-caps labels by the time the app was redesigned (2026-12-22).
 import test from 'node:test'
 import assert from 'node:assert/strict'
+import { readFileSync } from 'node:fs'
 import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { loadThemes, resolve } from '../../scripts/token-colors.ts'
@@ -22,6 +23,17 @@ test("the sign-in page's colours are the app's, in both themes", () => {
   for (const name of Object.keys(dark)) {
     assert.deepEqual(resolve(name, dark), resolve(name, tokens.dark), `${name} in dark`)
     assert.deepEqual(resolve(name, light), resolve(name, tokens.light), `${name} in light`)
+  }
+})
+
+// Nobody is signed in to fetch the app's file, so the page has a copy of it.
+test("the name on the server's pages is the app's wordmark", () => {
+  const drawn = (svg: string) => svg.match(/<path[^>]* d="([^"]+)"/)?.[1]
+  const wordmark = drawn(readFileSync(new URL('../../public/wordmark.svg', import.meta.url), 'utf8'))
+  assert.ok(wordmark)
+  for (const door of ['sign-in', 'setup', 'upgrade', 'reset', 'phone'] as const) {
+    assert.equal(drawn(signInPage(door)), wordmark, door)
+    assert.match(signInPage(door), /<h1><svg[^>]* aria-label="Kothai"/, door)
   }
 })
 

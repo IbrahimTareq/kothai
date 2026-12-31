@@ -260,7 +260,7 @@ export function Playground() {
           </div>
         </Section>
 
-        <Section name="Tooltip — label, label with detail">
+        <Section name="Tooltip — label, label with detail (which a press opens too)">
           <div style={row}>
             {(['top', 'right', 'bottom', 'left'] as const).map(side => (
               <Tooltip key={side} label={`Tip ${side}`} side={side}>
@@ -270,6 +270,7 @@ export function Playground() {
               </Tooltip>
             ))}
             <Tooltip
+              press
               label="Smart space"
               detail="Any item tagged with a rule below joins this space automatically."
               side="bottom"

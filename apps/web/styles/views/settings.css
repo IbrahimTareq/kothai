@@ -46,6 +46,7 @@
 .onboarding{height:100%;width:100%;overflow-y:auto;display:flex;align-items:flex-start;
   justify-content:center;padding:60px var(--space-24)}
 .onboarding-card{width:100%;max-width:460px;margin:auto 0}
+.onboarding-card>.wordmark{margin-bottom:var(--space-40)}
 .onboarding-head{margin-bottom:var(--space-28)}
 .onboarding-head h1{font-size:var(--text-3xl);margin:0 0 var(--space-12)}
 .onboarding-lede{font-size:var(--text-md);color:var(--ink-mute);line-height:var(--leading-normal);
@@ -87,6 +88,13 @@
 .settings-fold > .settings-row { border-top: 1px solid var(--line-2); }
 .settings-row-head { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-12) var(--space-24); }
 .settings-row-main { flex: 999 1 11rem; min-width: 0; }
+/* What a row is about, or whose: a column of its own, so the titles line up. */
+.settings-row-icon { flex: none; display: grid; place-items: center; width: var(--space-36); color: var(--ink-mute); }
+.settings-row-head:has(> .settings-row-icon) { column-gap: var(--space-16); }
+/* The ⓘ takes the title's line, not a button's height; its reach goes past it. */
+.settings-tip.btn { position: relative; display: inline-grid; width: var(--space-24); height: var(--space-24); min-height: 0;
+  margin: calc(var(--space-4) * -1) 0 calc(var(--space-4) * -1) var(--space-2); vertical-align: middle; }
+.settings-tip.btn::after { content: ""; position: absolute; inset: calc(var(--space-10) * -1); }
 .settings-row-title + .settings-row-desc { margin-top: var(--space-4); }
 .settings-row-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); max-width: 100%; margin-left: auto; }
 /* a borderless control ends where the column does, not its unseen box */
@@ -97,9 +105,9 @@
    inside Advanced take the smaller title. */
 .settings-fold > summary { flex-wrap: nowrap; border-radius: var(--radius-sm); list-style: none; cursor: pointer; }
 .settings-fold > summary::-webkit-details-marker { display: none; }
-.settings-fold > summary svg { flex: none; color: var(--ink-mute); }
-.settings-fold > summary:hover svg { color: var(--ink); }
-.settings-fold[open] > summary svg { transform: rotate(180deg); }
+.settings-fold-mark { flex: none; display: grid; color: var(--ink-mute); }
+.settings-fold > summary:hover .settings-fold-mark { color: var(--ink); }
+.settings-fold[open] > summary .settings-fold-mark { transform: rotate(180deg); }
 .settings-fold > .settings-row .settings-row-title { font-size: var(--text-sm); }
 .settings-fold > summary + .settings-row { margin-top: var(--space-18); }
 .settings-fold[open]:has(> .settings-row) { padding-bottom: 0; }
@@ -151,11 +159,13 @@
 .remote-model { width: 100%; }
 .remote-model-box { display: flex; align-items: center; gap: var(--space-4); }
 .remote-model-input { flex: 1; }
+.remote-model-box > svg { flex: none; margin-right: var(--space-4); }
 
 /* The box, surface and scroll come from <Popover>'s .pop--list, and each row
    is a .menu-item. Unpicked ids stay dim so the current one stands out. */
 .remote-model-list { margin: 0; padding: 0; list-style: none; }
-.remote-model-opt { color: var(--ink-dim); }
+.remote-model-opt { display: flex; align-items: center; gap: var(--space-8); color: var(--ink-dim); }
+.remote-model-opt svg { flex: none; }
 .remote-model-opt.active { color: var(--ink); }
 .remote-model-opt.picked { color: var(--ink); }
 .remote-model-more { color: var(--ink-mute); }
@@ -242,6 +252,22 @@
 .key-marks [data-from="false"]{color:var(--ink-faint)}
 
 /* ---- connection panel ---------------------------------------------------- */
+/* The service leads the page: its mark in ink, its name a size up. */
+.conn-service .settings-row-icon { color: var(--ink); }
+.conn-service .settings-row-title { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
+.conn-on { display: flex; align-items: center; gap: var(--space-8); }
+.conn-on::before { content: ""; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-circle);
+  background: var(--ok); }
+/* A job that is done is one line: what, and the model doing it. */
+.conn-job { padding: var(--space-14) 0; }
+.conn-job .settings-row-title { font-size: var(--text-sm); }
+/* Where the two do not fit, the model goes under the title, not off to the right.
+   The margin is the icon's column, and costs a wide row nothing. */
+.conn-job .settings-row-action:has(> .conn-model) { margin-left: calc(var(--space-36) + var(--space-16)); }
+.conn-job .settings-row-head { row-gap: var(--space-6); }
+.conn-model { display: flex; align-items: center; gap: var(--space-8); min-width: 0; font-size: var(--text-xs); }
+.conn-model svg { flex: none; }
+.conn-model code { color: var(--ink-dim); overflow-wrap: anywhere; }
 /* One gap here and the blocks' own margins off: with each block carrying its
    own, the spacing ran 36/20/14/20/0 down the card. */
 .conn-edit{display:flex;flex-direction:column;gap:var(--space-16)}

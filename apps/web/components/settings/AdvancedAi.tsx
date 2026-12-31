@@ -5,19 +5,36 @@ import type { Settings } from '@kothai/api'
 import { SettingsFold, SettingsRow, RowStatus } from './SettingsRow'
 import { KeyField } from './KeyField'
 import { RemoteModelField, type Role } from './ModelPicker'
+import { Icon } from '../icons'
 import { API, apiError } from '../../data/api'
 import { useConnectAi } from '../../data/useConnectAi'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
 
-const ROLE_META: Record<Role, { title: string; sub: string }> = {
-  llm: { title: 'Language', sub: 'Classifies what you save and answers your questions.' },
-  embed: { title: 'Embedding', sub: 'Lets Ask find by meaning. Switching re-indexes every note in the background.' },
-  vision: { title: 'Vision', sub: 'Describes images so they become searchable.' },
-  speech: { title: 'Speech', sub: 'Turns podcasts into text you can read and search.' },
+const ROLE_META: Record<Role, { title: string; sub: string; tip: string }> = {
+  llm: {
+    title: 'Language',
+    sub: 'Reads what you save and answers your questions.',
+    tip: 'A bigger model writes better titles and answers, and costs more for each save.',
+  },
+  embed: {
+    title: 'Embedding',
+    sub: 'Lets Ask find by meaning.',
+    tip: 'Only an embedding model works here. Switching indexes every save again, in the background.',
+  },
+  vision: {
+    title: 'Vision',
+    sub: 'Describes images so they become searchable.',
+    tip: 'It has to be a model that can look at pictures. Many language models can, and can be named here too.',
+  },
+  speech: {
+    title: 'Speech',
+    sub: 'Turns podcasts into text you can read and search.',
+    tip: 'Only a transcription model works here. It is charged by the minute of audio.',
+  },
 }
 
-const JOBS = { embed: 'Search by meaning', vision: 'Pictures', speech: 'Speech' } as const
+const JOBS = { embed: 'Search by meaning', vision: 'Pictures', speech: 'Transcripts' } as const
 type Job = keyof typeof JOBS
 
 function AddressForm({ job, onConnected }: { job?: Job; onConnected: () => Promise<void> }) {
@@ -107,13 +124,16 @@ export function AdvancedAi({
   return (
     <SettingsFold
       title="Advanced"
-      desc="Your own address, a separate service for search, pictures or speech, and model names."
+      icon={<Icon name="settings" size={18} />}
+      tip="Most people never need this. What is chosen when you connect a service works as it is."
+      desc="Your own address, a separate service for search, pictures or transcripts, and model names."
     >
       {err && <RowStatus tone="error">{err}</RowStatus>}
       {!env && (
         <>
           <SettingsRow
             title="Your own address"
+            tip="For a model on your own hardware, or a service Kothai does not list. It takes the place of the service above."
             desc="Anything that speaks the OpenAI format: llama.cpp, vLLM, LM Studio, or an Ollama somewhere else."
             action={
               open !== 'address' ? (
@@ -130,6 +150,7 @@ export function AdvancedAi({
               <SettingsRow
                 key={job}
                 title={JOBS[job]}
+                tip="Has another service do just this, while the main one does the rest."
                 desc={where(job)}
                 action={
                   <>
@@ -168,10 +189,12 @@ export function AdvancedAi({
           <SettingsRow
             key={role}
             title={`${ROLE_META[role].title} model`}
+            tip={ROLE_META[role].tip}
             desc={ROLE_META[role].sub}
             action={
               <RemoteModelField
                 role={role}
+                providerId={cfg.endpoints[role].providerId}
                 label={`${ROLE_META[role].title} model`}
                 value={cfg.models[role]}
                 options={cfg.presets[role]}
