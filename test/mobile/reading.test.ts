@@ -343,7 +343,8 @@ const range = (quote: string) => hl(quote, quote, article.indexOf(quote))
 
 test('key points show under the gist', async () => {
   await mount({ points: ['Point one', 'Point two'], textSource: 'article', text: 'Body.' }, async root => {
-    inOrder(root, ['The gist.', 'Key points', '2', 'Body.'])
+    // The count with its line: a bare '2' was found in the date once 2026 was last year.
+    inOrder(root, ['The gist.', 'Key points2', 'Body.'])
     assert.ok(!root.textContent?.includes('Point one'), 'a line until it is opened')
     await unfold(root, 'Key points')
     inOrder(root, ['The gist.', 'Point one', 'Point two', 'Body.'])
