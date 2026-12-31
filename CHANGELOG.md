@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.1](https://github.com/IbrahimTareq/kothai/compare/v3.0.0...v3.0.1) (2026-12-31)
+
+
+### Bug Fixes
+
+* **server:** on Railway, the setup link in the log is one you can click ([2532bc0](https://github.com/IbrahimTareq/kothai/commit/2532bc0eb98faedbd4ab5f6509405c70e020dc6c))
+
 ## [3.0.0](https://github.com/IbrahimTareq/kothai/compare/v2.0.0...v3.0.0) (2026-12-31)
 
 
