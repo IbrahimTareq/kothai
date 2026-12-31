@@ -8,7 +8,7 @@
     "exports": 8
   },
   "apps/web/app/App.tsx": {
-    "lines": 470,
+    "lines": 451,
     "exports": 1
   },
   "apps/web/components/Canvas.tsx": {
@@ -23,6 +23,6 @@
     "claudeMdLines": 45,
     "cleanCodeRulesLines": 40,
     "baselineEntries": 5,
-    "exportTotal": 857
+    "exportTotal": 855
   }
 }

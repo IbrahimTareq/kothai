@@ -27,6 +27,5 @@ These are optional.
 - **Sort my saves**, on the Spaces page, makes 8 to 15 spaces and files your library into them. It needs a language model and at least 50 saves, and you can undo it. Kothai keeps adding new saves to the spaces it made. To stop that, turn off **Kothai adds to this** in a space's menu.
 - **Ask** can file things too. Try "put my recipes in a space" or "tag these work". You can undo that as well.
 - **Declutter** shows you old saves you haven't opened in six months. Keep the ones you want and the rest go to the trash.
-- **Worth another look** brings back up to three old saves a week that are like something you saved recently.
 
 Deleted saves stay in **Settings → Trash** for 30 days, then they are gone for good.

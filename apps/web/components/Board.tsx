@@ -219,8 +219,9 @@ export function WindowedBoard({
     const sc = scroller.current
     if (board && board.clientWidth !== width) setWidth(board.clientWidth)
     if (sc && sc.clientHeight !== viewportH) setViewportH(sc.clientHeight)
-    // And where the board begins: "Worth another look" hidden above it moves it
-    // up with no scroll to say so, and the bottom of the screen stayed empty.
+    // And where the board begins: a row above it that goes (once one on Everything,
+    // now a space's sub-spaces) moves it up with no scroll to say so, and the
+    // bottom of the screen stayed empty.
     if (sc && board) setScrollTop(scrolledPast(sc, board))
     let dirty = false
     for (const [id, el] of cellRefs.current) {

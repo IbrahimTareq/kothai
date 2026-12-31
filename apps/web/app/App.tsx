@@ -12,12 +12,10 @@ import { useExpandedSync } from './useExpandedSync'
 import { useDropAndPaste } from './useDropAndPaste'
 import { useChat } from '../data/useChat'
 import { useDeclutter } from '../data/useDeclutter'
-import { useBringBack } from '../data/useBringBack'
 import { isPlaceholder } from '../data/pager'
 import { ExpandedView } from '../views/Expanded'
 import { SettingsView } from '../views/Settings'
 import { FirstRun } from '../views/FirstRun'
-import { BringBack } from '../components/BringBack'
 import { CaptureModal } from '../components/Capture'
 import { pathToRoute, routeToPath, chatPath, passageOf, boardOf, boardSearch } from './router'
 import { applyTheme } from './theme'
@@ -100,7 +98,6 @@ export default function App() {
   )
   const notes = useItems(boardQ, galleryActive)
   const declutter = useDeclutter(nav === 'declutter')
-  const bringBack = useBringBack(nav === 'all')
   const openPassage = cited && cited.item === expanded?.id ? cited.passage : null
   useEffect(() => {
     // Rewritten from state, so `?passage=` is too: the jump that set it also
@@ -109,27 +106,17 @@ export default function App() {
     const url = location.pathname + boardSearch({ ...board, passage: openPassage?.id ?? null })
     if (url !== location.pathname + location.search) history.replaceState(null, '', url)
   }, [search, galFilter, galSort, galleryActive, nav, openPassage, expanded?.id])
-  // An edit, and a delete undone, have to reach the pile's own cards, and the week's
-  // picks, as well as the board's.
+  // An edit, and a delete undone, have to reach the pile's own cards as well as
+  // the board's.
   const source: ItemSource = {
     ...notes,
     patchLocal: (id, p) => {
       notes.patchLocal(id, p)
       declutter.patch(id, p)
-      bringBack.patch(id, p)
-    },
-    removeLocal: id => {
-      notes.removeLocal(id)
-      bringBack.drop(id)
-    },
-    deleteLanded: id => {
-      notes.deleteLanded(id)
-      bringBack.forget(id)
     },
     restoreLocal: item => {
       notes.restoreLocal(item)
       declutter.restore(item.id)
-      bringBack.restore(item.id)
     },
   }
   const writes = useItemWrites(source, spaceNotesRef, nav + JSON.stringify(boardQ), expanded, setExpanded)
@@ -402,13 +389,6 @@ export default function App() {
                   chat.askFresh(q)
                 },
                 onDeclutter: () => navigate('declutter'),
-                lead: nav === 'all' && !search && !galFilter.length && (
-                  <BringBack
-                    picks={bringBack.picks}
-                    onExpand={openExpanded}
-                    onHide={() => bringBack.hide().catch(() => writes.fail('Could not hide that'))}
-                  />
-                ),
                 galSort,
                 setGalSort,
                 facets: notes.facets,
