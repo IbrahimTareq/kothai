@@ -119,7 +119,10 @@ if (a[0] === 'exec' && ${shared}) {
     join(dir, 'curl'),
     `#!/bin/sh\ncase "$*" in *api/v1/info*) printf '{"apiVersion":1,"setupNeeded":${setupNeeded}}' ;; esac\n`,
   )
-  for (const name of ['open', 'xdg-open']) writeFileSync(join(dir, name), '#!/bin/sh\necho "$1" > "$RUN_LOG.opened"\n')
+  // Moved into place whole: read between being made and being written, the file
+  // gave an empty address and failed a release's CI.
+  for (const name of ['open', 'xdg-open'])
+    writeFileSync(join(dir, name), '#!/bin/sh\necho "$1" > "$RUN_LOG.part" && mv "$RUN_LOG.part" "$RUN_LOG.opened"\n')
   for (const f of ['docker', 'curl', 'open', 'xdg-open']) chmodSync(join(dir, f), 0o755)
   const child = spawn('sh', [installerPath, '--no-shim', ...(withDir ? ['--dir', join(dir, 'home')] : []), ...args], {
     env: { PATH: `${dir}:/usr/bin:/bin`, RUN_LOG: log, HOME: dir, LANG: 'C' },
