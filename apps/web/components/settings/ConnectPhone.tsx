@@ -7,6 +7,7 @@ import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Key, PhoneCode } from '@kothai/api'
 import { encode } from 'uqr'
 import { RowStatus, SettingsRow } from './SettingsRow'
+import { Icon } from '../icons'
 import { API } from '../../data/api'
 import { phoneAddress, type Reach } from '../../domain/phoneAddress'
 import { Button } from '../../ui/Button'
@@ -168,13 +169,23 @@ function PhonePanel({ keys, madeHere, refresh, networkAddress, here }: Props & {
               Open in the Kothai app
             </a>
           </Button>
-          <p className="settings-row-desc phone-get">
-            Don't have the app?{' '}
-            <a href="https://getkothai.com/docs/running-it/phone" target="_blank" rel="noreferrer">
-              Get it
-            </a>
-            , then come back here.
-          </p>
+          <p className="settings-row-desc phone-get">Don't have the app? Get it, then come back here.</p>
+          {/* Our own addresses, never a store's: an install keeps the links it
+              shipped with, and the website can change where these lead. */}
+          <div className="phone-stores">
+            <Button asChild>
+              <a href="https://getkothai.com/android" target="_blank" rel="noreferrer">
+                <Icon name="android" size={16} />
+                Get for Android
+              </a>
+            </Button>
+            <Button asChild>
+              <a href="https://getkothai.com/iphone" target="_blank" rel="noreferrer">
+                <Icon name="apple" size={16} />
+                Get for iPhone
+              </a>
+            </Button>
+          </div>
         </div>
       )
     return (

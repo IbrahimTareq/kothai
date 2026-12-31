@@ -277,6 +277,13 @@ test('on a phone it is a link into the app, with no QR and no address to type', 
   assert.equal(server.codes, 0, 'nothing is made until it is asked for')
   await press('Connect…')
   assert.deepEqual([link(), qr(), $('input')], [opens('code-1'), null, null])
+  assert.deepEqual(
+    [...document.querySelectorAll('.phone-stores a')].map(a => [a.textContent, a.getAttribute('href')]),
+    [
+      ['Get for Android', 'https://getkothai.com/android'],
+      ['Get for iPhone', 'https://getkothai.com/iphone'],
+    ],
+  )
   list.server.push(key('k2', 'iPhone'))
   await wait(2000)
   assert.match(text(), /iPhone connected/)

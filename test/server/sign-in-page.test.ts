@@ -8,6 +8,7 @@ import { fileURLToPath } from 'node:url'
 import vm from 'node:vm'
 import { loadThemes, resolve } from '../../scripts/token-colors.ts'
 import { signInPage } from '../../apps/server/accounts/pages.ts'
+import brands from '../../apps/web/components/brands.json' with { type: 'json' }
 import { call } from '../helpers/call.ts'
 import { fresh } from '../helpers/library.ts'
 
@@ -118,5 +119,14 @@ test('a new code in the same tab replaces the old one', () => {
 })
 
 test('the connect page says where to get the app', () => {
-  assert.match(signInPage('phone'), /href="https:\/\/getkothai\.com\/docs\/running-it\/phone"[^>]*>Get it</)
+  const page = signInPage('phone')
+  for (const [phone, mark, label] of [
+    ['android', brands.android, 'Get for Android'],
+    ['iphone', brands.apple, 'Get for iPhone'],
+  ]) {
+    const [, drawn, said] =
+      page.match(new RegExp(`href="https://getkothai\\.com/${phone}"[^>]*>.*?<path d="([^"]+)"/></svg>([^<]+)<`)) ?? []
+    assert.equal(said, label)
+    assert.equal(drawn, mark, `${phone} wears the app's own mark`)
+  }
 })
