@@ -1,5 +1,12 @@
 # Changelog
 
+## [3.0.2](https://github.com/IbrahimTareq/kothai/compare/v3.0.1...v3.0.2) (2026-12-31)
+
+
+### Bug Fixes
+
+* **docker:** the image is a quarter smaller and cleans up killed downloads anywhere ([b5d5039](https://github.com/IbrahimTareq/kothai/commit/b5d50395b637c5a646c1a8e20a8cd2b8e2aec050))
+
 ## [3.0.1](https://github.com/IbrahimTareq/kothai/compare/v3.0.0...v3.0.1) (2026-12-31)
 
 
