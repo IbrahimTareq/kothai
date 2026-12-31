@@ -135,7 +135,7 @@ A podcast episode's item has its `audio`: `{ src, seconds, state, note, costUsd 
 | `none` | There is no audio |
 | `waiting` | It is being transcribed, or about to be |
 | `ask` | It waits for your word. `costUsd` is about what it would cost, or `null` when that is not known |
-| `off` | No [speech model](/docs/models#speech) is connected |
+| `off` | No [speech model](models.md#speech) is connected |
 | `failed` | It could not be transcribed |
 | `done` | The transcript is the item's `text`, and `textSource` is `transcript` |
 

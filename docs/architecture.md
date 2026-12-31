@@ -1,32 +1,21 @@
 # Architecture
 
-One Node process serves both the built client and the JSON API on a single port. No framework, no ORM, no build step on the server.
+One Node process serves the web app and the API on one port. The server has no framework, no ORM and no build step.
 
-## The two-phase save
+## Saving
 
-**Phase one** runs inside the request. It writes the note using heuristic guesses for type and title. The response returns immediately.
+A save is written straight away with a guessed title and type, so the card appears at once. A job list in the database then fetches the page, labels it and indexes it. Each step saves its result before the next one starts, so a restart carries on where it stopped.
 
-**Phase two** runs from a job list kept in the database: fetch the page, pull out what a new save names from its text and pictures, label it, index it. Each step saves its result and queues the next as one change, so a server killed halfway through an import of thousands carries on where it stopped. Pages are fetched four at a time, Instagram one, AI four (one for Ollama).
-
-What this buys:
-
-- The UI never blocks on a model
-- Failure degrades (the heuristic version stays in place), is tried again if it may pass, and is shown in Settings if not
-- Models can be absent entirely
+If a model is off or unreachable, the card keeps what it has. Kothai tries again if that may help, and shows the failure in Settings if not.
 
 ## Storage
 
-SQLite through `node:sqlite`. One file: `data/library.db`. Only `apps/server/core/db/` contains SQL, and `pnpm test` checks that.
+Everything but uploaded files is in one SQLite file, `data/library.db`. Only `apps/server/core/db/` contains SQL, and `pnpm test` checks that.
 
-Nothing is kept in memory between requests: every read is a query. Each item is also cut into passages, which a full-text index covers and, with an embedding model, vectors.
+Each item is cut into passages. A full-text index covers them, and so do vectors when there is an embedding model.
 
-A library from 1.4 or before (`data/kothai.db`) is moved into the new file at the first start. The old file is only read, and the new one takes its name after every item has been compared with the original, so if anything goes wrong the previous version still works.
+## Finding
 
-## Retrieval
+The library finds items by words. Every word has to match, and results are newest first.
 
-Both searches read the same passages: one for an item's title, summary, caption, author, address and tags, one for your own note, one for what its picture shows, and one for every 1,200 characters or so of its text. They are written in the same change as the save, so an item can be found by its words at once.
-
-- **The board** finds by words. Every word has to be somewhere in the item, and the last one matches as it is typed. Chinese, Japanese, Thai, Lao and Khmer are matched as plain text, since they put no spaces between words. Results stay newest first.
-- **Ask** finds passages by any of the question's words, leaving out common ones, and by meaning when there is an embedding model. The two lists are merged by rank.
-
-The language model gets up to 12,000 characters of those passages, at most three from one item, and nothing else.
+Ask finds passages by words and by meaning, then merges the two lists by rank. The language model gets at most 12,000 characters of those passages, with no more than three from one item. A question about a single save uses [all of its text](api-ask.md) when it fits.

@@ -17,53 +17,30 @@ A self-hosted library for everything you save, that any AI can use.
 
 ---
 
-You throw links at one box. A model reads each one in the background, gives it a title and picks tags, and everything in it can be searched: the page, the summary, your own note. Flip it into Ask and put questions to the pile. It finds what fits by meaning as well as by words. Answers are built only from what you saved, and every claim points back at the card it came from.
+Paste a link and Kothai turns it into a card with a title, a summary and tags. Later, search for any word in it, or ask a question and get an answer from what you saved, with links back to the source.
 
-## Why Kothai?
+- **Your library stays with you.** It runs in one container and keeps your library in one folder. There is no Kothai cloud account.
+- **AI is optional.** Use a hosted service or your own Ollama, or leave AI off and use Kothai as a bookmark manager.
 
-- **Save links, find them later.** Articles, videos, posts, repos. Search finds any words, in any order and any language, from the title to the end of the article.
-- **Ask your own stuff.** Answers are built only from what you saved, with every claim citing the card it came from.
-- **Runs on your hardware.** One container, one SQLite file, no cloud account. About 300 MB of RAM; a Raspberry Pi 5 handles it.
-- **AI is optional.** Point it at any OpenAI-compatible endpoint, run Ollama yourself, or turn it off entirely. Run the models yourself and your data stays on your machine.
-
-See [What is Kothai?](https://getkothai.com/docs/getting-started/what-is-kothai) for the full feature list.
+[See what it can do](https://getkothai.com/docs/getting-started/what-is-kothai)
 
 ## Quick start
+
+With [Docker](https://docs.docker.com/get-started/get-docker/) installed, run:
 
 ```bash
 curl -fsSL https://getkothai.com/install.sh | sh
 ```
 
-Or deploy to Railway:
+Or put it on Railway, then open the link in the deploy log to create your account:
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/kothai?referralCode=kothai)
 
-There is nothing to fill in. When it is running, open the link in the deploy log to create your account, then connect an AI service in the app or skip it.
-
-Want nothing leaving your own machines? Self-host with the install script above and add the Ollama profile (`docker compose --profile ollama up`). Railway has no GPUs, so a model hosted there is too slow to be useful.
-
-**Next steps:** [Configuration](https://getkothai.com/docs/getting-started/configuration) · [Remote access](https://getkothai.com/docs/running-it/remote-access) · [Backups](https://getkothai.com/docs/running-it/backups) · [Build from source](https://getkothai.com/docs/getting-started/self-hosting#build-from-source)
-
-## How it works
-
-Saving runs in two phases. Phase one writes the note immediately. Phase two is a background queue that fetches metadata, describes thumbnails, classifies, and embeds. The UI never waits on a model and a model that's off or unreachable leaves you with the phase-one version rather than an error.
-
-Read more: [Architecture](https://getkothai.com/docs/how-it-works/architecture) · [Models & inference](https://getkothai.com/docs/how-it-works/models) · [Security](https://getkothai.com/docs/how-it-works/security)
-
-## Development
-
-```bash
-git clone https://github.com/IbrahimTareq/kothai.git
-cd kothai && corepack enable && pnpm install
-pnpm dev    # server on :5173, Vite HMR on :5174
-pnpm test   # the full gate, ~5s
-```
-
-See the full [Development guide](docs/development.md).
+Next: [connect an AI service](https://getkothai.com/docs/how-it-works/models) · [use it away from home](https://getkothai.com/docs/running-it/remote-access) · [backups](https://getkothai.com/docs/running-it/backups)
 
 ## Contributing
 
-Issues and PRs are welcome. The server stays thin on purpose: no framework, no ORM, no build step. Open an issue first for anything sizeable so we can agree on the shape. AI-assisted PRs are fine as long as a human has actually read them.
+Issues and pull requests are welcome. For anything sizeable, open an issue first so we can agree on the shape. AI-assisted pull requests are fine as long as a person has read them. The [development guide](docs/development.md) covers setup.
 
 ## License
 

@@ -1,32 +1,24 @@
-# Reaching Kothai
+# Open Kothai on other devices
 
-Options for accessing Kothai from outside your local network.
+## At home
 
-Setting up the phone app? See [Connect your phone](phone.md).
+Any device on the same network can open Kothai. Use the computer's name or its IP address, with the port:
 
-## Tailscale (recommended)
+- `http://<computer-name>.local:5173`
+- `http://192.168.1.20:5173`
 
-Tailscale is the recommended approach. Your devices join a private mesh, so nothing is published to the public internet.
+To find the IP address:
 
-The trade-off: every device you browse from needs the Tailscale client installed and signed in. That covers your own phone and laptops. It does not cover someone else's machine.
+- **Mac:** System Settings → Wi-Fi → **Details** beside your network.
+- **Windows:** Settings → Network & internet → Wi-Fi → your network, at **IPv4 address**.
+- **Linux:** run `hostname -I` and use the one that starts with `192.168.` or `10.`.
 
-**Simplest, install on the host:**
+`localhost` works only on the computer that runs Kothai.
 
-```bash
-curl -fsSL https://tailscale.com/install.sh | sh && sudo tailscale up
-```
+## Away from home
 
-Kothai is then at `http://<machine>:5173` from anywhere on your tailnet.
+[Run Kothai on Railway](self-hosting.md#on-railway). It gives you a public https address that works on any device, and with Claude on the web.
 
-**Tidier, run Tailscale as a sidecar.** [`docker-compose.tailscale.yml`](../docker-compose.tailscale.yml) gives Kothai its own tailnet identity and no LAN presence at all:
+Already have a library at home? [Download a backup](backups.md#download-a-backup), then restore it in your new Kothai.
 
-```bash
-echo 'TS_AUTHKEY=tskey-auth-...' > .env    # admin console -> Settings -> Keys
-docker compose -f docker-compose.tailscale.yml up -d
-```
-
-The app shares the sidecar's network namespace and publishes no ports of its own. [`ts-config/serve.json`](../ts-config/serve.json) puts Tailscale Serve in front, giving you `https://kothai.<your-tailnet>.ts.net` with a real certificate. Enable **DNS -> HTTPS Certificates** for your tailnet first, or the certificate request fails at startup.
-
-At home Tailscale routes directly over the LAN, so the same URL is fast inside the house and works unchanged outside it.
-
-**From a device you can't install a client on** (a borrowed laptop, a hotel PC) you need a genuinely public URL. Tailscale Funnel (add `"AllowFunnel"` to `serve.json`) is the quickest route. Cloudflare Tunnel with Access in front is the safer one, because unauthenticated requests never reach your machine.
+If you have your own server and domain, you can use those instead. Create your Kothai account first, and always use https.

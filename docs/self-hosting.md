@@ -1,80 +1,36 @@
-# Quick start
+# Install Kothai
 
-One container, no database server, nothing to sign up for. Run Ollama on your own hardware and you don't need an API key either. Point it at a hosted endpoint instead and the inference leaves your machine.
+## On your own computer or server
+
+You need [Docker](https://docs.docker.com/get-started/get-docker/). Then run:
 
 ```bash
 curl -fsSL https://getkothai.com/install.sh | sh
 ```
 
-The script asks nothing. It starts the container, waits until it serves, then prints and opens a link. The link already holds the setup code, so what is left is an email and password, an AI key (or **Skip for now**), and your first link. Run with `--help` to see all flags. It also installs a `kothai` command into `/usr/local/bin` (or `~/.local/bin` when that's not writable) with subcommands like `start`, `stop`, `restart`, `status`, `logs`, `reset-password`, `update`, and `uninstall`. Pass `--no-shim` to skip it. You choose the password in the browser; `--password` is ignored. `kothai update` reads the port, mounts and environment back off the running container, so an API key you passed to `--key` is never copied into a file on your PATH.
-
-On a Mac, [Colima](https://github.com/abiosoft/colima) works as well as Docker Desktop: `colima start`, then the command above. Colima shares only your home folder with its containers, so install from a folder inside it. The installer stops if Docker can't see the folder you picked; with plain `docker run` or compose nothing checks, and a library outside your home folder ends up inside Colima's virtual machine.
-
-Everything below is what the script does, if you'd rather do it yourself.
-
-```bash
-docker run -d --name kothai \
-  -p 5173:5173 \
-  -v ./data:/app/data \
-  --add-host=host.docker.internal:host-gateway \
-  --restart unless-stopped \
-  ghcr.io/ibrahimtareq/kothai:latest
-```
-
-Then find the link that creates your account in the log:
-
-```bash
-docker logs kothai
-```
-
-Or with compose. This is the same container plus the options you'll probably want later, already written out and commented:
-
-```bash
-curl -O https://raw.githubusercontent.com/IbrahimTareq/kothai/main/docker-compose.yml
-docker compose up -d
-```
-
-To run models on this machine too, add the Ollama profile. It starts Ollama beside Kothai on the same network:
-
-```bash
-docker compose --profile ollama up -d
-docker compose exec ollama ollama pull llama3.2:3b
-docker compose exec ollama ollama pull nomic-embed-text
-```
-
-Then choose **Use Ollama** on the first screen. Kothai finds it at `http://ollama:11434/v1`, or at an Ollama on the host if the profile isn't running. See [Models & inference](models.md#ollama). There is one image; `:latest`, the version tag and `:lite` all point at it.
+When Kothai is running, the script opens a link. Choose an email and password, then paste an AI key or press **Skip for now**. Your library is kept in a `data` folder where you ran the command.
 
 > [!IMPORTANT]
-> **Create your account first.** Creating it takes the setup code: it is in the link the installer opens, and otherwise in Kothai's log. Whoever has the code can create the account. Do that before Kothai is reachable from anywhere else (a public hostname, a VPS, a forwarded port), and put TLS in front of it. Forgot the password? `kothai reset-password`. [security.md](security.md) has the threat model.
+> Create your account before you make Kothai reachable from the internet. Until you do, anyone with your setup link can create it. If you lose the link, it is also in Kothai's log.
 
-## Railway
+## On Railway
 
 1. [Deploy the template](https://railway.com/deploy/kothai). There is nothing to fill in.
-2. Open the service's deploy log and copy the link under **No account yet** into your browser. It holds the setup code, so you only choose an email and password.
-3. The last step of the setup shows a code for the [phone app](phone.md). On your phone already? It is a button instead.
+2. Open the deploy log and follow the link under **No account yet**.
+3. Choose an email and password.
 
 To update, redeploy the service, or turn on automatic updates under **Settings → Source**.
 
-## Keeping it current
+## Everyday commands
 
-Instagram and TikTok change often, and the image holds the yt-dlp that reads them. When posts stop being read, the failed job says `Kothai's post reader is out of date: update Kothai, then try again.` Run `kothai update`, or with compose `docker compose pull && docker compose up -d`.
+The script also installs a `kothai` command.
 
-## Build from source
+| Command | What it does |
+|---|---|
+| `kothai update` | Installs the latest version |
+| `kothai start`, `kothai stop`, `kothai restart` | Starts, stops or restarts Kothai |
+| `kothai logs` | Shows the log |
+| `kothai reset-password` | Gives you a link to set a new password |
+| `kothai uninstall` | Removes Kothai and keeps your library |
 
-Instead of pulling the published image, uncomment `build: .` in `docker-compose.yml`, then:
-
-```bash
-docker compose up -d --build
-```
-
-## Without Docker
-
-```bash
-git clone https://github.com/IbrahimTareq/kothai.git
-cd kothai
-corepack enable          # provides the pnpm version pinned in package.json
-pnpm install
-pnpm start
-```
-
-Install [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org) too, on your PATH, if you save Instagram or TikTok posts, and keep yt-dlp updated. ffmpeg reads the frames of a post's video.
+Prefer Docker Compose? Use [`docker-compose.yml`](../docker-compose.yml). The comments in it explain each option.

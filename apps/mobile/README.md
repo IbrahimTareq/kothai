@@ -72,10 +72,8 @@ A save goes only to the server it was made for. One made before connecting to
 another waits, and Settings offers to send it to the new one.
 
 On iPhone, plain http works only to local addresses (IPs and `.local` names,
-`NSAllowsLocalNetworking`). Anything else needs https; on Tailscale,
-`tailscale serve --bg 5173` on the server gives it an https address. Android has
-no such exception to make, so there http works to any address typed with
-`http://`.
+`NSAllowsLocalNetworking`). Anything else needs https. Android has no such
+exception to make, so there http works to any address typed with `http://`.
 
 Not part of the root pnpm workspace: it installs on its own with npm, and
 `ios/` / `android/` are generated, never committed.

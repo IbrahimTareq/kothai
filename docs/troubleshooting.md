@@ -1,58 +1,39 @@
 # Troubleshooting
 
-## Health
+Start with the log. Run `kothai logs`, or open the deploy log on Railway.
 
-The container ships a healthcheck:
+## It asks for a setup link
+
+Nobody has created an account yet. The link is at the end of the log. Open it to choose your email and password. If the link doesn't work, look for a newer one, because a restart can change it. After five wrong tries, wait 15 minutes or restart Kothai.
+
+## I forgot my password
+
+Run `kothai reset-password` and open the link it prints. On Railway, set the variable `KOTHAI_RESET_PASSWORD` to `1` and redeploy. The link is in the log. Remove the variable afterwards.
+
+## On Railway, the library is empty after an update
+
+Your saves are still there, in a folder Kothai no longer looks in. Set the variable `KOTHAI_HOME` to `/app/data` on the service and deploy again.
+
+## Kothai can't find Ollama
+
+Check that Ollama is running on the same computer. On Linux it must also accept connections from Docker, so start it with `OLLAMA_HOST=0.0.0.0`. If Ollama is somewhere else, enter its address in **Settings → AI → Advanced**. Don't use `localhost` there, because inside Docker that means the container.
+
+## Ask says "Keyword search only"
+
+Either your AI service can't search by meaning, or Kothai is still indexing your library. Claude can't, so choose **Add a service** beside **Search by meaning** in **Settings → AI**.
+
+## Instagram or TikTok posts stop being read
+
+Those sites change often. Run `kothai update`, then try the post again.
+
+## Search doesn't find part of a word
+
+Search matches whole words, except the last one, which can be just the start of a word. "book" finds "bookshelf" but not "Facebook". It ignores symbols, so "C++" is searched as "c".
+
+## The port is already in use
+
+Install on another one. `--replace` clears away the attempt that failed and leaves your library alone.
 
 ```bash
-docker inspect -f '{{.State.Health.Status}}' kothai
+curl -fsSL https://getkothai.com/install.sh | sh -s -- --port 8080 --replace
 ```
-
-It reports **liveness, not model readiness**. The container is `healthy` as soon as the HTTP server answers, whether or not an AI endpoint is reachable. For AI state, use the API:
-
-```bash
-curl -s localhost:5173/api/v1/status
-```
-
-## Common issues
-
-<Accordions>
-<Accordion title="It asks for a setup code">
-Nobody has created an account on this install yet. That includes an install from before 2.0 that had no password. The code is at the end of Kothai's log, inside a link you can open:
-
-```bash
-kothai logs
-```
-
-or `docker logs kothai`. On Railway, look at the deploy log. A restart prints a new code, so use the newest one. After five wrong codes, wait 15 minutes or restart.
-</Accordion>
-
-<Accordion title="On Railway, the library is empty after an update">
-Your saves are still on the volume, in a folder Kothai no longer looks in. Railway stopped reading `railway.toml`, which pointed at it, on 1 January 2027. Set the variable `KOTHAI_HOME` to `/app/data` on the service and deploy again.
-</Accordion>
-
-<Accordion title="Ollama unreachable from Docker">
-`localhost` inside the Kothai container is the container itself, not your machine. Kothai looks for Ollama at two addresses and uses whichever answers:
-
-- `http://ollama:11434/v1`, the service `docker compose --profile ollama` starts.
-- `http://host.docker.internal:11434/v1`, an Ollama on the host. The installer and both compose files map this name on Linux. If you start the container with your own `docker run`, add `--add-host=host.docker.internal:host-gateway`. On Linux, Ollama must also listen beyond loopback (`OLLAMA_HOST=0.0.0.0`). On a Mac with Colima it needs nothing.
-
-Running Kothai without Docker, neither address exists. Enter `http://localhost:11434/v1` in **Settings → AI → Advanced** instead.
-</Accordion>
-
-<Accordion title="Ask says Keyword search only">
-There is no embedding model, or Kothai is still indexing your library for a new one. Claude can't embed, so with Claude for chat, choose **Add search by meaning** in Settings → AI. After an upgrade from on-device models, connect one in Settings and Kothai indexes your library once.
-</Accordion>
-
-<Accordion title="Search no longer finds part of a word">
-Search matches whole words, and the last one from its start: "book" finds "bookshelf" but not "Facebook". Symbols are not matched, so "C++" is searched as "c".
-</Accordion>
-
-<Accordion title="Permission denied writing to data">
-The entrypoint repairs ownership at startup, but only when it starts as root. If you pass `--user`, make sure that user owns `./data` on the host.
-</Accordion>
-
-<Accordion title="Port already in use">
-Change the host side of the mapping in `docker-compose.yml`, e.g. `"8080:5173"`. Don't set `PORT` for this: it moves the port inside the container and the mapping stops reaching it.
-</Accordion>
-</Accordions>

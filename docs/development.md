@@ -1,54 +1,43 @@
 # Development
 
-Setup, commands, tests, and recipes for common extensions.
-
 ## Setup
+
+You need Node 24 (see [`.nvmrc`](../.nvmrc)).
 
 ```bash
 git clone https://github.com/IbrahimTareq/kothai.git
 cd kothai
-corepack enable          # provides the pnpm version pinned in package.json
+corepack enable
 pnpm install
-git config --local core.hooksPath .githooks   # commit-msg runs commitlint
+git config --local core.hooksPath .githooks   # checks commit messages
+pnpm dev
 ```
 
-Node **24** is pinned in [`.nvmrc`](../.nvmrc) and matched by CI and the Dockerfile.
+Open `http://localhost:5174`. Port 5173 is the API, and shows the last production build.
 
-Reading Instagram and TikTok posts needs [yt-dlp](https://github.com/yt-dlp/yt-dlp) and [ffmpeg](https://ffmpeg.org) on your PATH (`brew install yt-dlp ffmpeg`). The Docker image brings its own.
+To read Instagram and TikTok posts, also install yt-dlp and ffmpeg (`brew install yt-dlp ffmpeg`).
 
 ## Commands
 
 | | |
 |---|---|
-| `pnpm dev` | Node server on `:5173` **and** Vite with HMR on `:5174`, concurrently. **This is the one you want.** |
-| `pnpm start` | Full build, then serve on `:5173`. What production does. |
-| `pnpm dev:site` | The docs site alone on `:5175`. |
-| `pnpm build` | Biome → token lint → typecheck → Vite build. |
-| `pnpm test` | Biome → token lint → shape lint → the test suite. ~5s. |
-| `pnpm typecheck` | `tsc --noEmit` over both projects. |
-| `pnpm lint` | Biome check alone. |
-| `pnpm format` | Apply formatting. Biome decides style. |
+| `pnpm dev` | The server on `:5173` and the web app on `:5174` |
+| `pnpm start` | Build, then serve on `:5173` as production does |
+| `pnpm dev:site` | The docs site on `:5175` |
+| `pnpm test` | Lint, token check, shape check, then the tests. About 5 seconds |
+| `pnpm build` | Lint, token check, typecheck, then the production build |
+| `pnpm format` | Fix formatting |
 
-`build` runs Biome, the token lint, and both typechecks. `test` runs that same pass plus the shape ratchet before the suite, so a red `pnpm test` can mean a lint or shape failure, not just a failing test.
+The server has no build step. Node runs the TypeScript directly and never checks the types, so `pnpm test` can pass with a type error. Run `pnpm typecheck` too.
 
-## The two ports
+## Tests
 
+`test/client/` mirrors `apps/web/`, and `test/server/` mirrors `apps/server/`. They use `node:test`, with no browser and no running server.
+
+```bash
+node --test test/server/ai/roles.test.ts   # one file
+node --test --test-name-pattern="embed"    # by name
 ```
-:5174  Vite    → HMR, serves apps/web/ from source, proxies /api ─┐
-                                                                │
-:5173  Node    → owns /api, and serves ./dist in production ←───┘
-```
-
-Develop against **5174**. Open **5173** to check what a production build actually looks like.
-
-## TypeScript
-
-There is **no build step on the server**. `node apps/server/index.ts` runs the source directly. Node strips the types at load and never checks them. The compiler is a separate gate (`pnpm typecheck`) over two projects:
-
-| | |
-|---|---|
-| `tsconfig.json` | `apps/web/` with DOM libs, JSX, `moduleResolution: bundler`. Vite owns the bundle. |
-| `tsconfig.server.json` | `apps/server/`, `test/server/`, `scripts/`, `docker/` with node libs, `moduleResolution: nodenext`. Nothing here is ever compiled. |
 
 ## Releasing
 
@@ -66,32 +55,3 @@ The stores update the app by itself and a self-hosted server waits for its owner
   and one that Kothai refuses is removed from the waiting list.
 - `minClientVersion` goes up only when old apps would break, and only once the app that
   copes has been live in both stores for 30 days.
-
-## The test suite
-
-Plain `node:test`, about five seconds, no browser and no running server.
-
-```bash
-pnpm test                                     # everything
-node --test test/server/ai/roles.test.ts      # one file
-node --test --test-name-pattern="embed"   # by name
-```
-
-`test/client/` mirrors `apps/web/` and `test/server/` mirrors `apps/server/`:
-
-```
-test/
-├─ client/          pure client modules: layout, router, markdown, source, pager
-└─ server/
-   ├─ ai/           facade, prompts, normalise, circuit, usage log
-   │  └─ providers/ the remote provider and its contract test
-   ├─ core/         the job runner
-   │  └─ db/        stores, job list, moving an old library
-   ├─ data/         tags, vectors, board filters, settings files
-   ├─ find/         what a search of the board and a question find
-   ├─ understand/   what happens to an item after it is saved
-   ├─ import/       importers (Instagram, TikTok, Pocket, Raindrop, Omnivore, mymind)
-   ├─ lib/          auth, ssrf, zip, tags, http
-   └─ routes/       each route's handler, and what is sent
-```
-
