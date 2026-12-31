@@ -224,18 +224,53 @@ code, so each goes in one environment only:
 
 ### Setting it up
 
-Not done yet: the app has no Expo project and no store records.
+Once, by the owner of the `bisicos` Expo organisation, which also holds Qasd. Run the
+commands in `apps/mobile`. Each part works without the ones after it: a failed store
+upload does not keep the APK from GitHub.
 
-- `eas init` prints a project id. It goes in `app.json`, as
-  `expo.extra.eas.projectId`, with `expo.owner` beside it.
-- The app's Apple ID (App Store Connect → App Information) goes in `eas.json`, as
-  `submit.production.ios.ascAppId`.
-- In the Expo project's GitHub settings, connect this repository with
-  `apps/mobile` as the base directory.
-- In TestFlight, make an outside group named `Public`, and fill in the test
-  information.
-- In Play Console, make the app and upload the first bundle by hand, then give
-  Google the signing key before any open-testing or production release.
+**1. Expo**
+
+The project is [bisicos/kothai](https://expo.dev/accounts/bisicos/projects/kothai). In
+its GitHub settings, connect this repository with `apps/mobile` as the base directory.
+Until then a tag starts nothing.
+
+The free plan gives the organisation 15 builds a month for each platform, Qasd's
+included. A Kothai release uses two for Android and one for iPhone. In December 2026
+Qasd had used them all, and a release would have had to wait for the new month:
+`npx eas-cli account:usage bisicos` says what is left.
+
+**2. Android, from GitHub**
+
+1. `npx eas-cli credentials -p android`, profile `production`: let Expo make a new
+   keystore, then download it and put the file and its passwords in 1Password. Every
+   later version has to be signed with it: without it, everyone installs again.
+2. On GitHub, make the token in the table above. On expo.dev, add it to the
+   `development` environment as `GITHUB_RELEASE_TOKEN`, secret. Never in a command.
+
+The next app release then puts the APK at its permanent address. Try it on a phone
+before linking to it.
+
+**3. iPhone, through TestFlight**
+
+1. In App Store Connect, make the app with the id `app.kothai.mobile`. Its Apple ID
+   (App Information) goes in `eas.json` as `submit.production.ios.ascAppId`. Commit it.
+2. `npx eas-cli credentials -p ios`, profile `production`, for both the app and its
+   share extension, `app.kothai.mobile.share`: the workflow cannot answer questions.
+   Add the App Store Connect key there too. Qasd's works for every app of the team.
+3. Set up the reviewers' server (above): Apple signs in to it before outsiders may test.
+4. In TestFlight, make an outside group named `Public`, and fill in the test
+   information, the reviewers' sign-in included.
+
+**4. Google Play**
+
+1. In Play Console, make the app, then give Google the signing key from part 2 (Play
+   app signing → Provide a copy). This has to be before any open-testing or production
+   release, or the APK and the Play app can never replace each other.
+2. Make a service account for Kothai as `docs/store-release.md` in Qasd's repository
+   says, and upload it with `npx eas-cli credentials -p android`.
+3. Upload the first bundle by hand: Google takes none from a script before that.
+
+**5. Store text.** Add the `production` variables in the table above.
 
 ## A scratch server
 

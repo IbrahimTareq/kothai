@@ -2,6 +2,7 @@
   "expo": {
     "name": "Kothai",
     "slug": "kothai",
+    "owner": "bisicos",
     "scheme": "kothai",
     "orientation": "portrait",
     "icon": "./assets/icon.png",
@@ -87,6 +88,11 @@
     "experiments": {
       "typedRoutes": true,
       "reactCompiler": true
+    },
+    "extra": {
+      "eas": {
+        "projectId": "a83d2137-e0da-4b4b-9f97-a65b924d0947"
+      }
     }
   }
 }
