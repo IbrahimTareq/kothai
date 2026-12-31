@@ -1,9 +1,8 @@
 name: Release Please
 
-# Owns versioning from here on. It keeps a release PR open against main;
-# merging that PR bumps package.json, writes CHANGELOG.md, pushes the vX.Y.Z
-# tag and cuts the GitHub Release. docker.yml still triggers on that tag push
-# and needs no change — provided the token below is a PAT. See the guard step.
+# Owns versioning. It keeps a release PR open against main; merging that PR
+# bumps package.json, writes CHANGELOG.md, tags vX.Y.Z, cuts the GitHub Release
+# and then builds the image, all in the one run.
 #
 # The release branch lives only on the remote and is never checked out here,
 # so it does not collide with CLAUDE.md's no-feature-branches rule, which
@@ -30,29 +29,31 @@ jobs:
   release-please:
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    outputs:
+      # The server's release alone: the app's are named apps/mobile--*.
+      created: ${{ steps.release.outputs.release_created }}
+      version: ${{ steps.release.outputs.version }}
     steps:
-      # GitHub refuses to trigger a workflow from a tag pushed with the
-      # built-in GITHUB_TOKEN. Under that token release-please would push
-      # v1.4.0 and docker.yml would never fire — every release would tag
-      # cleanly and publish no image, with nothing in any log saying so.
-      # Fail here instead, loudly, on the day the PAT expires.
-      - name: Check release token
-        env:
-          RELEASE_PLEASE_TOKEN: ${{ secrets.RELEASE_PLEASE_TOKEN }}
-        run: |
-          case "$RELEASE_PLEASE_TOKEN" in
-            "")
-              echo "::error::RELEASE_PLEASE_TOKEN is unset — a release would tag without ever building an image."
-              exit 1 ;;
-            ghs_*)
-              echo "::error::RELEASE_PLEASE_TOKEN looks like a GITHUB_TOKEN (ghs_ prefix), not a PAT — GitHub won't let it trigger docker.yml on the tag push."
-              exit 1 ;;
-          esac
-
       # v5 for `make-latest`, which v4 does not know and skips without a word: an
       # app release would become the repository's "latest" in the server's place.
       - uses: googleapis/release-please-action@v5
+        id: release
         with:
+          # A personal token, for the app: its tag starts the store builds at Expo
+          # (apps/mobile/.eas/workflows/release.yml), which has not been tried with
+          # a tag pushed by the built-in one. The image does not depend on it.
           token: ${{ secrets.RELEASE_PLEASE_TOKEN }}
           config-file: release-please-config.json
           manifest-file: .release-please-manifest.json
+
+  # Called, not started by the tag: a tag pushed with the wrong token starts
+  # nothing, so a release could go out with no image and no error.
+  image:
+    needs: release-please
+    if: needs.release-please.outputs.created == 'true'
+    permissions:
+      contents: read
+      packages: write
+    uses: ./.github/workflows/docker.yml
+    with:
+      version: ${{ needs.release-please.outputs.version }}

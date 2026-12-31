@@ -6,7 +6,7 @@ import { test } from 'node:test'
 // creeping into it: 8ca5afb had to COPY scripts/ in after lint-tokens.mjs was
 // added to `build`, and 765cbf4 added `biome check .`, which failed on 295
 // files because biome.json is not in that stage. Neither is caught by CI until
-// a release tag runs docker.yml, so assert the coupling here instead.
+// a release runs docker.yml, so assert the coupling here instead.
 const dockerfile = readFileSync(new URL('../../Dockerfile', import.meta.url), 'utf8')
 const pkg = JSON.parse(readFileSync(new URL('../../package.json', import.meta.url), 'utf8'))
 

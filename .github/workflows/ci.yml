@@ -50,17 +50,7 @@ jobs:
       # so its job is to turn a silent changelog omission into a red build.
       - name: Commit messages are conventional
         if: github.event_name == 'push'
-        run: |
-          before='${{ github.event.before }}'
-          # A tag push, and a branch's first push, both report an all-zero
-          # "before". There is no range to lint, so check the tip alone —
-          # on a release tag that tip is the bot's "chore(main): release X".
-          case "$before" in
-            0000000000000000000000000000000000000000)
-              pnpm exec commitlint --from HEAD~1 --to HEAD ;;
-            *)
-              pnpm exec commitlint --from "$before" --to '${{ github.sha }}' ;;
-          esac
+        run: pnpm exec commitlint --from '${{ github.event.before }}' --to '${{ github.sha }}'
 
       # .nvmrc governs Node everywhere, but `FROM` cannot read a file, so the
       # Dockerfile carries a default for plain `docker build .`. Assert the two

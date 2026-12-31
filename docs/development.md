@@ -50,6 +50,10 @@ There is **no build step on the server**. `node apps/server/index.ts` runs the s
 | `tsconfig.json` | `apps/web/` with DOM libs, JSX, `moduleResolution: bundler`. Vite owns the bundle. |
 | `tsconfig.server.json` | `apps/server/`, `test/server/`, `scripts/`, `docker/` with node libs, `moduleResolution: nodenext`. Nothing here is ever compiled. |
 
+## Releasing
+
+Each push to `main` updates two release pull requests, one for the server and one for the app. Merging the server's tags the version, writes `CHANGELOG.md`, and tests, builds and publishes the image, all in one run of the **Release Please** workflow. If only the image failed, re-run its failed jobs there. The app's is described in [its README](../apps/mobile/README.md#releasing).
+
 ## App and server versions
 
 The stores update the app by itself and a self-hosted server waits for its owner, so each has to work with an older or newer other.
