@@ -32,3 +32,9 @@ test("the runtime stage installs Debian's ffmpeg without recommends", () => {
   assert.match(runtime, /apt-get install -y --no-install-recommends ffmpeg/)
   assert.doesNotMatch(clientStage, /ffmpeg/)
 })
+
+// Debian fixed CVE-2026-8461, where a crafted video corrupts ffmpeg's memory, in
+// trixie and not in bookworm. Kothai runs ffmpeg on videos strangers posted.
+test('the runtime stage is built on trixie, whose ffmpeg is fixed', () => {
+  assert.match(dockerfile, /^FROM node:\$\{NODE_VERSION\}-trixie-slim AS runtime$/m)
+})

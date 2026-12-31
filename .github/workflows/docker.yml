@@ -134,6 +134,11 @@ jobs:
             docker logs kothai | tail -40; docker rm -f kothai; exit 1
           fi
           echo "✅ healthcheck reports healthy"
+          # The server starts without either, so a base image they cannot run on
+          # would pass everything above and fail on the first Instagram save.
+          docker exec kothai yt-dlp --version
+          docker exec kothai ffmpeg -hide_banner -version
+          echo "✅ yt-dlp and ffmpeg run"
           docker rm -f kothai
 
       # ── Stage 2: build both arches and push as one manifest ───────────────

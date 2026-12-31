@@ -16,7 +16,7 @@
 ARG NODE_VERSION=24
 
 # ─────────────────────────── Stage 1: build the client ───────────────────────
-FROM node:${NODE_VERSION}-bookworm-slim AS client
+FROM node:${NODE_VERSION}-trixie-slim AS client
 # Corepack installs the exact pnpm pinned by package.json's "packageManager",
 # so image and CI resolve dependencies identically. The prompt is disabled
 # because there is no TTY to answer it.
@@ -44,7 +44,7 @@ RUN pnpm run build:client  # → /app/dist (index.html + hashed assets + fonts/l
 # ─────────────────────────── Stage 2: runtime ────────────────────────────────
 # Kept named so CI and Railway can say `--target runtime` explicitly, and so a
 # stage added below it later cannot silently become the default build.
-FROM node:${NODE_VERSION}-bookworm-slim AS runtime
+FROM node:${NODE_VERSION}-trixie-slim AS runtime
 
 ENV COREPACK_ENABLE_DOWNLOAD_PROMPT=0
 RUN corepack enable
@@ -75,6 +75,8 @@ RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
 
 # ffmpeg pulls the frames extract reads from a post's video (lib/frames.ts).
 # Debian's build, approved 2026-12-23. No recommends: they pull an X stack.
+# From trixie: bookworm's was never fixed for CVE-2026-8461, where a crafted
+# video corrupts its memory, and these videos are strangers'.
 RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
 
 # Runtime deps only (--prod) — react/vite/typescript were build-time only and

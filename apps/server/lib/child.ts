@@ -33,7 +33,7 @@ process.on('exit', () => {
   for (const child of live) child.kill('SIGKILL')
 })
 
-// /proc first: the runtime image (node:24-bookworm-slim) has it but may lack ps.
+// /proc first: the runtime image (node:24-trixie-slim) has it but may lack ps.
 // ps is only the fallback for development hosts without /proc.
 async function residentMb(pid: number): Promise<number> {
   try {

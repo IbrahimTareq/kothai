@@ -11,7 +11,7 @@ import { mkdirSync, statSync, chownSync, lchownSync, readdirSync } from 'node:fs
 import path from 'node:path'
 import { DATA_DIR } from '../apps/server/config.ts'
 
-const APP_UID = 1000 // the `node` user, already present in node:24-bookworm-slim
+const APP_UID = 1000 // the `node` user, already present in node:24-trixie-slim
 const APP_GID = 1000
 
 // Only root can chown or drop privileges. Anyone else must skip both silently.
