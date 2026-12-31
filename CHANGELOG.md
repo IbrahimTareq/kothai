@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.3.0](https://github.com/IbrahimTareq/kothai/compare/v3.2.0...v3.3.0) (2026-12-31)
+
+
+### Features
+
+* **accounts:** a new install asks for its setup link, not a code ([24540df](https://github.com/IbrahimTareq/kothai/commit/24540dff9c7c90e2403c86965ecd701d0951d10f))
+* **backups:** choose when automatic backups are made and how many are kept ([32a7cd1](https://github.com/IbrahimTareq/kothai/commit/32a7cd11c5d449c7484e584c7150714f2a2773bb))
+* deploy to Render with a button ([69435ea](https://github.com/IbrahimTareq/kothai/commit/69435eac7e65b0d9c9068a3948e52ff4c666548e))
+* drop the Tailscale setup ([a5fb988](https://github.com/IbrahimTareq/kothai/commit/a5fb988f93fe288873bd4f4757458c93ca68be3a))
+* **extension:** save the page you are on, in one click ([3a6f807](https://github.com/IbrahimTareq/kothai/commit/3a6f807cf148647293befd7797e1da4ccf139697))
+* **site:** the home page drops the live demo button and the privacy link ([0b7a46d](https://github.com/IbrahimTareq/kothai/commit/0b7a46d60fc32ed7051756a1db43668ba7de356e))
+* **web:** every settings page has icons, as the AI page does ([0cae3db](https://github.com/IbrahimTareq/kothai/commit/0cae3dbc979b54f26130ba0314bd221ce3e07929))
+* **web:** remove "Worth another look" from above Everything ([eddb0fd](https://github.com/IbrahimTareq/kothai/commit/eddb0fdcfcfca606fa78cd8275cecfc71b69d3ff))
+* **web:** say on Ask when the library is still being indexed ([35b5b5d](https://github.com/IbrahimTareq/kothai/commit/35b5b5de1635bfa030a57216f431b09b432ecb86))
+* **web:** the AI page keeps only the tooltips that answer something ([15a78ab](https://github.com/IbrahimTareq/kothai/commit/15a78abda6007cfdda62dcf1cf9d4488d84e4287))
+
 ## [3.2.0](https://github.com/IbrahimTareq/kothai/compare/v3.1.0...v3.2.0) (2026-12-31)
 
 
