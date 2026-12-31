@@ -21,7 +21,8 @@ interface StatusPoll {
   llmOff: boolean
   llmWarming: string
   upgradeNeeded: boolean
-  keywordOnly: boolean
+  // Why Ask finds by words only, or '' when it finds by meaning too.
+  askNote: string
   backupFailure: Status['backupFailure']
   networkAddress: string | null
   // The last poll got no answer. Said only on the splash, which has nothing
@@ -40,7 +41,8 @@ export function useStatusPoll(): StatusPoll {
   const [llmWarming, setLlmWarming] = useState('')
   const [needsSetup, setNeedsSetup] = useState<boolean | null>(null)
   const [unreachable, setUnreachable] = useState(false)
-  const [ai, setAi] = useState({ upgradeNeeded: false, keywordOnly: false })
+  const [upgradeNeeded, setUpgradeNeeded] = useState(false)
+  const [askNote, setAskNote] = useState('')
   const [backupFailure, setBackupFailure] = useState<Status['backupFailure']>(null)
   const [networkAddress, setNetworkAddress] = useState<string | null>(null)
 
@@ -53,8 +55,17 @@ export function useStatusPoll(): StatusPoll {
         // Decided once, from the first successful poll — afterwards FirstRun
         // owns the gate.
         setNeedsSetup(v => (v === null ? !s.configured : v))
-        // Field by field, or a fresh object every poll re-renders the shell.
-        setAi(a => (a.upgradeNeeded === s.ai.upgradeNeeded && a.keywordOnly === s.ai.keywordOnly ? a : s.ai))
+        setUpgradeNeeded(s.ai.upgradeNeeded)
+        // With a model there, "Keyword search only" read as a setting that had
+        // not worked, for as long as the library took to index.
+        const indexing = s.roles.embed.state !== 'off'
+        setAskNote(
+          !s.ai.keywordOnly
+            ? ''
+            : indexing
+              ? 'Indexing your library. Ask matches words only until it’s done.'
+              : 'Keyword search only',
+        )
         setBackupFailure(f => (f?.at === s.backupFailure?.at ? f : s.backupFailure))
         setNetworkAddress(s.networkAddress)
         setLlmOff(s.roles.llm.state === 'off')
@@ -75,5 +86,15 @@ export function useStatusPoll(): StatusPoll {
     }
   }, [])
 
-  return { llmOff, llmWarming, ...ai, backupFailure, networkAddress, unreachable, needsSetup, setNeedsSetup }
+  return {
+    llmOff,
+    llmWarming,
+    upgradeNeeded,
+    askNote,
+    backupFailure,
+    networkAddress,
+    unreachable,
+    needsSetup,
+    setNeedsSetup,
+  }
 }

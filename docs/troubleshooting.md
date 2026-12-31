@@ -20,7 +20,9 @@ Check that Ollama is running on the same computer. On Linux it must also accept 
 
 ## Ask says "Keyword search only"
 
-Either your AI service can't search by meaning, or Kothai is still indexing your library. Claude can't, so choose **Add a service** beside **Search by meaning** in **Settings → AI**.
+Your AI service can't search by meaning. Claude can't, for one. Choose **Add a service** beside **Search by meaning** in **Settings → AI**.
+
+If it says "Indexing your library" instead, there is nothing to set up. Ask searches by meaning once that is done.
 
 ## Instagram or TikTok posts stop being read
 

@@ -33,7 +33,7 @@ interface CoreViewProps {
   chatTotal: number
   loadMoreChats: () => void
   llmOff: boolean
-  keywordOnly: boolean
+  askNote: string
   asking: boolean
   stopAsk: () => void
   warming: string
@@ -73,7 +73,7 @@ export function CoreView({
   chatTotal,
   loadMoreChats,
   llmOff,
-  keywordOnly,
+  askNote,
   asking,
   stopAsk,
   warming,
@@ -332,7 +332,7 @@ export function CoreView({
           </div>
         )}
         {/* It was the tail of the placeholder, which a phone cut off and typing hid. */}
-        {keywordOnly && !llmOff && <p className="ask-note eyebrow">Keyword search only</p>}
+        {askNote && !llmOff && <p className="ask-note eyebrow">{askNote}</p>}
       </div>
 
       {!hasThread && chatList.length > 0 && (

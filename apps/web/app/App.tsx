@@ -36,7 +36,7 @@ const KNOWN_TYPES = new Set(Object.keys(CAT))
 const boardAt = () => boardOf(location.search, k => KNOWN_TYPES.has(k) || Boolean(SOURCE_BY_KEY[k]))
 
 export default function App() {
-  const { llmOff, llmWarming, upgradeNeeded, keywordOnly, unreachable, needsSetup, setNeedsSetup, ...status } =
+  const { llmOff, llmWarming, upgradeNeeded, askNote, unreachable, needsSetup, setNeedsSetup, ...status } =
     useStatusPoll()
   const { backupFailure, networkAddress } = status
   const { spaces, reloadSpaces, createSpace, addToSpace, removeFromSpace, ...spaceEdits } = useSpaces()
@@ -330,7 +330,7 @@ export default function App() {
                   navigate('all')
                 },
                 llmOff,
-                keywordOnly,
+                askNote,
                 warming: llmWarming,
                 navigate,
               }}
