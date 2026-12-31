@@ -2,8 +2,9 @@
 import { test, after } from 'node:test'
 import assert from 'node:assert/strict'
 import { createServer } from 'node:http'
-import { findOllama, pickModels, providerOf, tryKey } from '../../../apps/server/ai/connect.ts'
-import { findEndpoint } from '../../../apps/server/ai/endpoints.ts'
+import { serviceOfKey } from '@kothai/api/keys'
+import { findOllama, pickModels, tryKey } from '../../../apps/server/ai/connect.ts'
+import { ENDPOINTS, findEndpoint } from '../../../apps/server/ai/endpoints.ts'
 import type { Endpoint } from '../../../apps/server/ai/endpoints.ts'
 import { listenOnLoopback } from '../../helpers/http.ts'
 
@@ -14,7 +15,7 @@ const entry = (id: string): Endpoint => {
 }
 
 test('a key is recognised by how it starts', () => {
-  const whose = (key: string) => providerOf(key)?.id ?? null
+  const whose = (key: string) => serviceOfKey(key, ENDPOINTS)?.id ?? null
   assert.equal(whose('sk-or-v1-abc'), 'openrouter')
   assert.equal(whose('sk-proj-abc'), 'openai')
   assert.equal(whose('sk-svcacct-abc'), 'openai')
@@ -28,7 +29,8 @@ test('a key is recognised by how it starts', () => {
 // A plain sk- is OpenAI's old form and DeepSeek's too: guessing would hand one
 // company the other's key.
 test('a key that could be from more than one service is nobody’s', () => {
-  for (const key of ['sk-abc', 'gsk_abc', 'xai-abc', '', 'sk-orange']) assert.equal(providerOf(key), null, key)
+  for (const key of ['sk-abc', 'gsk_abc', 'xai-abc', '', 'sk-orange'])
+    assert.equal(serviceOfKey(key, ENDPOINTS), null, key)
 })
 
 test('a hosted service gets its built-in models, whatever it lists', () => {

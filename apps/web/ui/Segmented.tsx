@@ -9,6 +9,9 @@ import type { ReactNode } from 'react'
 //
 // A title is the accessible name as well as the tooltip, since an icon-only
 // option has no text of its own.
+//
+// tiles is for options that are pictures over words, side by side in equal
+// columns, with the ring round the picture: first run's example links.
 type Option<T> = { value: T; label: ReactNode; title?: string }
 
 export function Segmented<T extends string>({
@@ -17,6 +20,7 @@ export function Segmented<T extends string>({
   onChange,
   options,
   disabled,
+  tiles,
   className,
 }: {
   label: string
@@ -24,12 +28,13 @@ export function Segmented<T extends string>({
   onChange: (value: T) => void
   options: Option<T>[]
   disabled?: boolean
+  tiles?: boolean
   className?: string
 }) {
   return (
     <ToggleGroup.Root
       type="single"
-      className={className ? `seg ${className}` : 'seg'}
+      className={['seg', tiles && 'seg--tiles', className].filter(Boolean).join(' ')}
       aria-label={label}
       value={value}
       // Radix lets a click on the chosen option clear it, reporting ''. These

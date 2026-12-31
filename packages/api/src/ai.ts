@@ -45,6 +45,7 @@ export interface EndpointOption {
   needsKey: boolean
   servesEmbeddings: boolean
   servesSpeech: boolean
+  keyPrefixes: string[] // see keys.ts
   note: string
   keyUrl?: string
 }

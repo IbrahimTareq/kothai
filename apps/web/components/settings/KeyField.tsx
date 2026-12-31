@@ -2,6 +2,7 @@
 // share it: they were two copies of one form once, and drifted.
 import { useEffect, useId, useState } from 'react'
 import type { Connected, EndpointOption } from '@kothai/api'
+import { serviceOfKey } from '@kothai/api/keys'
 import { API } from '../../data/api'
 import { useConnectAi } from '../../data/useConnectAi'
 import { Icon } from '../icons'
@@ -24,6 +25,7 @@ export function KeyField({
   const id = useId()
   const does = (s: EndpointOption) => (job === 'embed' ? s.servesEmbeddings : job === 'speech' ? s.servesSpeech : true)
   const withKeys = services.filter(s => s.needsKey && does(s))
+  const from = serviceOfKey(key, withKeys)
 
   useEffect(() => {
     let gone = false
@@ -59,7 +61,7 @@ export function KeyField({
             {withKeys.map(s => (
               <li key={s.id}>
                 <a href={s.keyUrl} target="_blank" rel="noreferrer">
-                  {s.label} <Icon name="external" size={12} />
+                  <Icon name={s.id} size={14} /> {s.label} <Icon name="external" size={12} />
                 </a>
                 <span>{s.note}</span>
               </li>
@@ -89,6 +91,7 @@ export function KeyField({
           <div className="key-services">
             {withKeys.map(s => (
               <Button key={s.id} type="button" disabled={busy} onClick={() => connect({ providerId: s.id })}>
+                <Icon name={s.id} size={14} />
                 {s.label}
               </Button>
             ))}
@@ -96,9 +99,20 @@ export function KeyField({
           <p>For any other service, add its address in Settings → AI, under Advanced.</p>
         </div>
       ) : (
-        <p className="key-hint">
-          Kept on this machine only. It is never in a backup or an export, and goes only to the service it is from.
-        </p>
+        <>
+          <ul className="key-marks" aria-label="Works with a key from">
+            {withKeys.map(s => (
+              <li key={s.id} data-from={from ? s === from : undefined}>
+                <Icon name={s.id} size={16} />
+                {s.label}
+              </li>
+            ))}
+          </ul>
+          <p className="key-hint">
+            <span role="status">{from && `This key is from ${from.label}. `}</span>
+            Kept on this machine only. It is never in a backup or an export, and goes only to the service it is from.
+          </p>
+        </>
       )}
       {error && (
         <p className="conn-err" id={`${id}-error`} role="alert">
@@ -108,6 +122,7 @@ export function KeyField({
       {ollama && job !== 'speech' && (
         <div className="key-ollama">
           {/* With a job, everything else still goes to the main service. */}
+          <Icon name="ollama-local" size={24} />
           <span>Ollama is running on this machine.{!job && ' With it, nothing you save goes to an AI company.'}</span>
           <Button type="button" disabled={busy} onClick={() => connect({ providerId: 'ollama-local' })}>
             Use Ollama

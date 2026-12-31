@@ -8,8 +8,9 @@ import { fail, json, readBodyAs } from '../lib/http.ts'
 import { _validateModels } from './model-selection.ts'
 import { getAiConfig, setAiCredentials } from '../config.ts'
 import { writeCredentials, writeRoleCredentials, clearCredentials } from '../data/credentials.ts'
+import { serviceOfKey } from '@kothai/api/keys'
 import { suits } from '@kothai/api/models'
-import { findOllama, modelsForEnv, pickModels, providerOf, refusalOf, tryKey } from '../ai/connect.ts'
+import { findOllama, modelsForEnv, pickModels, refusalOf, tryKey } from '../ai/connect.ts'
 import type { Refusal } from '../ai/connect.ts'
 import { listModels } from '../ai/providers/remote-endpoint.ts'
 import { ENDPOINTS, endpointAt, findEndpoint } from '../ai/endpoints.ts'
@@ -170,7 +171,7 @@ async function locate(
       return refusalOf(e, { entry, apiKey, model: '' })
     }
   }
-  const entry = fields.providerId ? findEndpoint(fields.providerId) : apiKey ? providerOf(apiKey) : null
+  const entry = fields.providerId ? findEndpoint(fields.providerId) : apiKey ? serviceOfKey(apiKey, ENDPOINTS) : null
   if (!entry && apiKey && !fields.providerId)
     return { code: 'unknown_key', error: 'Kothai does not recognise this key. Which service is it from?' }
   if (!entry || (entry.needsKey && !apiKey)) return invalid('Paste an API key.')

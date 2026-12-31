@@ -93,3 +93,70 @@ test('at an address a phone cannot use as it stands, no phone is offered', async
     await close()
   }
 })
+
+const service = (id: string, label: string, keyPrefixes: string[], servesEmbeddings = true) => ({
+  ...{ id, label, keyPrefixes, servesEmbeddings, servesSpeech: id === 'openai', needsKey: true, note: '' },
+})
+const type = (value: string) =>
+  act(async () => {
+    const field = document.querySelector('input') as unknown as Record<string, { onChange: (e: unknown) => void }>
+    const props = Object.keys(field).find(k => k.startsWith('__reactProps')) as string
+    field[props].onChange({ target: { value } })
+  })
+
+test('a pasted key says whose it is, and connected says which service does what', async () => {
+  const at = (providerId: string | null) => ({ configured: !!providerId, providerId })
+  const endpoints = { llm: at('claude'), vision: at('claude'), embed: at(null), speech: at(null) }
+  const catalogue = [service('openai', 'OpenAI', ['sk-proj-']), service('claude', 'Claude', ['sk-ant-'], false)]
+  answers.settings = { source: 'file', catalogue, endpoints, envModels: {}, models: { speech: '' } }
+  answers.ai = { provider: 'Claude', pictures: true, search: false, missing: [] }
+  Object.assign(globalThis, { location: { origin: 'http://localhost:5173' } })
+  const root = createRoot(document.querySelector('#root') as unknown as Element)
+  const props = { networkAddress: null, onSave: async () => null, onDone: () => {} }
+  await act(async () => root.render(createElement(FirstRun, props)))
+
+  await type('sk-abc')
+  assert.equal(document.querySelector('[data-from]'), null, 'a key from nobody in particular lights nobody')
+  await type('sk-ant-abc')
+  assert.equal(document.querySelector('[data-from="true"]')?.textContent, 'Claude')
+  assert.match(text(), /This key is from Claude\./)
+
+  const form = document.querySelector('form') as unknown as Record<string, { onSubmit: (e: unknown) => void }>
+  const handlers = Object.keys(form).find(k => k.startsWith('__reactProps')) as string
+  await act(async () => form[handlers].onSubmit({ preventDefault() {} }))
+  assert.equal(document.querySelector('h1')?.textContent, 'Claude is connected')
+  const jobs = [...document.querySelectorAll('.onboarding-jobs li')]
+  assert.deepEqual(
+    jobs.map(j => [j.hasAttribute('data-off'), /: Claude/.test(j.textContent ?? '')]),
+    [
+      [false, true],
+      [false, true],
+      [true, false],
+      [true, false],
+    ],
+    'it reads and describes; it neither searches by meaning nor transcribes',
+  )
+  await act(async () => root.unmount())
+  delete answers.settings
+})
+
+test('an example goes in the box, and is saved only by Save', async () => {
+  const saved: string[] = []
+  Object.assign(globalThis, { location: { origin: 'http://localhost:5173' } })
+  const root = createRoot(document.querySelector('#root') as unknown as Element)
+  const onSave = async (url: string) => {
+    saved.push(url)
+    return null
+  }
+  await act(async () => root.render(createElement(FirstRun, { networkAddress: null, onSave, onDone: () => {} })))
+  await press('Skip for now')
+  const tile = [...document.querySelectorAll('[role="radio"]')].find(b => /Recipe/.test(b.textContent ?? ''))
+  assert.ok(tile)
+  const props = Object.keys(tile).find(k => k.startsWith('__reactProps')) as string
+  await act(async () =>
+    (tile as unknown as Record<string, { onClick: (e: unknown) => void }>)[props].onClick({ defaultPrevented: false }),
+  )
+  assert.match(document.querySelector('input')?.getAttribute('value') ?? '', /kingarthurbaking/)
+  assert.deepEqual(saved, [])
+  await act(async () => root.unmount())
+})

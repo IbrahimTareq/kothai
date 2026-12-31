@@ -290,7 +290,13 @@ title? }`, where `title` is also the accessible name of an icon-only option.
 It is a radiogroup with arrow-key movement, and a click on the chosen option
 does not clear it. Five were hand-drawn before, in two boxes and four
 accessibility patterns; the model residency picker's flush, hairline-split box
-is gone, so Settings no longer shows two kinds of segment on one page.
+is gone, so Settings no longer shows two kinds of segment on one page. `tiles` is
+for options that are a picture (`.seg-pic`) over words, in equal columns with the
+ring round the picture: first run's example links.
+
+**An AI service is shown by its own mark** (`<Icon name={id}>`, the catalogue's id),
+in ink like every other brand's, beside its name or in place of it on a line that
+says what it does. A key that is recognised lights its service and dims the rest.
 
 **Menus and popovers are `<Menu>` and `<Popover>`** (`apps/web/ui/`), on Radix,
 which owns focus, arrow keys, Escape and outside clicks. `<Menu>` is a list of

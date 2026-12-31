@@ -7,6 +7,7 @@
     ".": "./src/index.ts",
     "./requests": "./src/requests.ts",
     "./models": "./src/models.ts",
+    "./keys": "./src/keys.ts",
     "./markdown": "./src/markdown.ts",
     "./fence": "./src/fence.ts",
     "./bring-back": "./src/bring-back.ts",

@@ -1,8 +1,8 @@
-// Pasting an AI key: whose it is, whether it works, and which models to use
-// with it. First run and Settings both go through here.
+// Pasting an AI key: whether it works, and which models to use with it. Whose
+// it is comes from @kothai/api/keys. First run and Settings both go through here.
 import { suits } from '@kothai/api/models'
 import { getAiConfig } from '../config.ts'
-import { ENDPOINTS, endpointAt } from './endpoints.ts'
+import { endpointAt } from './endpoints.ts'
 import type { Endpoint } from './endpoints.ts'
 import { listModels } from './providers/remote-endpoint.ts'
 import { postJson, RemoteError, TIMEOUTS } from './providers/remote-http.ts'
@@ -10,14 +10,6 @@ import { sendSpeech } from './providers/remote-speech.ts'
 import type { ModelSelection } from './providers/types.ts'
 import { ROLES } from './roles.ts'
 import type { Role } from './roles.ts'
-
-// Null for a key that could be from more than one service. The person is asked
-// then; the key is never tried around to see who takes it, which would hand it
-// to companies it does not belong to.
-export function providerOf(key: string): Endpoint | null {
-  const k = key.trim()
-  return ENDPOINTS.find(e => e.keyPrefixes.some(p => k.startsWith(p))) ?? null
-}
 
 // A hosted service's models are the built-in ones: its list runs to hundreds.
 // An Ollama, or an address someone typed, has only what is there, so a role

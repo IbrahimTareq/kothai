@@ -139,7 +139,7 @@ export function Playground() {
           </div>
         </Section>
 
-        <Section name="Segmented — text, disabled">
+        <Section name="Segmented — text, disabled, tiles">
           <div style={row}>
             <Segmented
               label="Sort"
@@ -160,6 +160,26 @@ export function Playground() {
                 { value: 'b', label: 'On demand' },
                 { value: 'c', label: 'Always on' },
               ]}
+            />
+          </div>
+          <div style={{ maxWidth: '60ch' }}>
+            <Segmented
+              tiles
+              label="Tiles"
+              value={sort}
+              onChange={setSort}
+              options={(['newest', 'oldest'] as const).map(value => ({
+                value,
+                label: (
+                  <>
+                    <span className="seg-pic">
+                      <Icon name="play" size={18} />
+                    </span>
+                    <b>Tile {value}</b>
+                    Kind
+                  </>
+                ),
+              }))}
             />
           </div>
         </Section>
