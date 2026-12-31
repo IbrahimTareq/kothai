@@ -60,14 +60,12 @@ export function SettingsRow({
 export function SettingsFold({
   title,
   icon,
-  tip,
   desc,
   children,
   ...rest
 }: {
   title: string
   icon?: ReactNode
-  tip?: string
   desc: ReactNode
   children: ReactNode
 } & DetailsHTMLAttributes<HTMLDetailsElement>) {
@@ -76,10 +74,7 @@ export function SettingsFold({
       <summary className="settings-row-head">
         {icon && <span className="settings-row-icon">{icon}</span>}
         <div className="settings-row-main">
-          <div className="settings-row-title">
-            {title}
-            {tip && <Tip title={title} tip={tip} />}
-          </div>
+          <div className="settings-row-title">{title}</div>
           <div className="settings-row-desc">{desc}</div>
         </div>
         <span className="settings-fold-mark">

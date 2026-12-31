@@ -84,7 +84,6 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
       <SettingsRow
         title="New saves"
         icon={<Icon name="spark" size={18} />}
-        tip="Each save is titled, tagged and made searchable in the background. This says how far that has come."
         desc={<span role="status">{p ? workStatus(p) : 'Titled, tagged and made searchable in the background.'}</span>}
         action={
           p &&
@@ -110,7 +109,6 @@ function EnrichmentRow({ nudge }: { nudge: number }) {
         <SettingsRow
           title="Older saves"
           icon={<Icon name="history" size={18} />}
-          tip="Saved before Kothai looked for what a post names, like the places in a travel video."
           desc={`${p.old.toLocaleString('en')} not checked for the places, links and recipes they name. One that looks to name some is when you open it.`}
           action={!asking && <Button onClick={() => setAsking(true)}>Check all…</Button>}
         >
@@ -170,7 +168,6 @@ function RetagRow({ onQueued }: { onQueued: () => void }) {
     <SettingsRow
       title="Re-tag everything"
       icon={<Icon name="retag" size={18} />}
-      tip="Worth doing after you switch to a better model. Every save is read again, which your AI service may charge for. Tags you edited are kept."
       desc="Rebuild every title, summary and tag."
       action={
         !retagArmed && (
@@ -202,7 +199,8 @@ function RetagRow({ onQueued }: { onQueued: () => void }) {
                     all <b>{noteCount}</b> note{noteCount === 1 ? '' : 's'}
                   </>
                 )}
-                ? Tags you edited by hand are kept. It runs in the background and can’t be stopped once it starts.
+                ? Your AI service may charge for this. Tags you edited by hand are kept. It runs in the background and
+                can’t be stopped once it starts.
               </>
             }
             confirmLabel="Yes, re-tag everything"
@@ -302,7 +300,6 @@ function UsageRow() {
   const about = {
     title: 'Usage',
     icon: <Icon name="usage" size={18} />,
-    tip: 'Each time Kothai asked an AI model for something, and what the service said it cost. Some give no price.',
   }
 
   if (!data) return null

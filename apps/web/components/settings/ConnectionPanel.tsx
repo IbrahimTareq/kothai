@@ -4,6 +4,7 @@
 import { useEffect, useState } from 'react'
 import { SettingsRow, RowStatus } from './SettingsRow'
 import { KeyField } from './KeyField'
+import type { Role } from './ModelPicker'
 import { API, apiError } from '../../data/api'
 import type { Connected, Settings } from '@kothai/api'
 import { modelMark } from '../../domain/modelMark'
@@ -13,19 +14,17 @@ import { Confirm } from '../../ui/Confirm'
 
 // What the AI is for, one line each. Speech was only under Advanced, so that
 // Claude does none of it came out as a video with no transcript.
-const JOBS = [
+const JOBS: { role: Role; title: string; icon: string; tip?: string; lacks: string }[] = [
   {
     role: 'llm',
     title: 'Reading and answers',
     icon: 'article',
-    tip: 'Gives each save its title, summary and tags, and writes the answer when you Ask.',
     lacks: 'Nothing you save is read or filed.',
   },
   {
     role: 'vision',
     title: 'Pictures',
     icon: 'image',
-    tip: 'Describes photos and screenshots in words, so a search can find what is in them.',
     lacks: 'Pictures are saved, but not described.',
   },
   {
@@ -42,7 +41,7 @@ const JOBS = [
     tip: 'Writes out podcasts, audio files and videos that have no captions, to read and search. Videos with captions never need it.',
     lacks: 'Only videos with captions get one.',
   },
-] as const
+]
 
 export function ConnectionPanel({
   cfg,
@@ -125,11 +124,6 @@ export function ConnectionPanel({
       <SettingsRow
         className="settings-row settings-lead"
         icon={<Icon name={configured ? (cfg.endpoint.providerId ?? 'web') : 'spark'} size={36} />}
-        tip={
-          env
-            ? undefined
-            : 'The company, or your own machine, that does the thinking. Your key stays on this machine, and is never in a backup or an export.'
-        }
         title={
           configured
             ? service?.label || host || 'A remote endpoint'

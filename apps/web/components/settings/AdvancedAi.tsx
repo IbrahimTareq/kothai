@@ -11,11 +11,10 @@ import { useConnectAi } from '../../data/useConnectAi'
 import { Button } from '../../ui/Button'
 import { Input } from '../../ui/Input'
 
-const ROLE_META: Record<Role, { title: string; sub: string; tip: string }> = {
+const ROLE_META: Record<Role, { title: string; sub: string; tip?: string }> = {
   llm: {
     title: 'Language',
     sub: 'Reads what you save and answers your questions.',
-    tip: 'A bigger model writes better titles and answers, and costs more for each save.',
   },
   embed: {
     title: 'Embedding',
@@ -25,12 +24,10 @@ const ROLE_META: Record<Role, { title: string; sub: string; tip: string }> = {
   vision: {
     title: 'Vision',
     sub: 'Describes images so they become searchable.',
-    tip: 'It has to be a model that can look at pictures. Many language models can, and can be named here too.',
   },
   speech: {
     title: 'Speech',
     sub: 'Turns podcasts into text you can read and search.',
-    tip: 'Only a transcription model works here. It is charged by the minute of audio.',
   },
 }
 
@@ -125,7 +122,6 @@ export function AdvancedAi({
     <SettingsFold
       title="Advanced"
       icon={<Icon name="settings" size={18} />}
-      tip="Most people never need this. What is chosen when you connect a service works as it is."
       desc="Your own address, a separate service for search, pictures or transcripts, and model names."
     >
       {err && <RowStatus tone="error">{err}</RowStatus>}
@@ -133,8 +129,7 @@ export function AdvancedAi({
         <>
           <SettingsRow
             title="Your own address"
-            tip="For a model on your own hardware, or a service Kothai does not list. It takes the place of the service above."
-            desc="Anything that speaks the OpenAI format: llama.cpp, vLLM, LM Studio, or an Ollama somewhere else."
+            desc="In place of the service above, anything that speaks the OpenAI format: llama.cpp, vLLM, LM Studio, or an Ollama somewhere else."
             action={
               open !== 'address' ? (
                 <Button onClick={() => setOpen('address')}>Set address</Button>
@@ -150,7 +145,6 @@ export function AdvancedAi({
               <SettingsRow
                 key={job}
                 title={JOBS[job]}
-                tip="Has another service do just this, while the main one does the rest."
                 desc={where(job)}
                 action={
                   <>
