@@ -113,7 +113,7 @@ test('a bare name that is unreachable is never retried over http', async () => {
 
 const scanned = { server: 'https://kothai.test', code: 'c'.repeat(43) }
 const fullKey = () => Response.json({ key: { id: 'k', scope: 'full' }, token: 'tok' })
-const AWAY = "Can't reach your Kothai at kothai.test. Is this phone on the same Wi-Fi or Tailscale?"
+const AWAY = "Can't reach your Kothai instance at kothai.test. Is this phone on the same Wi-Fi or Tailscale?"
 
 test('a code is swapped for the same connection a password gives', async () => {
   mock.timers.enable({ apis: ['Date'], now: new Date(2026, 11, 23, 9, 30) })

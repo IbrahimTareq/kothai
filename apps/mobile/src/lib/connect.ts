@@ -87,7 +87,7 @@ export async function connectWithCode(
 ): Promise<Connection> {
   // Nobody typed this address, so the message names it, and asks about the
   // network: a self-hosted server is often reachable only from home.
-  const away = `Can't reach your Kothai at ${fullHost(server)}. Is this phone on the same Wi-Fi or Tailscale?`
+  const away = `Can't reach your Kothai instance at ${fullHost(server)}. Is this phone on the same Wi-Fi or Tailscale?`
   const status = await checkServer(server, fetch)
   if (status.kind !== 'ok') return { ok: false, message: status.kind === 'unreachable' ? away : STATUS[status.kind] }
 

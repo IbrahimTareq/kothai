@@ -130,7 +130,7 @@ export default function Settings() {
               onPress={() =>
                 confirm({
                   title: `Send ${held.length} to ${hostOf(at.server)}?`,
-                  body: `Do this if it is the same Kothai at a new address. Otherwise they join this library.`,
+                  body: `Do this if it is the same Kothai instance at a new address. Otherwise they join this library.`,
                   confirm: 'Send here',
                   onConfirm: async () => {
                     await adopt()
