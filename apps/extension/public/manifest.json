@@ -1,0 +1,14 @@
+{
+  "manifest_version": 3,
+  "name": "Kothai",
+  "version": "0.1.0",
+  "description": "Save the page you are on to your own Kothai, in one click.",
+  "homepage_url": "https://getkothai.com",
+  "icons": { "16": "icons/16.png", "32": "icons/32.png", "48": "icons/48.png", "128": "icons/128.png" },
+  "action": { "default_title": "Save to Kothai", "default_popup": "popup.html" },
+  "options_page": "connect.html",
+  "background": { "service_worker": "worker.js", "type": "module" },
+  "commands": { "_execute_action": { "suggested_key": { "default": "Alt+Shift+K" } } },
+  "permissions": ["activeTab", "storage"],
+  "optional_host_permissions": ["http://*/*", "https://*/*"]
+}

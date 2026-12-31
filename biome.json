@@ -9,6 +9,7 @@
     "includes": [
       "apps/web/**",
       "apps/mobile/**",
+      "apps/extension/**",
       "apps/server/**",
       "scripts/**",
       "packages/**",
@@ -69,7 +70,7 @@
   },
   "overrides": [
     {
-      "includes": ["apps/web/**"],
+      "includes": ["apps/web/**", "apps/extension/**"],
       "linter": {
         "rules": {
           "style": {
@@ -79,7 +80,7 @@
                 "patterns": [
                   {
                     "group": ["**/server/**"],
-                    "message": "apps/web/ must not import from apps/server/ — shared types live in packages/api."
+                    "message": "A client must not import from apps/server/ — shared types live in packages/api."
                   }
                 ]
               }

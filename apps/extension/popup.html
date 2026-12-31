@@ -1,0 +1,23 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <title>Kothai</title>
+    <script type="module" src="./popup.ts"></script>
+  </head>
+  <body class="popup">
+    <p id="said" role="status"></p>
+    <form id="where" hidden>
+      <label for="address">Where is your Kothai?</label>
+      <input id="address" placeholder="http://localhost:5173" autocomplete="off" autocapitalize="off" spellcheck="false" aria-describedby="wrong" required />
+      <p id="wrong" class="wrong" role="alert"></p>
+      <button>Continue</button>
+    </form>
+    <button id="again" hidden>Try again</button>
+    <form id="more" hidden>
+      <label for="note">Note</label>
+      <input id="note" placeholder="Why are you keeping it?" maxlength="4000" autocomplete="off" />
+    </form>
+    <p id="open"></p>
+  </body>
+</html>

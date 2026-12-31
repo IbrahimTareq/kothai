@@ -48,6 +48,7 @@
     "test/server/**/*.ts",
     "test/helpers/**/*.ts",
     "test/scripts/**/*.ts",
+    "test/extension/**/*.ts",
     "scripts/**/*.ts",
     "docker/**/*.ts"
   ]

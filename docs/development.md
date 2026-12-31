@@ -26,13 +26,14 @@ To read Instagram and TikTok posts, also install yt-dlp and ffmpeg (`brew instal
 | `pnpm dev:site` | The docs site on `:5175` |
 | `pnpm test` | Lint, token check, shape check, then the tests. About 5 seconds |
 | `pnpm build` | Lint, token check, typecheck, then the production build |
+| `pnpm build:extension` | The [browser extension](extension.md), into `apps/extension/dist` |
 | `pnpm format` | Fix formatting |
 
 The server has no build step. Node runs the TypeScript directly and never checks the types, so `pnpm test` can pass with a type error. Run `pnpm typecheck` too.
 
 ## Tests
 
-`test/client/` mirrors `apps/web/`, and `test/server/` mirrors `apps/server/`. They use `node:test`, with no browser and no running server.
+`test/client/` mirrors `apps/web/`, `test/server/` mirrors `apps/server/`, and `test/extension/` runs `apps/extension/` against the server. They use `node:test`, with no browser and no running server.
 
 ```bash
 node --test test/server/ai/roles.test.ts   # one file

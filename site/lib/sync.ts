@@ -30,7 +30,7 @@ const SECTIONS = [
     title: 'Running it',
     description: 'Keep it alive and reachable',
     icon: 'ServerCog',
-    pages: ['remote-access', 'phone', 'backups', 'troubleshooting'],
+    pages: ['remote-access', 'phone', 'extension', 'backups', 'troubleshooting'],
   },
   {
     dir: 'how-it-works',
@@ -55,7 +55,8 @@ const SECTIONS = [
 // Links to them are pointed at GitHub instead of left to 404.
 // 'phone' comes off on release day: until then nobody can get the app.
 // 'mcp' comes off when the release with the connector ships.
-const UNPUBLISHED = new Set(['design-system', 'development', 'phone', 'mcp'])
+// 'extension' comes off when it is in the Chrome Web Store.
+const UNPUBLISHED = new Set(['design-system', 'development', 'phone', 'mcp', 'extension'])
 
 type PageEntry = string | { folder: string; title: string; pages: string[] }
 function flattenPages(section: string, pages: PageEntry[]): [string, string][] {

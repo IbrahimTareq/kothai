@@ -8,7 +8,7 @@
       "release-type": "node",
       "package-name": "kothai",
       "changelog-path": "CHANGELOG.md",
-      "exclude-paths": ["apps/mobile", "test/mobile"]
+      "exclude-paths": ["apps/mobile", "test/mobile", "apps/extension", "test/extension"]
     },
     "apps/mobile": {
       "release-type": "node",
