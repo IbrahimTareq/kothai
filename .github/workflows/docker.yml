@@ -103,16 +103,18 @@ jobs:
             echo "::error::/api/health never answered"; docker logs kothai | tail -40; docker rm -f kothai; exit 1
           fi
           echo "✅ /api/health answers"
-          # Read PID 1's real uid, NOT `docker exec id -u` — exec starts a
+          # Read the server's real uid, NOT `docker exec id -u` — exec starts a
           # new process as the image's configured user (root here), so it
-          # reports 0 no matter what the server dropped to.
-          uid=$(docker exec kothai sh -c "awk '/^Uid:/{print \$2}' /proc/1/status")
-          if [ "$uid" = "0" ]; then
-            echo "::error::server is running as root (uid 0)"; docker rm -f kothai; exit 1
+          # reports 0 no matter what the server dropped to. Process 1 is tini,
+          # still root; the server is its child.
+          pid=$(docker exec kothai cat /proc/1/task/1/children | tr -d ' ')
+          uid=$(docker exec kothai awk '/^Uid:/{print $2}' "/proc/$pid/status")
+          if [ -z "$uid" ] || [ "$uid" = "0" ]; then
+            echo "::error::server is running as root (uid '$uid')"; docker rm -f kothai; exit 1
           fi
           echo "✅ server runs unprivileged (uid $uid)"
           # setgid alone leaves root's extra groups in place.
-          if docker exec kothai grep -qE '^Groups:.*\b0\b' /proc/1/status; then
+          if docker exec kothai grep -qE '^Groups:.*\b0\b' "/proc/$pid/status"; then
             echo "::error::server still belongs to group 0"; docker rm -f kothai; exit 1
           fi
           # The baked-in HEALTHCHECK needs its start period to elapse before it
@@ -134,6 +136,19 @@ jobs:
           docker exec kothai ffmpeg -hide_banner -version
           echo "✅ yt-dlp and ffmpeg run"
           docker rm -f kothai
+
+      # The tests that need the real ffmpeg skip themselves in ci.yml, which has
+      # none, so nothing had tried this image's: among them, that a disguised
+      # video cannot make it read other files. A skip here is a failure.
+      - name: Video and audio tests against the image's own ffmpeg
+        timeout-minutes: 5
+        run: |
+          docker run --rm -u node -w /app -e KOTHAI_DATA_DIR=/tmp/kothai-test -v "$PWD/test:/app/test:ro" \
+            --entrypoint tini "$GHCR_IMAGE:smoketest-amd64" -- \
+            node --experimental-test-module-mocks --test --test-reporter=tap \
+            test/server/lib/{audio,frames,upload,ytdlp}.test.ts > tests.tap || { cat tests.tap; exit 1; }
+          tail -9 tests.tap
+          grep -qx '# skipped 0' tests.tap || { echo "::error::a test skipped itself"; exit 1; }
 
       # ── Stage 2: build both arches and push as one manifest ───────────────
       # `:lite` is the pre-v2 name of the slim image. It is now the same image,
