@@ -1,5 +1,19 @@
 # Changelog
 
+## [3.1.0](https://github.com/IbrahimTareq/kothai/compare/v3.0.2...v3.1.0) (2026-12-31)
+
+
+### Features
+
+* on home Wi-Fi, the code for a phone already holds the computer's name ([617c560](https://github.com/IbrahimTareq/kothai/commit/617c560581f9bdc1897edff744578cdcde190918))
+* **web:** setup ends with your phone, and on the phone it is one tap ([7bff521](https://github.com/IbrahimTareq/kothai/commit/7bff52129c2fefa2b15accb8a705238afa4939e9))
+* **web:** setup shows whose AI key it is, what it does, and something to save ([273cc85](https://github.com/IbrahimTareq/kothai/commit/273cc856892206a7466d6fe61ea8f0d263ddaf85))
+
+
+### Bug Fixes
+
+* **server:** on Railway, wrong passwords are counted against who sent them ([73c413e](https://github.com/IbrahimTareq/kothai/commit/73c413e3e7f201867f044eee96adfe0df0239542))
+
 ## [3.0.2](https://github.com/IbrahimTareq/kothai/compare/v3.0.1...v3.0.2) (2026-12-31)
 
 
