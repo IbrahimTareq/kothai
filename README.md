@@ -38,7 +38,7 @@ Or deploy to Railway:
 
 [![Deploy on Railway](https://railway.com/button.svg)](https://railway.com/deploy/kothai?referralCode=kothai)
 
-One service on ~300 MB of RAM, pointed at an inference endpoint you bring — OpenAI, OpenRouter, anything OpenAI-compatible that also serves embeddings.
+There is nothing to fill in. When it is running, open the link in the deploy log to create your account, then connect an AI service in the app or skip it.
 
 Want nothing leaving your own machines? Self-host with the install script above and add the Ollama profile (`docker compose --profile ollama up`). Railway has no GPUs, so a model hosted there is too slow to be useful.
 

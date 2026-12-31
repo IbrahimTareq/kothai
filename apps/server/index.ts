@@ -111,20 +111,23 @@ setInterval(
 server.listen(PORT, () => {
   // The port it got, not the one asked for: PORT=0 lets the system pick a free one.
   const at = server.address()
-  const base = `http://localhost:${typeof at === 'object' && at ? at.port : PORT}`
+  // Railway says where it serves this. The log's link was to localhost there,
+  // which nobody could open.
+  const domain = process.env.RAILWAY_PUBLIC_DOMAIN
+  const base = domain ? `https://${domain}` : `http://localhost:${typeof at === 'object' && at ? at.port : PORT}`
   console.log(`\n  📒 Kothai running at  ${base}\n`)
   const claimed = isClaimed(ownerId())
-  const elsewhere = `(use your own address for Kothai in place of ${base} if it differs)\n`
+  const elsewhere = domain ? '' : `  (use your own address for Kothai in place of ${base} if it differs)\n`
   if (!claimed) {
     const code = setupCode()
     console.log(
       code
-        ? `  No account yet. To create one, open:\n  ${base}/#setup=${encodeURIComponent(code)}\n  ${elsewhere}  Setup code: ${code}\n`
+        ? `  No account yet. To create one, open:\n  ${base}/#setup=${encodeURIComponent(code)}\n${elsewhere}  Setup code: ${code}\n`
         : '  No account yet. Open Kothai and enter an email and the password in KOTHAI_PASSWORD.\n',
     )
   } else if (RESET_PASSWORD) {
     // For hosts with no shell to run cli.ts in (Railway).
-    console.log(`  To set a new password, open within the hour:\n  ${resetLink(ownerId(), base)}\n  ${elsewhere}`)
+    console.log(`  To set a new password, open within the hour:\n  ${resetLink(ownerId(), base)}\n${elsewhere}`)
   }
   // Left set after an upgrade it does nothing, and someone reading the
   // environment would think it still guards the install.

@@ -47,6 +47,13 @@ Then choose **Use Ollama** on the first screen. Kothai finds it at `http://ollam
 > [!IMPORTANT]
 > **Create your account first.** Creating it takes the setup code: it is in the link the installer opens, and otherwise in Kothai's log. Whoever has the code can create the account. Do that before Kothai is reachable from anywhere else (a public hostname, a VPS, a forwarded port), and put TLS in front of it. Forgot the password? `kothai reset-password`. [security.md](security.md) has the threat model.
 
+## Railway
+
+1. [Deploy the template](https://railway.com/deploy/kothai). There is nothing to fill in.
+2. Open the service's deploy log and click the link under **No account yet**. It holds the setup code, so you only choose an email and password.
+
+To update, redeploy the service, or turn on automatic updates under **Settings → Source**.
+
 ## Keeping it current
 
 Instagram and TikTok change often, and the image holds the yt-dlp that reads them. When posts stop being read, the failed job says `Kothai's post reader is out of date: update Kothai, then try again.` Run `kothai update`, or with compose `docker compose pull && docker compose up -d`.
