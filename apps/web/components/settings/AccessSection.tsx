@@ -6,6 +6,7 @@ import { useState } from 'react'
 import type { KeyScope } from '@kothai/api'
 import { SettingsRow, RowStatus } from './SettingsRow'
 import { ConnectPhone } from './ConnectPhone'
+import { Icon } from '../icons'
 import { useKeys } from '../../data/useKeys'
 import { phoneAddress } from '../../domain/phoneAddress'
 import { writeClipboard } from '../../util/clipboard'
@@ -75,6 +76,7 @@ function ConnectAssistant({ made, busy, create }: Props) {
   return (
     <SettingsRow
       title="Connect an assistant"
+      icon={<Icon name="ask" size={18} />}
       desc="Let Claude search and read your library. It cannot change anything."
       action={<Button onClick={() => setOpen(o => !o)}>{open ? 'Cancel' : 'Connect…'}</Button>}
     >
@@ -160,6 +162,7 @@ export function AccessSection({ networkAddress }: { networkAddress: string | nul
         <SettingsRow
           key={k.id}
           title={k.name}
+          icon={<Icon name={k.scope === 'mcp' ? 'ask' : 'key'} size={18} />}
           desc={`${SCOPE_NAMES[k.scope]} · ${k.lastUsedAt ? `used ${relTime(Date.parse(k.lastUsedAt))}` : 'never used'}`}
           action={
             arming !== k.id && (
@@ -197,6 +200,8 @@ export function AccessSection({ networkAddress }: { networkAddress: string | nul
       ))}
       <SettingsRow
         title="Add a key"
+        icon={<Icon name="plus" size={18} />}
+        tip="A key lets a Shortcut, a script or another app reach Kothai without signing in."
         desc="One for each place, so you can remove one without the others."
         action={<Button onClick={() => setMaking(m => !m)}>{making ? 'Cancel' : 'New key…'}</Button>}
       >

@@ -6,6 +6,7 @@
 // out, and a copy that stays on the disk it protects is lost with that disk.
 import { useEffect, useState } from 'react'
 import { SettingsFold, SettingsRow, RowStatus } from './SettingsRow'
+import { Icon } from '../icons'
 import { API, apiError } from '../../data/api'
 import { relTime, fmtSize } from '../../util/format'
 import type { Backups } from '@kothai/api'
@@ -42,14 +43,24 @@ export function BackupsRow() {
     : !data.enabled
       ? 'Off. Nothing is backed up by itself.'
       : latest
-        ? `Once a day, on this disk. The last was ${relTime(Date.parse(latest.at))}.`
-        : 'Once a day, on this disk. The first is made within the hour.'
+        ? `Last backup ${relTime(Date.parse(latest.at))}`
+        : 'The first is made within the hour.'
+  // The dot says all is well, so not over a failure, nor before there is a copy.
+  const well = data?.enabled && latest && !data.failure
 
   return (
     <>
       <SettingsRow
+        className="settings-row settings-lead"
+        icon={<Icon name="disk" size={36} />}
         title="Automatic backups"
-        desc={status && <span role="status">{status}</span>}
+        desc={
+          status && (
+            <span role="status" className={well ? 'settings-ok' : undefined}>
+              {status}
+            </span>
+          )
+        }
         action={
           data && (
             <Segmented
@@ -76,6 +87,7 @@ export function BackupsRow() {
       {data && data.files.length > 0 && (
         <SettingsFold
           title="Kept backups"
+          icon={<Icon name="archive" size={18} />}
           desc={`${data.files.length} on this disk. The newest 5 daily ones are kept.`}
         >
           <ul className="file-list">

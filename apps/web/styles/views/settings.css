@@ -91,10 +91,20 @@
 /* What a row is about, or whose: a column of its own, so the titles line up. */
 .settings-row-icon { flex: none; display: grid; place-items: center; width: var(--space-36); color: var(--ink-mute); }
 .settings-row-head:has(> .settings-row-icon) { column-gap: var(--space-16); }
+/* Less for the text, by the icon's column: on a phone it had pushed Theme's switch
+   and "Connect…" off their titles' line. */
+.settings-row:not(.conn-job, .settings-lead) .settings-row-icon + .settings-row-main { flex-basis: 8rem; }
 /* The ⓘ takes the title's line, not a button's height; its reach goes past it. */
 .settings-tip.btn { position: relative; display: inline-grid; width: var(--space-24); height: var(--space-24); min-height: 0;
   margin: calc(var(--space-4) * -1) 0 calc(var(--space-4) * -1) var(--space-2); vertical-align: middle; }
 .settings-tip.btn::after { content: ""; position: absolute; inset: calc(var(--space-10) * -1); }
+/* What the page is about leads it: the AI service, or the daily backup. Its mark
+   in ink, its name a size up, and a dot while all is well. */
+.settings-lead .settings-row-icon { color: var(--ink); }
+.settings-lead .settings-row-title { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
+.settings-ok { display: flex; align-items: center; gap: var(--space-8); }
+.settings-ok::before { content: ""; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-circle);
+  background: var(--ok); }
 .settings-row-title + .settings-row-desc { margin-top: var(--space-4); }
 .settings-row-action { display: flex; flex-wrap: wrap; align-items: center; gap: var(--space-8); max-width: 100%; margin-left: auto; }
 /* a borderless control ends where the column does, not its unseen box */
@@ -113,11 +123,11 @@
 .settings-fold[open]:has(> .settings-row) { padding-bottom: 0; }
 
 /* The index: each line opens a page and says how that part stands now. */
-.settings-link { display: flex; align-items: center; gap: var(--space-12); text-decoration: none; }
+.settings-link { display: flex; align-items: center; gap: var(--space-16); text-decoration: none; }
 .settings-link-state { flex: 1; min-width: 0; text-align: right; }
 .settings-link-state[data-alert] { color: var(--danger); }
-.settings-link svg { flex: none; color: var(--ink-mute); transform: rotate(-90deg); }
-.settings-link:hover svg { color: var(--ink); }
+.settings-link > svg { flex: none; color: var(--ink-mute); transform: rotate(-90deg); }
+.settings-link:hover > svg { color: var(--ink); }
 .settings-foot { margin-top: var(--space-48); }
 
 /* Import: the whole row is the drop target, folded or not. It has no outline at
@@ -186,6 +196,8 @@
 .trash-list { margin: var(--space-24) 0 0; padding: 0; list-style: none; }
 .trash-row { display: flex; align-items: center; gap: var(--space-16);
   min-height: calc(var(--space-48) + var(--space-18) * 2); padding: var(--space-18) 0; }
+/* Emptying it lines up with the entries, whose pictures are wider than an icon. */
+.trash-list ~ .settings-rows .settings-row-icon { width: var(--space-48); }
 .trash-row + .trash-row { border-top: 1px solid var(--line-2); }
 .trash-row > .settings-row { flex: 1; min-width: 0; padding: 0; }
 .trash-row .settings-row-head { flex-wrap: nowrap; }
@@ -252,12 +264,6 @@
 .key-marks [data-from="false"]{color:var(--ink-faint)}
 
 /* ---- connection panel ---------------------------------------------------- */
-/* The service leads the page: its mark in ink, its name a size up. */
-.conn-service .settings-row-icon { color: var(--ink); }
-.conn-service .settings-row-title { font-size: var(--text-xl); letter-spacing: var(--tracking-heading); }
-.conn-on { display: flex; align-items: center; gap: var(--space-8); }
-.conn-on::before { content: ""; width: var(--space-8); height: var(--space-8); border-radius: var(--radius-circle);
-  background: var(--ok); }
 /* A job that is done is one line: what, and the model doing it. */
 .conn-job { padding: var(--space-14) 0; }
 .conn-job .settings-row-title { font-size: var(--text-sm); }

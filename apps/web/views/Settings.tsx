@@ -27,18 +27,22 @@ import { PageHeader } from '../ui/PageHeader'
 import { Segmented } from '../ui/Segmented'
 import { Confirm } from '../ui/Confirm'
 
-const PAGES: Record<string, { title: string; summary?: string; body: (networkAddress: string | null) => ReactNode }> = {
-  'settings:ai': { title: 'AI', body: () => <AiPage /> },
-  'settings:import': { title: 'Import', body: () => <ImportSection /> },
-  'settings:backups': { title: 'Backups & data', body: () => <BackupsPage /> },
+const PAGES: Record<
+  string,
+  { title: string; icon: string; summary?: string; body: (networkAddress: string | null) => ReactNode }
+> = {
+  'settings:ai': { title: 'AI', icon: 'spark', body: () => <AiPage /> },
+  'settings:import': { title: 'Import', icon: 'import', body: () => <ImportSection /> },
+  'settings:backups': { title: 'Backups & data', icon: 'disk', body: () => <BackupsPage /> },
   'settings:trash': {
     title: 'Trash',
+    icon: 'trash',
     summary: 'Things you delete stay here for 30 days, then they are gone for good.',
     body: () => <TrashSection />,
   },
   'settings:keys': {
     title: 'Phone & keys',
-    summary: 'A key lets a Shortcut, a script, an assistant or the phone reach Kothai without signing in.',
+    icon: 'key',
     body: networkAddress => <AccessSection networkAddress={networkAddress} />,
   },
 }
@@ -111,7 +115,7 @@ function Index({
   return (
     <>
       <nav className="settings-rows" aria-label="Settings">
-        {Object.entries(PAGES).map(([id, { title }]) => (
+        {Object.entries(PAGES).map(([id, { title, icon }]) => (
           <a
             key={id}
             className="settings-row settings-link"
@@ -123,6 +127,9 @@ function Index({
               navigate(id)
             }}
           >
+            <span className="settings-row-icon">
+              <Icon name={icon} size={18} />
+            </span>
             <span className="settings-row-title">{title}</span>
             <span className="settings-link-state" data-alert={lines[id]?.alert}>
               {lines[id]?.text}
@@ -140,6 +147,7 @@ function Index({
         <SettingsRow
           className="settings-row settings-appearance"
           title="Theme"
+          icon={<Icon name="theme" size={18} />}
           action={
             <Segmented
               label="Theme"
@@ -163,6 +171,7 @@ function SignOutRow() {
   return (
     <SettingsRow
       title="This browser"
+      icon={<Icon name="web" size={18} />}
       desc="Signing out leaves your keys working."
       action={
         // Reloading lands on the server's own sign-in page. Only once
@@ -212,7 +221,9 @@ function BackupsPage() {
         <BackupsRow />
         <SettingsRow
           title="Download a copy"
-          desc="To keep somewhere else, in case this disk fails. A backup has everything and can be restored. The export is JSON, without the images."
+          icon={<Icon name="download" size={18} />}
+          tip="A backup has your whole library, images included, and can be restored here. The export is JSON, without the images."
+          desc="To keep somewhere else, in case this disk fails."
           action={
             <>
               <Button asChild>
@@ -277,6 +288,7 @@ function EraseRow() {
   return (
     <SettingsRow
       title="Erase all data"
+      icon={<Icon name="erase" size={18} />}
       desc="Notes, spaces, chats, tags and images."
       action={
         !wipeArmed && (

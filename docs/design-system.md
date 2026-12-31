@@ -304,7 +304,16 @@ OpenRouter is Claude's.
 
 **What a settings row is for is behind an ⓘ** beside its title (`tip` on
 `<SettingsRow>`), and its sentence is left to say how things stand. The tip is a
-`<Tooltip press>`: a tap opens it, since a finger has no hover.
+`<Tooltip press>`: a tap opens it, since a finger has no hover. Only a row whose title
+and sentence leave a real question gets one, like how an export differs from a
+backup. What an action costs is said at its confirm, not in a tip as well.
+
+**Every settings row has an icon** (`icon` on `<SettingsRow>`), 18px in `--ink-mute`
+in a column of its own, so the titles line up. A row that is about another company's
+app wears its mark, or a glyph for what comes across where we have no mark for it.
+Where one row is what the page is about and has a state (the AI service, the daily
+backup), it leads with `.settings-lead`: a 36px mark in ink, a 22px name, and
+`.settings-ok`, a green dot, only while all is well. Rows inside a fold have none.
 
 **Menus and popovers are `<Menu>` and `<Popover>`** (`apps/web/ui/`), on Radix,
 which owns focus, arrow keys, Escape and outside clicks. `<Menu>` is a list of

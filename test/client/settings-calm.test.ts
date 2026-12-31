@@ -16,7 +16,7 @@ test('a Settings page is one list, with no headings inside it', () => {
 
 test('what a row is set to now is its sentence, not a second line under it', () => {
   assert.match(src('components/settings/AiActivity.tsx'), /desc=\{<span role="status">\{p \? workStatus\(p\)/)
-  assert.match(src('components/settings/BackupsRow.tsx'), /desc=\{status && <span role="status">/)
+  assert.match(src('components/settings/BackupsRow.tsx'), /desc=\{\s*status && \(\s*<span role="status"/)
 })
 
 test('red waits for the confirm, except on Erase', () => {

@@ -123,7 +123,7 @@ export function ConnectionPanel({
   return (
     <>
       <SettingsRow
-        className="settings-row conn-service"
+        className="settings-row settings-lead"
         icon={<Icon name={configured ? (cfg.endpoint.providerId ?? 'web') : 'spark'} size={36} />}
         tip={
           env
@@ -148,7 +148,7 @@ export function ConnectionPanel({
                 AI is off. Connect a service, or an Ollama on your own hardware, to have what you save read and filed.
               </p>
             ) : (
-              <p className="conn-on" role="status">
+              <p className="settings-ok" role="status">
                 Connected
               </p>
             )}

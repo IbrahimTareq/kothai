@@ -7,6 +7,7 @@
 // it replaces under data/backups, which is what makes a mistake recoverable.
 import { useState } from 'react'
 import { SettingsRow, RowStatus } from './SettingsRow'
+import { Icon } from '../icons'
 import { API, apiError } from '../../data/api'
 import { Button } from '../../ui/Button'
 import { Confirm } from '../../ui/Confirm'
@@ -34,6 +35,7 @@ export function RestoreRow() {
   return (
     <SettingsRow
       title="Restore"
+      icon={<Icon name="history" size={18} />}
       desc="Replace all your saves with a backup."
       action={
         !file && (

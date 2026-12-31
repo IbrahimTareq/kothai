@@ -229,6 +229,7 @@ function PhoneRow(props: Props) {
   return (
     <SettingsRow
       title={phone ? 'Connect this phone' : 'Connect a phone'}
+      icon={<Icon name="phone" size={18} />}
       desc={
         phone
           ? 'Open your library in the Kothai app, with nothing to type.'

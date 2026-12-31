@@ -164,6 +164,7 @@ function EmptyRow({ count, busy, empty }: { count: number; busy: boolean; empty:
   return (
     <SettingsRow
       title="Empty trash"
+      icon={<Icon name="trash" size={18} />}
       desc="Deletes everything here now."
       action={
         !arming && (

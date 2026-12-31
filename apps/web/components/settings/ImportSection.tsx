@@ -16,6 +16,7 @@
 import { useState, useRef } from 'react'
 import type { ChangeEvent, DragEvent, ReactNode } from 'react'
 import { SettingsFold, RowStatus } from './SettingsRow'
+import { Icon } from '../icons'
 import type { ImportResult } from '@kothai/api'
 import { API, apiError } from '../../data/api'
 import { IMPORT_SOURCES, validateImportFiles, type ImportSource } from '../../domain/importFile'
@@ -70,6 +71,9 @@ const FROM: Record<string, string> = {
   omnivore: 'Articles, labels and highlights',
   mymind: 'Cards with a link',
 }
+
+// The ones with no mark in components/brands.json, by what comes across instead.
+const GLYPHS: Record<string, string> = { raindrop: 'bookmark', omnivore: 'article', mymind: 'link' }
 
 export function ImportSection() {
   return (
@@ -172,6 +176,7 @@ function ImportSourceRow({ source }: { source: ImportSource }) {
   return (
     <SettingsFold
       title={source.label}
+      icon={<Icon name={GLYPHS[source.id] ?? source.id} size={18} />}
       desc={importing ? 'Importing…' : dragging ? 'Drop to import' : FROM[source.id]}
       open={open}
       onToggle={e => setOpen(e.currentTarget.open)}
