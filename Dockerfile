@@ -77,14 +77,24 @@ RUN case "${TARGETARCH:-$(dpkg --print-architecture)}" in \
 # Debian's build, approved 2026-12-23. No recommends: they pull an X stack.
 # From trixie: bookworm's was never fixed for CVE-2026-8461, where a crafted
 # video corrupts its memory, and these videos are strangers'.
-RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg && rm -rf /var/lib/apt/lists/*
+# Then out go the graphics drivers it depends on, and the compiler they carry:
+# 62 MB of every download, for a graphics card no server here has. An image
+# built on this one has to run `apt-get -f install` before it can add packages.
+#
+# tini is process 1. Node reaps no orphans, and a killed yt-dlp leaves its child
+# behind (lib/ytdlp.ts): those piled up wherever `init: true` could not be set,
+# Railway and the installer's container among them.
+RUN apt-get update && apt-get install -y --no-install-recommends ffmpeg tini \
+ && dpkg --purge --force-depends mesa-libgallium libllvm19 libz3-4 \
+ && rm -rf /var/lib/apt/lists/*
 
 # Runtime deps only (--prod) — react/vite/typescript were build-time only and
 # are already baked into ./dist. No native deps to compile here, so nothing
 # these install can SIGILL on a Pi (yt-dlp above is picked per architecture).
 COPY package.json pnpm-lock.yaml pnpm-workspace.yaml .npmrc ./
 COPY packages/api/package.json ./packages/api/package.json
-RUN pnpm install --prod --frozen-lockfile
+# pnpm itself and its store are of no use once this is done: 32 MB.
+RUN pnpm install --prod --frozen-lockfile && rm -rf /root/.cache /root/.local
 
 COPY apps/server ./apps/server
 # The server checks every request against the schemas in here (requests.ts), so
@@ -116,4 +126,6 @@ HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
   CMD node -e "fetch('http://127.0.0.1:'+(process.env.PORT||5173)+'/api/health').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"
 
 # Starts as root to repair volume ownership, then execs the server as uid 1000.
-ENTRYPOINT ["node", "docker/entrypoint.ts"]
+# Without tini's -s, though it warns in the log of a compose file that still says
+# `init: true`: with it tini would not start at all under QEMU's emulation.
+ENTRYPOINT ["tini", "--", "node", "docker/entrypoint.ts"]

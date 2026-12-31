@@ -29,7 +29,7 @@ test('yt-dlp is not added to the client stage', () => {
 // ffmpeg pulls the frames extract reads (lib/frames.ts). Its recommends pull an
 // X stack into the image.
 test("the runtime stage installs Debian's ffmpeg without recommends", () => {
-  assert.match(runtime, /apt-get install -y --no-install-recommends ffmpeg/)
+  assert.match(runtime, /apt-get install -y --no-install-recommends ffmpeg\b/)
   assert.doesNotMatch(clientStage, /ffmpeg/)
 })
 
@@ -37,4 +37,12 @@ test("the runtime stage installs Debian's ffmpeg without recommends", () => {
 // trixie and not in bookworm. Kothai runs ffmpeg on videos strangers posted.
 test('the runtime stage is built on trixie, whose ffmpeg is fixed', () => {
   assert.match(dockerfile, /^FROM node:\$\{NODE_VERSION\}-trixie-slim AS runtime$/m)
+})
+
+// Node reaps no orphans, and yt-dlp's one-file loader leaves its child behind
+// when it is killed (apps/server/lib/ytdlp.ts). `init: true` in the compose files
+// did it there alone: Railway cannot set it, and the installer did not.
+test('the image starts under an init that reaps orphans', () => {
+  assert.match(runtime, /^ENTRYPOINT \["tini", "--", "node", "docker\/entrypoint\.ts"\]$/m)
+  assert.match(runtime, /apt-get install [^&]*\btini\b/)
 })
