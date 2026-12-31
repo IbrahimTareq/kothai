@@ -5,6 +5,7 @@
 // Resolution order per value: specific env var → derived from KOTHAI_HOME → default.
 // Vars are KOTHAI_-prefixed because PaaS and self-hosted environments inject a
 // lot of generic names; PORT keeps its bare name since every platform sets it.
+import { existsSync } from 'node:fs'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveAiConfig, type AiConfig, type AiCredentials } from './ai/endpoint-config.ts'
@@ -24,17 +25,29 @@ interface Config {
   RESET_PASSWORD: boolean
 }
 
-// Exported pure so tests can exercise precedence without touching process.env.
+// The database now, and the one 1.4 left, which is moved at the first start.
+const holdsLibrary = (dir: string): boolean =>
+  ['library.db', 'kothai.db'].some(name => existsSync(path.join(dir, name)))
+
+// Railway installs kept their library in data/data, because railway.toml set
+// KOTHAI_HOME to the volume. Railway stopped reading that file on 2027-01-01,
+// and without it Kothai opened a new, empty library beside the real one.
+function defaultDataDir(root: string): string {
+  const data = path.join(root, 'data')
+  const nested = path.join(data, 'data')
+  return !holdsLibrary(data) && holdsLibrary(nested) ? nested : data
+}
+
+// Takes its environment and root so tests can exercise precedence without
+// touching process.env.
 export function resolveConfig(env: NodeJS.ProcessEnv = process.env, root: string = ROOT): Config {
   const home = env.KOTHAI_HOME ? path.resolve(root, env.KOTHAI_HOME) : null
 
-  const pick = (name: string, leaf: string): string => {
-    if (env[name]) return path.resolve(root, env[name])
-    if (home) return path.join(home, leaf)
-    return path.join(root, leaf)
-  }
-
-  const DATA_DIR = pick('KOTHAI_DATA_DIR', 'data')
+  const DATA_DIR = env.KOTHAI_DATA_DIR
+    ? path.resolve(root, env.KOTHAI_DATA_DIR)
+    : home
+      ? path.join(home, 'data')
+      : defaultDataDir(root)
   return {
     PORT: /^\d+$/.test(env.PORT ?? '') ? Number(env.PORT) : 5173,
     DATA_DIR,

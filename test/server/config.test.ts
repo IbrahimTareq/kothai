@@ -3,6 +3,8 @@
 // mutating process.env or re-importing the module.
 import { test } from 'node:test'
 import assert from 'node:assert/strict'
+import { mkdirSync, mkdtempSync, rmSync, writeFileSync } from 'node:fs'
+import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { resolveConfig } from '../../apps/server/config.ts'
@@ -48,6 +50,31 @@ test('relative env values resolve against the root; absolute ones are kept', () 
 test('empty-string vars are ignored rather than resolving to the root', () => {
   const c = resolveConfig({ KOTHAI_DATA_DIR: '', KOTHAI_HOME: '' }, ROOT)
   assert.equal(c.DATA_DIR, path.join(ROOT, 'data'))
+})
+
+// railway.toml kept Railway libraries in data/data, and Railway stopped reading
+// that file on 2027-01-01: started without it, Kothai made a new, empty library
+// beside the real one.
+test('a library one level down, where Railway installs kept it, is opened and not hidden by a new one', t => {
+  const root = mkdtempSync(path.join(tmpdir(), 'kothai-config-'))
+  t.after(() => rmSync(root, { recursive: true }))
+  const data = path.join(root, 'data')
+  const nested = path.join(data, 'data')
+  mkdirSync(nested, { recursive: true })
+  assert.equal(resolveConfig({}, root).DATA_DIR, data, 'an empty folder is no library')
+
+  for (const name of ['library.db', 'kothai.db']) {
+    writeFileSync(path.join(nested, name), '')
+    assert.equal(resolveConfig({}, root).DATA_DIR, nested, name)
+    assert.equal(resolveConfig({}, root).UPLOAD_DIR, path.join(nested, 'uploads'))
+    rmSync(path.join(nested, name))
+  }
+
+  writeFileSync(path.join(nested, 'library.db'), '')
+  assert.equal(resolveConfig({ KOTHAI_DATA_DIR: '/mnt/w' }, root).DATA_DIR, '/mnt/w', 'a set path still wins')
+  assert.equal(resolveConfig({ KOTHAI_HOME: '/mnt' }, root).DATA_DIR, '/mnt/data', 'and so does KOTHAI_HOME')
+  writeFileSync(path.join(data, 'library.db'), '')
+  assert.equal(resolveConfig({}, root).DATA_DIR, data, 'a library in the usual place is never passed over')
 })
 
 test('ALLOW_PRIVATE_FETCH is off unless explicitly opted into', () => {

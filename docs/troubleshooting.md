@@ -27,6 +27,10 @@ kothai logs
 or `docker logs kothai`. On Railway, look at the deploy log. A restart prints a new code, so use the newest one. After five wrong codes, wait 15 minutes or restart.
 </Accordion>
 
+<Accordion title="On Railway, the library is empty after an update">
+Your saves are still on the volume, in a folder Kothai no longer looks in. Railway stopped reading `railway.toml`, which pointed at it, on 1 January 2027. Set the variable `KOTHAI_HOME` to `/app/data` on the service and deploy again.
+</Accordion>
+
 <Accordion title="Ollama unreachable from Docker">
 `localhost` inside the Kothai container is the container itself, not your machine. Kothai looks for Ollama at two addresses and uses whichever answers:
 
