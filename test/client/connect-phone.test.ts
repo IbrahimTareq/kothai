@@ -254,3 +254,45 @@ test('one look that fails says nothing, and the waiting goes on', async () => {
   assert.match(text(), /Pixel connected/)
   await close()
 })
+
+// Kothai open on the phone itself, which cannot scan its own screen.
+const onPhone = (yes: boolean) => Object.assign(globalThis, { matchMedia: yes ? () => ({ matches: true }) : undefined })
+const link = () => $('a.btn')?.getAttribute('href') ?? null
+const opens = (code: string) => `kothai://phone?server=https%3A%2F%2Fk.up.railway.app&code=${code}`
+
+test('on a phone it is a link into the app, with no QR and no address to type', async () => {
+  onPhone(true)
+  const { list, close } = await open('https://k.up.railway.app')
+  assert.match(text(), /Connect this phone/)
+  assert.equal(server.codes, 0, 'nothing is made until it is asked for')
+  await press('Connect…')
+  assert.deepEqual([link(), qr(), $('input')], [opens('code-1'), null, null])
+  list.server.push(key('k2', 'iPhone'))
+  await wait(2000)
+  assert.match(text(), /iPhone connected/)
+  assert.equal(link(), null)
+  await close()
+  onPhone(false)
+})
+
+// Getting the app from a store takes longer than a code lives.
+test('on a phone, coming back after the code ran out finds a new one in the link', async () => {
+  onPhone(true)
+  const { list, close } = await open('https://k.up.railway.app')
+  await press('Connect…')
+  page.visibility = 'hidden'
+  await wait(20 * 60_000)
+  assert.equal(server.codes, 1, 'a page left behind makes no codes')
+  page.visibility = 'visible'
+  await wait(2000)
+  assert.equal(link(), opens('code-2'))
+  // Connected while the page was away, and longer ago than the code lived.
+  page.visibility = 'hidden'
+  list.server.push(key('k2', 'iPhone'))
+  await wait(20 * 60_000)
+  page.visibility = 'visible'
+  await wait(4000)
+  assert.match(text(), /iPhone connected/)
+  await close()
+  onPhone(false)
+})

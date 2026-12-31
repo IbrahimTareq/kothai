@@ -50,7 +50,8 @@ Then choose **Use Ollama** on the first screen. Kothai finds it at `http://ollam
 ## Railway
 
 1. [Deploy the template](https://railway.com/deploy/kothai). There is nothing to fill in.
-2. Open the service's deploy log and click the link under **No account yet**. It holds the setup code, so you only choose an email and password.
+2. Open the service's deploy log and copy the link under **No account yet** into your browser. It holds the setup code, so you only choose an email and password.
+3. The last step of the setup shows a code for the [phone app](phone.md). On your phone already? It is a button instead.
 
 To update, redeploy the service, or turn on automatic updates under **Settings → Source**.
 

@@ -1,13 +1,17 @@
 // FirstRun — what a new install shows once its account exists: connect an AI
-// service or skip, then save a first link. Creating the account comes before,
+// service or skip, save a first link, then put it on a phone where one can reach
+// it. Creating the account comes before,
 // on the server's own page (apps/server/accounts/pages.ts), since the app is not
 // served to someone who is not signed in.
 import { useEffect, useState, type ReactNode } from 'react'
 import type { Connected, Settings } from '@kothai/api'
+import { ConnectPhone } from '../components/settings/ConnectPhone'
 import { KeyField } from '../components/settings/KeyField'
 import { API, apiError } from '../data/api'
+import { useKeys } from '../data/useKeys'
 import { whatWorks } from '../domain/connected'
 import { detectType } from '../domain/detect'
+import { phoneAddress } from '../domain/phoneAddress'
 import { Button } from '../ui/Button'
 import { Input } from '../ui/Input'
 
@@ -38,8 +42,30 @@ export function FirstRun({
   onSave: (url: string) => Promise<string | null>
   onDone: () => void
 }) {
-  const [saving, setSaving] = useState(false)
-  return saving ? <FirstSave onSave={onSave} onDone={onDone} /> : <ConnectAi onNext={() => setSaving(true)} />
+  const [step, setStep] = useState<'ai' | 'save' | 'phone'>('ai')
+  // Only at an https address, as on Railway. At localhost it would have to ask for
+  // one a phone can use, which is a question for Settings and not for a first run.
+  const reachable = phoneAddress(location.origin)?.reach === 'anywhere'
+  if (step === 'ai') return <ConnectAi onNext={() => setStep('save')} />
+  if (step === 'phone') return <FirstPhone onDone={onDone} />
+  return <FirstSave onSave={onSave} last={!reachable} onDone={reachable ? () => setStep('phone') : onDone} />
+}
+
+function FirstPhone({ onDone }: { onDone: () => void }) {
+  const { keys, refresh } = useKeys()
+  return (
+    <Screen
+      title="Put Kothai on your phone"
+      lede="Save from any app, and take your library with you. You can also do this later, in Settings → Phone & keys."
+    >
+      <ConnectPhone here keys={keys} refresh={refresh} />
+      <footer className="onboarding-foot">
+        <Button tone="ghost" size="lg" onClick={onDone}>
+          Go to your saves
+        </Button>
+      </footer>
+    </Screen>
+  )
 }
 
 function ConnectAi({ onNext }: { onNext: () => void }) {
@@ -132,7 +158,15 @@ function ConnectAi({ onNext }: { onNext: () => void }) {
   )
 }
 
-function FirstSave({ onSave, onDone }: { onSave: (url: string) => Promise<string | null>; onDone: () => void }) {
+function FirstSave({
+  onSave,
+  last,
+  onDone,
+}: {
+  onSave: (url: string) => Promise<string | null>
+  last: boolean
+  onDone: () => void
+}) {
   const [url, setUrl] = useState('')
   const [busy, setBusy] = useState(false)
   const [err, setErr] = useState<string | null>(null)
@@ -170,7 +204,7 @@ function FirstSave({ onSave, onDone }: { onSave: (url: string) => Promise<string
       <Alert>{err}</Alert>
       <footer className="onboarding-foot">
         <Button tone="ghost" size="lg" onClick={onDone}>
-          Go to your saves
+          {last ? 'Go to your saves' : 'Skip for now'}
         </Button>
       </footer>
     </Screen>

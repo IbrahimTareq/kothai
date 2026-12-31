@@ -1,0 +1,87 @@
+// The end of first run, mounted for real: a new install that a phone can reach
+// as it stands offers to connect one, and any other goes straight to the library.
+import test from 'node:test'
+import assert from 'node:assert/strict'
+import { parseHTML } from 'linkedom'
+import { existsSync, readFileSync } from 'node:fs'
+import { registerHooks } from 'node:module'
+import { fileURLToPath } from 'node:url'
+import ts from 'typescript'
+
+// Node strips types but not JSX and wants extensions (see gist.test.ts).
+registerHooks({
+  resolve(specifier, context, next) {
+    if (specifier.startsWith('.') && context.parentURL?.includes('/apps/web/'))
+      for (const ext of ['.tsx', '.ts']) {
+        const url = new URL(specifier + ext, context.parentURL)
+        if (existsSync(url)) return next(url.href, context)
+      }
+    return next(specifier, context)
+  },
+  load(url, context, next) {
+    if (!url.endsWith('.tsx')) return next(url, context)
+    const { outputText } = ts.transpileModule(readFileSync(fileURLToPath(url), 'utf8'), {
+      compilerOptions: { module: ts.ModuleKind.ESNext, target: ts.ScriptTarget.ESNext, jsx: ts.JsxEmit.ReactJSX },
+    })
+    return { format: 'module', source: outputText, shortCircuit: true }
+  },
+})
+
+const { document } = parseHTML('<div id="root"></div>')
+Object.assign(globalThis, { window: globalThis, document, IS_REACT_ACT_ENVIRONMENT: true })
+
+const { act, createElement } = await import('react')
+const { createRoot } = await import('react-dom/client')
+const { FirstRun } = await import('../../apps/web/views/FirstRun.tsx')
+
+const asked: string[] = []
+const answers: Record<string, unknown> = { keys: [], 'phone-codes': { code: 'code-1' } }
+globalThis.fetch = (async (url: string | URL | Request, init?: RequestInit) => {
+  const route = String(url).split('/').pop() ?? ''
+  asked.push(`${init?.method ?? 'GET'} ${route}`)
+  const settings = { source: 'none', catalogue: [], endpoints: {}, envModels: {}, models: {} }
+  return new Response(JSON.stringify(answers[route] ?? settings))
+}) as typeof globalThis.fetch
+
+const text = () => document.querySelector('#root')?.textContent ?? ''
+const press = (label: string) =>
+  act(async () => {
+    const button = [...document.querySelectorAll('button')].find(b => b.textContent === label)
+    assert.ok(button, `no "${label}" button in: ${text()}`)
+    const props = Object.keys(button).find(k => k.startsWith('__reactProps')) as string
+    ;(button as unknown as Record<string, { onClick: () => void }>)[props].onClick()
+  })
+
+async function start(origin: string) {
+  asked.length = 0
+  Object.assign(globalThis, { location: { origin } })
+  let done = 0
+  const root = createRoot(document.querySelector('#root') as unknown as Element)
+  await act(async () => root.render(createElement(FirstRun, { onSave: async () => null, onDone: () => done++ })))
+  await press('Skip for now')
+  return { done: () => done, close: () => act(async () => root.unmount()) }
+}
+
+test('at an https address, as on Railway, first run ends with the phone', async () => {
+  const { done, close } = await start('https://k.up.railway.app')
+  assert.ok(!asked.includes('POST phone-codes'), 'no code before its screen')
+  await press('Skip for now')
+  assert.match(text(), /Put Kothai on your phone/)
+  assert.ok(document.querySelector('svg[aria-label="QR code to connect a phone"]'))
+  assert.match(text(), /Scan it with your phone's camera\. Works once, for 5 minutes\./)
+  assert.equal(document.querySelector('input'), null, 'the address is the one it is open at')
+  assert.equal(done(), 0)
+  await press('Go to your saves')
+  assert.equal(done(), 1)
+  await close()
+})
+
+test('at an address a phone cannot use as it stands, no phone is offered', async () => {
+  for (const origin of ['http://localhost:5173', 'http://192.168.1.5:5173']) {
+    const { done, close } = await start(origin)
+    await press('Go to your saves')
+    assert.equal(done(), 1)
+    assert.ok(!asked.includes('POST phone-codes'))
+    await close()
+  }
+})

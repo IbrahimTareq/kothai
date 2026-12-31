@@ -1,6 +1,6 @@
 # Connect your phone
 
-Get the Kothai app onto your phone, then scan a code from your computer.
+Get the Kothai app onto your phone, then scan a code from your computer, or tap once if you only have the phone.
 
 ## 1. Get the app
 
@@ -18,6 +18,8 @@ The app is not in any app store and has no download. You build it from [Kothai's
 
 The code works once, for five minutes. If it expires, click **New code**.
 
+**No computer?** Open Kothai in your phone's browser and sign in. In **Settings → Phone & keys**, tap **Connect…**, then **Open in the Kothai app**, then **Connect** in the app.
+
 **Using your phone's own camera instead:** scan the code, tap **Open in Kothai** on the page that opens, then **Connect** in the app.
 
 **No camera:** tap **Type it in instead** and enter your Kothai's address, email and password. If the address has no https, type `http://` in front.
@@ -28,7 +30,9 @@ On an iPhone, use plain `http` only on your home network, and `https` for anythi
 
 ### Railway
 
-Open Kothai at its Railway address before you click **Show code**. The box already holds the right address.
+Setting Kothai up for the first time? The last step, **Put Kothai on your phone**, shows the code.
+
+Later, open Kothai at its Railway address before you click **Show code**. The box already holds the right address.
 
 ### Home Wi-Fi
 

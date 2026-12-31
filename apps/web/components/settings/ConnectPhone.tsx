@@ -1,8 +1,9 @@
 // CONNECT A PHONE — a QR code holding this Kothai's address and a one-time code,
-// which the phone swaps for a key of its own (POST /api/v1/phone-codes/use).
+// which the phone swaps for a key of its own (POST /api/v1/phone-codes/use). Open
+// on the phone itself, a link into the app that carries the same two.
 // The code is held in this component and drawn here: never in the page's own
 // address, in storage, or sent to a service that draws QR codes.
-import { useEffect, useRef, useState } from 'react'
+import { useCallback, useEffect, useRef, useState } from 'react'
 import type { Key, PhoneCode } from '@kothai/api'
 import { encode } from 'uqr'
 import { RowStatus, SettingsRow } from './SettingsRow'
@@ -19,6 +20,10 @@ const NOTES: Partial<Record<Reach, string>> = {
 
 // How long the server keeps a code (LIFE_MS, accounts/phone-codes.ts).
 const LIFE_MS = 5 * 60_000
+
+// A phone cannot scan its own screen, so it gets a link into the app instead. By
+// width too: a tablet is touched as well, and can show the code to a phone.
+const isPhone = () => typeof matchMedia === 'function' && matchMedia('(pointer: coarse) and (max-width: 640px)').matches
 
 type Keys = {
   keys: Key[] | null
@@ -40,7 +45,9 @@ function QrCode({ text }: { text: string }) {
 }
 
 // Mounted only while open, so closing it drops the code and stops the timers.
-function PhonePanel({ keys, madeHere, refresh }: Keys) {
+// `here`: the address this page is open at is the one to use, so none is asked for.
+function PhonePanel({ keys, madeHere, refresh, here }: Keys & { here?: boolean }) {
+  const [phone] = useState(isPhone)
   const [typed, setTyped] = useState(() => location.origin)
   // Counts the codes asked for; none until the address is one a phone can use.
   const [attempt, setAttempt] = useState(0)
@@ -68,7 +75,9 @@ function PhonePanel({ keys, madeHere, refresh }: Keys) {
       const made = await API.newPhoneCode()
       // Nothing is set for a panel that has gone.
       if (closed) return
-      before.current = null
+      // Kept on a phone: its code is renewed when the person comes back from the
+      // app, and the key made there would then count as an old one.
+      if (!phone) before.current = null
       setPhase({ at: 'live', ...made })
     }
     make().catch(() => {
@@ -77,7 +86,7 @@ function PhonePanel({ keys, madeHere, refresh }: Keys) {
     return () => {
       closed = true
     }
-  }, [attempt, refresh])
+  }, [attempt, refresh, phone])
 
   useEffect(() => {
     if (phase?.at !== 'live' || !keys) return
@@ -88,12 +97,23 @@ function PhonePanel({ keys, madeHere, refresh }: Keys) {
     if (phone) setPhase({ at: 'connected', name: phone.name })
   }, [phase, keys, madeHere])
 
+  const renew = useCallback(() => {
+    setPhase(null)
+    setAttempt(n => n + 1)
+  }, [])
+
   useEffect(() => {
     if (phase?.at !== 'live') return
+    const made = Date.now()
     const waiting = setInterval(() => {
+      if (document.visibilityState !== 'visible') return
+      // Getting the app from a store outlasts a code, and the link has to work on
+      // coming back. By the clock: a phone stops the timers of a page left behind.
+      if (phone && Date.now() - made >= LIFE_MS) return renew()
       // One missed look is not worth an error: the next is two seconds away.
-      if (document.visibilityState === 'visible') refresh().catch(() => {})
+      refresh().catch(() => {})
     }, 2000)
+    if (phone) return () => clearInterval(waiting)
     // From when the code arrived, never against a time the server sends: with its
     // clock five minutes behind this one, no QR was ever shown.
     const expiry = setTimeout(() => setPhase({ at: 'expired' }), LIFE_MS)
@@ -101,18 +121,11 @@ function PhonePanel({ keys, madeHere, refresh }: Keys) {
       clearInterval(waiting)
       clearTimeout(expiry)
     }
-  }, [phase, refresh])
+  }, [phase, refresh, phone, renew])
 
   const again = (label: string) => (
     <div className="settings-row-extra">
-      <Button
-        onClick={() => {
-          setPhase(null)
-          setAttempt(n => n + 1)
-        }}
-      >
-        {label}
-      </Button>
+      <Button onClick={renew}>{label}</Button>
     </div>
   )
 
@@ -144,10 +157,29 @@ function PhonePanel({ keys, madeHere, refresh }: Keys) {
         </>
       )
     if (!phase) return null
+    if (phone)
+      return (
+        <div className="settings-row-extra">
+          <Button asChild tone="solid" size="lg">
+            <a
+              href={`kothai://phone?server=${encodeURIComponent(address.origin)}&code=${encodeURIComponent(phase.code)}`}
+            >
+              Open in the Kothai app
+            </a>
+          </Button>
+          <p className="settings-row-desc phone-get">
+            Don't have the app?{' '}
+            <a href="https://getkothai.com/docs/running-it/phone" target="_blank" rel="noreferrer">
+              Get it
+            </a>
+            , then come back here.
+          </p>
+        </div>
+      )
     return (
       <div className="settings-row-extra">
         <QrCode text={`${address.origin}/connect#${phase.code}`} />
-        <p className="settings-row-desc">Works once, for 5 minutes.</p>
+        <p className="settings-row-desc">{here && "Scan it with your phone's camera. "}Works once, for 5 minutes.</p>
         {NOTES[address.reach] && <p className="settings-row-desc">{NOTES[address.reach]}</p>}
       </div>
     )
@@ -155,29 +187,43 @@ function PhonePanel({ keys, madeHere, refresh }: Keys) {
 
   return (
     <>
-      <div className="settings-row-extra">
-        <Input
-          className="settings-input mono"
-          aria-label="Address your phone will use"
-          inputMode="url"
-          autoCapitalize="off"
-          spellCheck={false}
-          value={typed}
-          onChange={e => setTyped(e.currentTarget.value)}
-        />
-      </div>
+      {!here && !phone && (
+        <div className="settings-row-extra">
+          <Input
+            className="settings-input mono"
+            aria-label="Address your phone will use"
+            inputMode="url"
+            autoCapitalize="off"
+            spellCheck={false}
+            value={typed}
+            onChange={e => setTyped(e.currentTarget.value)}
+          />
+        </div>
+      )}
       {answer()}
     </>
   )
 }
 
-export function ConnectPhone(props: Keys) {
+// A row in Settings, opened by its button. At the end of first run it has the
+// screen to itself, so `here` leaves only what is inside.
+export function ConnectPhone({ here, ...keys }: Keys & { here?: boolean }) {
+  return here ? <PhonePanel here {...keys} /> : <PhoneRow {...keys} />
+}
+
+function PhoneRow(props: Keys) {
   const [open, setOpen] = useState(false)
+  const [phone] = useState(isPhone)
+  const [show, hide] = phone ? ['Connect…', 'Cancel'] : ['Show code', 'Hide code']
   return (
     <SettingsRow
-      title="Connect a phone"
-      desc="Scan a code with your phone's camera or the Kothai app."
-      action={<Button onClick={() => setOpen(o => !o)}>{open ? 'Hide code' : 'Show code'}</Button>}
+      title={phone ? 'Connect this phone' : 'Connect a phone'}
+      desc={
+        phone
+          ? 'Open your library in the Kothai app, with nothing to type.'
+          : "Scan a code with your phone's camera or the Kothai app."
+      }
+      action={<Button onClick={() => setOpen(o => !o)}>{open ? hide : show}</Button>}
     >
       {open && <PhonePanel {...props} />}
     </SettingsRow>
