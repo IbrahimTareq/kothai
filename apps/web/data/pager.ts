@@ -16,7 +16,7 @@ import { matchesLocal, type PagerQuery } from '../domain/boardQuery.ts'
 export const PAGE = 120
 const MAX_PAGE = 500 // the most the server gives at once
 
-export interface Placeholder {
+interface Placeholder {
   id: string
   ph: true
 }
@@ -25,7 +25,7 @@ export function isPlaceholder(s: Slot): s is Placeholder {
   return (s as Placeholder).ph === true
 }
 
-export interface Counts {
+interface Counts {
   total: number
   facets: Facets
   pending: number

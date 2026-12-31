@@ -50,7 +50,7 @@ export interface OldSpace {
   canvas?: unknown
 }
 
-export interface OldMessage {
+interface OldMessage {
   ts?: string
   role: 'user' | 'ai'
   text?: string
@@ -66,7 +66,7 @@ export interface OldChat {
   messages: OldMessage[]
 }
 
-export interface OldSettings {
+interface OldSettings {
   models: Record<'llm' | 'embed' | 'vision', string>
   configured: boolean
   backups: boolean

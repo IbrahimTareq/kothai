@@ -4,7 +4,7 @@ import type { IncomingMessage, ServerResponse } from 'node:http'
 import type { Who } from '../accounts/index.ts'
 
 // A request answered with nobody signed in: only the ways in.
-export interface OpenCall {
+interface OpenCall {
   req: IncomingMessage
   res: ServerResponse
   url: URL

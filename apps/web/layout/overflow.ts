@@ -8,7 +8,7 @@
 // place it is certainly wrong.
 const EPSILON = 1
 
-export interface Edges {
+interface Edges {
   left: boolean
   right: boolean
 }

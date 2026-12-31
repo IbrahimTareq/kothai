@@ -26,9 +26,8 @@
  * comment this repo's own rules require without instantly failing on it.
  *
  * The same ratchet also covers four numbers about the governance system
- * itself (docs/development.md, "The governance budget") — CLAUDE.md's and
- * clean-code.md's line counts, the size of this file's own debt
- * register, and the total export count across apps/web/ + apps/server/. They live
+ * itself — CLAUDE.md's and clean-code.md's line counts, the size of this
+ * file's own debt register, and the total export count across apps/web/ + apps/server/. They live
  * under the `_governance` key below, in this same file rather than a second
  * one, and are checked and tightened exactly like a per-file entry.
  *

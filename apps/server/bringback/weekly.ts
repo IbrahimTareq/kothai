@@ -75,7 +75,7 @@ export function weekOf(now: number): string {
   return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}`
 }
 
-export interface Week {
+interface Week {
   week: string
   picks: { item: ItemCard; because: { id: string; title: string; createdAt: string } | null }[]
 }

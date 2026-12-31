@@ -40,7 +40,7 @@ export function bestFirst(
   }))
 }
 
-export interface Verdict {
+interface Verdict {
   id: string
   found: boolean
   cited: boolean | null // null when there is no answer to look for

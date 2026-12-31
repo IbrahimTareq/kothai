@@ -37,7 +37,7 @@ export type Inline =
   | { kind: 'br' }
 
 export type List = { kind: 'ul'; items: ListItem[] } | { kind: 'ol'; items: ListItem[]; start: number }
-export interface ListItem {
+interface ListItem {
   spans: Inline[]
   sub?: List
 }

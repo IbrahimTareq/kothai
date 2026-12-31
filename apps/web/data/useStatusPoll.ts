@@ -17,7 +17,7 @@ const TICK_LOADING_MS = 1300
 const TICK_READY_MS = 4000
 const TICK_ERROR_MS = 2200
 
-export interface StatusPoll {
+interface StatusPoll {
   llmOff: boolean
   llmWarming: string
   upgradeNeeded: boolean

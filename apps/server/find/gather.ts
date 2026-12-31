@@ -13,7 +13,7 @@ const DEEP = 60
 // Of all of them together: four re-ranks at once, a few cents at most.
 const POOL = CANDIDATES * 4
 
-export interface Gathered {
+interface Gathered {
   hits: Hit[] // best first
   more: boolean // it was still finding some when it stopped looking
 }

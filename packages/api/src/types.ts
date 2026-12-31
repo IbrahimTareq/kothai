@@ -285,9 +285,9 @@ interface CanvasNodeBase {
   width: number
   height: number
 }
-export type CanvasItemNode = CanvasNodeBase & { type: 'item'; itemId: string }
-export type CanvasTextNode = CanvasNodeBase & { type: 'text'; text: string }
-export type CanvasGroupNode = CanvasNodeBase & { type: 'group'; label?: string }
+type CanvasItemNode = CanvasNodeBase & { type: 'item'; itemId: string }
+type CanvasTextNode = CanvasNodeBase & { type: 'text'; text: string }
+type CanvasGroupNode = CanvasNodeBase & { type: 'group'; label?: string }
 export type CanvasNode = CanvasItemNode | CanvasTextNode | CanvasGroupNode
 export interface CanvasEdge {
   id: string

@@ -20,7 +20,7 @@ export const EMPTY_DOC: CanvasDoc = { nodes: [], edges: [] }
 
 const itemNodeId = (itemId: string) => `item:${itemId}`
 
-export interface Bounds {
+interface Bounds {
   minX: number
   minY: number
   maxX: number
@@ -39,7 +39,7 @@ export function bounds(nodes: CanvasNode[]): Bounds | null {
   return b
 }
 
-export interface PackOpts {
+interface PackOpts {
   originX?: number
   originY?: number
   maxWidth?: number

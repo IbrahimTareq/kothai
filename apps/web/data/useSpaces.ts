@@ -23,7 +23,7 @@ import type { CanvasDoc } from '@kothai/api'
 import { API } from './api'
 import type { Space } from '../types'
 
-export interface SpaceSource {
+interface SpaceSource {
   spaces: Space[]
   reloadSpaces: () => void
   createSpace: (name: string, tags: string[], parentId?: string) => Promise<Space>

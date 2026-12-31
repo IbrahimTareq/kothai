@@ -9,13 +9,13 @@
 // the config, so it reaches here as transient or not at all (see
 // recordFailure in providers/remote-gate.ts).
 
-export interface CircuitOptions {
+interface CircuitOptions {
   threshold?: number
   cooldownMs?: number
   now?: () => number
 }
 
-export interface CircuitFailure {
+interface CircuitFailure {
   transient?: boolean
   message?: string
   retryAfterMs?: number

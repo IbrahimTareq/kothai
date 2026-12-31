@@ -8,7 +8,7 @@ import { ROLES } from '../../ai/roles.ts'
 import type { Role } from '../../ai/roles.ts'
 import { db, transaction } from './open.ts'
 
-export interface SettingsPatch {
+interface SettingsPatch {
   models?: Partial<Record<Role, string>> // '' switches a role off
   configured?: boolean
   backups?: boolean

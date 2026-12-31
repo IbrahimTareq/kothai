@@ -10,7 +10,7 @@
 
 import { recordUsage } from '../usage.ts'
 
-export interface RemoteErrorOptions {
+interface RemoteErrorOptions {
   transient?: boolean
   retryAfterMs?: number
   status?: number

@@ -159,7 +159,7 @@ const edgeOptions = { markerEnd: { type: MarkerType.ArrowClosed, width: 12, heig
 
 // ---- shell ----------------------------------------------------------------
 
-export interface CanvasProps {
+interface CanvasProps {
   spaceId: string
   items: UIItem[]
   doc: CanvasDoc | undefined

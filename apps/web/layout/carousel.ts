@@ -6,7 +6,7 @@ export const PEEK = 2 // slides drawn either side of the active one
 const SWIPE_PX = 56 // drag distance that commits to the neighbouring slide
 export const SLOP_PX = 6 // movement below this is still a click, not a drag
 
-export interface SlidePos {
+interface SlidePos {
   x: number
   scale: number
   opacity: number

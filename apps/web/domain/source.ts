@@ -66,7 +66,7 @@ export function githubParts(url?: string | null): { owner: string; repo: string 
 
 // Popular saved sources for the Everything-page filter pills. Each is a host/url
 // predicate over a saved item — sources are just types narrowed by platform.
-export interface SourceDef {
+interface SourceDef {
   key: string
   label: string
   dot: string

@@ -2,7 +2,6 @@
 import type { Found, ItemAudio, ItemDetail, ItemType, Shown, SourcePassage, Space as SentSpace } from '@kothai/api'
 
 export type ViewMode = 'grid4' | 'grid6' | 'grid8'
-export type CaptureMode = 'store' | 'ask'
 
 // The flattened shape the UI renders (produced by mapItem).
 export interface UIItem {

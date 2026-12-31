@@ -40,7 +40,7 @@ export type Trigger =
   | 'ask'
   | 'search'
   | 'transcribe' // asked for with the item's button
-export type UsageCall = Omit<UsageRow, 'at' | 'step' | 'trigger'>
+type UsageCall = Omit<UsageRow, 'at' | 'step' | 'trigger'>
 
 const labels = new AsyncLocalStorage<{ step?: Step; trigger?: Trigger }>()
 

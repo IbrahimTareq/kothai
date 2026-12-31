@@ -45,7 +45,7 @@ export type AnswerArgs = Parameters<typeof answerUserPrompt>[0] & { canShow?: bo
 
 // Same reasoning for the result: normaliseClassification is the last thing
 // classify() calls, so its return is the shape downstream sees.
-export type Classification = ReturnType<typeof normaliseClassification>
+type Classification = ReturnType<typeof normaliseClassification>
 
 export interface AnswerStreamArgs extends AnswerArgs {
   onToken?: (text: string) => void

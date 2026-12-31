@@ -16,7 +16,7 @@ import { removeUnused } from './uploads.ts'
 import { textLength } from '../understand/fetch.ts'
 import { writeWords } from '../understand/words.ts'
 
-export interface MergeReport {
+interface MergeReport {
   groups: number
   merged: number // cards folded away
 }

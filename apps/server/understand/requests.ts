@@ -81,7 +81,7 @@ function unread(userId: string): { item: Item; steps: Kind[] }[] {
     .filter(x => x.steps.length)
 }
 
-export interface Estimate {
+interface Estimate {
   costUsd: number | null // null when the model has not run yet, or reports no cost
   minutes: number | null
 }

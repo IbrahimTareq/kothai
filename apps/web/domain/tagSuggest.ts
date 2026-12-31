@@ -14,7 +14,7 @@
 //     would be offered two ways to do the same thing
 import type { UIItem } from '../types'
 
-export interface TagSuggestion {
+interface TagSuggestion {
   tag: string
   count: number
 }
