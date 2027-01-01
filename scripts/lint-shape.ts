@@ -25,11 +25,15 @@
  * exists only so a file already over budget can still take the explanatory
  * comment this repo's own rules require without instantly failing on it.
  *
- * The same ratchet also covers four numbers about the governance system
- * itself — CLAUDE.md's and clean-code.md's line counts, the size of this
- * file's own debt register, and the total export count across apps/web/ + apps/server/. They live
- * under the `_governance` key below, in this same file rather than a second
- * one, and are checked and tightened exactly like a per-file entry.
+ * The same ratchet also covers three numbers about the governance system
+ * itself — CLAUDE.md's and clean-code.md's line counts, and the size of this
+ * file's own debt register. They live under the `_governance` key below, in
+ * this same file rather than a second one, and are checked and tightened
+ * exactly like a per-file entry.
+ *
+ * There was a fourth, the export total across the whole repo. Any real feature
+ * adds exports, so it was raised each time rather than met, and what it measured
+ * was that the app had grown. Dropped 2027-01-01; each file's own count stays.
  *
  * Run: npm run lint:shape   (also runs as part of `npm test`)
  * Tighten after a real reduction: npm run lint:shape -- --update
@@ -46,7 +50,6 @@ type Governance = {
   claudeMdLines: number
   cleanCodeRulesLines: number
   baselineEntries: number
-  exportTotal: number
 }
 // shape-baseline.json holds per-file entries keyed by path plus the single
 // `_governance` key, which is why the two are spelled as an intersection
@@ -68,9 +71,8 @@ export const HEADROOM = { lines: 5, exports: 1 }
 //
 // `export type` and `export interface` are excluded: both are erased before
 // the code runs, so they announce nothing at runtime and add no API surface.
-// Counting them made the total un-satisfiable for a repo migrating to
-// TypeScript — apps/server/types.ts tripped the ratchet in 45f7fd6 purely by
-// naming two types.
+// Counting them tripped the ratchet on apps/server/types.ts in 45f7fd6, purely
+// for naming two types.
 export const measure = (src: string) => ({
   lines: src.split('\n').length,
   exports: (src.match(/^export (?!type\b|interface\b)/gm) || []).length,
@@ -115,14 +117,13 @@ export function nextBaseline(
 // thing the CI guard in ci.yml exists to make impossible.
 //
 // Untracked files count too. A split creates new modules, and --update runs
-// before they are committed: measuring only tracked files let 5d38056 and
-// 9d2f987 record an export total of 500 while the real one was 511.
+// before they are committed: measuring only tracked files missed the new
+// modules altogether (5d38056, 9d2f987).
 //
 // Files missing from disk don't count. `--cached` keeps listing a tracked file
 // deleted but not yet staged, and reading it crashed with ENOENT — failing
 // `pnpm test`, and so the Stop hook, in every session sharing the checkout
-// until someone staged another session's deletion. A deleted file has no
-// shape; leaving it out also keeps it out of the export total.
+// until someone staged another session's deletion. A deleted file has no shape.
 export const sourceFiles = (root: string = ROOT) =>
   execFileSync(
     'git',
@@ -139,28 +140,25 @@ export const sourceFiles = (root: string = ROOT) =>
 // every place that walks the baseline as a set of files must ignore it.
 const fileEntries = (baseline: Baseline) => Object.keys(baseline).filter(k => k !== '_governance')
 
-// The four governance numbers, measured fresh: CLAUDE.md's and
-// clean-code.md's line counts, the debt register's own entry count,
-// and the total export statements across every measured apps/web+apps/server file.
-function measureGovernance(measurements: Record<string, Shape>, baselineEntryCount: number): Governance {
+// The governance numbers, measured fresh: CLAUDE.md's and clean-code.md's line
+// counts, and the debt register's own entry count.
+function measureGovernance(baselineEntryCount: number): Governance {
   return {
     claudeMdLines: readFileSync(join(ROOT, 'CLAUDE.md'), 'utf8').split('\n').length,
     cleanCodeRulesLines: readFileSync(join(ROOT, '.claude', 'rules', 'clean-code.md'), 'utf8').split('\n').length,
     baselineEntries: baselineEntryCount,
-    exportTotal: Object.values(measurements).reduce((sum, m) => sum + m.exports, 0),
   }
 }
 
 // `gov` below is a bag of numbers rather than a `Governance`: main passes `{}`
 // when shape-baseline.json carries no `_governance` key yet, and each
 // comparison then reads undefined, compares false, and lets that first run
-// pass instead of failing four times over numbers nobody has recorded.
+// pass instead of failing three times over numbers nobody has recorded.
 //
 // CLAUDE.md and clean-code.md get the same line headroom a baselined
 // file gets, for the same reason (room for the explanatory comment this
-// change itself needs). The debt register's entry count and the export total
-// get none — "should not gain entries" and "should trend down" are absolute,
-// not slack-bearing, per docs/development.md's Baseline section.
+// change itself needs). The debt register's entry count gets
+// none — "should not gain entries" is absolute, not slack-bearing.
 export function checkGovernance(gov: Record<string, number>, current: Governance, headroom: Shape) {
   const failures = []
   if (current.claudeMdLines > gov.claudeMdLines + headroom.lines)
@@ -173,12 +171,10 @@ export function checkGovernance(gov: Record<string, number>, current: Governance
     failures.push(
       `scripts/shape-baseline.json: grew to ${current.baselineEntries} entries, baseline is ${gov.baselineEntries}`,
     )
-  if (current.exportTotal > gov.exportTotal)
-    failures.push(`client/+apps/server/ exports: grew to ${current.exportTotal}, baseline is ${gov.exportTotal}`)
   return failures
 }
 
-// Same tighten-only rule as nextBaseline, applied to the four governance
+// Same tighten-only rule as nextBaseline, applied to the three governance
 // numbers instead of a per-file entry. Missing/first-run values bootstrap at
 // whatever is currently true rather than failing.
 export function nextGovernance(gov: Partial<Governance> | undefined, current: Governance): Governance {
@@ -188,7 +184,6 @@ export function nextGovernance(gov: Partial<Governance> | undefined, current: Go
     claudeMdLines: min(g.claudeMdLines, current.claudeMdLines),
     cleanCodeRulesLines: min(g.cleanCodeRulesLines, current.cleanCodeRulesLines),
     baselineEntries: min(g.baselineEntries, current.baselineEntries),
-    exportTotal: min(g.exportTotal, current.exportTotal),
   }
 }
 
@@ -246,7 +241,7 @@ function main() {
 
   if (update) {
     const next = nextBaseline(baseline, measurements, BUDGET)
-    const current = measureGovernance(measurements, fileEntries(next).length)
+    const current = measureGovernance(fileEntries(next).length)
     next._governance = nextGovernance(baseline._governance, current)
     writeFileSync(BASELINE, `${JSON.stringify(next, null, 2)}\n`)
     console.log(`shape baseline written: ${Object.keys(next).length - 1} files over budget`)
@@ -266,7 +261,7 @@ function main() {
     if (base && overBudget && (got.lines < base.lines || got.exports < base.exports)) loosened.push(path)
   }
 
-  const current = measureGovernance(measurements, fileEntries(baseline).length)
+  const current = measureGovernance(fileEntries(baseline).length)
   failures.push(...checkGovernance(baseline._governance || {}, current, HEADROOM))
   failures.push(...checkAgainstHead(baseline, readHeadBaseline()))
 

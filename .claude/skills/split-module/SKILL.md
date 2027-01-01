@@ -66,11 +66,6 @@ check pass; it defeats the entire point of the ratchet.
 path, so a moved file is a "new entry" and fails. Split it under the flat
 budget first — then it has no entry, and the move is free.
 
-**A split usually adds exports.** Helpers two new modules share must now be
-exported, and the governance `exportTotal` has no headroom. Offset them by
-un-exporting symbols used only inside their own file (grep each export for
-callers outside it) rather than by editing the total.
-
 ## What not to do
 
 - **No barrel file** re-exporting everything from the new files out of the

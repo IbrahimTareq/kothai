@@ -18,7 +18,7 @@ import {
 const BUDGET = { lines: 400, exports: 12 }
 
 // Type-only exports are erased before the code runs, so they announce nothing
-// at runtime. Counting them made the export total un-satisfiable for a repo
+// at runtime. Counting them failed a repo
 // migrating to TypeScript: 45f7fd6 tripped the ratchet by adding
 // apps/server/types.ts, a file whose entire content is two type declarations.
 test('a type-only export is not counted; a runtime export is', () => {
@@ -116,11 +116,11 @@ test('--update drops a baselined file that falls back under the flat budget', ()
   assert.equal(next['apps/server/ai/meta.ts'], undefined)
 })
 
-// The four governance ratchets: docs/development.md's Baseline section
+// The governance ratchets: docs/development.md's Baseline section
 // recorded these as prose ("should not grow past this") with nothing
 // enforcing them. They now live under shape-baseline.json's `_governance`
 // key and are checked exactly like a file entry.
-const GOV = { claudeMdLines: 45, cleanCodeRulesLines: 41, baselineEntries: 23, exportTotal: 562 }
+const GOV = { claudeMdLines: 45, cleanCodeRulesLines: 41, baselineEntries: 23 }
 
 test('CLAUDE.md at its recorded line count passes', () => {
   const r = checkGovernance(GOV, { ...GOV, claudeMdLines: 45 }, HEADROOM)
@@ -159,50 +159,23 @@ test('shape-baseline.json entry count within its recorded value passes', () => {
   assert.deepEqual(r, [])
 })
 
-test('total exports exceeding the recorded count fails — no headroom on the export total', () => {
-  const r = checkGovernance(GOV, { ...GOV, exportTotal: 563 }, HEADROOM)
-  assert.equal(r.length, 1)
-  assert.match(r[0], /exports/)
-  assert.match(r[0], /563/)
-  assert.match(r[0], /562/)
-})
-
-test('one added runtime export trips the export ratchet; one added type does not', () => {
-  const before = 'export interface Note {\n  id: string\n}\nexport const save = () => {}\n'
-  const gov = { ...GOV, exportTotal: measure(before).exports }
-
-  const addedType = `${before}export type NoteType = string\n`
-  assert.deepEqual(checkGovernance(gov, { ...gov, exportTotal: measure(addedType).exports }, HEADROOM), [])
-
-  const addedRuntime = `${before}export const remove = () => {}\n`
-  const r = checkGovernance(gov, { ...gov, exportTotal: measure(addedRuntime).exports }, HEADROOM)
-  assert.equal(r.length, 1)
-  assert.match(r[0], /exports/)
-})
-
-test('total exports at or under the recorded count passes', () => {
-  const r = checkGovernance(GOV, { ...GOV, exportTotal: 500 }, HEADROOM)
-  assert.deepEqual(r, [])
-})
-
-test('all four governance metrics can fail independently in one call', () => {
+test('all three governance metrics can fail independently in one call', () => {
   const current = {
     claudeMdLines: 45 + HEADROOM.lines + 1,
     cleanCodeRulesLines: 41 + HEADROOM.lines + 1,
     baselineEntries: 24,
-    exportTotal: 563,
   }
   const r = checkGovernance(GOV, current, HEADROOM)
-  assert.equal(r.length, 4)
+  assert.equal(r.length, 3)
 })
 
 test('--update tightens a governance number that improved', () => {
-  const next = nextGovernance(GOV, { ...GOV, exportTotal: 550 })
-  assert.equal(next.exportTotal, 550)
+  const next = nextGovernance(GOV, { ...GOV, baselineEntries: 20 })
+  assert.equal(next.baselineEntries, 20)
 })
 
 test('--update never raises a governance number, even if current reality grew', () => {
-  const next = nextGovernance(GOV, { ...GOV, exportTotal: 600, claudeMdLines: 90, baselineEntries: 30 })
+  const next = nextGovernance(GOV, { ...GOV, claudeMdLines: 90, baselineEntries: 30 })
   assert.deepEqual(next, GOV)
 })
 
@@ -249,9 +222,9 @@ test('checkAgainstHead allows removing an entry entirely', () => {
 })
 
 test('checkAgainstHead fails a widened _governance field the same as a widened file entry', () => {
-  const head = { _governance: { claudeMdLines: 45, cleanCodeRulesLines: 41, baselineEntries: 23, exportTotal: 562 } }
+  const head = { _governance: { claudeMdLines: 45, cleanCodeRulesLines: 41, baselineEntries: 23 } }
   const working = {
-    _governance: { claudeMdLines: 200, cleanCodeRulesLines: 41, baselineEntries: 23, exportTotal: 562 },
+    _governance: { claudeMdLines: 200, cleanCodeRulesLines: 41, baselineEntries: 23 },
   }
   const r = checkAgainstHead(working, head)
   assert.equal(r.length, 1)
@@ -273,10 +246,8 @@ function scratchRepo() {
 }
 
 // A split creates new files, and --update ran before they were committed. The
-// measured set came from plain `git ls-files`, so the new modules' exports
-// were invisible and --update "tightened" the export total from 506 to 500
-// while the real count was 511 (5d38056, 9d2f987). Untracked files count;
-// ignored ones still don't.
+// measured set came from plain `git ls-files`, so the new modules were invisible
+// (5d38056, 9d2f987). Untracked files count; ignored ones still don't.
 test('sourceFiles measures new, uncommitted files but not ignored ones', () => {
   const { root, git } = scratchRepo()
   writeFileSync(join(root, '.gitignore'), 'apps/server/ignored.ts\n')
