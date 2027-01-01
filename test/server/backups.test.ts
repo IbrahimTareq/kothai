@@ -213,7 +213,7 @@ test('short of disk space it writes nothing, and says why in the listing', async
 test('status reports the last backup failure, null after a success', async () => {
   const status = async () => {
     const { res, sent } = mockRes()
-    await handleStatus(lib.u, res)
+    await handleStatus({ userId: lib.u, accountId: lib.u }, res)
     return sent.json().backupFailure as { at: string; error: string } | null
   }
   freeBytes = 1024

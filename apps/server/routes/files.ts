@@ -51,8 +51,13 @@ function inlineAs(title: string | null): string {
   return `inline; filename*=UTF-8''${encoded}`
 }
 
-export async function handleFile(userId: string, req: IncomingMessage, res: ServerResponse, id: string): Promise<void> {
-  const file = fileFor(userId, id)
+export async function handleFile(
+  accountId: string,
+  req: IncomingMessage,
+  res: ServerResponse,
+  id: string,
+): Promise<void> {
+  const file = fileFor(accountId, id)
   if (!file) return fail(res, 404, 'not_found', 'file not found')
   const at = path.join(UPLOAD_DIR, path.basename(file.name))
   const ext = path.extname(file.name).toLowerCase()

@@ -1,4 +1,4 @@
-// Settings.tsx — an index of five pages, each line saying how that part stands
+// Settings.tsx — an index of pages, each line saying how that part stands
 // now, where it has a state. It was one scroll of eight sections with a paragraph on every row, and
 // what you check weekly sat among what you set once.
 //
@@ -15,35 +15,50 @@ import { AiActivity } from '../components/settings/AiActivity'
 import { ConnectionPanel } from '../components/settings/ConnectionPanel'
 import { ImportSection } from '../components/settings/ImportSection'
 import { AccessSection } from '../components/settings/AccessSection'
+import { PasswordRow } from '../components/settings/PasswordRow'
+import { PeopleSection } from '../components/settings/PeopleSection'
 import { RestoreRow } from '../components/settings/RestoreRow'
 import { BackupsRow } from '../components/settings/BackupsRow'
 import { TrashSection } from '../components/settings/TrashSection'
 import { Icon } from '../components/icons'
 import { API, apiError } from '../data/api'
 import { settingsLine } from '../domain/settingsLine'
-import type { Backups, Jobs, Key, Settings as SettingsData, WipeResult } from '@kothai/api'
+import type { Backups, Jobs, Key, Members, Settings as SettingsData, Status, WipeResult } from '@kothai/api'
 import { Button } from '../ui/Button'
 import { PageHeader } from '../ui/PageHeader'
 import { Segmented } from '../ui/Segmented'
 import { Confirm } from '../ui/Confirm'
 
+interface Shown {
+  networkAddress: string | null
+  account: Status['account']
+}
+
+// `owner`: not there for someone the owner invited. The server refuses them what
+// is on it (apps/server/router.ts).
 const PAGES: Record<
   string,
-  { title: string; icon: string; summary?: string; body: (networkAddress: string | null) => ReactNode }
+  { title: string; icon: string; summary?: string; owner?: true; body: (p: Shown) => ReactNode }
 > = {
-  'settings:ai': { title: 'AI', icon: 'spark', body: () => <AiPage /> },
+  'settings:ai': { title: 'AI', icon: 'spark', owner: true, body: () => <AiPage /> },
   'settings:import': { title: 'Import', icon: 'import', body: () => <ImportSection /> },
-  'settings:backups': { title: 'Backups & data', icon: 'disk', body: () => <BackupsPage /> },
+  'settings:backups': { title: 'Backups & data', icon: 'disk', owner: true, body: () => <BackupsPage /> },
   'settings:trash': {
     title: 'Trash',
     icon: 'trash',
     summary: 'Things you delete stay here for 30 days, then they are gone for good.',
-    body: () => <TrashSection />,
+    body: ({ account }) => <TrashSection canEmpty={account.owner} />,
+  },
+  'settings:people': {
+    title: 'People',
+    icon: 'person',
+    owner: true,
+    body: ({ networkAddress }) => <PeopleSection networkAddress={networkAddress} />,
   },
   'settings:keys': {
     title: 'Phone & keys',
     icon: 'key',
-    body: networkAddress => <AccessSection networkAddress={networkAddress} />,
+    body: ({ networkAddress }) => <AccessSection networkAddress={networkAddress} />,
   },
 }
 
@@ -55,14 +70,14 @@ export function SettingsView({
   theme,
   setTheme,
   networkAddress,
-}: {
+  account,
+}: Shown & {
   nav: string
   navigate: (nav: string) => void
   theme: Theme
   setTheme: (t: Theme) => void
-  networkAddress: string | null
 }) {
-  const page = PAGES[nav]
+  const page = PAGES[nav]?.owner && !account.owner ? undefined : PAGES[nav]
   return (
     <div className="settings-view">
       <PageHeader
@@ -71,7 +86,7 @@ export function SettingsView({
         summary={page?.summary && <p className="settings-row-desc">{page.summary}</p>}
       />
       <div className="settings-body">
-        {page ? page.body(networkAddress) : <Index navigate={navigate} theme={theme} setTheme={setTheme} />}
+        {page ? page.body({ networkAddress, account }) : <Index {...{ navigate, theme, setTheme, account }} />}
       </div>
     </div>
   )
@@ -81,7 +96,9 @@ function Index({
   navigate,
   theme,
   setTheme,
+  account,
 }: {
+  account: Status['account']
   navigate: (nav: string) => void
   theme: Theme
   setTheme: (t: Theme) => void
@@ -92,7 +109,13 @@ function Index({
   const [jobs, setJobs] = useState<Jobs | null>(null)
   const [backups, setBackups] = useState<Backups | null>(null)
   const [keys, setKeys] = useState<Key[] | null>(null)
+  const [people, setPeople] = useState<Members | null>(null)
+  const { owner } = account
   useEffect(() => {
+    API.keys()
+      .then(setKeys)
+      .catch(() => {})
+    if (!owner) return
     API.settings()
       .then(setCfg)
       .catch(() => {})
@@ -102,20 +125,22 @@ function Index({
     API.backups()
       .then(setBackups)
       .catch(() => {})
-    API.keys()
-      .then(setKeys)
+    API.members()
+      .then(setPeople)
       .catch(() => {})
-  }, [])
+  }, [owner])
   const lines: Record<string, { text: string; alert?: true } | null> = {
     'settings:ai': cfg && settingsLine.ai(cfg, jobs),
     'settings:backups': backups && settingsLine.backups(backups),
+    'settings:people': people && settingsLine.people(people),
     'settings:keys': keys && settingsLine.keys(keys),
   }
+  const pages = Object.entries(PAGES).filter(([, page]) => owner || !page.owner)
 
   return (
     <>
       <nav className="settings-rows" aria-label="Settings">
-        {Object.entries(PAGES).map(([id, { title, icon }]) => (
+        {pages.map(([id, { title, icon }]) => (
           <a
             key={id}
             className="settings-row settings-link"
@@ -160,6 +185,7 @@ function Index({
             />
           }
         />
+        <PasswordRow email={account.email} />
         <SignOutRow />
       </div>
     </>

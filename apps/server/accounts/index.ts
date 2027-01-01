@@ -2,14 +2,16 @@
 // whoIs is the only reader of the Cookie and Authorization headers in the server,
 // so there is one answer to "who is this" and one place to get it wrong.
 //
-// Phase 1 has one account. Claiming it (giving the unclaimed user an email and a
-// password) is how an install is first opened.
+// Claiming the owner's account (giving the unclaimed user an email and a password)
+// is how an install is first opened. Everyone after that is invited (invites.ts).
 import { createHash, randomInt, timingSafeEqual } from 'node:crypto'
 import { readFileSync, unlinkSync } from 'node:fs'
 import type { IncomingMessage } from 'node:http'
 import path from 'node:path'
 import type { Key, KeyScope } from '@kothai/api'
 import { LEGACY_PASSWORD, SETUP_CODE } from '../config.ts'
+import { isEmail, normalEmail, tooShort } from './credentials.ts'
+import type { Refused } from './credentials.ts'
 import * as store from '../core/db/accounts.ts'
 import type { Kind, Scope, Session } from '../core/db/accounts.ts'
 import { ownerId } from '../core/db/open.ts'
@@ -30,7 +32,11 @@ const HOUR = 60 * 60 * 1000
 const YEAR = 365 * 24 * HOUR
 
 export interface Who {
+  // Whose library is open. Every item, space and setting is looked up by it.
   userId: string
+  // Who signed in: the same for the owner, another for someone they invited.
+  // Passwords, keys and chats are this one's.
+  accountId: string
   scope: Scope
   sessionId: string
   kind: Kind
@@ -53,7 +59,7 @@ export function whoIs(req: IncomingMessage, now: Date = new Date(), pathToken?: 
   if (!token) return null
   const s = store.sessionByHash(hashToken(token), now.toISOString())
   if (!s || (!fromHeader && s.scope !== 'mcp')) return null
-  const who: Who = { userId: s.userId, scope: s.scope, sessionId: s.id, kind: s.kind }
+  const who: Who = { userId: s.library, accountId: s.userId, scope: s.scope, sessionId: s.id, kind: s.kind }
   // At most hourly: GET /changes polls every few seconds, and a write on each
   // would queue behind every job for the one SQLite writer.
   if (!s.lastUsedAt || now.getTime() - Date.parse(s.lastUsedAt) >= HOUR) {
@@ -97,9 +103,6 @@ export function createKey(userId: string, name: string, scope: KeyScope): { key:
   return { key: toKey(key), token }
 }
 
-export const normalEmail = (email: string): string => email.trim().toLowerCase()
-const isEmail = (email: string): boolean => /^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)
-
 // A hash nobody's password matches, checked when the email is unknown so that a
 // wrong email takes as long as a wrong password: otherwise the time an answer
 // takes says which emails have accounts.
@@ -142,16 +145,13 @@ const same = (a: string, b: string | null) => b !== null && timingSafeEqual(dige
 // unclaimed install locked; a restart clears it.
 const tries = createThrottle({ max: 5 })
 
-const MIN_PASSWORD = 8
-const tooShort = { code: 'invalid_input', error: `Choose a password of at least ${MIN_PASSWORD} characters.` }
-
-// Gives the install its one account. With KOTHAI_PASSWORD set, that password is
+// Gives the install its owner's account. With KOTHAI_PASSWORD set, that password is
 // also the code, and may stay the password however short it is: the upgrade then
 // asks only for an email.
 export async function claimInstall(
   { code, email, password }: { code: string; email: string; password: string },
   now: number = Date.now(),
-): Promise<{ userId: string } | { error: string; code: string; retryAfterSec?: number }> {
+): Promise<{ userId: string } | Refused> {
   const u = ownerId()
   const taken = { code: 'already_set_up', error: 'This Kothai instance has an account already. Sign in instead.' }
   // Before the code is looked at: KOTHAI_PASSWORD may be the account's password
@@ -177,7 +177,8 @@ export async function claimInstall(
   }
   const address = normalEmail(email)
   if (!isEmail(address)) return { code: 'invalid_input', error: 'Enter the email you will sign in with.' }
-  if (password.length < MIN_PASSWORD && !(old && password === code)) return tooShort
+  const short = tooShort(password)
+  if (short && !(old && password === code)) return short
   // False when someone else got there during the hashing.
   return store.setPassword(u, await hashPassword(password), address) ? { userId: u } : taken
 }
@@ -227,11 +228,9 @@ export function resetLink(userId: string, base: string, now: Date = new Date()):
 // used up, so a password too short does not cost the person their link; the link
 // before the password is hashed, since this route is open and a made-up token
 // otherwise cost a 32 MiB scrypt each. Every browser is signed out; keys stay.
-export async function setPasswordWithLink(
-  token: string,
-  password: string,
-): Promise<{ userId: string } | { error: string; code: string }> {
-  if (password.length < MIN_PASSWORD) return tooShort
+export async function setPasswordWithLink(token: string, password: string): Promise<{ userId: string } | Refused> {
+  const short = tooShort(password)
+  if (short) return short
   // On an install nobody has claimed a link opens nothing: it signs its browser
   // in, which would be a way round the setup code.
   const link = !setupNeeded() && store.takeResetLink(hashToken(token), new Date().toISOString())

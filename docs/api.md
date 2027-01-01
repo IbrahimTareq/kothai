@@ -12,7 +12,7 @@ Everything is under `/api/v1`, except the health check at `/api/health`.
 
 ## Authentication
 
-Every route needs the session cookie from [`POST /sessions`](/docs/reference/api/api-auth) or a key sent as `Authorization: Bearer …`, except `/api/health`, `/api/v1/info` and the ways in ([creating the account, signing in, and a link to set a password](/docs/reference/api/api-auth)). A `save` key opens `POST /items` alone; a `full` key opens everything.
+Every route needs the session cookie from [`POST /sessions`](/docs/reference/api/api-auth) or a key sent as `Authorization: Bearer …`, except `/api/health`, `/api/v1/info` and the ways in ([creating the account, signing in, an invitation, and a link to set a password](/docs/reference/api/api-auth)). A `save` key opens `POST /items` alone; a `full` key opens everything.
 
 ## Content types
 
@@ -33,7 +33,7 @@ Every failure is `{ "error": "<message>", "code": "<code>" }`. Branch on `code`;
 | 400 | `bad_image`, `bad_import`, `import_source_mismatch`, `bad_backup`, `bad_token`, `confirm_required` | The route's own refusals |
 | 400 | `bad_range`, `not_readable`, `too_many_highlights` | A highlight that is not a passage of the text or is too long, on an item that is not an article, a transcript or a PDF, or past 500 on one item |
 | 401 | `auth_required`, `bad_credentials` | No session or key, a `save` key off its one route, or the wrong email or password |
-| 410 | `bad_link` | A link to set a password that was used or is more than an hour old |
+| 410 | `bad_link` | A link to set a password that was used or is more than an hour old, or an invitation that was used, cancelled or is more than a week old |
 | 410 | `code_expired` | A phone's code that was used, replaced or is more than five minutes old |
 | 404 | `not_found` | No such address, item, space, chat, picture or backup |
 | 405 | `method_not_allowed` | The address exists, but not for this method |
@@ -43,8 +43,11 @@ Every failure is `{ "error": "<message>", "code": "<code>" }`. Branch on `code`;
 | 409 | `no_text` | There is no text on this item to ask about |
 | 400 | `unknown_key`, `key_refused`, `no_credit`, `model_missing`, `unreachable` | Connecting an AI service: [what each means](/docs/reference/api/api-settings) |
 | 403 | `bad_code` | The wrong setup code |
+| 403 | `wrong_password` | The current password given to change it is wrong |
+| 403 | `owner_only` | Only the library's owner can do this, not [someone they invited](/docs/reference/api/api-auth) |
 | 409 | `env_managed` | Set by environment variables |
 | 409 | `already_set_up` | This install has its account |
+| 409 | `email_taken` | Joining with an email that has an account here |
 | 409 | `backup_in_progress`, `restore_in_progress` | One is already running |
 | 415 | `content_type_required` | See Content types |
 | 429 | `rate_limited` | Too many wrong passwords, from one address or for one account, or too many wrong setup codes. `Retry-After` says how long |

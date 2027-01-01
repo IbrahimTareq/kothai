@@ -54,7 +54,7 @@ test('GET /api/v1/settings includes the remote model selection', async () => {
 test('GET /api/v1/status leaves first run open on a fresh install', async () => {
   await initProvider({})
   const { res, sent } = mockRes()
-  await handleStatus(me(), res)
+  await handleStatus({ userId: me(), accountId: me() }, res)
   assert.equal(sent.json().configured, false)
 })
 

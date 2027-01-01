@@ -1,10 +1,10 @@
 # Auth
 
-Every route needs a signed-in browser or a key, except `GET /api/health`, `GET /api/v1/info`, and the six ways in: setup, sessions, password, the reset page, `phone-codes/use` and `GET /connect`, all below.
+Every route needs a signed-in browser or a key, except `GET /api/health`, `GET /api/v1/info`, and the eight ways in: setup, sessions, password, the reset page, `phone-codes/use`, `GET /connect`, `invites/accept` and `GET /join`, all below.
 
 ## POST /api/v1/setup
 
-Creates the account on an install that has none, and signs this browser in: `{ code, email, password }`. `code` is `KOTHAI_SETUP_CODE`, or the one in the server's log. The password needs 8 characters at least.
+Creates the owner's account on an install that has none, and signs this browser in: `{ code, email, password }`. `code` is `KOTHAI_SETUP_CODE`, or the one in the server's log. The password needs 8 characters at least.
 
 | Answer | When |
 |---|---|
@@ -70,7 +70,7 @@ A key has one of three scopes:
 | Scope | Opens |
 |---|---|
 | `save` | `POST /api/v1/items` and nothing else. It cannot read, export, change or delete anything, nor make keys. A leaked one costs junk links, not the library |
-| `full` | Everything a signed-in browser can do |
+| `full` | Everything a browser signed in as the same person can do |
 | `mcp` | `POST /mcp`, the connector for assistants such as Claude, and nothing else. It can search and read the library but not change it. It alone may also be sent in the path, as `POST /mcp/<key>`. Made only here, never by signing in. See [Connect an assistant](mcp.md) |
 
 Keys never expire. Removing one stops it at once. Setting a new password leaves keys working.
@@ -81,7 +81,7 @@ The `Content-Type: application/json` header is required, the same as for every r
 
 ### GET /api/v1/keys
 
-Lists keys: `[{ id, name, scope, createdAt, lastUsedAt }]`. `lastUsedAt` is right to the hour. Never returns a key itself.
+Lists your own keys: `[{ id, name, scope, createdAt, lastUsedAt }]`. `lastUsedAt` is right to the hour. Never returns a key itself.
 
 ### POST /api/v1/keys
 
@@ -107,6 +107,42 @@ The page the QR opens in the phone's own camera, at `/connect#<code>`: it leads 
 
 What the phone sends, with nobody signed in: `{ code, keyName }`, `keyName` of 1 to 100 characters. The answer is `{ key, token }`, as from `POST /api/v1/keys`, and the key is a `full` one. A code that was used, replaced or has expired answers `410 code_expired`.
 
+## People
+
+The owner can invite others to the library. They all see and change the same items and spaces. Keys and chats are each person's own. `GET /api/v1/status` says who is asking, as `account: { email, owner }`.
+
+Someone who was invited gets `403 owner_only` from the routes in this section other than `invites/accept`, and from `/settings`, `/usage`, `/backups`, `/restore`, `/export`, `/wipe`, `/jobs/relabel-all`, `/jobs/read-saved` and `DELETE /trash`.
+
+### GET /api/v1/members
+
+Returns `{ members: [{ id, email, owner, joinedAt }], invites: [{ id, createdAt, expiresAt }] }`, the owner first. `invites` are those not used yet.
+
+### DELETE /api/v1/members/:id
+
+Removes someone: their browsers and keys stop working at once, and their chats are deleted. What they saved stays. `404 not_found` for the owner.
+
+### POST /api/v1/invites
+
+Takes nothing. Returns `{ invite, token }`. The link to send is `<your address>/join#<token>`. It works once, for seven days, and the token is never shown again.
+
+### DELETE /api/v1/invites/:id
+
+Cancels an invitation.
+
+### POST /api/v1/invites/accept
+
+What the link's page sends, with nobody signed in: `{ token, email, password }`. Creates the person's account and signs this browser in.
+
+| Answer | When |
+|---|---|
+| `410 bad_link` | The invitation was used or cancelled, or has expired |
+| `409 email_taken` | That email has an account here. The link still works |
+| `400 invalid_input` | Not an email, or a password under 8 characters. The link still works |
+
+## PUT /api/v1/account/password
+
+Changes your own password: `{ current, password }`. Signs out your other browsers; keys keep working. A wrong `current` answers `403 wrong_password`, and ten of them in 15 minutes `429 rate_limited`.
+
 ## Forgotten password
 
 Get a one-time link, good for an hour, in one of three ways:
@@ -119,7 +155,9 @@ kothai reset-password
 docker exec kothai node apps/server/cli.ts reset-password
 ```
 
-Or, where there is no shell (Railway), set `KOTHAI_RESET_PASSWORD=1` and restart: the link is in the log at every start until you remove the variable. Older installs get `kothai reset-password` by running the installer again.
+For someone you invited, add their email: `kothai reset-password anna@example.com`. The `kothai` command does this only if the installer was last run on a version that has invitations; `docker exec` always works.
+
+Or, where there is no shell (Railway), set `KOTHAI_RESET_PASSWORD=1` and restart: the owner's link is in the log at every start until you remove the variable. Older installs get `kothai reset-password` by running the installer again.
 
 The link opens `/reset`, which asks for a new password. Setting it signs every browser out; keys keep working.
 

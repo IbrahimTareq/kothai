@@ -17,7 +17,7 @@ test('handleStatus still carries the fields the client already reads', async () 
   _reset()
   await initProvider({})
   const { res, sent } = mockRes()
-  await handleStatus(me(), res)
+  await handleStatus({ userId: me(), accountId: me() }, res)
   const body = sent.json()
   for (const k of ['roles', 'aggregate', 'configured', 'count']) {
     assert.ok(k in body, `missing ${k}`)
@@ -28,7 +28,7 @@ const status = async (on: Partial<Record<'llm' | 'embed' | 'vision' | 'speech', 
   _reset()
   await initProvider({}, { load: () => provider({ roleEnabled: role => on[role] ?? false }) })
   const { res, sent } = mockRes()
-  await handleStatus(me(), res)
+  await handleStatus({ userId: me(), accountId: me() }, res)
   return sent.json()
 }
 

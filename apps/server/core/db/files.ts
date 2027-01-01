@@ -71,14 +71,17 @@ export function setPictures(userId: string, itemId: string, role: 'inline' | 'fr
   })
 }
 
+// What this person may open: everything in the library they are in, and the
+// pictures in their own chats, which nobody else in it sees.
 // `title` is its item's, for a PDF's download name; a chat's picture has none.
-export function fileFor(userId: string, id: string): (StoredFile & { role: string; title: string | null }) | null {
+export function fileFor(accountId: string, id: string): (StoredFile & { role: string; title: string | null }) | null {
   const r = db()
     .prepare(
       `SELECT f.id, f.name, f.ratio, f.role, i.title FROM files f LEFT JOIN items i ON i.id = f.item_id
-       WHERE f.id = ? AND f.user_id = ?`,
+       WHERE f.id = ?1 AND f.user_id = iif(f.message_id IS NULL,
+         (SELECT coalesce(library, id) FROM users WHERE id = ?2), ?2)`,
     )
-    .get(id, userId)
+    .get(id, accountId)
   if (!r) return null
   const ratio = r.ratio === null ? null : Number(r.ratio)
   const title = r.title === null ? null : String(r.title)

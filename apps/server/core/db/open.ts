@@ -151,12 +151,13 @@ export function newLibraryId(): void {
   db().prepare("UPDATE meta SET value = ? WHERE key = 'library_id'").run(randomUUID())
 }
 
-// The only user. Requests use whoever signed in (router.ts); this is for work
-// no request asked for: starting up, the daily backup, the record of
-// AI calls, the move from 1.4, and claiming the account. With a second account
-// each of those has to say whose it is.
+// The owner of this install's library, whose id its rows carry. Requests use
+// whoever signed in (router.ts); this is for work no request asked for: starting
+// up, the daily backup, the record of AI calls, the move from 1.4, and claiming
+// the account. Never a member (024_members.sql), however the clock was set when
+// they joined.
 export function ownerId(): string {
-  const row = db().prepare('SELECT id FROM users ORDER BY created_at, id LIMIT 1').get()
+  const row = db().prepare('SELECT id FROM users WHERE library IS NULL ORDER BY created_at, id LIMIT 1').get()
   if (row) return String(row.id)
   const id = randomUUID()
   db().prepare('INSERT INTO users (id, created_at) VALUES (?, ?)').run(id, new Date().toISOString())

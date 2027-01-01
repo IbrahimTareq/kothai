@@ -10,6 +10,8 @@ Nobody has created an account yet. The link is at the end of the log. Open it to
 
 Run `kothai reset-password` and open the link it prints. On Railway or Render, set the variable `KOTHAI_RESET_PASSWORD` to `1` and redeploy. The link is in the log. Remove the variable afterwards.
 
+If someone you invited forgot theirs, add their email: `docker exec kothai node apps/server/cli.ts reset-password anna@example.com`. Without a shell, remove them in **Settings → People** and invite them again. Their chats are deleted, but what they saved stays.
+
 ## On Railway, the library is empty after an update
 
 Your saves are still there, in a folder Kothai no longer looks in. Set the variable `KOTHAI_HOME` to `/app/data` on the service and deploy again.

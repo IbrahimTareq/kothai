@@ -9,6 +9,9 @@ export interface RoleStatus {
 }
 
 export interface Status {
+  // Who is asking. Someone the owner invited shares the library, and is refused
+  // `owner_only` for its settings, its backups and erasing it.
+  account: { email: string; owner: boolean }
   roles: { llm: RoleStatus; embed: RoleStatus; vision: RoleStatus; speech: RoleStatus }
   aggregate: { state: 'loading' | 'ready' | 'error'; progress: number; message: string }
   configured: boolean // false until first run has connected a service or skipped

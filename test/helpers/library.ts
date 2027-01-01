@@ -5,6 +5,7 @@ import path from 'node:path'
 import { setSlides, setThumb } from '../../apps/server/core/db/files.ts'
 import { addItem, getItem, setContent } from '../../apps/server/core/db/items.ts'
 import type { Item, NewItem } from '../../apps/server/core/db/items.ts'
+import { addInvite, join } from '../../apps/server/core/db/members.ts'
 import { queue } from '../../apps/server/core/db/jobs.ts'
 import { _useMemoryDb, db, ownerId } from '../../apps/server/core/db/open.ts'
 import { writeWords } from '../../apps/server/understand/words.ts'
@@ -13,6 +14,15 @@ export let u = ''
 export function fresh(): void {
   _useMemoryDb()
   u = ownerId()
+}
+
+// Someone who shares the library, as if they had accepted an invitation.
+export function addMember(email: string): string {
+  const now = new Date().toISOString()
+  addInvite(u, { tokenHash: email, now, expiresAt: '2999-01-01T00:00:00.000Z' })
+  const joined = join(email, { email, passwordHash: '', now })
+  if (typeof joined === 'string') throw new Error(joined)
+  return joined.userId
 }
 
 export interface Saved extends Partial<NewItem> {

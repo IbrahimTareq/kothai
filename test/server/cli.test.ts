@@ -45,6 +45,25 @@ test('it prints a link that sets the password', async () => {
   db().close()
 })
 
+// A member who forgot theirs had no way back in but to be removed and invited
+// again, which deletes their chats.
+test("with an email it prints that person's link, and with a stranger's none", async () => {
+  const dir = mkdtempSync(path.join(ROOT, 'member-'))
+  openLibrary(path.join(dir, 'library.db'))
+  setPassword(ownerId(), 'scrypt$x', 'me@example.com')
+  db()
+    .prepare("INSERT INTO users (id, email, password_hash, created_at, library) VALUES ('anna', ?, 'x', '2027', ?)")
+    .run('anna@example.com', ownerId())
+  const r = cli(dir, 'reset-password', ' Anna@example.com')
+  assert.equal(r.status, 0, r.stderr)
+  const token = /\/reset#([\w-]+)/.exec(r.stdout)?.[1]
+  assert.ok(token, r.stdout)
+  assert.deepEqual(await setPasswordWithLink(token, 'a long password'), { userId: 'anna' })
+  const nobody = cli(dir, 'reset-password', 'x@example.com')
+  assert.deepEqual([nobody.status, nobody.stdout], [1, ''])
+  db().close()
+})
+
 test('with no account yet there is nothing to reset, and it says where setup is', () => {
   const dir = mkdtempSync(path.join(ROOT, 'new-'))
   openLibrary(path.join(dir, 'library.db'))

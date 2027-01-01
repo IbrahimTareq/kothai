@@ -38,7 +38,7 @@ const boardAt = () => boardOf(location.search, k => KNOWN_TYPES.has(k) || Boolea
 export default function App() {
   const { llmOff, llmWarming, upgradeNeeded, askNote, unreachable, needsSetup, setNeedsSetup, ...status } =
     useStatusPoll()
-  const { backupFailure, networkAddress } = status
+  const { backupFailure, networkAddress, account } = status
   const { spaces, reloadSpaces, createSpace, addToSpace, removeFromSpace, ...spaceEdits } = useSpaces()
   const [expanded, setExpanded] = useState<UIItem | null>(null)
   // nav/mode are the two-part app location; seed them from the URL so deep links
@@ -299,7 +299,7 @@ export default function App() {
 
   // Hold the app behind the first-run gate: a brief splash until we know the
   // configured state, then first run on a fresh install.
-  if (needsSetup === null)
+  if (needsSetup === null || !account)
     return (
       <div className="app app-splash" role="status">
         <span>{unreachable ? 'Can’t reach the server. Trying again…' : 'Starting…'}</span>
@@ -336,7 +336,7 @@ export default function App() {
               }}
             />
           ) : navTab === 'settings' ? (
-            <SettingsView {...{ nav, navigate, theme, setTheme, networkAddress }} />
+            <SettingsView {...{ nav, navigate, theme, setTheme, networkAddress, account }} />
           ) : nav === 'spaces' ? (
             <SpacesView {...{ spaces, createSpace, navigate, reloadSpaces }} />
           ) : nav === 'declutter' ? (

@@ -1,6 +1,6 @@
 // The one line each entry of the Settings index gives about itself: what it is
 // set to, or what needs attention, which outranks it. Pure, so it is testable.
-import type { Backups, Jobs, Key, Settings } from '@kothai/api'
+import type { Backups, Jobs, Key, Members, Settings } from '@kothai/api'
 import { relTime } from '../util/format.ts'
 
 const some = (n: number, what: string) => `${n.toLocaleString('en')} ${what}${n === 1 ? '' : 's'}`
@@ -26,5 +26,13 @@ export const settingsLine = {
     const latest = files.find(f => f.kind === 'daily')
     return { text: latest ? `Last backup ${relTime(Date.parse(latest.at))}` : 'No backup yet' }
   },
+  people: ({ members, invites }: Members): Line => ({
+    text:
+      members.length > 1
+        ? `${members.length} people`
+        : invites.length
+          ? `${some(invites.length, 'invitation')} sent`
+          : 'Only you',
+  }),
   keys: (keys: Key[]): Line => ({ text: keys.length ? some(keys.length, 'key') : 'No keys yet' }),
 }

@@ -91,7 +91,7 @@ afterEach(() => act(async () => root.unmount()))
 
 const open = async (...items: object[]) => {
   answers['GET /trash'] = () => json({ items })
-  await act(async () => root.render(createElement(TrashSection)))
+  await act(async () => root.render(createElement(TrashSection, { canEmpty: true })))
 }
 const buttons = () => [...page.querySelectorAll('button')]
 const names = () => buttons().map(b => b.getAttribute('aria-label') ?? b.textContent)
@@ -157,7 +157,7 @@ test('an empty trash says so and offers nothing to empty', async () => {
 
 test('a list that did not load says so, not that the trash is empty', async () => {
   answers['GET /trash'] = () => json({ error: 'broken', code: 'internal' }, 500)
-  await act(async () => root.render(createElement(TrashSection)))
+  await act(async () => root.render(createElement(TrashSection, { canEmpty: true })))
   assert.equal(page.querySelector('.row-error')?.textContent, 'broken')
   assert.doesNotMatch(page.textContent ?? '', /Nothing in the trash/)
 })

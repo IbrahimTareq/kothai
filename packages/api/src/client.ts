@@ -28,6 +28,7 @@ import type {
   Usage,
   WipeResult,
 } from './types.ts'
+import type { Members, NewInvite } from './members.ts'
 import type { SpaceSort } from './space-sort.ts'
 import type { Connected, Settings, Status } from './ai.ts'
 
@@ -241,6 +242,13 @@ export function createClient(opts: { baseUrl: string; token?: string; fetch?: ty
     // ignores it and answers a save key: check `key.scope`.
     signInForKey: (req: Body<'signIn'> & { keyName: string }) => post<NewKey>('/sessions', req),
     signOut: () => del<{ ok: true }>('/sessions/current'),
+    // Signs out every other browser. Keys keep working.
+    changePassword: (req: Body<'changePassword'>) => call<{ ok: true }>('PUT', '/account/password', { body: req }),
+    // The owner's: who shares the library, and a one-time link to add someone.
+    members: () => get<Members>('/members'),
+    removeMember: (id: string) => del<{ ok: true }>(`/members/${at(id)}`),
+    invite: () => post<NewInvite>('/invites'),
+    cancelInvite: (id: string) => del<{ ok: true }>(`/invites/${at(id)}`),
     keys: () => get<Key[]>('/keys'),
     // Only this answer carries the key itself.
     createKey: (req: Body<'createKey'>) => post<NewKey>('/keys', req),

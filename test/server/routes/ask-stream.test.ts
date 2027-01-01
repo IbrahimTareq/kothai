@@ -102,7 +102,7 @@ let handled: Promise<unknown>
 let hungUp: Promise<unknown>
 const server = createServer((req, res) => {
   hungUp = once(res, 'close')
-  handled = handleAsk(me(), req, res).catch(() => {
+  handled = handleAsk({ userId: me(), accountId: me() }, req, res).catch(() => {
     if (!res.writableEnded) res.end()
   })
 })
@@ -785,15 +785,15 @@ test('undoing takes back the space and the tags, and nothing else', async () => 
   const { frames } = await askStream({ question: 'space and tag my drone saves' })
   const { id } = filedAs(frames)
   assert.deepEqual(getItem(library.u, 'd1')?.tags, ['drones', 'work'])
-  assert.equal(undoFiling(library.u, String(id)), true)
+  assert.equal(undoFiling(library.u, String(id), library.u), true)
   assert.deepEqual([getItem(library.u, 'd1')?.tags, getItem(library.u, 'd1')?.tagsEdited], [['drones'], false])
   assert.deepEqual(spaces.all(library.u), [])
   const chat = chats.get(library.u, String(frames.at(-1)?.data.chatId))
   assert.equal(chat?.messages[1].show?.did?.undone, true, 'the chat opened again says so')
   setTags(library.u, 'd1', ['work'], { edited: true })
-  assert.equal(undoFiling(library.u, String(id)), true)
+  assert.equal(undoFiling(library.u, String(id), library.u), true)
   assert.deepEqual(getItem(library.u, 'd1')?.tags, ['work'], 'a second undo leaves what was done since')
-  assert.equal(undoFiling(library.u, 'nope'), false)
+  assert.equal(undoFiling(library.u, 'nope', library.u), false)
 })
 
 test('undoing leaves a new space they have since put something of their own in', async () => {
@@ -802,7 +802,7 @@ test('undoing leaves a new space they have since put something of their own in',
   const { frames } = await askStream({ question: 'put my drone saves in a space' })
   const did = filedAs(frames)
   spaces.addItems(library.u, String(records(did.spaces)[0].id), ['d3'])
-  undoFiling(library.u, String(did.id))
+  undoFiling(library.u, String(did.id), library.u)
   assert.deepEqual(inSpace('Drones'), ['d3'])
 })
 
@@ -815,7 +815,7 @@ test('undoing puts one taken out by hand before back to taken out', async () => 
   planned = { want: 'file', groups: [group({ shown: true, searches: [], space: 'Work' })] }
   const { frames } = await askStream({ question: 'put it in work', chatId })
   assert.deepEqual(inSpace('Work'), ['d1'], 'told to by name, it goes in')
-  undoFiling(library.u, String(filedAs(frames).id))
+  undoFiling(library.u, String(filedAs(frames).id), library.u)
   assert.deepEqual(spaces.get(library.u, id)?.removedIds, ['d1'])
 })
 

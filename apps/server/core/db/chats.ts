@@ -1,4 +1,5 @@
-// Ask conversations. Each answer keeps the items it cited, and the passages it
+// Ask conversations, each its asker's own: `userId` here is who asked, not whose
+// library it was asked of. Each answer keeps the items it cited, and the passages it
 // was given of them, as they were when it was given, so an old chat still reads
 // properly, and opens what it cites, after one is edited or deleted.
 import type { ChatSummary, Did, SourcePassage, Shown } from '@kothai/api'

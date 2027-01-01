@@ -44,6 +44,10 @@ const answers: Record<string, (() => unknown) | undefined> = {
   '/api/v1/backups': () => backups,
   '/api/v1/keys': () =>
     ['save', 'full', 'mcp'].map(scope => ({ id: scope, name: scope, scope, createdAt: at, lastUsedAt: null })),
+  '/api/v1/members': () => ({
+    members: [{ id: 'o', email: 'me@example.com', owner: true, joinedAt: at }],
+    invites: [{ id: 'i', createdAt: at, expiresAt: at }],
+  }),
   '/api/v1/trash': () => ({
     items: [
       { id: 't', type: 'note', title: 'A note', tags: [], slides: [], createdAt: at, deletedAt: at, daysLeft: 9 },
@@ -61,7 +65,8 @@ const { SettingsView } = await import('../../apps/web/views/Settings.tsx')
 
 async function open<T>(nav: string, look: () => T): Promise<T> {
   const root = createRoot(document.querySelector('#root') as unknown as Element)
-  const props = { nav, navigate: () => {}, theme: 'dark', setTheme: () => {}, networkAddress: null } as const
+  const account = { email: 'me@example.com', owner: true }
+  const props = { nav, navigate: () => {}, theme: 'dark', setTheme: () => {}, networkAddress: null, account } as const
   await act(async () => root.render(createElement(SettingsView, props)))
   const seen = look()
   await act(async () => root.unmount())
@@ -69,10 +74,11 @@ async function open<T>(nav: string, look: () => T): Promise<T> {
 }
 
 for (const [nav, rows] of [
-  ['settings', 7],
+  ['settings', 9],
   ['settings:import', 6],
   ['settings:backups', 6],
   ['settings:trash', 2],
+  ['settings:people', 3],
   ['settings:keys', 6],
 ] as const)
   test(`every row of ${nav} has an icon`, async () => {

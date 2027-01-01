@@ -16,7 +16,8 @@ type Trashed = UIItem & Pick<TrashedItem, 'deletedAt' | 'daysLeft'>
 
 const timeLeft = (days: number) => (days < 1 ? 'Less than a day left' : days === 1 ? '1 day left' : `${days} days left`)
 
-export function TrashSection() {
+// `canEmpty`: the owner. Emptied, a deletion is past undoing by anyone.
+export function TrashSection({ canEmpty }: { canEmpty: boolean }) {
   // `said` stands where an entry was. With nothing in its place the next one
   // would move up under the pointer, and a double click restore that as well.
   const [entries, setEntries] = useState<{ item: Trashed; said?: string }[] | null>(null)
@@ -69,7 +70,7 @@ export function TrashSection() {
           Nothing in the trash
         </div>
       )}
-      {left > 0 && (
+      {canEmpty && left > 0 && (
         <div className="settings-rows settings-foot">
           <EmptyRow key={emptied} count={left} busy={emptying} empty={empty} />
         </div>

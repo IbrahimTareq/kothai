@@ -243,7 +243,7 @@ case ${1:-help} in
   reset-password)
     exists || die "No '$NAME' container."
     # The link names the port inside the container; this one is the host's.
-    docker exec "$NAME" node apps/server/cli.ts reset-password | sed "s#http://localhost:[0-9]*#http://localhost:$(port)#" ;;
+    shift; docker exec "$NAME" node apps/server/cli.ts reset-password "$@" | sed "s#http://localhost:[0-9]*#http://localhost:$(port)#" ;;
   update)
     exists || die "No '$NAME' container. Re-run the installer to create one."
     # Everything is read back off the container, so nothing had to be stored.
@@ -290,7 +290,8 @@ case ${1:-help} in
     restart     restart it
     status      is it running, and where
     logs        docker logs — takes -f, --tail N, etc.
-    reset-password  print a one-time link to set a new password
+    reset-password  print a one-time link to set a new password; takes an
+                email, for someone you invited
     update      pull the newest image and recreate, keeping your settings
     uninstall   remove the container; your data directory is left alone
 USAGE

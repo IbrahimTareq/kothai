@@ -3,18 +3,24 @@
 import { API_VERSION } from '@kothai/api'
 import type { Info, Status } from '@kothai/api'
 import { setupNeeded } from '../accounts/index.ts'
+import type { Who } from '../accounts/index.ts'
 import * as ai from '../ai/index.ts'
 import { ROLES } from '../ai/roles.ts'
 import { listBackups } from '../backups.ts'
+import { userById } from '../core/db/accounts.ts'
 import { countItems } from '../core/db/items.ts'
 import { isConfigured, wasOnDevice } from '../core/db/settings.ts'
 import { json } from '../lib/http.ts'
 import { searchKey } from '../understand/embed-key.ts'
 import type { ServerResponse } from 'node:http'
 
-export async function handleStatus(userId: string, res: ServerResponse): Promise<void> {
-  const u = userId
+export async function handleStatus(
+  { userId: u, accountId }: Pick<Who, 'userId' | 'accountId'>,
+  res: ServerResponse,
+): Promise<void> {
+  const owner = accountId === u
   const body: Status = {
+    account: { email: userById(accountId)?.email ?? '', owner },
     ...ai.statusSnapshot(),
     // False shows the first-run screen. An endpoint needs no consent, but no
     // role runs without a model name, and first run is what collects them:
@@ -25,14 +31,14 @@ export async function handleStatus(userId: string, res: ServerResponse): Promise
       // First run long done, no role able to run, and a library from when AI
       // ran on the device: the upgrade removed what it ran on. Without the
       // banner this drives, the install just went quiet, with nothing to say AI
-      // had gone or where it went.
-      upgradeNeeded: isConfigured(u) && wasOnDevice() && !ROLES.some(ai.roleEnabled),
+      // had gone or where it went. For the owner, as below: nobody else can mend it.
+      upgradeNeeded: owner && isConfigured(u) && wasOnDevice() && !ROLES.some(ai.roleEnabled),
       // As Ask decides it (routes/ask.ts).
       keywordOnly: !searchKey(u),
     },
     // Polled by every open window, so the banner shows without visiting
     // Settings, and goes once a backup succeeds.
-    backupFailure: (await listBackups()).failure,
+    backupFailure: owner ? (await listBackups()).failure : null,
     // From the installer: in a container Kothai sees the container's address, not
     // the computer's, and a page open at localhost had none to give a phone.
     networkAddress: process.env.KOTHAI_NETWORK_ADDRESS?.trim() || null,

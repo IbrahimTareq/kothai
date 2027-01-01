@@ -6,7 +6,9 @@ import { setupCode, setupNeeded, whoIs } from './accounts/index.ts'
 import { signInPage } from './accounts/pages.ts'
 import type { Door } from './accounts/pages.ts'
 import {
+  handleChangePassword,
   handleCreateKey,
+  handleJoin,
   handleKeys,
   handleNewPhoneCode,
   handleRemoveKey,
@@ -16,6 +18,7 @@ import {
   handleSignOut,
   handleUsePhoneCode,
 } from './routes/account.ts'
+import { handleCancelInvite, handleInvite, handleMembers, handleRemoveMember } from './routes/members.ts'
 import {
   handleDeleteItem,
   handleItem,
@@ -76,9 +79,12 @@ export const open: OpenRoute[] = [
   ['POST', '/api/v1/sessions', c => handleSignIn(c.req, c.res)],
   ['POST', '/api/v1/password', c => handleSetPassword(c.req, c.res)],
   ['POST', '/api/v1/phone-codes/use', c => handleUsePhoneCode(c.req, c.res)],
+  ['POST', '/api/v1/invites/accept', c => handleJoin(c.req, c.res)],
   // Signed in or not: a reset link opened in a browser that is still signed in
   // must still set the password.
   ['GET', '/reset', c => page(c.res, setupNeeded() ? door() : 'reset')],
+  // An invitation, signed in or not, as above.
+  ['GET', '/join', c => page(c.res, setupNeeded() ? door() : 'join')],
   // Where a phone's camera lands from the connect code. The same page for
   // everyone: it reads and changes nothing here, and a phone is rarely signed in.
   ['GET', '/connect', c => page(c.res, 'phone')],
@@ -87,10 +93,15 @@ export const open: OpenRoute[] = [
 // Every other route, behind the gate (below).
 export const routes: Route[] = [
   ['DELETE', '/api/v1/sessions/current', c => handleSignOut(c.who, c.req, c.res)],
-  ['GET', '/api/v1/keys', c => handleKeys(c.userId, c.res)],
-  ['POST', '/api/v1/keys', c => handleCreateKey(c.userId, c.req, c.res)],
-  ['DELETE', '/api/v1/keys/:id', c => handleRemoveKey(c.userId, c.res, c.params.id)],
-  ['POST', '/api/v1/phone-codes', c => handleNewPhoneCode(c.userId, c.res)],
+  ['PUT', '/api/v1/account/password', c => handleChangePassword(c.who, c.req, c.res)],
+  ['GET', '/api/v1/members', c => handleMembers(c.userId, c.res), 'owner'],
+  ['DELETE', '/api/v1/members/:id', c => handleRemoveMember(c.userId, c.res, c.params.id), 'owner'],
+  ['POST', '/api/v1/invites', c => handleInvite(c.userId, c.res), 'owner'],
+  ['DELETE', '/api/v1/invites/:id', c => handleCancelInvite(c.userId, c.res, c.params.id), 'owner'],
+  ['GET', '/api/v1/keys', c => handleKeys(c.who.accountId, c.res)],
+  ['POST', '/api/v1/keys', c => handleCreateKey(c.who.accountId, c.req, c.res)],
+  ['DELETE', '/api/v1/keys/:id', c => handleRemoveKey(c.who.accountId, c.res, c.params.id)],
+  ['POST', '/api/v1/phone-codes', c => handleNewPhoneCode(c.who.accountId, c.res)],
 
   ['GET', '/api/v1/items', c => handleItems(c.userId, c.res, c.url)],
   ['POST', '/api/v1/items', c => handleSaveItem(c.who, c.req, c.res)],
@@ -120,11 +131,11 @@ export const routes: Route[] = [
     '/api/v1/items/:id/found/:fid/restore',
     c => handleSetFound(c.userId, c.res, c.params.id, c.params.fid, false),
   ],
-  ['GET', '/api/v1/files/:id', c => handleFile(c.userId, c.req, c.res, c.params.id)],
+  ['GET', '/api/v1/files/:id', c => handleFile(c.who.accountId, c.req, c.res, c.params.id)],
   ['GET', '/api/v1/changes', c => handleChanges(c.userId, c.res, c.url)],
   ['GET', '/api/v1/trash', c => handleTrash(c.userId, c.res)],
   ['POST', '/api/v1/trash/:id/restore', c => handleRestoreItem(c.userId, c.res, c.params.id)],
-  ['DELETE', '/api/v1/trash', c => handleEmptyTrash(c.userId, c.res, c.url.searchParams)],
+  ['DELETE', '/api/v1/trash', c => handleEmptyTrash(c.userId, c.res, c.url.searchParams), 'owner'],
   ['GET', '/api/v1/declutter', c => handleNextPile(c.userId, c.res, c.url.searchParams)],
   ['POST', '/api/v1/declutter', c => handleDeclutter(c.userId, c.req, c.res)],
   ['POST', '/api/v1/declutter/undo', c => handleUndoDeclutter(c.userId, c.req, c.res)],
@@ -147,44 +158,44 @@ export const routes: Route[] = [
 
   // Labelled for the Settings usage panel (ai/usage.ts). Background work
   // carries its own label, on its job.
-  ['POST', '/api/v1/ask', c => withTrigger('ask', () => handleAsk(c.userId, c.req, c.res))],
-  ['POST', '/api/v1/ask/filed/:id/undo', c => handleUndoFiled(c.userId, c.res, c.params.id)],
+  ['POST', '/api/v1/ask', c => withTrigger('ask', () => handleAsk(c.who, c.req, c.res))],
+  ['POST', '/api/v1/ask/filed/:id/undo', c => handleUndoFiled(c.who, c.res, c.params.id)],
   // The connector, for an mcp key (the gate above). The token in the path is
   // read by the gate alone; the user is the one it signed in, never the segment.
   // Labelled search: its query embed and re-rank were counted under nothing.
   ['POST', '/mcp', c => withTrigger('search', () => handleMcp(c.userId, c.req, c.res))],
   ['POST', '/mcp/:token', c => withTrigger('search', () => handleMcp(c.userId, c.req, c.res))],
-  ['GET', '/api/v1/chats', c => handleChats(c.userId, c.res, c.url.searchParams)],
-  ['GET', '/api/v1/chats/:id', c => handleChat(c.userId, c.res, c.params.id)],
-  ['PATCH', '/api/v1/chats/:id', c => handleRenameChat(c.userId, c.req, c.res, c.params.id)],
-  ['DELETE', '/api/v1/chats/:id', c => handleDeleteChat(c.userId, c.res, c.params.id)],
+  ['GET', '/api/v1/chats', c => handleChats(c.who.accountId, c.res, c.url.searchParams)],
+  ['GET', '/api/v1/chats/:id', c => handleChat(c.who.accountId, c.res, c.params.id)],
+  ['PATCH', '/api/v1/chats/:id', c => handleRenameChat(c.who.accountId, c.req, c.res, c.params.id)],
+  ['DELETE', '/api/v1/chats/:id', c => handleDeleteChat(c.who.accountId, c.res, c.params.id)],
 
-  ['GET', '/api/v1/status', c => handleStatus(c.userId, c.res)],
-  ['GET', '/api/v1/settings', c => handleGetSettings(c.userId, c.res)],
-  ['PATCH', '/api/v1/settings', c => handleSaveSettings(c.userId, c.req, c.res)],
-  ['PUT', '/api/v1/settings/ai', c => handleConnectAi(c.userId, c.req, c.res)],
-  ['DELETE', '/api/v1/settings/ai', c => handleClearEndpoint(c.userId, c.req, c.res)],
-  ['GET', '/api/v1/settings/ai/ollama', c => handleFindOllama(c.res)],
-  ['GET', '/api/v1/usage', c => handleUsage(c.userId, c.res, c.url)],
+  ['GET', '/api/v1/status', c => handleStatus(c.who, c.res)],
+  ['GET', '/api/v1/settings', c => handleGetSettings(c.userId, c.res), 'owner'],
+  ['PATCH', '/api/v1/settings', c => handleSaveSettings(c.userId, c.req, c.res), 'owner'],
+  ['PUT', '/api/v1/settings/ai', c => handleConnectAi(c.userId, c.req, c.res), 'owner'],
+  ['DELETE', '/api/v1/settings/ai', c => handleClearEndpoint(c.userId, c.req, c.res), 'owner'],
+  ['GET', '/api/v1/settings/ai/ollama', c => handleFindOllama(c.res), 'owner'],
+  ['GET', '/api/v1/usage', c => handleUsage(c.userId, c.res, c.url), 'owner'],
 
   ['GET', '/api/v1/jobs', c => handleJobs(c.userId, c.res)],
   ['POST', '/api/v1/jobs/retry', c => handleRetryFailed(c.userId, c.res)],
   ['POST', '/api/v1/jobs/prioritize', c => handlePrioritize(c.userId, c.req, c.res)],
-  ['POST', '/api/v1/jobs/relabel-all', c => handleRelabelAll(c.userId, c.res)],
-  ['POST', '/api/v1/jobs/read-saved', c => handleReadSaved(c.userId, c.res, c.url.searchParams.has('old'))],
+  ['POST', '/api/v1/jobs/relabel-all', c => handleRelabelAll(c.userId, c.res), 'owner'],
+  ['POST', '/api/v1/jobs/read-saved', c => handleReadSaved(c.userId, c.res, c.url.searchParams.has('old')), 'owner'],
 
   ['POST', '/api/v1/imports', c => handleImport(c.userId, c.req, c.res)],
-  ['GET', '/api/v1/export', c => handleExport(c.userId, c.res)],
-  ['GET', '/api/v1/backups', c => handleListBackups(c.userId, c.res)],
-  ['PATCH', '/api/v1/backups', c => handleSetBackups(c.userId, c.req, c.res)],
+  ['GET', '/api/v1/export', c => handleExport(c.userId, c.res), 'owner'],
+  ['GET', '/api/v1/backups', c => handleListBackups(c.userId, c.res), 'owner'],
+  ['PATCH', '/api/v1/backups', c => handleSetBackups(c.userId, c.req, c.res), 'owner'],
   // GET although it makes something: a browser saves a GET straight to disk,
   // where a POST would have to hold the whole library in the page first.
-  ['GET', '/api/v1/backups/now', c => handleBackup(c.req, c.res)],
+  ['GET', '/api/v1/backups/now', c => handleBackup(c.req, c.res), 'owner'],
   // A backup's FILENAME; the handler serves it only if it is one the listing
   // produced.
-  ['GET', '/api/v1/backups/:name', c => handleDownloadBackup(c.res, c.params.name)],
-  ['POST', '/api/v1/restore', c => handleRestore(c.userId, c.req, c.res)],
-  ['POST', '/api/v1/wipe', c => handleWipe(c.userId, c.req, c.res)],
+  ['GET', '/api/v1/backups/:name', c => handleDownloadBackup(c.res, c.params.name), 'owner'],
+  ['POST', '/api/v1/restore', c => handleRestore(c.userId, c.req, c.res), 'owner'],
+  ['POST', '/api/v1/wipe', c => handleWipe(c.userId, c.req, c.res), 'owner'],
 ]
 
 // A refused body is a 400 unless it has a status of its own.
@@ -285,6 +296,11 @@ async function handleRequest(req: IncomingMessage, res: ServerResponse): Promise
       return fail(res, 401, 'auth_required', 'This key is for an assistant, at POST /mcp. It opens nothing else.')
 
     const route = match(routes, method, p)
+    // What the owner keeps when they invite someone: the AI account that pays,
+    // and everything that hands over or destroys the whole library at once.
+    // 403, not 401: the apps take a 401 to mean signed out.
+    if (route && route !== 'method' && route.only === 'owner' && who.accountId !== who.userId)
+      return fail(res, 403, 'owner_only', 'Only the owner of this Kothai can do this.')
     if (route && route !== 'method')
       return await route.run({ req, res, url, params: route.params, who, userId: who.userId })
     // Below the routes and the gate: a path under /api that no route claims must

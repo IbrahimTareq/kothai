@@ -37,6 +37,8 @@ export const bodies = {
   }),
   // Creates the account, with the code from the server's log.
   setup: z.object({ code: z.string().max(1024), email: z.string().max(320), password: z.string().max(1024) }),
+  changePassword: z.object({ current: z.string().max(1024), password: z.string().max(1024) }),
+  acceptInvite: z.object({ token: z.string().max(100), email: z.string().max(320), password: z.string().max(1024) }),
   setPassword: z.object({ token: z.string().max(100), password: z.string().max(1024) }),
   // The code in a QR, swapped for a full key. In the body, never a query string,
   // which proxies write to their logs.

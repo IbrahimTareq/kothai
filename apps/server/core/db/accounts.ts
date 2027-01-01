@@ -9,7 +9,7 @@ export type Scope = 'save' | 'full' | 'mcp'
 
 export interface Session {
   id: string
-  userId: string
+  userId: string // whose sign-in it is
   kind: Kind
   scope: Scope
   name: string
@@ -35,6 +35,11 @@ export const isClaimed = (userId: string): boolean =>
 export function userByEmail(email: string): { id: string; passwordHash: string } | null {
   const r = db().prepare('SELECT id, password_hash FROM users WHERE email = ?').get(email)
   return r ? { id: String(r.id), passwordHash: String(r.password_hash ?? '') } : null
+}
+
+export function userById(id: string): { email: string; passwordHash: string } | null {
+  const r = db().prepare('SELECT email, password_hash FROM users WHERE id = ?').get(id)
+  return r ? { email: String(r.email ?? ''), passwordHash: String(r.password_hash ?? '') } : null
 }
 
 // With an email, claims the account, and only an unclaimed one: a second claim
@@ -64,14 +69,15 @@ export function addSession(
 }
 
 // Browsers and keys only: a reset link opens one page, never the library.
-export function sessionByHash(tokenHash: string, now: string): Session | null {
+// `library` is whose library it opens: a member's sign-in opens the owner's.
+export function sessionByHash(tokenHash: string, now: string): (Session & { library: string }) | null {
   const r = db()
     .prepare(
-      `SELECT * FROM sessions WHERE token_hash = ? AND kind IN ('browser', 'key')
-         AND (expires_at IS NULL OR expires_at > ?)`,
+      `SELECT s.*, coalesce(u.library, u.id) AS library FROM sessions s JOIN users u ON u.id = s.user_id
+         WHERE token_hash = ? AND kind IN ('browser', 'key') AND (expires_at IS NULL OR expires_at > ?)`,
     )
     .get(tokenHash, now)
-  return r ? toSession(r) : null
+  return r ? { ...toSession(r), library: String(r.library) } : null
 }
 
 export function touchSession(id: string, now: string, expiresAt: string | null): void {
@@ -92,14 +98,15 @@ export const endSession = (userId: string, id: string, kind: Kind): boolean =>
 
 // After a new password: every browser and outstanding link, but not keys, which
 // live in Shortcuts and scripts that a forgotten password should not break.
-export function endBrowserSessions(userId: string): void {
-  db().prepare("DELETE FROM sessions WHERE user_id = ? AND kind IN ('browser', 'reset')").run(userId)
+// `but`: the browser the password was changed in, which stays signed in.
+export function endBrowserSessions(userId: string, but = ''): void {
+  db().prepare("DELETE FROM sessions WHERE user_id = ? AND kind IN ('browser', 'reset') AND id <> ?").run(userId, but)
 }
 
-// Every sign-in and every start that prints a link adds a row; an expired one
-// opens nothing but would stay forever. Keys have no expiry and are kept.
+// Every sign-in, invitation and start that prints a link adds a row; an expired
+// one opens nothing but would stay forever. Keys have no expiry and are kept.
 export function endExpired(now: string): void {
-  db().prepare('DELETE FROM sessions WHERE expires_at <= ?').run(now)
+  for (const table of ['sessions', 'invites']) db().prepare(`DELETE FROM ${table} WHERE expires_at <= ?`).run(now)
 }
 
 export const keys = (userId: string): Session[] =>

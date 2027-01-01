@@ -5,8 +5,9 @@ import assert from 'node:assert/strict'
 
 const { open, routes } = await import('../../apps/server/router.ts')
 const { call } = await import('../helpers/call.ts')
-const { fresh, u } = await import('../helpers/library.ts')
-const { createKey } = await import('../../apps/server/accounts/index.ts')
+const { addMember, fresh, u } = await import('../helpers/library.ts')
+const { createKey, startSession } = await import('../../apps/server/accounts/index.ts')
+const { COOKIE_NAME } = await import('../../apps/server/lib/auth.ts')
 const lib = await import('../helpers/library.ts')
 const { initProvider } = await import('../../apps/server/ai/index.ts')
 const { provider } = await import('../helpers/providers.ts')
@@ -213,10 +214,51 @@ test('only the ways in sit in front of the gate', () => {
       'POST /api/v1/sessions',
       'POST /api/v1/password',
       'POST /api/v1/phone-codes/use',
+      'POST /api/v1/invites/accept',
       'GET /reset',
+      'GET /join',
       'GET /connect',
     ],
   )
+})
+
+// Someone the owner invited adds, edits and deletes like the owner. These are what
+// they may not do; letting them do one is a decision, so it changes this list.
+test('what only the owner may do', async () => {
+  const only = routes.filter(([, , , who]) => who === 'owner')
+  assert.deepEqual(
+    only.map(([method, path]) => `${method} ${path}`),
+    [
+      'GET /api/v1/members',
+      'DELETE /api/v1/members/:id',
+      'POST /api/v1/invites',
+      'DELETE /api/v1/invites/:id',
+      'DELETE /api/v1/trash',
+      'GET /api/v1/settings',
+      'PATCH /api/v1/settings',
+      'PUT /api/v1/settings/ai',
+      'DELETE /api/v1/settings/ai',
+      'GET /api/v1/settings/ai/ollama',
+      'GET /api/v1/usage',
+      'POST /api/v1/jobs/relabel-all',
+      'POST /api/v1/jobs/read-saved',
+      'GET /api/v1/export',
+      'GET /api/v1/backups',
+      'PATCH /api/v1/backups',
+      'GET /api/v1/backups/now',
+      'GET /api/v1/backups/:name',
+      'POST /api/v1/restore',
+      'POST /api/v1/wipe',
+    ],
+  )
+  fresh()
+  const id = addMember('anna@example.com')
+  // A browser of theirs, and a full key, which can do no more than its owner.
+  for (const as of [{ cookie: `${COOKIE_NAME}=${startSession(id)}` }, bearer(createKey(id, 'Script', 'full').token)])
+    for (const [method, path] of only) {
+      const r = await call(method, path.replace(/:\w+/g, 'x'), method === 'GET' ? undefined : {}, as)
+      assert.deepEqual([r.status, r.body.code], [403, 'owner_only'], `${method} ${path}`)
+    }
 })
 
 // whoIs is the one answer to "who is asking". A second reader of these headers

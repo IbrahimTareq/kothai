@@ -82,10 +82,11 @@ export function takeBackFiled(userId: string, { id, added, later = [], wereOut, 
   if (!changed) spaces.remove(userId, id, { unused: true })
 }
 
-// False when there is no such answer. Undone already, it is left as it is.
-export function undoFiling(userId: string, id: string): boolean {
+// False when there is no such answer in this person's own chats. Undone already,
+// it is left as it is.
+export function undoFiling(userId: string, id: string, accountId: string): boolean {
   return transaction(() => {
-    const show = chats.filing(userId, id)
+    const show = chats.filing(accountId, id)
     if (!show) return false
     if (show.did.undone) return true
     for (const { id: spaceId, added, wereOut } of show.items.spaces) {
@@ -102,7 +103,7 @@ export function undoFiling(userId: string, id: string): boolean {
       )
       patchItem(userId, itemId, { tagsEdited: edited })
     }
-    chats.setUndone(userId, id)
+    chats.setUndone(accountId, id)
     return true
   })
 }

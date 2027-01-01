@@ -34,6 +34,7 @@ globalThis.fetch = (async () => {
       roles: { llm: ready, embed: { state: embed, message: '' }, vision: ready },
       aggregate: { state: 'ready', progress: 1, message: '' },
       configured: true,
+      account: { email: 'me@example.com', owner: true },
       count: 0,
       ai: { upgradeNeeded: false, keywordOnly },
       backupFailure: null,

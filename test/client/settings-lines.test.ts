@@ -3,7 +3,7 @@
 // that trouble outranks the everyday state, and is marked.
 import test from 'node:test'
 import assert from 'node:assert/strict'
-import type { Backups, Jobs, Key, Settings } from '@kothai/api'
+import type { Backups, Jobs, Key, Member, Settings } from '@kothai/api'
 import { settingsLine } from '../../apps/web/domain/settingsLine.ts'
 
 const cfg = (endpoint: object) =>
@@ -58,4 +58,11 @@ test('Keys counts them', () => {
   assert.equal(settingsLine.keys([]).text, 'No keys yet')
   assert.equal(settingsLine.keys([{}] as Key[]).text, '1 key')
   assert.equal(settingsLine.keys([{}, {}] as Key[]).text, '2 keys')
+})
+
+test('People says how many share the library, or that someone has been asked', () => {
+  const [member, invite] = [{} as Member, { id: 'i', createdAt: '', expiresAt: '' }]
+  assert.equal(settingsLine.people({ members: [member], invites: [] }).text, 'Only you')
+  assert.equal(settingsLine.people({ members: [member], invites: [invite] }).text, '1 invitation sent')
+  assert.equal(settingsLine.people({ members: [member, member], invites: [invite] }).text, '2 people')
 })

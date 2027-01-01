@@ -4,11 +4,13 @@ Model selection, status, and first-run configuration.
 
 ## GET /api/v1/status
 
-Returns AI state. `configured` is false until first run has connected an AI service or skipped it.
+Returns AI state, and who is asking: `account` is `{ email, owner }`. `configured` is false until first run has connected an AI service or skipped it.
 
-`ai.keywordOnly` is true when the embedding role is off, or while the whole library is being indexed for a new embedding model. Ask then finds by words only. The board always does. `ai.upgradeNeeded` is true on an install upgraded from on-device models that has no endpoint connected yet.
+`ai.keywordOnly` is true when the embedding role is off, or while the whole library is being indexed for a new embedding model. Ask then finds by words only. The board always does. `ai.upgradeNeeded` is true on an install upgraded from on-device models that has no endpoint connected yet. Someone the owner invited always gets `false` for it, and `null` for `backupFailure`: only the owner can act on them.
 
 `networkAddress` is `KOTHAI_NETWORK_ADDRESS`, where other devices on the same network open Kothai, or null.
+
+Every route below is the owner's alone. Anyone else gets `403 owner_only`.
 
 ## GET /api/v1/settings
 

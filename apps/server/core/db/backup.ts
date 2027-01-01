@@ -14,8 +14,8 @@ const literal = (value: string) => `'${value.replace(/'/g, "''")}'`
 
 // One consistent copy of the live library, taken while it runs. A backup holds
 // what was saved, the trash included, and never the way in: no address, no
-// password hash, no session, key or reset link (all only hashes, but each one
-// opens). Nor jobs, which belong to the server that queued them. Vacuumed again
+// password hash, no session, key, reset link or invitation (all only hashes, but
+// each one opens). Nor jobs, which belong to the server that queued them. Vacuumed again
 // afterwards, because the bytes of what has left the trash otherwise stay in
 // the file for anyone to find. The word index is rewritten for the same reason:
 // it keeps the words of what was deleted until it next tidies itself.
@@ -23,7 +23,8 @@ export function copyLibraryTo(file: string): void {
   db().exec(`VACUUM INTO ${literal(file)}`)
   const copy = new DatabaseSync(file)
   try {
-    copy.exec(`UPDATE users SET email = NULL, password_hash = NULL; DELETE FROM sessions; DELETE FROM jobs;
+    copy.exec(`UPDATE users SET email = NULL, password_hash = NULL; DELETE FROM sessions; DELETE FROM invites;
+      DELETE FROM jobs;
       INSERT INTO passage_words (passage_words) VALUES ('optimize'); VACUUM`)
   } finally {
     copy.close()
@@ -71,7 +72,8 @@ export function checkLibraryFile(file: string): void {
 }
 
 // Puts the library in `file` in place of this one, as one change: it is wholly
-// the backup's or wholly what it was. Everything in it becomes this user's;
+// the backup's or wholly what it was. Everything in it becomes this user's, but
+// for the chats of the people they share it with;
 // their settings, and the record of AI calls, stay as they are here. Counts
 // what came back, but not what came back to the trash.
 export function replaceLibrary(userId: string, file: string): { items: number; spaces: number; chats: number } {
@@ -114,10 +116,33 @@ export function replaceLibrary(userId: string, file: string): { items: number; s
         { ...user, rev },
       )
       copy('space_items', 'space_id, item_id, state, pos', '')
-      const chats = copy('chats', 'id, title, created_at, updated_at, pos, item_id', '', user)
+      // A member's chats were private to them. They come back to whoever is still
+      // here; one who is not leaves theirs in the backup, or restoring would show
+      // the owner what someone else had asked.
+      const members = 'SELECT id FROM main.users WHERE library IS NOT NULL'
+      const gone = `SELECT id FROM backup.users WHERE library IS NOT NULL AND id NOT IN (${members})`
+      const chats = copy(
+        'chats',
+        'id, title, created_at, updated_at, pos, item_id',
+        `WHERE user_id NOT IN (${gone})`,
+        user,
+      )
+      db().exec(`UPDATE main.chats SET user_id = b.user_id FROM backup.chats b
+        WHERE b.id = chats.id AND b.user_id IN (${members})`)
       db().exec('UPDATE main.chats SET item_id = NULL WHERE item_id NOT IN (SELECT id FROM main.items)')
-      copy('chat_messages', 'id, chat_id, pos, role, text, sources, created_at, show', '')
-      copy('files', 'id, item_id, message_id, role, pos, name, ratio', '', user)
+      copy(
+        'chat_messages',
+        'id, chat_id, pos, role, text, sources, created_at, show',
+        'WHERE chat_id IN (SELECT id FROM main.chats)',
+      )
+      copy(
+        'files',
+        'id, item_id, message_id, role, pos, name, ratio',
+        'WHERE message_id IS NULL OR message_id IN (SELECT id FROM main.chat_messages)',
+        user,
+      )
+      db().exec(`UPDATE main.files SET user_id = c.user_id FROM main.chat_messages m JOIN main.chats c ON c.id = m.chat_id
+        WHERE m.id = files.message_id`)
       // Removed finds too: they are what keeps a find the person removed from
       // coming back when the save is read again. Numbered afresh: found.id is one
       // sequence for every user of the install, and a restore into one account

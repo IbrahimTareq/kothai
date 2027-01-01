@@ -3,18 +3,13 @@
 import { bodies } from '@kothai/api/requests'
 import type { IncomingMessage, ServerResponse } from 'node:http'
 import { isIP } from 'node:net'
-import {
-  claimInstall,
-  createKey,
-  normalEmail,
-  setPasswordWithLink,
-  signIn,
-  startSession,
-  toKey,
-} from '../accounts/index.ts'
+import { claimInstall, createKey, setPasswordWithLink, signIn, startSession, toKey } from '../accounts/index.ts'
 import type { Who } from '../accounts/index.ts'
+import { changePassword, normalEmail } from '../accounts/credentials.ts'
+import type { Refused } from '../accounts/credentials.ts'
+import { acceptInvite } from '../accounts/invites.ts'
 import { newPhoneCode, takePhoneCode } from '../accounts/phone-codes.ts'
-import { endSession, keys } from '../core/db/accounts.ts'
+import { endSession, keys, userById } from '../core/db/accounts.ts'
 import { clearedCookie, createThrottle, isSecureRequest, sessionCookie } from '../lib/auth.ts'
 import { fail, json, readBodyAs } from '../lib/http.ts'
 import { isBlockedAddress } from '../lib/ssrf.ts'
@@ -59,14 +54,23 @@ function visitorAddress(req: IncomingMessage): string {
   return isIP(last) ? last : (peer ?? 'unknown')
 }
 
-const STATUS: Record<string, number> = { bad_code: 403, already_set_up: 409, rate_limited: 429, bad_link: 410 }
+// Never 401 for a wrong current password: the apps take one to mean signed out.
+const STATUS: Record<string, number> = {
+  bad_code: 403,
+  wrong_password: 403,
+  already_set_up: 409,
+  email_taken: 409,
+  bad_link: 410,
+  rate_limited: 429,
+}
+function refuse(res: ServerResponse, { code, error, retryAfterSec }: Refused): void {
+  if (retryAfterSec) res.setHeader('Retry-After', String(retryAfterSec))
+  fail(res, STATUS[code] ?? 400, code, error)
+}
 
 export async function handleSetup(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const done = await claimInstall(await readBodyAs(req, bodies.setup, SIGN_IN_LIMIT))
-  if ('error' in done) {
-    if (done.retryAfterSec) res.setHeader('Retry-After', String(done.retryAfterSec))
-    return fail(res, STATUS[done.code] ?? 400, done.code, done.error)
-  }
+  if ('error' in done) return refuse(res, done)
   welcome(req, res, done.userId)
 }
 
@@ -109,12 +113,27 @@ export async function handleSignIn(req: IncomingMessage, res: ServerResponse): P
 export async function handleSetPassword(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { token, password } = await readBodyAs(req, bodies.setPassword, SIGN_IN_LIMIT)
   const done = await setPasswordWithLink(token, password)
-  if ('error' in done) return fail(res, STATUS[done.code] ?? 400, done.code, done.error)
+  if ('error' in done) return refuse(res, done)
   welcome(req, res, done.userId)
 }
 
+// An invited person choosing their email and password, which signs them in. Not
+// throttled: the token is as long as a key.
+export async function handleJoin(req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const done = await acceptInvite(await readBodyAs(req, bodies.acceptInvite, SIGN_IN_LIMIT))
+  if ('error' in done) return refuse(res, done)
+  welcome(req, res, done.userId)
+}
+
+export async function handleChangePassword(who: Who, req: IncomingMessage, res: ServerResponse): Promise<void> {
+  const { current, password } = await readBodyAs(req, bodies.changePassword, SIGN_IN_LIMIT)
+  const refused = await changePassword(who, current, password)
+  if (refused) return refuse(res, refused)
+  json(res, 200, { ok: true })
+}
+
 export function handleSignOut(who: Who, req: IncomingMessage, res: ServerResponse): void {
-  if (who.kind === 'browser') endSession(who.userId, who.sessionId, 'browser')
+  if (who.kind === 'browser') endSession(who.accountId, who.sessionId, 'browser')
   res.setHeader('Set-Cookie', clearedCookie({ secure: isSecureRequest(req) }))
   json(res, 200, { ok: true })
 }
@@ -143,7 +162,8 @@ export function handleNewPhoneCode(userId: string, res: ServerResponse): void {
 export async function handleUsePhoneCode(req: IncomingMessage, res: ServerResponse): Promise<void> {
   const { code, keyName } = await readBodyAs(req, bodies.usePhoneCode, SIGN_IN_LIMIT)
   const userId = takePhoneCode(code)
-  if (!userId)
+  // Or its maker was removed from the library in the minutes since.
+  if (!userId || !userById(userId))
     return fail(res, 410, 'code_expired', 'This code has been used or has expired. Make a new one in Settings.')
   // Full, not save: the app shows the library.
   json(res, 200, createKey(userId, keyName, 'full'))

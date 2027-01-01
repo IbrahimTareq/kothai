@@ -12,7 +12,7 @@ export interface Route {
 const TYPES = ['link', 'video', 'image', 'pdf', 'note', 'audio']
 
 // Settings is an index of these pages, each at /settings/<page>.
-const SETTINGS_PAGES = ['ai', 'import', 'backups', 'trash', 'keys']
+const SETTINGS_PAGES = ['ai', 'import', 'backups', 'trash', 'people', 'keys']
 
 // URL path → app state. Home and any unknown path land on Everything.
 export function pathToRoute(pathname: string): Route {

@@ -1,11 +1,11 @@
 // The pages the server writes itself: signing in, creating the account on a new
-// install or after an upgrade, a link to set a password, and the one a phone's
+// install or after an upgrade, an invitation, a link to set a password, and the one a phone's
 // camera opens from the connect code. Served by the server rather than from
 // ./dist so the gate needs no exception for hashed Vite assets: these depend on
 // nothing but the font. The values are the app's tokens written out
 // (test/server/sign-in-page.test.ts holds the colours to them), and the theme is
 // chosen by the app's own rule (App.tsx): dark until told otherwise.
-export type Door = 'sign-in' | 'setup' | 'upgrade' | 'reset' | 'phone'
+export type Door = 'sign-in' | 'setup' | 'upgrade' | 'reset' | 'join' | 'phone'
 
 const HEAD = `<!doctype html>
 <html lang="en">
@@ -204,6 +204,17 @@ const BODY: Record<Door, string> = {
     body: '{ code: f.password.value, email: f.email.value, password: f.password.value }',
     done: "'/'",
     more: 'refused = () => f.password.select()',
+  }),
+  // As the reset page below: only this page sees the token.
+  join: form({
+    intro: 'You have been invited to a shared Kothai library. Choose the email and password you will sign in with.',
+    fields: [email, newPassword('Password')],
+    button: 'Join',
+    post: 'invites/accept',
+    body: '{ token, email: f.email.value, password: f.password.value }',
+    done: "'/'",
+    more: `const token = location.hash.slice(1)
+if (!token) err.textContent = 'This page needs the whole link, including what follows #.'`,
   }),
   // The token is after `#` in the link, so only this page ever sees it.
   reset: form({

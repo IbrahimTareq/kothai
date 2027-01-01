@@ -6,10 +6,10 @@ import { useState } from 'react'
 import type { KeyScope } from '@kothai/api'
 import { SettingsRow, RowStatus } from './SettingsRow'
 import { ConnectPhone } from './ConnectPhone'
+import { Copyable } from './Copyable'
 import { Icon } from '../icons'
 import { useKeys } from '../../data/useKeys'
 import { phoneAddress } from '../../domain/phoneAddress'
-import { writeClipboard } from '../../util/clipboard'
 import { relTime } from '../../util/format'
 import { Button } from '../../ui/Button'
 import { Confirm } from '../../ui/Confirm'
@@ -35,26 +35,6 @@ type Props = {
   made: { token: string } | null
   busy: boolean
   create: (name: string) => Promise<boolean>
-}
-
-// `copy` names the button for a screen reader: a page of plain "Copy"s said
-// nothing about which was which.
-function Copyable({ label, copy, value }: { label: string; copy: string; value: string }) {
-  const [copied, setCopied] = useState(false)
-  return (
-    <div className="settings-row-extra keys-new">
-      <Input
-        readOnly
-        className="settings-input mono"
-        value={value}
-        aria-label={label}
-        onFocus={e => e.currentTarget.select()}
-      />
-      <Button aria-label={copy} onClick={async () => setCopied(await writeClipboard(value))}>
-        {copied ? 'Copied' : 'Copy'}
-      </Button>
-    </div>
-  )
 }
 
 function ConnectAssistant({ made, busy, create }: Props) {

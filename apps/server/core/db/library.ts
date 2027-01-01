@@ -5,13 +5,16 @@ import { countItems, listItems } from './items.ts'
 import { PRIORITY, queue } from './jobs.ts'
 import { db, newLibraryId, nextRev, transaction } from './open.ts'
 
+// The members' chats too: they quote what was saved.
+const EVERYONES = 'user_id IN (SELECT id FROM users WHERE id = ?1 OR library = ?1)'
+
 export function clearLibrary(userId: string): { items: number; spaces: number; chats: number; tags: number } {
   const count = (sql: string) => Number(db().prepare(sql).get(userId)?.n)
   return transaction(() => {
     const cleared = {
       items: countItems(userId),
       spaces: count('SELECT count(*) AS n FROM spaces WHERE user_id = ? AND deleted_at IS NULL'),
-      chats: count('SELECT count(*) AS n FROM chats WHERE user_id = ?'),
+      chats: count(`SELECT count(*) AS n FROM chats WHERE ${EVERYONES}`),
       tags: count(
         `SELECT count(DISTINCT tag) AS n FROM item_tags t JOIN items i ON i.id = t.item_id
            WHERE t.user_id = ? AND i.deleted_at IS NULL`,
@@ -21,7 +24,8 @@ export function clearLibrary(userId: string): { items: number; spaces: number; c
     // Lifted first: a space may not be deleted while another names it as parent.
     db().prepare('UPDATE spaces SET parent_id = NULL WHERE user_id = ?').run(userId)
     // Items and chats take their tags, text, files, passages and jobs with them.
-    for (const table of ['spaces', 'chats', 'items', 'tag_vectors', 'sorts'])
+    db().prepare(`DELETE FROM chats WHERE ${EVERYONES}`).run(userId)
+    for (const table of ['spaces', 'items', 'tag_vectors', 'sorts'])
       db().prepare(`DELETE FROM ${table} WHERE user_id = ?`).run(userId)
     newLibraryId()
     return cleared

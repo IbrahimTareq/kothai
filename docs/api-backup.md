@@ -1,6 +1,6 @@
 # Backup
 
-Export data, back up and restore the library, and wipe the instance.
+Export data, back up and restore the library, and wipe the instance. Every route here is the owner's alone; anyone else gets `403 owner_only`.
 
 ## GET /api/v1/export
 
@@ -14,7 +14,7 @@ Returns the whole library as a `.tar.gz`: a hot snapshot of the database (`libra
 
 Replaces the library with a backup's. Send the file itself as the body, with `Content-Type: application/octet-stream`. Takes a `.tar.gz` from `GET /api/v1/backups/now`, or a bare `.db` from older versions (which leaves the uploads on disk alone).
 
-Replaces items, spaces, chats and uploads. Model settings stay as they are on this install. The library being replaced is first saved to `data/backups/before-restore-<time>.tar.gz`.
+Replaces items, spaces, chats and uploads. Model settings and people stay as they are on this install. Each person's chats come back to them; those of someone who is no longer here are left out. The library being replaced is first saved to `data/backups/before-restore-<time>.tar.gz`.
 
 Returns `{ restored: { items, spaces, chats }, savedAs }`. What was in the backup's trash comes back as trash, and is not counted in `items`. Answers `400` (`bad_backup`) for a file that is not a backup or holds a damaged database, with nothing replaced; `409` while another restore or backup is running; `415` without the octet-stream content type.
 
@@ -50,4 +50,4 @@ Downloads one kept backup. Only a name from the listing is served.
   }}
 />
 
-Permanently deletes all data, the trash included. The fixed confirmation string guards against accidental wipes.
+Permanently deletes all data, the trash and everyone's chats included. People and their keys stay. The fixed confirmation string guards against accidental wipes.

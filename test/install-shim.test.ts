@@ -246,6 +246,9 @@ else if (a[0] === 'exec') process.stdout.write(JSON.stringify(a) + ' http://loca
   const out = execFileSync('sh', [shim, 'reset-password'], { env: { PATH: `${dir}:/usr/bin:/bin`, HOME: dir } })
   assert.match(String(out), /\["exec","kothai","node","apps\/server\/cli.ts","reset-password"\]/)
   assert.match(String(out), /http:\/\/localhost:8080\/reset#tok/)
+  const env = { PATH: `${dir}:/usr/bin:/bin`, HOME: dir }
+  const theirs = execFileSync('sh', [shim, 'reset-password', 'anna@example.com'], { env })
+  assert.match(String(theirs), /"reset-password","anna@example.com"\]/)
 })
 
 // Colima shares only the home folder. Installed anywhere else, Kothai said it was

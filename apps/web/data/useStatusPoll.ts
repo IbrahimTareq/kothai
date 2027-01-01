@@ -25,6 +25,8 @@ interface StatusPoll {
   askNote: string
   backupFailure: Status['backupFailure']
   networkAddress: string | null
+  // Null until the first poll resolves, as needsSetup is.
+  account: Status['account'] | null
   // The last poll got no answer. Said only on the splash, which has nothing
   // else to show: it stayed on "Starting…" for as long as the server was away.
   unreachable: boolean
@@ -45,6 +47,7 @@ export function useStatusPoll(): StatusPoll {
   const [askNote, setAskNote] = useState('')
   const [backupFailure, setBackupFailure] = useState<Status['backupFailure']>(null)
   const [networkAddress, setNetworkAddress] = useState<string | null>(null)
+  const [account, setAccount] = useState<Status['account'] | null>(null)
 
   useEffect(() => {
     let stop = false
@@ -68,6 +71,7 @@ export function useStatusPoll(): StatusPoll {
         )
         setBackupFailure(f => (f?.at === s.backupFailure?.at ? f : s.backupFailure))
         setNetworkAddress(s.networkAddress)
+        setAccount(a => (a?.email === s.account.email && a.owner === s.account.owner ? a : s.account))
         setLlmOff(s.roles.llm.state === 'off')
         // Tied to the llm role specifically, not the aggregate — the aggregate
         // can be "loading" because an unrelated role (e.g. vision) is warming
@@ -93,6 +97,7 @@ export function useStatusPoll(): StatusPoll {
     askNote,
     backupFailure,
     networkAddress,
+    account,
     unreachable,
     needsSetup,
     setNeedsSetup,

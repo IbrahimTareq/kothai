@@ -1,6 +1,6 @@
 # Chats
 
-Manage chat conversation history.
+Manage chat conversation history. Each person sees only their own chats.
 
 ## GET /api/v1/chats
 

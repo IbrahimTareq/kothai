@@ -38,7 +38,7 @@ The script also installs a `kothai` command.
 | `kothai update` | Installs the latest version |
 | `kothai start`, `kothai stop`, `kothai restart` | Starts, stops or restarts Kothai |
 | `kothai logs` | Shows the log |
-| `kothai reset-password` | Gives you a link to set a new password |
+| `kothai reset-password` | Gives you a link to set a new password. Add an email for someone you invited |
 | `kothai uninstall` | Removes Kothai and keeps your library |
 
 Prefer Docker Compose? Use [`docker-compose.yml`](../docker-compose.yml). The comments in it explain each option.

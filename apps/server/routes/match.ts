@@ -15,8 +15,9 @@ export interface Call extends OpenCall {
   who: Who
   userId: string
 }
-export type Route = [method: string, path: string, run: (c: Call) => unknown]
-export type OpenRoute = [method: string, path: string, run: (c: OpenCall) => unknown]
+// `only`: refused to someone the owner invited, by the gate in router.ts.
+export type Route = [method: string, path: string, run: (c: Call) => unknown, only?: 'owner']
+export type OpenRoute = [method: string, path: string, run: (c: OpenCall) => unknown, only?: undefined]
 
 function paramsOf(pattern: string, path: string): Record<string, string> | null {
   const want = pattern.split('/')
@@ -38,11 +39,11 @@ export function match<R extends Route | OpenRoute>(
   routes: R[],
   method: string,
   path: string,
-): { run: R[2]; params: Record<string, string> } | 'method' | null {
+): { run: R[2]; only: R[3]; params: Record<string, string> } | 'method' | null {
   try {
     const hits = routes.flatMap(r => {
       const params = paramsOf(r[1], path)
-      return params ? [{ m: r[0], run: r[2] as R[2], params }] : []
+      return params ? [{ m: r[0], run: r[2] as R[2], only: r[3] as R[3], params }] : []
     })
     const [best] = hits
       .filter(h => h.m === method)

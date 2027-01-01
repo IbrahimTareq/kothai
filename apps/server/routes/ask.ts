@@ -2,6 +2,7 @@ import type { Answer, Item, Shown, SourcePassage } from '@kothai/api'
 import { bodies } from '@kothai/api/requests'
 import path from 'node:path'
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import type { Who } from '../accounts/index.ts'
 import * as ai from '../ai/index.ts'
 import * as prompts from '../ai/prompts.ts'
 import { FeatureDisabledError } from '../ai/roles.ts'
@@ -139,14 +140,18 @@ const brief = (hits: Hit[]): Hit[] =>
 const HELPS =
   'Which of these would someone doing the following learn from or act on? Both what is about the work itself and advice that carries over to it as it stands, such as on getting customers, prices, sales or starting out, though it never mentions it. Not what is for another line of work, sells or shows off a product or service, or only shares a word with it. They are: '
 
-export async function handleAsk(userId: string, req: IncomingMessage, res: ServerResponse): Promise<void> {
-  const u = userId
+// `userId`: the library asked about. `accountId`: who asked, whose chat it is.
+export async function handleAsk(
+  { userId: u, accountId }: Pick<Who, 'userId' | 'accountId'>,
+  req: IncomingMessage,
+  res: ServerResponse,
+): Promise<void> {
   const fields = await readBodyAs(req, bodies.ask)
   const wantsStream = /text\/event-stream/.test(req.headers.accept || '')
   const question = (fields.question ?? '').trim()
   const imageData = fields.image
   // An id that names no chat starts a new one.
-  const asked = fields.chatId ? chats.get(u, fields.chatId) : null
+  const asked = fields.chatId ? chats.get(accountId, fields.chatId) : null
   const chatId = asked ? asked.id : null
   if (!question && !imageData) return fail(res, 400, 'invalid_input', 'Ask a question.')
   // A chat stays on the save it began on, or on everything.
@@ -197,7 +202,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
   const record = async (answer: string, sources: Found[], image: string | null = null, show?: Carried['show']) => {
     if (ctl.signal.aborted) return out ? out.end() : undefined
     const chat = chats.appendExchange(
-      u,
+      accountId,
       chatId,
       { text: question, image },
       {
@@ -307,7 +312,7 @@ export async function handleAsk(userId: string, req: IncomingMessage, res: Serve
     // The chat this question belongs to, so a follow-up ("what else did they
     // make?") can be both retrieved and answered in context. Read BEFORE the
     // exchange is recorded, so it holds the previous turns and not this one.
-    const history = chats.recentMessages(u, chatId)
+    const history = chats.recentMessages(accountId, chatId)
     // Retrieval gets the previous user turn prepended: a follow-up has no
     // subject in it, so on its own it finds nothing useful and retrieval would
     // answer a different question than the model is then asked.

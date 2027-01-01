@@ -13,6 +13,7 @@ import type { Filing } from '../core/file-saves.ts'
 import type { Found } from '../find/ask.ts'
 import { gather } from '../find/gather.ts'
 import { fail, json } from '../lib/http.ts'
+import type { Who } from '../accounts/index.ts'
 
 export interface Carried {
   text: string
@@ -102,6 +103,8 @@ export async function carryOut(
   return { text: say(filed.did) + rest + more, sources, show: { all: null, did: filed.did, items: filed.items } }
 }
 
-export function handleUndoFiled(userId: string, res: ServerResponse, id: string) {
-  return undoFiling(userId, id) ? json(res, 200, { ok: true }) : fail(res, 404, 'not_found', 'nothing to undo')
+export function handleUndoFiled(who: Who, res: ServerResponse, id: string) {
+  return undoFiling(who.userId, id, who.accountId)
+    ? json(res, 200, { ok: true })
+    : fail(res, 404, 'not_found', 'nothing to undo')
 }
