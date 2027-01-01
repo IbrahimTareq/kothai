@@ -3,6 +3,7 @@ import type { TrashedItem } from '@kothai/api'
 import { FlatList, Pressable, View } from 'react-native'
 import { useSafeAreaInsets } from 'react-native-safe-area-context'
 import { useTrash } from '../lib/data'
+import { useIsOwner } from '../lib/settings'
 import { sourceLabel } from '../lib/source'
 import { daysLeft } from '../lib/standing'
 import { PAGE, radius } from '../theme'
@@ -16,6 +17,7 @@ export default function Trash() {
   const insets = useSafeAreaInsets()
   const confirm = useConfirm()
   const { data, error, refetch, restore, empty } = useTrash()
+  const owner = useIsOwner()
   const busy = restore.isPending || empty.isPending
   const ask = (items: TrashedItem[]) =>
     confirm({
@@ -45,7 +47,7 @@ export default function Trash() {
       ) : null}
       {/* A button of its own. It was the word "Empty" in the bar, which beside "Trash"
           read as how the trash is, and Ibrahim asked for what it does (2026-12-26). */}
-      {data?.length ? (
+      {owner && data?.length ? (
         <View style={{ paddingHorizontal: PAGE, paddingTop: 12, paddingBottom: insets.bottom + 12 }}>
           <Button
             tone="line"

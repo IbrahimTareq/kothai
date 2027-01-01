@@ -11,6 +11,12 @@ function useAsked<T>(key: string, ask: (api: Api) => Promise<T>) {
   return useQuery({ queryKey: [key], queryFn: () => ask(api), enabled: useIsFocused(), staleTime: 0 })
 }
 
+/** False for someone the owner invited: the server refuses them its AI settings and
+ * backups, and emptying the trash. A server from before invitations does not say. */
+export function useIsOwner() {
+  const { data } = useAsked('status', api => api.status())
+  return (data as Partial<typeof data>)?.account?.owner !== false
+}
 export const useSettings = () => useAsked('settings', api => api.settings())
 export const useBackups = () => useAsked('backups', api => api.backups())
 export const useKeys = () => useAsked('keys', api => api.keys())

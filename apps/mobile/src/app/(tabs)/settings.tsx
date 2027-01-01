@@ -11,7 +11,7 @@ import { useTrash } from '../../lib/data'
 import { forgetLibrary } from '../../lib/forget'
 import { fullHost } from '../../lib/phoneCode'
 import { hostOf } from '../../lib/source'
-import { useBackups, useJobs, useKeys, useSettings } from '../../lib/settings'
+import { useBackups, useIsOwner, useJobs, useKeys, useSettings } from '../../lib/settings'
 import { aiLine, backupsLine, keysLine, saves } from '../../lib/standing'
 import { PAGE, radius, useColors } from '../../theme'
 import { useConfirm } from '../../ui/Confirm'
@@ -52,6 +52,7 @@ export default function Settings() {
   const { data: backups } = useBackups()
   const { data: keys } = useKeys()
   const jobs = useJobs()
+  const owner = useIsOwner()
   if (!at) return null
   const out = <Icon name="open" size={16} color={c.mute} />
 
@@ -125,22 +126,32 @@ export default function Settings() {
           </View>
         ) : null}
         <View>
+          {owner ? (
+            <Row
+              first
+              icon="spark"
+              label="AI"
+              detail={settings && aiLine(settings, jobs)}
+              trailing={<More />}
+              onPress={() => router.push('/settings/ai')}
+            />
+          ) : null}
           <Row
-            first
-            icon="spark"
-            label="AI"
-            detail={settings && aiLine(settings, jobs)}
+            first={!owner}
+            icon="import"
+            label="Import"
             trailing={<More />}
-            onPress={() => router.push('/settings/ai')}
+            onPress={() => router.push('/settings/import')}
           />
-          <Row icon="import" label="Import" trailing={<More />} onPress={() => router.push('/settings/import')} />
-          <Row
-            icon="disk"
-            label="Backups & data"
-            detail={backups && backupsLine(backups)}
-            trailing={<More />}
-            onPress={() => router.push('/settings/backups')}
-          />
+          {owner ? (
+            <Row
+              icon="disk"
+              label="Backups & data"
+              detail={backups && backupsLine(backups)}
+              trailing={<More />}
+              onPress={() => router.push('/settings/backups')}
+            />
+          ) : null}
           <Row
             icon="trash"
             label="Trash"
