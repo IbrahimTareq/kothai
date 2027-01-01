@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.4.0](https://github.com/IbrahimTareq/kothai/compare/v3.3.0...v3.4.0) (2027-01-01)
+
+
+### Features
+
+* **accounts:** invite people to your library, and change your password ([c821d9b](https://github.com/IbrahimTareq/kothai/commit/c821d9bc5e6a5e72d8ff899c270b76f76ef08a12))
+* **mobile:** the web's settings on the phone, with your instance on top ([02275fd](https://github.com/IbrahimTareq/kothai/commit/02275fd0035e504c41ffecdd47102413690f56d7))
+
 ## [3.3.0](https://github.com/IbrahimTareq/kothai/compare/v3.2.0...v3.3.0) (2026-12-31)
 
 
